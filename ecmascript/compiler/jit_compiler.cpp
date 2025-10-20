@@ -76,6 +76,8 @@ JitCompilationOptions::JitCompilationOptions(JSRuntimeOptions runtimeOptions)
     isLLDBMergeTsAbc_ = runtimeOptions.IsLLDBMergeTsAbc();
     isLLDBDebug_ = runtimeOptions.IsLLDBDebug();
 #endif
+    isEnableFloatArrayAliasAnalysis_ = runtimeOptions.IsEnableFloatArrayAliasAnalysis();
+    isEnableBackendTargetInfo_ = runtimeOptions.IsEnableBackendTargetInfo();
 }
 
 void JitCompiler::Init(JSRuntimeOptions runtimeOptions)
@@ -111,6 +113,8 @@ void JitCompiler::Init(JSRuntimeOptions runtimeOptions)
 #ifdef LLDB_DEBUGGER
             .EnableIsLLDBDebug(jitOptions_.isLLDBDebug_)
 #endif
+            .EnableFloatArrayAliasAnalysis(jitOptions_.isEnableFloatArrayAliasAnalysis_)
+            .EnableBackendTargetInfo(jitOptions_.isEnableBackendTargetInfo_)
             .Build();
 }
 

@@ -35,6 +35,8 @@ LLVM_C_EXTERN_C_BEGIN
 
 llvm::ModulePass *LLVMCreateRewriteStatepointsForGCLegacyPass();
 
+LLVMBool LLVMRunPassesWithTargetInfo(LLVMModuleRef module, unsigned optLevel);
+
 void LLVMLinkAllBuiltinGCs(void);
 
 LLVM_C_EXTERN_C_END

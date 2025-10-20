@@ -780,6 +780,8 @@ void ElfBuilder::ResolveAArch64Relocate(std::iostream &elfFile, Span<llvm::ELF::
             }
             case llvm::ELF::R_AARCH64_ADR_PREL_PG_HI21:
             case llvm::ELF::R_AARCH64_ADD_ABS_LO12_NC:
+            case llvm::ELF::R_AARCH64_LDST64_ABS_LO12_NC:
+            case llvm::ELF::R_AARCH64_LDST128_ABS_LO12_NC:
                 // data relocation, already handled by llvm backend, ignore it.
                 break;
             default:

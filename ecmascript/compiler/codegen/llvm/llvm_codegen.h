@@ -57,13 +57,19 @@ enum class FPFlag : uint32_t {
 };
 
 struct LOptions {
+    static constexpr uint32_t DEFAULT_OPT_LEVEL = 3;
+    static constexpr uint32_t PIC_RELOC_MODE = 2;
+
     uint32_t optLevel : 2; // 2 bits for optimized level 0-4
     uint32_t genFp : 1; // 1 bit for whether to generated frame pointer or not
     uint32_t relocMode : 3; // 3 bits for relocation mode
-    // 3: default optLevel, 1: generating fp, 2: PIC mode
-    LOptions() : optLevel(3), genFp(static_cast<uint32_t>(FPFlag::RESERVE_FP)), relocMode(2) {};
-    LOptions(size_t level, FPFlag flag, size_t relocMode)
-        : optLevel(level), genFp(static_cast<uint32_t>(flag)), relocMode(relocMode) {};
+    uint32_t enableBackendTargetInfo : 1; // 1 bit for injecting target transform information
+    LOptions()
+        : optLevel(DEFAULT_OPT_LEVEL), genFp(static_cast<uint32_t>(FPFlag::RESERVE_FP)), relocMode(PIC_RELOC_MODE),
+          enableBackendTargetInfo(false) {}
+    LOptions(size_t level, FPFlag flag, size_t relocMode, bool enableTargetInfo = false)
+        : optLevel(level), genFp(static_cast<uint32_t>(flag)), relocMode(relocMode),
+          enableBackendTargetInfo(enableTargetInfo) {}
 };
 
 class LLVMAssembler : public Assembler {
@@ -161,6 +167,7 @@ private:
     uint64_t GetTextSectionIndex() const;
 
     LLVMMCJITCompilerOptions options_ {};
+    bool enableBackendTargetInfo_ {false};
     LLVMModule *llvmModule_ {nullptr};
     LLVMModuleRef module_ {nullptr};
     const llvm::object::ObjectFile* objFile_ {nullptr};

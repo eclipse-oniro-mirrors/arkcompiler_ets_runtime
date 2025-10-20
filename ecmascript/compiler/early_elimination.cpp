@@ -164,6 +164,9 @@ GateRef EarlyElimination::TryEliminateGate(GateRef gate)
     // lookup gate, replace
     auto preGate = dependChain->LookupNode(this, gate);
     if (preGate != Circuit::NullGate()) {
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(preGate));
+#endif
         return preGate;
     }
     // update gate, for others elimination

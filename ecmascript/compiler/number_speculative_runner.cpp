@@ -16,7 +16,9 @@
 #include "ecmascript/compiler/array_bounds_check_elimination.h"
 #include "ecmascript/compiler/number_speculative_runner.h"
 #include "ecmascript/compiler/range_analysis.h"
-
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+#include "ecmascript/compiler/induction_variable_range_analysis.h"
+#endif
 namespace panda::ecmascript::kungfu {
 void NumberSpeculativeRunner::Run()
 {
@@ -105,6 +107,24 @@ void NumberSpeculativeRunner::Run()
         rangeAnalysis.PrintRangeInfo();
         LOG_COMPILER(INFO) << "\033[34m" << "========================= End ==========================" << "\033[0m";
     }
+
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    InductionVariableRangeAnalysis inductionVariableRangeAnalysis(circuit_, methodName_, chunk_,
+                                                                  rangeInfos_, typeInfos_);
+    inductionVariableRangeAnalysis.Run();
+    if (IsLogEnabled()) {
+        LOG_COMPILER(INFO) << "";
+        LOG_COMPILER(INFO) << "\033[34m"
+                           << "===================="
+                           << " After induction variable range analysis "
+                           << "[" << GetMethodName() << "]"
+                           << "===================="
+                           << "\033[0m";
+        inductionVariableRangeAnalysis.PrintRangeInfo();
+        LOG_COMPILER(INFO) << "\033[34m" << "========================= End =========================="
+                           << "\033[0m";
+    }
+#endif
 
     NumberSpeculativeLowering lowering(circuit_, cmpCfg_, chunk_, typeInfos_, rangeInfos_);
     lowering.Run();

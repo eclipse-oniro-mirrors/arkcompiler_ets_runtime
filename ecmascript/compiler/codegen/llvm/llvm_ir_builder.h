@@ -539,6 +539,10 @@ private:
     bool lldbDebug_ {false};
     LLVMValueRef ASMBarrierCall_ {nullptr};
     LLVMTargetBuilder* targetBuilder_ {nullptr};
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    std::map<GateId, std::vector<LLVMMetadataRef>> noaliasGateMetadata_;
+    void CreateNoAliasMetadata();
+#endif
     static constexpr std::string_view COLD_ATTR = "cold";
     static constexpr std::string_view READONLY_ATTR = "readonly";
 };

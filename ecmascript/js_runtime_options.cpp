@@ -244,6 +244,10 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {"compiler-jit-method-dichotomy", required_argument, nullptr, OPTION_COMPILER_JIT_METHOD_DICHOTOMY},
         {"compiler-jit-method-path", required_argument, nullptr, OPTION_COMPILER_JIT_METHOD_PATH},
         {"compiler-enable-merge-poly", required_argument, nullptr, OPTION_COMPILER_ENABLE_MERGE_POLY},
+        {"compiler-opt-float-array-alias-analysis", required_argument, nullptr,
+         OPTION_COMPILER_OPT_FLOAT_ARRAY_ALIAS_ANALYSIS},
+        {"compiler-enable-backend-target-info", required_argument, nullptr,
+         OPTION_COMPILER_ENABLE_BACKEND_TARGET_INFO},
         {"mem-config", required_argument, nullptr, OPTION_MEM_CONFIG},
         {"multi-context", required_argument, nullptr, OPTION_MULTI_CONTEXT},
         {"enable-pgo-napi", required_argument, nullptr, OPTION_PGO_NAPI},
@@ -1456,6 +1460,22 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                 ret = ParseBoolParam(&argBool);
                 if (ret) {
                     SetEnableTraceEscapeAnalysis(argBool);
+                } else {
+                    return false;
+                }
+                break;
+            case OPTION_COMPILER_OPT_FLOAT_ARRAY_ALIAS_ANALYSIS:
+                ret = ParseBoolParam(&argBool);
+                if (ret) {
+                    SetEnableFloatArrayAliasAnalysis(argBool);
+                } else {
+                    return false;
+                }
+                break;
+            case OPTION_COMPILER_ENABLE_BACKEND_TARGET_INFO:
+                ret = ParseBoolParam(&argBool);
+                if (ret) {
+                    SetEnableBackendTargetInfo(argBool);
                 } else {
                     return false;
                 }

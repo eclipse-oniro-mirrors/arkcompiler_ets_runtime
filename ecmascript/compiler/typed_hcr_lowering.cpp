@@ -1312,6 +1312,9 @@ GateRef TypedHCRLowering::BuildOnHeapTypedArrayLoadElement(GateRef glue, GateRef
         builder_.LoadConstOffset(VariableType::JS_POINTER(), receiver, JSTypedArray::VIEWED_ARRAY_BUFFER_OFFSET);
     GateRef data = builder_.PtrAdd(byteArray, builder_.IntPtr(ByteArray::DATA_OFFSET));
     GateRef result = builder_.Load(type, glue, data, offset);
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->AddNoAliasLoadGate(acc_.GetId(byteArray));
+#endif
     return result;
 }
 
@@ -1328,6 +1331,12 @@ GateRef TypedHCRLowering::BuildNotOnHeapTypedArrayLoadElement(GateRef glue, Gate
     GateRef byteOffset = builder_.LoadWithoutBarrier(VariableType::INT32(), receiver,
                                                      builder_.IntPtr(JSTypedArray::BYTE_OFFSET_OFFSET));
     GateRef result = builder_.Load(type, glue, block, builder_.PtrAdd(offset, byteOffset));
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->AddNoAliasLoadGate(acc_.GetId(arrayBuffer));
+    circuit_->AddNoAliasLoadGate(acc_.GetId(data));
+    circuit_->AddNoAliasLoadGate(acc_.GetId(block));
+    circuit_->AddNoAliasLoadGate(acc_.GetId(byteOffset));
+#endif
     return result;
 }
 
@@ -1534,7 +1543,10 @@ void TypedHCRLowering::BuildOnHeapTypedArrayStoreElement(GateRef receiver, GateR
                                                  JSTypedArray::VIEWED_ARRAY_BUFFER_OFFSET);
     GateRef data = builder_.PtrAdd(byteArray, builder_.IntPtr(ByteArray::DATA_OFFSET));
 
-    builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), data, offset, value);
+    GateRef store = builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), data, offset, value);
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(byteArray));
+#endif
 }
 
 void TypedHCRLowering::BuildNotOnHeapTypedArrayStoreElement(GateRef glue, GateRef receiver,
@@ -1549,8 +1561,14 @@ void TypedHCRLowering::BuildNotOnHeapTypedArrayStoreElement(GateRef glue, GateRe
     GateRef byteOffset =
         builder_.LoadWithoutBarrier(VariableType::INT32(), receiver,
                                     builder_.IntPtr(JSTypedArray::BYTE_OFFSET_OFFSET));
-    builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), block,
-                         builder_.PtrAdd(offset, byteOffset), value);
+    GateRef store = builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), block,
+                                         builder_.PtrAdd(offset, byteOffset), value);
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(arrayBuffer));
+    circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(data));
+    circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(block));
+    circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(byteOffset));
+#endif
 }
 
 void TypedHCRLowering::BuildTypedArrayStoreElement(GateRef glue, GateRef receiver, GateRef offset, GateRef value,
@@ -1564,7 +1582,10 @@ void TypedHCRLowering::BuildTypedArrayStoreElement(GateRef glue, GateRef receive
     builder_.Bind(isByteArray);
     {
         data = builder_.PtrAdd(byteArrayOrArrayBuffer, builder_.IntPtr(ByteArray::DATA_OFFSET));
-        builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), *data, offset, value);
+        GateRef store = builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), *data, offset, value);
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(byteArrayOrArrayBuffer));
+#endif
         builder_.Jump(exit);
     }
     builder_.Bind(isArrayBuffer);
@@ -1576,8 +1597,11 @@ void TypedHCRLowering::BuildTypedArrayStoreElement(GateRef glue, GateRef receive
         GateRef byteOffset =
             builder_.LoadWithoutBarrier(VariableType::INT32(), receiver,
                                         builder_.IntPtr(JSTypedArray::BYTE_OFFSET_OFFSET));
-        builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), block,
-                             builder_.PtrAdd(offset, byteOffset), value);
+        GateRef store = builder_.StoreMemory(MemoryType::ELEMENT_TYPE, VariableType::VOID(), block,
+                                             builder_.PtrAdd(offset, byteOffset), value);
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        circuit_->AddNoAliasGatePair(acc_.GetId(store), acc_.GetId(byteArrayOrArrayBuffer));
+#endif
         builder_.Jump(exit);
     }
     builder_.Bind(exit);

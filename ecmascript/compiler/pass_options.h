@@ -42,6 +42,8 @@ namespace panda::ecmascript::kungfu {
     V(FastModule, false)                                                         \
     V(OptBranchProfiling, true)                                                  \
     V(EscapeAnalysis, false)                                                     \
+    V(FloatArrayAliasAnalysis, false)                                            \
+    V(BackendTargetInfo, false)                                                  \
     V(InductionVariableAnalysis, false)                                          \
     V(VerifierPass, true)                                                        \
     V(MergePoly, true)                                                           \

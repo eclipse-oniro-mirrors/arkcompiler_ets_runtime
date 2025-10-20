@@ -177,7 +177,7 @@ bool JitPassManager::Compile(JSHandle<ProfileTypeInfo> &profileTypeInfo,
 #endif
 
     gen.SetCurrentCompileFileName(jsPandaFile->GetNormalizedFileDesc());
-    lOptions_ = new LOptions(optLevel_, FPFlag::RESERVE_FP, relocMode_);
+    lOptions_ = new LOptions(optLevel_, FPFlag::RESERVE_FP, relocMode_, passOptions_->EnableBackendTargetInfo());
     cmpDriver_ = new JitCompilationDriver(profilerDecoder_,
                                           collector_,
                                           &gen,
@@ -333,7 +333,7 @@ bool PassManager::Compile(JSPandaFile *jsPandaFile, const std::string &fileName,
         LOG_COMPILER(ERROR) << "The input panda file [" << fileName
                             << "] of AOT Compiler is debuggable version, do not use for performance test!";
     }
-    LOptions lOptions(optLevel_, FPFlag::RESERVE_FP, relocMode_);
+    LOptions lOptions(optLevel_, FPFlag::RESERVE_FP, relocMode_, passOptions_->EnableBackendTargetInfo());
     CompilationDriver cmpDriver(profilerDecoder_,
                                 &collector,
                                 &gen,

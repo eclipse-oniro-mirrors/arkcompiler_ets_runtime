@@ -253,6 +253,8 @@ enum CommandValues {
     OPTION_COMPILER_CHECK_PGO_VERSION,
     OPTION_COMPILER_OPT_ESCAPE_ANALYSIS,
     OPTION_COMPILER_TRACE_ESCAPE_ANALYSIS,
+    OPTION_COMPILER_OPT_FLOAT_ARRAY_ALIAS_ANALYSIS,
+    OPTION_COMPILER_ENABLE_BACKEND_TARGET_INFO,
     OPTION_ENABLE_JITFORT,
     OPTION_CODESIGN_DISABLE,
     OPTION_ENABLE_ASYNC_COPYTOFORT,
@@ -2507,6 +2509,26 @@ public:
         return traceEscapeAnalysis_;
     }
 
+    void SetEnableFloatArrayAliasAnalysis(bool value)
+    {
+        enableFloatArrayAliasAnalysis_ = value;
+    }
+
+    bool IsEnableFloatArrayAliasAnalysis() const
+    {
+        return enableFloatArrayAliasAnalysis_;
+    }
+
+    void SetEnableBackendTargetInfo(bool value)
+    {
+        enableBackendTargetInfo_ = value;
+    }
+
+    bool IsEnableBackendTargetInfo() const
+    {
+        return enableBackendTargetInfo_;
+    }
+
     void SetEnableInductionVariableAnalysis(bool value)
     {
         enableInductionVariableAnalysis_ = value;
@@ -3252,6 +3274,8 @@ private:
     arg_list_t compileCodegenOption_ {{""}};
     bool enableEscapeAnalysis_ {false};
     bool traceEscapeAnalysis_ {false};
+    bool enableFloatArrayAliasAnalysis_ {false};
+    bool enableBackendTargetInfo_ {false};
     bool enableInductionVariableAnalysis_ {false};
     bool traceInductionVariableAnalysis_ {false};
     bool enableMemoryAnalysis_ {true};

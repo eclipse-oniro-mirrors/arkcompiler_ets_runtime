@@ -95,6 +95,8 @@ struct CompilationOptions {
     bool isEnableLoweringBuiltin_ {true};
     bool isEnableOptBranchProfiling_ {true};
     bool isEnableEscapeAnalysis_ {false};
+    bool isEnableFloatArrayAliasAnalysis_ {false};
+    bool isEnableBackendTargetInfo_ {false};
     bool isEnableInductionVariableAnalysis_ {false};
     bool isEnableVerifierPass_ {true};
     bool isEnableBaselinePgo_ {false};

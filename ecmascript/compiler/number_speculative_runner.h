@@ -25,7 +25,8 @@ namespace panda::ecmascript::kungfu {
 class NumberSpeculativeRunner {
 public:
     NumberSpeculativeRunner(Circuit *circuit, CompilationConfig* cmpCfg, bool enableLog,
-                            bool enableArrayBoundsCheckElimination, const std::string& name, Chunk* chunk)
+                            bool enableArrayBoundsCheckElimination,
+                            const std::string& name, Chunk* chunk)
         : circuit_(circuit), cmpCfg_(cmpCfg), acc_(circuit), enableLog_(enableLog),
           enableArrayBoundsCheckElimination_(enableArrayBoundsCheckElimination), methodName_(name),
           chunk_(chunk), typeInfos_(chunk), rangeInfos_(chunk) {}

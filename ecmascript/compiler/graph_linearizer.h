@@ -528,6 +528,7 @@ private:
     friend class LoopInfoBuilder;
     friend class StateSplitLinearizer;
     friend class InductionVariableAnalysis;
+    friend class InductionVariableRangeAnalysis;
 #ifdef CONTROLFLOW_OPTIMIZATION
     friend class ControlFlowOptimization;
     friend class DominanceFrontiersGenerator;

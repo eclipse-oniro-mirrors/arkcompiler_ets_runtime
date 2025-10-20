@@ -155,6 +155,14 @@ bool LLVMAssembler::BuildMCJITEngine()
 
 void LLVMAssembler::BuildAndRunPasses()
 {
+    if (enableBackendTargetInfo_) {
+        if (LLVMRunPassesWithTargetInfo(module_, options_.OptLevel) != 0) {
+            LOG_COMPILER(FATAL) << "run LLVM passes with target info failed";
+            return;
+        }
+        return;
+    }
+
     LLVMPassManagerBuilderRef pmBuilder = LLVMPassManagerBuilderCreate();
     LLVMPassManagerBuilderSetOptLevel(pmBuilder, options_.OptLevel); // using O3 optimization level
     LLVMPassManagerBuilderSetSizeLevel(pmBuilder, 0);
@@ -213,6 +221,7 @@ void LLVMAssembler::BuildAndRunPassesFastMode()
 LLVMAssembler::LLVMAssembler(LLVMModule *lm, CodeInfo::CodeSpaceOnDemand &codeSpaceOnDemand, LOptions option,
                              bool isStubCompiler)
     : Assembler(codeSpaceOnDemand, isStubCompiler),
+      enableBackendTargetInfo_(option.enableBackendTargetInfo != 0),
       llvmModule_(lm),
       module_(llvmModule_->GetModule()),
       listener_(this)

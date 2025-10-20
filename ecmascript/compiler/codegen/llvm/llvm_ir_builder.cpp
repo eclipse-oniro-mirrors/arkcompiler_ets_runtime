@@ -15,6 +15,8 @@
 
 #include "ecmascript/compiler/codegen/llvm/llvm_ir_builder.h"
 
+#include <algorithm>
+#include <vector>
 
 #include "ecmascript/deoptimizer/deoptimizer.h"
 
@@ -97,6 +99,9 @@ LLVMIRBuilder::LLVMIRBuilder(const std::vector<std::vector<GateRef>> *schedule, 
         LLVMCreateStringAttribute(context_, attrName, strlen(attrName), attrValue, strlen(attrValue)));
 #ifdef ENABLE_CMC_IR_FIX_REGISTER
     targetBuilder_->SetTargetFeature(context_, function_);
+#endif
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    CreateNoAliasMetadata();
 #endif
 }
 
@@ -1750,6 +1755,21 @@ void LLVMIRBuilder::VisitLoad(GateRef gate, GateRef base)
             break;
         }
     }
+
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    GateId id = acc_.GetId(gate);
+    auto metadataIter = noaliasGateMetadata_.find(id);
+    if (metadataIter != noaliasGateMetadata_.end()) {
+        const std::vector<LLVMMetadataRef> &scopesForNoAlias = metadataIter->second;
+        LLVMMetadataRef noAliasList = LLVMMDNodeInContext2(
+            context_, const_cast<LLVMMetadataRef *>(scopesForNoAlias.data()), scopesForNoAlias.size());
+        LLVMValueRef noAliasAsValue = LLVMMetadataAsValue(context_, noAliasList);
+        const char* noaliasStr = "noalias";
+        size_t noaliasLen = strlen(noaliasStr);
+        LLVMSetMetadata(result, LLVMGetMDKindIDInContext(context_, noaliasStr, noaliasLen), noAliasAsValue);
+    }
+#endif
+
     Bind(gate, result);
 
     if (IsLogEnabled()) {
@@ -1800,6 +1820,21 @@ void LLVMIRBuilder::VisitStore(GateRef gate, GateRef base, GateRef value)
             break;
         }
     }
+
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    GateId id = acc_.GetId(gate);
+    auto metadataIter = noaliasGateMetadata_.find(id);
+    if (metadataIter != noaliasGateMetadata_.end()) {
+        const std::vector<LLVMMetadataRef> &scopesForAliasScope = metadataIter->second;
+        LLVMMetadataRef aliasScopeList = LLVMMDNodeInContext2(
+            context_, const_cast<LLVMMetadataRef *>(scopesForAliasScope.data()), scopesForAliasScope.size());
+        LLVMValueRef aliasScopeAsValue = LLVMMetadataAsValue(context_, aliasScopeList);
+        const char* aliasScopeStr = "alias.scope";
+        size_t aliasScopeStrLen = strlen(aliasScopeStr);
+        LLVMSetMetadata(result, LLVMGetMDKindIDInContext(context_, aliasScopeStr, aliasScopeStrLen), aliasScopeAsValue);
+    }
+#endif
+
     Bind(gate, result);
 
     if (IsLogEnabled()) {
@@ -3197,6 +3232,54 @@ void LLVMIRBuilder::VisitDeoptCheck(GateRef gate)
     Bind(gate, runtimeCall);
 }
 
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+void LLVMIRBuilder::CreateNoAliasMetadata()
+{
+    auto makeLogInfo = [](GateId storeKey, const std::vector<GateId> &partners) {
+        std::string logInfo = "gate " + std::to_string(storeKey) + " does not alias with: ";
+        for (size_t idx = 0; idx < partners.size(); idx++) {
+            logInfo += std::to_string(partners[idx]);
+            if (idx + 1 < partners.size()) {
+                logInfo += ", ";
+            }
+        }
+        return logInfo;
+    };
+
+    const auto &noAliasPairs = circuit_->GetAllNoAliasGatePairs();
+    std::vector<GateId> storeKeys = circuit_->GetAllNoAliasStoreKeys();
+    for (GateId storeKey : storeKeys) {
+        if (noaliasGateMetadata_.find(storeKey) != noaliasGateMetadata_.end()) {
+            continue;
+        }
+
+        std::string domainNameStr = "ark_custom_no_alias_scopes_domain_" + std::to_string(storeKey);
+        LLVMMetadataRef domainName = LLVMMDStringInContext2(context_, domainNameStr.c_str(), domainNameStr.length());
+        LLVMMetadataRef domainOperands[] = {domainName};
+        LLVMMetadataRef domain = LLVMMDNodeInContext2(context_, domainOperands, 1);
+
+        std::string scopeNameStr = "scope_gid_" + std::to_string(storeKey);
+        LLVMMetadataRef scopeName = LLVMMDStringInContext2(context_, scopeNameStr.c_str(), scopeNameStr.length());
+        LLVMMetadataRef scopeOperands[] = {scopeName, domain};
+        LLVMMetadataRef scope = LLVMMDNodeInContext2(context_, scopeOperands, 2);
+        noaliasGateMetadata_[storeKey].push_back(scope);
+
+        std::vector<GateId> partners;
+        auto range = noAliasPairs.equal_range(storeKey);
+        for (auto it = range.first; it != range.second; ++it) {
+            partners.push_back(it->second);
+        }
+        std::sort(partners.begin(), partners.end());
+        for (GateId partner : partners) {
+            noaliasGateMetadata_[partner].push_back(scope);
+        }
+
+        if (IsLogEnabled() && !partners.empty()) {
+            LOG_COMPILER(INFO) << makeLogInfo(storeKey, partners);
+        }
+    }
+}
+#endif
 
 LLVMModule::LLVMModule(NativeAreaAllocator *allocator, const std::string &name, bool logDbg, const std::string &triple,
                        bool isLLDBMergeTsAbc, bool lldbDebug, const std::string &debugObjectFileName)
