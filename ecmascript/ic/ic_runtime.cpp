@@ -25,8 +25,16 @@
 #include "ecmascript/js_hclass.h"
 #include "ecmascript/js_primitive_ref.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/js_handle.h"
+#include "ecmascript/js_object.h"
+#include "ecmascript/object_fast_operator-inl.h"
+#endif
 #include "ecmascript/shared_objects/concurrent_api_scope.h"
 #include "ecmascript/shared_objects/js_shared_array.h"
+#if ECMASCRIPT_ENABLE_TRACE_IC
+#include "ecmascript/dfx/stackinfo/js_stackinfo.h"
+#endif
 
 namespace panda::ecmascript {
 
@@ -398,18 +406,126 @@ JSTaggedValue LoadICRuntime::LoadTypedArrayValueMiss(JSHandle<JSTaggedValue> rec
     }
 }
 
+JSTaggedValue StoreICRuntime::StoreMissNotJSObject(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                                                   JSHandle<JSTaggedValue> value)
+{
+    nexus_.SetAsMega();
+    JSTaggedValue::SetProperty(GetThread(), receiver, key, value, true);
+    RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
+    return JSTaggedValue::Undefined();
+}
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+bool StoreICRuntime::TryStore(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                              JSHandle<JSTaggedValue> value, ObjectOperator &op, bool isOwn,
+                              bool isDefPropByName, bool *isAccessor, bool defineSemantics)
+#else
+bool StoreICRuntime::TryStore(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> value,
+                              ObjectOperator &op, bool isOwn, bool isDefPropByName, bool *isAccessor)
+#endif
+{
+    bool success = false;
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    if (isOwn && (!isDefPropByName || defineSemantics)) {
+#else
+    if (isOwn && !isDefPropByName) {
+#endif
+        bool enumerable = !(receiver->IsClassPrototype() || receiver->IsClassConstructor());
+        PropertyDescriptor desc(thread_, value, true, enumerable, true);
+        success = JSObject::DefineOwnProperty(thread_, &op, desc);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        if (!success && defineSemantics) {
+            success = JSObject::CreateDataProperty(thread_, JSHandle<JSObject>(receiver), key, value);
+        }
+#endif
+    } else {
+        success = JSObject::SetPropertyForData(&op, value, isAccessor);
+    }
+    return success;
+}
+
+JSTaggedValue StoreICRuntime::StoreMissJSSharedArray(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                                                     JSHandle<JSTaggedValue> value)
+{
+    bool success = JSSharedArray::SetProperty(thread_, receiver, key, value, true, SCheckMode::CHECK);
+    if (thread_->HasPendingException() || !success) {
+        nexus_.SetAsMega();
+        return JSTaggedValue::Exception();
+    }
+    if (!GetThread()->GetEcmaVM()->ICEnabled()) {
+        nexus_.SetAsMega();
+        return JSTaggedValue::Undefined();
+    }
+    if (nexus_.GetICState() == ProfileTypeInfoNexus::ICState::MEGA) {
+        return JSTaggedValue::Undefined();
+    }
+    if (GetICKind() != ICKind::StoreIC) {
+        nexus_.SetAsMega();
+        return JSTaggedValue::Undefined();
+    }
+    ObjectOperator op(GetThread(), receiver, key);
+    if (!op.IsFastMode() || !op.IsElement() || !op.IsFound()) {
+        nexus_.SetAsMega();
+        return JSTaggedValue::Undefined();
+    }
+    // Build the S_ELEMENT handler without the generic StoreProperty path.
+    uint64_t handler = 0;
+    JSHandle<JSTaggedValue> handlerValue = StoreHandler::StoreElement(thread_, receiver, handler);
+    nexus_.AddElementHandler(receiverHClass_, handlerValue);
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue StoreICRuntime::StoreMissICDisable(ObjectOperator *op, JSHandle<JSTaggedValue> value,
+                                                 bool success, bool isAccessor)
+{
+    nexus_.SetAsMega();
+    if (!success) {
+        return JSTaggedValue::Exception();
+    }
+    if (isAccessor) {
+        return HandleAccesor(op, value);
+    }
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue StoreICRuntime::StoreMissUpdateGlobalRecord(JSTaggedValue box, JSHandle<JSTaggedValue> key,
+                                                          JSHandle<JSTaggedValue> value)
+{
+    ASSERT(box.IsPropertyBox());
+    SlowRuntimeStub::TryUpdateGlobalRecord(thread_, key.GetTaggedValue(), value.GetTaggedValue());
+    RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
+    if (nexus_.GetICState() != ProfileTypeInfoNexus::ICState::MEGA) {
+        nexus_.AddGlobalRecordHandler(JSHandle<JSTaggedValue>(thread_, box));
+    }
+    return JSTaggedValue::Undefined();
+}
+
+void StoreICRuntime::StoreMissUpdateIC(ObjectOperator &op, JSHandle<JSTaggedValue> receiver,
+                                       JSHandle<JSTaggedValue> key, JSHandle<JSTaggedValue> value,
+                                       bool success)
+{
+    TraceIC(GetThread(), receiver, key);
+    if (success) {
+        UpdateStoreHandler(op, key, receiver);
+    }
+    nexus_.SetAsMegaIfUndefined();
+}
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+JSTaggedValue StoreICRuntime::StoreMiss(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                                        JSHandle<JSTaggedValue> value, bool isOwn, bool isDefPropByName,
+                                        bool defineSemantics)
+#else
 JSTaggedValue StoreICRuntime::StoreMiss(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
                                         JSHandle<JSTaggedValue> value, bool isOwn, bool isDefPropByName)
+#endif
 {
     ICKind kind = GetICKind();
     if (IsValueIC(kind)) {
         key = JSTaggedValue::ToPropertyKey(GetThread(), key);
     }
     if (!receiver->IsJSObject() || receiver->HasOrdinaryGet()) {
-        nexus_.SetAsMega();
-        JSTaggedValue::SetProperty(GetThread(), receiver, key, value, true);
-        RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
-        return JSTaggedValue::Undefined();
+        return StoreMissNotJSObject(receiver, key, value);
     }
     if (receiver->IsTypedArray() || receiver->IsSharedTypedArray()) {
         return StoreTypedArrayValueMiss(receiver, key, value);
@@ -419,13 +535,7 @@ JSTaggedValue StoreICRuntime::StoreMiss(JSHandle<JSTaggedValue> receiver, JSHand
     if (kind == ICKind::NamedGlobalStoreIC || kind == ICKind::NamedGlobalTryStoreIC) {
         JSTaggedValue box = SlowRuntimeStub::LdGlobalRecord(thread_, key.GetTaggedValue());
         if (!box.IsUndefined()) {
-            ASSERT(box.IsPropertyBox());
-            SlowRuntimeStub::TryUpdateGlobalRecord(thread_, key.GetTaggedValue(), value.GetTaggedValue());
-            RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
-            if (nexus_.GetICState() != ProfileTypeInfoNexus::ICState::MEGA) {
-                nexus_.AddGlobalRecordHandler(JSHandle<JSTaggedValue>(thread_, box));
-            }
-            return JSTaggedValue::Undefined();
+            return StoreMissUpdateGlobalRecord(box, key, value);
         }
     }
     UpdateReceiverHClass(JSHandle<JSTaggedValue>(GetThread(), JSHandle<JSObject>::Cast(receiver)->GetClass()));
@@ -434,32 +544,7 @@ JSTaggedValue StoreICRuntime::StoreMiss(JSHandle<JSTaggedValue> receiver, JSHand
     // in-bounds fast element store, distill a clean S_ELEMENT handler whose hit path re-reads elements/length
     // every time and conservatively fast-paths only trivially-shareable values.
     if (receiver->IsJSSharedArray()) {
-        bool success = JSSharedArray::SetProperty(thread_, receiver, key, value, true, SCheckMode::CHECK);
-        if (thread_->HasPendingException() || !success) {
-            nexus_.SetAsMega();
-            return JSTaggedValue::Exception();
-        }
-        if (!GetThread()->GetEcmaVM()->ICEnabled()) {
-            nexus_.SetAsMega();
-            return JSTaggedValue::Undefined();
-        }
-        if (nexus_.GetICState() == ProfileTypeInfoNexus::ICState::MEGA) {
-            return JSTaggedValue::Undefined();
-        }
-        if (kind != ICKind::StoreIC) {
-            nexus_.SetAsMega();
-            return JSTaggedValue::Undefined();
-        }
-        ObjectOperator op(GetThread(), receiver, key);
-        if (!op.IsFastMode() || !op.IsElement() || !op.IsFound()) {
-            nexus_.SetAsMega();
-            return JSTaggedValue::Undefined();
-        }
-        // Build the S_ELEMENT handler directly instead of going through UpdateStoreHandler/StoreProperty.
-        uint64_t handler = 0;
-        JSHandle<JSTaggedValue> handlerValue = StoreHandler::StoreElement(thread_, receiver, handler);
-        nexus_.AddElementHandler(receiverHClass_, handlerValue);
-        return JSTaggedValue::Undefined();
+        return StoreMissJSSharedArray(receiver, key, value);
     }
     if (key->IsJSFunction()) { // key is a private setter
         return CallPrivateSetter(receiver, key, value);
@@ -478,36 +563,22 @@ JSTaggedValue StoreICRuntime::StoreMiss(JSHandle<JSTaggedValue> receiver, JSHand
         }
     }
 
-    bool success = false;
     // If op is Accessor, it may change the properties of receiver or receiver's proto,
     // causing IC compute errors, so move SetPropertyForAccessor to be executed after UpdateStoreHandler.
     bool isAccessor = false;
-    if (isOwn && !isDefPropByName) {
-        bool enumerable = !(receiver->IsClassPrototype() || receiver->IsClassConstructor());
-        PropertyDescriptor desc(thread_, value, true, enumerable, true);
-        success = JSObject::DefineOwnProperty(thread_, &op, desc);
-    } else {
-        success = JSObject::SetPropertyForData(&op, value, &isAccessor);
-    }
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    bool success = TryStore(receiver, key, value, op, isOwn, isDefPropByName, &isAccessor, defineSemantics);
+#else
+    bool success = TryStore(receiver, value, op, isOwn, isDefPropByName, &isAccessor);
+#endif
     RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
 
     // IC Disable
     if (!GetThread()->GetEcmaVM()->ICEnabled() || !op.IsFastMode()) {
-        nexus_.SetAsMega();
-        if (!success) {
-            return JSTaggedValue::Exception();
-        }
-        if (isAccessor) {
-            return HandleAccesor(&op, value);
-        }
-        return JSTaggedValue::Undefined();
+        return StoreMissICDisable(&op, value, success, isAccessor);
     }
 
-    TraceIC(GetThread(), receiver, key);
-    if (success) {
-        UpdateStoreHandler(op, key, receiver);
-    }
-    nexus_.SetAsMegaIfUndefined();
+    StoreMissUpdateIC(op, receiver, key, value, success);
     if (isAccessor) {
         return HandleAccesor(&op, value);
     }

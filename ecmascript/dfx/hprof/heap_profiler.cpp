@@ -21,6 +21,11 @@
 #include "ecmascript/dfx/hprof/shared_heap_profiler.h"
 
 #include "ecmascript/checkpoint/thread_state_transition.h"
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/dfx/hprof/heap_profiler_interface.h"
+#include "ecmascript/mem/assert_scope.h"
+#include "ecmascript/platform/mutex.h"
+#endif
 #include "ecmascript/dfx/hprof/heap_snapshot.h"
 #include "ecmascript/dfx/hprof/rawheap_dump.h"
 #include "ecmascript/mem/heap-inl.h"
@@ -944,6 +949,36 @@ bool HeapProfiler::StartHeapSampling(uint64_t samplingInterval, int stackDepth)
                                                    samplingInterval, stackDepth);
     return true;
 }
+
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+void HeapProfiler::UpdateObjectAllocationStatistics(size_t size)
+{
+    LockHolder lock(mutex_);
+    if (!isProfiling_) {
+        return;
+    }
+    totalAllocCount_ ++;
+    totalAllocSize_ += size;
+}
+
+size_t HeapProfiler::GetTotalHeapAllocationCount()
+{
+    LockHolder lock(mutex_);
+    if (!isProfiling_) {
+        return 0;
+    }
+    return totalAllocCount_;
+}
+
+size_t HeapProfiler::GetTotalHeapAllocationSize()
+{
+    LockHolder lock(mutex_);
+    if (!isProfiling_) {
+        return 0;
+    }
+    return totalAllocSize_;
+}
+#endif
 
 void HeapProfiler::StopHeapSampling()
 {

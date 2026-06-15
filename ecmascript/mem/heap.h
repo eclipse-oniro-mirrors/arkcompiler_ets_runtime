@@ -1617,6 +1617,7 @@ public:
     inline TaggedObject *AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t size,
                                                    MachineCodeDesc *desc = nullptr);
     inline TaggedObject *AllocateHugeMachineCodeObject(size_t size, MachineCodeDesc *desc = nullptr);
+    inline TaggedObject *AllocateMachineCodeObjectJitFortDisable(JSHandle<JSHClass> hclass, size_t size);
     // Snapshot
     inline uintptr_t AllocateSnapshotSpace(size_t size);
     // SlotSpace

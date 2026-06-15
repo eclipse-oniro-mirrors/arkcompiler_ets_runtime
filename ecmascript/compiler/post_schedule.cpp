@@ -251,6 +251,23 @@ void PostSchedule::ReplaceBBState(ControlFlowGraph &cfg, size_t bbIdx, std::vect
     }
 }
 
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+MemSpaceType PostSchedule::GetMemSpaceType(int64_t flag)
+{
+    switch (flag) {
+        case RegionSpaceFlag::IN_YOUNG_SPACE:
+            return MemSpaceType::SEMI_SPACE;
+        case RegionSpaceFlag::IN_SHARED_OLD_SPACE:
+            return MemSpaceType::SHARED_OLD_SPACE;
+        case RegionSpaceFlag::IN_SHARED_NON_MOVABLE:
+            return MemSpaceType::SHARED_NON_MOVABLE;
+        default:
+            LOG_ECMA(FATAL) << "this branch is unreachable";
+            UNREACHABLE();
+    }
+}
+#endif
+
 void PostSchedule::LoweringHeapAllocAndPrepareScheduleGate(GateRef gate,
                                                            std::vector<GateRef> &currentBBGates,
                                                            std::vector<GateRef> &successBBGates,
@@ -322,6 +339,21 @@ void PostSchedule::LoweringHeapAllocAndPrepareScheduleGate(GateRef gate,
     builder_.Bind(&success);
     {
         GateRef ifFalse = builder_.GetState();
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        const CallSignature *cs = RuntimeStubCSigns::Get(RTSTUB_ID(CallRuntime));
+        GateRef taggedIntMask = circuit_->GetConstantGateWithoutCache(
+            MachineType::I64, JSTaggedValue::TAG_INT, GateType::NJSValue());
+        GateRef taggedSize = builder_.Int64Or(size, taggedIntMask);
+        GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, RTSTUB_ID(HeapAllocProfile),
+                                                               GateType::NJSValue());
+        auto mtype = GetMemSpaceType(flag);
+        GateRef taggedMemType = builder_.ToTaggedInt(builder_.Int64(mtype));
+        std::vector<GateRef> args { taggedSize, taggedMemType };
+        GateRef reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+        args.push_back(reseverdFrameState);
+        GateRef call = builder_.Call(cs, glue, target, builder_.GetDepend(),
+                                     args, Circuit::NullGate(), "Heap alloc profile");
+#endif
         GateRef addr = builder_.PtrAdd(topAddress, addrOffset);
         builder_.StoreWithoutBarrier(VariableType::NATIVE_POINTER(), addr, newTop);
         GateRef store = builder_.GetDepend();
@@ -332,6 +364,14 @@ void PostSchedule::LoweringHeapAllocAndPrepareScheduleGate(GateRef gate,
             PrepareToScheduleNewGate(ordinaryBlock, successBBGates);
             PrepareToScheduleNewGate(store, successBBGates);
             PrepareToScheduleNewGate(addr, successBBGates);
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+            PrepareToScheduleNewGate(call, successBBGates);
+            PrepareToScheduleNewGate(target, successBBGates);
+            PrepareToScheduleNewGate(taggedSize, successBBGates);
+            PrepareToScheduleNewGate(taggedMemType, successBBGates);
+            PrepareToScheduleNewGate(reseverdFrameState, successBBGates);
+            PrepareToScheduleNewGate(taggedIntMask, successBBGates);
+#endif
             PrepareToScheduleNewGate(ifFalse, successBBGates);
         }
     }

@@ -138,6 +138,11 @@ public:
                           std::function<void(uint8_t)> callback = [] (uint8_t) {}) override;
     void DumpHeapSnapshotForOOM(const DumpSnapShotOption &dumpOption, bool fromSharedGC = false) override;
     void AddSnapshot(HeapSnapshot *snapshot);
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    size_t GetTotalHeapAllocationCount() override;
+    size_t GetTotalHeapAllocationSize() override;
+    void UpdateObjectAllocationStatistics(size_t size) override;
+#endif
 
     bool StartHeapTracking(double timeInterval, bool isVmMode = true, Stream *stream = nullptr,
                            bool traceAllocation = false, bool newThread = true) override;
@@ -245,6 +250,10 @@ private:
     std::map<uintptr_t, std::string> handleBackTrace_;
     int32_t leakStackTraceFd_ {-1};
     uint32_t moveEventCbId_ {0};
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    size_t totalAllocSize_ {0};
+    size_t totalAllocCount_ {0};
+#endif
     pid_t appPid_ {0};
     long appTid_ {0};
 

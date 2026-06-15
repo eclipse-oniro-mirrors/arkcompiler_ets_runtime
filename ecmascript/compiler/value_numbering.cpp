@@ -142,8 +142,20 @@ size_t ValueNumbering::HashCode(GateRef gate)
 // Gates are considered replaceable only when their values are identical
 bool ValueNumbering::CheckReplacement(GateRef lhs, GateRef rhs)
 {
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    auto lhsOp = acc_.GetOpCode(lhs);
+    auto rhsOp = acc_.GetOpCode(rhs);
+    if (lhsOp != rhsOp)
+        return false;
+
+    // merge frame values with same inputs leads to wrong object materilization
+    // in escape analysis
+    if (enableEscapeAnalysis_ && lhsOp == OpCode::FRAME_VALUES)
+        return false;
+#else
     if (acc_.GetOpCode(lhs) != acc_.GetOpCode(rhs))
         return false;
+#endif
 
     size_t valueCount1 = acc_.GetNumIns(lhs);
     size_t valueCount2 = acc_.GetNumIns(rhs);

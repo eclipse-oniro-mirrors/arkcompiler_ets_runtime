@@ -45,8 +45,14 @@ public:
     GateRef DeprecatedLoadObjByName(GateRef glue, GateRef receiver, GateRef propKey);
     GateRef StoreObjByName(GateRef glue, GateRef receiver, GateRef prop, const StringIdInfo &info, GateRef value,
         GateRef profileTypeInfo, GateRef slotId, ProfileOperation callback = ProfileOperation());
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    GateRef StOwnICByName(GateRef glue, GateRef receiver, GateRef prop, const StringIdInfo &info, GateRef value,
+        GateRef profileTypeInfo, GateRef slotId, ProfileOperation callback = ProfileOperation(),
+        bool isDefineField = false);
+#else
     GateRef StOwnICByName(GateRef glue, GateRef receiver, GateRef prop, const StringIdInfo &info, GateRef value,
         GateRef profileTypeInfo, GateRef slotId, ProfileOperation callback = ProfileOperation());
+#endif
     GateRef StoreObjByNameWithMega(GateRef glue, GateRef receiver, GateRef value, GateRef megaStubCache,
                                    GateRef propKey, GateRef jsFunc, GateRef slotId,
                                    ProfileOperation callback = ProfileOperation());

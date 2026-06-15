@@ -63,7 +63,9 @@ void JitPassManager::RunLitePasses(PassRunner<PassData>& pipeline)
         pipeline.RunPass<ValueNumberingPass>();
     }
     pipeline.RunPass<StateSplitLinearizerPass>();
+#ifdef ENABLE_OBJECT_MATERIALIZATION
     pipeline.RunPass<EscapeAnalysisPass>();
+#endif
     pipeline.RunPass<NTypeHCRLoweringPass>();
     pipeline.RunPass<TypeHCRLoweringPass>();
     pipeline.RunPass<LaterEliminationPass>();
@@ -110,7 +112,9 @@ void JitPassManager::RunFullPasses(PassRunner<PassData>& pipeline)
         pipeline.RunPass<ValueNumberingPass>();
     }
     pipeline.RunPass<StateSplitLinearizerPass>();
+#ifdef ENABLE_OBJECT_MATERIALIZATION
     pipeline.RunPass<EscapeAnalysisPass>();
+#endif
     pipeline.RunPass<StringOptimizationPass>();
     pipeline.RunPass<NTypeHCRLoweringPass>();
     pipeline.RunPass<TypeHCRLoweringPass>();
@@ -413,7 +417,9 @@ bool PassManager::Compile(JSPandaFile *jsPandaFile, const std::string &fileName,
 #endif
         pipeline.RunPass<ValueNumberingPass>();
         pipeline.RunPass<StateSplitLinearizerPass>();
+#ifdef ENABLE_OBJECT_MATERIALIZATION
         pipeline.RunPass<EscapeAnalysisPass>();
+#endif
         pipeline.RunPass<StringOptimizationPass>();
         pipeline.RunPass<NTypeHCRLoweringPass>();
         pipeline.RunPass<TypeHCRLoweringPass>();

@@ -148,6 +148,9 @@ private:
         bool needConstantTable = false;
         maple::litecg::PregIdx constTable = 0;
     } constantTableInfo;
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    static size_t deoptId_;
+#endif
 
 #define DECLAREVISITLOWEROPCODE(name, signature) void Visit##name signature;
     OPCODES(DECLAREVISITLOWEROPCODE)
@@ -242,6 +245,19 @@ private:
     void AddDerivedrefGate(GateRef gate, maple::litecg::Expr result);
     maple::litecg::Expr GetDerivedrefExpr(GateRef gate);
     DeoptBBInfo &GetOrCreateDeoptBBInfo(GateRef gate);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    void SaveDeoptVregInfo(std::unordered_map<int, maple::litecg::LiteCGValue> &deoptBundleInfo, maple::litecg::BB &bb,
+                           int32_t index, size_t curDepth, size_t shift, maple::litecg::Expr value);
+    size_t SaveMaterilizedObject(maple::litecg::BB &b, std::queue<std::pair<GateRef, int32_t>> &q,
+                                 std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                 std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                 std::unordered_map<int, maple::litecg::LiteCGValue> &values, size_t &index,
+                                 size_t curDepth, size_t shift);
+    void SaveDupMaterilizedObject(maple::litecg::BB &b, std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                  const std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                  std::unordered_map<int, maple::litecg::LiteCGValue> &values,
+                                  size_t &index, size_t curDepth, size_t shift);
+#endif
 };
 }  // namespace panda::ecmascript::kungfu
 #endif  // ECMASCRIPT_COMPILER_LITECG_IR_BUILDER_H

@@ -104,6 +104,11 @@ public:
     virtual bool StartHeapSampling(uint64_t samplingInterval, int stackDepth = 128) = 0;
     virtual void StopHeapSampling() = 0;
     virtual const struct SamplingInfo *GetAllocationProfile() = 0;
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    virtual size_t GetTotalHeapAllocationCount() = 0;
+    virtual size_t GetTotalHeapAllocationSize() = 0;
+    virtual void UpdateObjectAllocationStatistics(size_t size) = 0;
+#endif
 
     virtual std::unordered_map<uintptr_t, uint64_t> GetHandleNodeIdMap() = 0;
 

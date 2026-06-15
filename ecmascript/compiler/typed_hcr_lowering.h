@@ -165,6 +165,9 @@ private:
     void LowerLoadBuiltinObject(GateRef gate);
     void LowerTypedCreateObjWithBuffer(GateRef gate, GateRef glue);
     void LowerNumberToString(GateRef gate, GateRef glue);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    void LowerGetObjHClass(GateRef gate, GateRef glue);
+#endif
 
     enum class ArrayState : uint8_t {
         PACKED = 0,

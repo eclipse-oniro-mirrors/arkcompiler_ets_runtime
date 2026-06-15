@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/mem/heap.h"
+#endif
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
@@ -2551,7 +2554,12 @@ void BaseHeap::OnAllocateEvent([[maybe_unused]] EcmaVM *ecmaVm, [[maybe_unused]]
     HeapProfilerInterface *profiler = ecmaVm->GetHeapProfile();
     if (profiler != nullptr) {
         base::BlockHookScope blockScope;
-        profiler->AllocationEvent(address, size);
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        profiler->UpdateObjectAllocationStatistics(size);
+#endif
+        if (address != nullptr) {
+            profiler->AllocationEvent(address, size);
+        }
     }
 #endif
 }

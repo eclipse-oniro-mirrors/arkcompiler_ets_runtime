@@ -16,6 +16,11 @@
 #include "ecmascript/compiler/codegen/llvm/llvm_ir_builder.h"
 
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/compiler/circuit.h"
+#include "ecmascript/compiler/lcr_gate_meta_data.h"
+#include "ecmascript/compiler/type.h"
+#endif
 #include "ecmascript/deoptimizer/deoptimizer.h"
 
 #if defined(__clang__)
@@ -245,7 +250,10 @@ void LLVMIRBuilder::InitializeHandlers()
         OpCode::DEPEND_SELECTOR, OpCode::DEPEND_RELAY,
         OpCode::FRAME_STATE, OpCode::STATE_SPLIT, OpCode::FRAME_ARGS,
         OpCode::LOOP_EXIT_DEPEND, OpCode::LOOP_EXIT,
-        OpCode::START_ALLOCATE, OpCode::FRAME_VALUES
+        OpCode::START_ALLOCATE, OpCode::FRAME_VALUES,
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        OpCode::OBJECT_VALUES, OpCode::DUP_OBJECT_VALUES
+#endif
     };
 }
 
@@ -1436,6 +1444,7 @@ void LLVMIRBuilder::LinkToLLVMCfg(int bbId, const OperandsVector &predecessors)
 
 void LLVMIRBuilder::HandleGoto(GateRef gate)
 {
+    LOG_COMPILER(DEBUG) << "in handleGoto, gate:" << acc_.GetId(gate);
     std::vector<GateRef> outs;
     acc_.GetOutStates(gate, outs);
     int block = instID2bbID_[acc_.GetId(gate)];
@@ -3082,8 +3091,13 @@ LLVMValueRef LLVMIRBuilder::ConvertToTagged(GateRef gate)
             return ConvertFloat64ToTaggedDouble(gate);
         case MachineType::I64:
             break;
+        case MachineType::ARCH:
+            if (!circuit_->IsArch64()) {
+                return ConvertInt32ToTaggedInt(gate);
+            }
+            break;
         default:
-            LOG_COMPILER(FATAL) << "unexpected machineType!";
+            LOG_COMPILER(FATAL) << "gate:" << acc_.GetId(gate) << " unexpected machineType!";
             UNREACHABLE();
             break;
     }
@@ -3106,6 +3120,88 @@ void LLVMIRBuilder::SaveDeoptVregInfoWithI64(std::vector<LLVMValueRef> &values, 
     values.emplace_back(LLVMConstInt(GetInt32T(), encodeIndex, false));
     values.emplace_back(ConvertInt32ToTaggedInt(value));
 }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+void LLVMIRBuilder::SaveDeoptVregInfo(std::vector<LLVMValueRef> &values, int32_t index, size_t curDepth, size_t shift,
+                                      LLVMValueRef value)
+{
+    int32_t encodeIndex = Deoptimizier::EncodeDeoptVregIndex(index, curDepth, shift);
+    values.emplace_back(LLVMConstInt(GetInt32T(), encodeIndex, false));
+    values.emplace_back(value);
+}
+
+void LLVMIRBuilder::SaveDupMaterilizedObject(std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                             const std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                             std::vector<LLVMValueRef> &values, size_t &index,
+                                             size_t curDepth, size_t shift)
+{
+    while (!dupQueue.empty()) {
+        auto [objValues, vregId] = dupQueue.front();
+        dupQueue.pop();
+        ASSERT(acc_.GetOpCode(objValues) == OpCode::DUP_OBJECT_VALUES ||
+               acc_.GetOpCode(objValues) == OpCode::OBJECT_VALUES);
+        auto vidGate = acc_.GetIn(objValues, 0); // 0: vid
+        auto vid = acc_.GetConstantValue(vidGate);
+        auto iter = materializedObjectVregIds.find(vid);
+        ASSERT(iter != materializedObjectVregIds.end());
+        auto targetObjVregId = iter->second;
+        // self vregId
+        SaveDeoptVregInfo(values, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), vregId, false)));
+        // target obj vregId
+        SaveDeoptVregInfo(values, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), targetObjVregId, false)));
+    }
+}
+
+size_t LLVMIRBuilder::deoptId_ = 0;
+
+size_t LLVMIRBuilder::SaveMaterilizedObject(std::queue<std::pair<GateRef, int32_t>> &q,
+                                            std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                            std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                            std::vector<LLVMValueRef> &values,
+                                            size_t &index, size_t curDepth, size_t shift)
+{
+    size_t objCount = 0;
+    while (!q.empty()) {
+        auto [objValues, vregId] = q.front();
+        q.pop();
+        auto vid = acc_.GetConstantValue(acc_.GetIn(objValues, 0));
+        if (acc_.GetOpCode(objValues) == OpCode::DUP_OBJECT_VALUES ||
+            materializedObjectVregIds.count(vid) > 0) {
+            dupQueue.emplace(objValues, vregId);
+            continue;
+        }
+        objCount ++;
+        size_t inCount = acc_.GetNumIns(objValues);
+        // vregId
+        SaveDeoptVregInfo(values, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), vregId, false)));
+        // fieldSize
+        SaveDeoptVregInfo(values, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), inCount - 2, false))); // 2: vid and hclass
+        materializedObjectVregIds.emplace(vid, vregId);
+        // 0: vid, 1: hclass, 2: fields
+        for (size_t i = 1; i < inCount; ++ i, ++ index) {
+            auto objField = acc_.GetIn(objValues, i);
+            if (acc_.IsConstantTaggedValue(objField, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
+                continue;
+            }
+            auto fieldOpCode = acc_.GetOpCode(objField);
+            if (fieldOpCode == OpCode::OBJECT_VALUES) {
+                q.emplace(objField, index);
+                continue;
+            }
+            if (fieldOpCode == OpCode::DUP_OBJECT_VALUES) {
+                dupQueue.emplace(objField, index);
+                continue;
+            }
+            SaveDeoptVregInfo(values, index, curDepth, shift, objField);
+        }
+    }
+    return objCount;
+}
+#endif
 
 void LLVMIRBuilder::GetDeoptBundleInfo(GateRef deoptFrameState, std::vector<LLVMValueRef> &values)
 {
@@ -3138,13 +3234,74 @@ void LLVMIRBuilder::GetDeoptBundleInfo(GateRef deoptFrameState, std::vector<LLVM
         GateRef thisObj = argAcc->GetFrameArgsIn(frameState, FrameArgIdx::THIS_OBJECT);
         GateRef actualArgc = argAcc->GetFrameArgsIn(frameState, FrameArgIdx::ACTUAL_ARGC);
         // vreg
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        std::queue<std::pair<GateRef, int32_t>> objValuesQueue;
+        std::queue<std::pair<GateRef, int32_t>> dupObjQueue;
+        std::unordered_map<size_t, size_t> materializedObjectVregIds;
+#endif
         for (size_t i = 0; i < envIndex; i++) {
             GateRef vregValue = acc_.GetValueIn(frameValues, i);
             if (acc_.IsConstantTaggedValue(vregValue, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
                 continue;
             }
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+            auto opcode = acc_.GetOpCode(vregValue);
+            if (opcode == OpCode::OBJECT_VALUES || opcode == OpCode::DUP_OBJECT_VALUES) {
+                objValuesQueue.emplace(vregValue, i);
+                continue;
+            }
+#endif
             SaveDeoptVregInfo(values, i, curDepth, shift, vregValue);
         }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        LOG_COMPILER(DEBUG) << "in GetDeoptBundleInfo, now deoptId:" << deoptId_;
+        int32_t deoptIdVreg = static_cast<int32_t>(SpecVregIndex::DEOPTID);
+        SaveDeoptVregInfo(values, deoptIdVreg, curDepth, shift,
+                          ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), deoptId_ ++, false)));
+
+        size_t nowIndex = envIndex;
+        size_t objCount = SaveMaterilizedObject(objValuesQueue, dupObjQueue, materializedObjectVregIds,
+                                                values, nowIndex, curDepth, shift);
+        size_t dupStart = nowIndex;
+        size_t dupObjCount = dupObjQueue.size();
+        SaveDupMaterilizedObject(dupObjQueue, materializedObjectVregIds, values, nowIndex, curDepth, shift);
+
+        if (objCount) {
+            // field start vreg
+            int32_t objFieldStartIndex = static_cast<int32_t>(SpecVregIndex::OBJ_START_INDEX);
+            SaveDeoptVregInfo(values, objFieldStartIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), envIndex, false)));
+            // obj count
+            int32_t objCountIndex = static_cast<int32_t>(SpecVregIndex::OBJ_COUNT);
+            SaveDeoptVregInfo(values, objCountIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), objCount, false)));
+        }
+        if (dupObjCount) {
+            // dup obj start vreg
+            int32_t objDupStartIndex = static_cast<int32_t>(SpecVregIndex::OBJ_DUP_START_INDEX);
+            SaveDeoptVregInfo(values, objDupStartIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), dupStart, false)));
+            // obj count
+            int32_t objDupCountIndex = static_cast<int32_t>(SpecVregIndex::OBJ_DUP_COUNT);
+            SaveDeoptVregInfo(values, objDupCountIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(LLVMConstInt(GetInt32T(), dupObjCount, false)));
+        }
+        // env
+        if (!acc_.IsConstantTaggedValue(env, JSTaggedValue::VALUE_OPTIMIZED_OUT) &&
+            acc_.GetOpCode(env) != OpCode::OBJECT_VALUES &&
+            acc_.GetOpCode(env) != OpCode::DUP_OBJECT_VALUES) {
+            int32_t specEnvVregIndex = static_cast<int32_t>(SpecVregIndex::ENV_INDEX);
+            SaveDeoptVregInfo(values, specEnvVregIndex, curDepth, shift, env);
+        }
+        // acc
+        if (!acc_.IsConstantTaggedValue(acc, JSTaggedValue::VALUE_OPTIMIZED_OUT) &&
+            acc_.GetOpCode(acc) != OpCode::OBJECT_VALUES &&
+            acc_.GetOpCode(acc) != OpCode::DUP_OBJECT_VALUES) {
+            int32_t specAccVregIndex = static_cast<int32_t>(SpecVregIndex::ACC_INDEX);
+            SaveDeoptVregInfo(values, specAccVregIndex, curDepth, shift, acc);
+        }
+#else
         // env
         if (!acc_.IsConstantTaggedValue(env, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
             int32_t specEnvVregIndex = static_cast<int32_t>(SpecVregIndex::ENV_INDEX);
@@ -3155,6 +3312,7 @@ void LLVMIRBuilder::GetDeoptBundleInfo(GateRef deoptFrameState, std::vector<LLVM
             int32_t specAccVregIndex = static_cast<int32_t>(SpecVregIndex::ACC_INDEX);
             SaveDeoptVregInfo(values, specAccVregIndex, curDepth, shift, acc);
         }
+#endif
         // pc offset
         int32_t specPcOffsetIndex = static_cast<int32_t>(SpecVregIndex::PC_OFFSET_INDEX);
         int32_t encodeIndex = Deoptimizier::EncodeDeoptVregIndex(specPcOffsetIndex, curDepth, shift);

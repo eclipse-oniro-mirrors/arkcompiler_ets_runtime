@@ -153,8 +153,6 @@ libark_jsoptimizer_sources = [
   "dead_code_elimination.cpp",
   "debug_info.cpp",
   "early_elimination.cpp",
-  "escape_analysis.cpp",
-  "escape_analysis_editor.cpp",
   "file_generators.cpp",
   "frame_states.cpp",
   "gate.cpp",
@@ -258,6 +256,18 @@ if (enable_branch_profile) {
 
 if (enable_controlflow_optimization) {
   libark_jsoptimizer_sources += [ "controlflow_optimization.cpp" ]
+}
+
+if (enable_object_materialization) {
+  libark_jsoptimizer_sources += [
+    "object_materialization_escape_analysis.cpp",
+    "object_materialization_escape_analysis_editor.cpp",
+  ]
+} else {
+  libark_jsoptimizer_sources += [
+    "escape_analysis.cpp",
+    "escape_analysis_editor.cpp",
+  ]
 }
 
 if (ets_runtime_enable_ark_steed) {

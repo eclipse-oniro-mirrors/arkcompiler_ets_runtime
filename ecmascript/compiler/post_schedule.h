@@ -21,6 +21,9 @@
 #include "ecmascript/compiler/compilation_env.h"
 #include "ecmascript/compiler/gate_accessor.h"
 #include "ecmascript/mem/chunk_containers.h"
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/mem/space.h"
+#endif
 
 namespace panda::ecmascript::kungfu {
 class PostSchedule {
@@ -105,6 +108,10 @@ private:
     MemoryAttribute::ShareFlag GetShareKind(panda::ecmascript::kungfu::GateRef gate);
 
     int SelectBarrier(MemoryAttribute::ShareFlag share, const CallSignature*& cs, std::string_view& comment);
+
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    MemSpaceType GetMemSpaceType(int64_t flag);
+#endif
 
     void PrintGraph(const char* title, ControlFlowGraph &cfg);
 

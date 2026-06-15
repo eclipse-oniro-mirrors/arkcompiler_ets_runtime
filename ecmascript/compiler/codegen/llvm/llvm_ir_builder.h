@@ -36,6 +36,13 @@
 #if defined(STUB_FUNCTION_REORDERING)
 #include "ecmascript/compiler/aot_file/stub_file_info.h"
 #endif
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include <utility>
+#include "ecmascript/compiler/code_generator.h"
+#include "llvm-c/Types.h"
+#endif
+
 namespace panda::ecmascript::kungfu {
 class BasicBlock;
 class DebugInfo;
@@ -491,6 +498,20 @@ private:
     void SaveDeoptVregInfoWithI64(std::vector<LLVMValueRef> &values, int32_t index, size_t curDepth, size_t shift,
                            GateRef gate);
     int LookupPredBB(GateRef start, int bbID);
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    void SaveDeoptVregInfo(std::vector<LLVMValueRef> &values, int32_t index, size_t curDepth, size_t shift,
+                           LLVMValueRef value);
+    size_t SaveMaterilizedObject(std::queue<std::pair<GateRef, int32_t>> &q,
+                                  std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                  std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                  std::vector<LLVMValueRef> &values, size_t &index,
+                                  size_t curDepth, size_t shift);
+    void SaveDupMaterilizedObject(std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                  const std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                  std::vector<LLVMValueRef> &values,
+                                  size_t &index, size_t curDepth, size_t shift);
+#endif
     LLVMValueRef GetLValue(const GateRef g)
     {
         return gate2LValue_[g];
@@ -541,6 +562,9 @@ private:
     LLVMTargetBuilder* targetBuilder_ {nullptr};
     static constexpr std::string_view COLD_ATTR = "cold";
     static constexpr std::string_view READONLY_ATTR = "readonly";
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    static size_t deoptId_;
+#endif
 };
 }  // namespace panda::ecmascript::kungfu
 #endif  // ECMASCRIPT_COMPILER_LLVM_IR_BUILDER_H

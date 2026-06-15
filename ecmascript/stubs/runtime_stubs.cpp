@@ -21,6 +21,10 @@
 #include "ecmascript/js_tagged_value.h"
 #include "ecmascript/log_wrapper.h"
 #endif
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/mem/space.h"
+#include "ecmascript/mem/tagged_object.h"
+#endif
 #include "ecmascript/stubs/runtime_optimized_stubs-inl.h"
 #include "ecmascript/stubs/runtime_stubs-inl.h"
 #include "ecmascript/base/gc_helper.h"
@@ -136,6 +140,32 @@ DEF_RUNTIME_STUBS(FunctionDefineOwnProperty)
     return JSTaggedValue::Hole().GetRawData();
 }
 
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+DEF_RUNTIME_STUBS(HeapAllocProfile)
+{
+    RUNTIME_STUBS_HEADER(HeapAllocProfile);
+    JSTaggedValue allocateSize = GetArg(argv, argc, 0);  // 1: means the first parameter
+    JSTaggedValue taggedMType = GetArg(argv, argc, 1); // 2: means the second parameter
+    auto size = static_cast<size_t>(allocateSize.GetLargeUInt());
+    auto mtype = static_cast<MemSpaceType>(taggedMType.GetLargeUInt());
+    LOG_ECMA(INFO) << "heap alloc profile, size:" << size;
+    if (mtype == MemSpaceType::SEMI_SPACE) {
+        auto heap = const_cast<Heap*>(thread->GetEcmaVM()->GetHeap());
+        heap->SetHClassAndDoAllocateEvent(thread, nullptr, nullptr, size, mtype);
+    } else if (mtype == MemSpaceType::SHARED_OLD_SPACE) {
+        auto sharedHeap = const_cast<SharedHeap*>(SharedHeap::GetInstance());
+        sharedHeap->SetHClassAndDoAllocateEvent(thread, nullptr, nullptr, size, mtype);
+    }
+    return JSTaggedValue::Undefined().GetRawData();
+}
+#else
+DEF_RUNTIME_STUBS(HeapAllocProfile)
+{
+    RUNTIME_STUBS_HEADER(HeapAllocProfile);
+    return JSTaggedValue::Undefined().GetRawData();
+}
+#endif
+
 DEF_RUNTIME_STUBS(HeapAlloc)
 {
     RUNTIME_STUBS_HEADER(HeapAlloc);
@@ -181,6 +211,10 @@ DEF_RUNTIME_STUBS(AllocateInYoung)
         JSHandle<JSHClass> hclassHandle = GetHArg<JSHClass>(argv, argc, 1);  // 1: means the first parameter
         auto hclass = JSHClass::Cast(hclassHandle.GetTaggedValue().GetTaggedObject());
         heap->SetHClassAndDoAllocateEvent(thread, result, hclass, size, MemSpaceType::SEMI_SPACE);
+    } else {
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        heap->SetHClassAndDoAllocateEvent(thread, result, nullptr, size, MemSpaceType::SEMI_SPACE);
+#endif
     }
     return JSTaggedValue(result).GetRawData();
 }
@@ -197,10 +231,36 @@ DEF_RUNTIME_STUBS(AllocateInOld)
         JSHandle<JSHClass> hclassHandle = GetHArg<JSHClass>(argv, argc, 1);  // 1: means the first parameter
         auto hclass = JSHClass::Cast(hclassHandle.GetTaggedValue().GetTaggedObject());
         heap->SetHClassAndDoAllocateEvent(thread, result, hclass, size, MemSpaceType::OLD_SPACE);
+    } else {
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        heap->SetHClassAndDoAllocateEvent(thread, result, nullptr, size, MemSpaceType::OLD_SPACE);
+#endif
     }
     return JSTaggedValue(result).GetRawData();
 }
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#define ALLOCATE_IN_SHARED_HEAP(SPACE)                                                     \
+    DEF_RUNTIME_STUBS(AllocateInS##SPACE)                                                  \
+    {                                                                                      \
+        RUNTIME_STUBS_HEADER(AllocateInS##SPACE);                                          \
+        JSTaggedValue allocateSize = GetArg(argv, argc, 0);                                \
+        auto size = static_cast<size_t>(allocateSize.GetInt());                            \
+        auto sharedHeap = const_cast<SharedHeap*>(SharedHeap::GetInstance());              \
+        ASSERT(size <= g_maxRegularHeapObjectSize);                                        \
+        auto result = sharedHeap->Allocate##SPACE##OrHugeObject(thread, size);             \
+        ASSERT(result != nullptr);                                                         \
+        if (argc > 1) {                                                                    \
+            JSHandle<JSHClass> hclassHandle = GetHArg<JSHClass>(argv, argc, 1);            \
+            auto hclass = JSHClass::Cast(hclassHandle.GetTaggedValue().GetTaggedObject()); \
+            sharedHeap->SetHClassAndDoAllocateEvent(thread, result, hclass, size);         \
+        } else {                                                                           \
+            sharedHeap->SetHClassAndDoAllocateEvent(thread, result, nullptr, size);        \
+        }                                                                                  \
+        return JSTaggedValue(result).GetRawData();                                         \
+    }
 
+#undef ALLOCATE_IN_SHARED_HEAP
+#else
 #define ALLOCATE_IN_SHARED_HEAP(SPACE)                                                     \
     DEF_RUNTIME_STUBS(AllocateInS##SPACE)                                                  \
     {                                                                                      \
@@ -221,6 +281,7 @@ DEF_RUNTIME_STUBS(AllocateInOld)
     }
 
 #undef ALLOCATE_IN_SHARED_HEAP
+#endif
 
 DEF_RUNTIME_STUBS(AllocateInSNonMovable)
 {
@@ -239,6 +300,10 @@ DEF_RUNTIME_STUBS(AllocateInSNonMovable)
         JSHandle<JSHClass> hclassHandle = GetHArg<JSHClass>(argv, argc, 1);  // 1: means the first parameter
         auto hclass = JSHClass::Cast(hclassHandle.GetTaggedValue().GetTaggedObject());
         sharedHeap->SetHClassAndDoAllocateEvent(thread, result, hclass, size, MemSpaceType::SHARED_NON_MOVABLE);
+    } else {
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        sharedHeap->SetHClassAndDoAllocateEvent(thread, result, nullptr, size, MemSpaceType::SHARED_NON_MOVABLE);
+#endif
     }
     return JSTaggedValue(result).GetRawData();
 }
@@ -271,6 +336,10 @@ DEF_RUNTIME_STUBS(AllocateInSOld)
         JSHandle<JSHClass> hclassHandle = GetHArg<JSHClass>(argv, argc, 1);  // 1: means the first parameter
         auto hclass = JSHClass::Cast(hclassHandle.GetTaggedValue().GetTaggedObject());
         sharedHeap->SetHClassAndDoAllocateEvent(thread, result, hclass, size, MemSpaceType::SHARED_OLD_SPACE);
+    } else {
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        sharedHeap->SetHClassAndDoAllocateEvent(thread, result, nullptr, size, MemSpaceType::SHARED_OLD_SPACE);
+#endif
     }
     return JSTaggedValue(result).GetRawData();
 }
@@ -1954,6 +2023,60 @@ DEF_RUNTIME_STUBS(StoreOwnICByName)
         thread, JSHandle<ProfileTypeInfo>::Cast(profileHandle), slotId.GetInt(), ICKind::NamedStoreIC);
     return icRuntime.StoreMiss(receiverHandle, keyHandle, valueHandle, true, true).GetRawData();
 }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+DEF_RUNTIME_STUBS(DefineFieldICByName)
+{
+    RUNTIME_STUBS_HEADER(DefineFieldICByName);
+    JSHandle<JSTaggedValue> profileHandle = GetHArg<JSTaggedValue>(argv, argc, 0);  // 0: means the zeroth parameter
+    JSHandle<JSTaggedValue> receiverHandle = GetHArg<JSTaggedValue>(argv, argc, 1);  // 1: means the first parameter
+    JSHandle<JSTaggedValue> keyHandle = GetHArg<JSTaggedValue>(argv, argc, 2);  // 2: means the second parameter
+    JSHandle<JSTaggedValue> valueHandle = GetHArg<JSTaggedValue>(argv, argc, 3);  // 3: means the third parameter
+    JSTaggedValue slotId = GetArg(argv, argc, 4);   // 4: means the fourth parameter
+
+    if (profileHandle->IsUndefined()) {
+        RuntimeDefineField(thread, receiverHandle.GetTaggedValue(), keyHandle.GetTaggedValue(),
+                           valueHandle.GetTaggedValue());
+        RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Exception().GetRawData());
+        return JSTaggedValue::True().GetRawData();
+    }
+    StoreICRuntime icRuntime(
+        thread, JSHandle<ProfileTypeInfo>::Cast(profileHandle), slotId.GetInt(), ICKind::NamedStoreIC);
+    return icRuntime.StoreMiss(receiverHandle, keyHandle, valueHandle, true, false, true).GetRawData();
+}
+
+DEF_RUNTIME_STUBS(DefinePropertyICByName)
+{
+    RUNTIME_STUBS_HEADER(DefinePropertyICByName);
+    JSHandle<JSTaggedValue> profileHandle = GetHArg<JSTaggedValue>(argv, argc, 0);  // 0: means the zeroth parameter
+    JSHandle<JSTaggedValue> receiverHandle = GetHArg<JSTaggedValue>(argv, argc, 1);  // 1: means the first parameter
+    JSHandle<JSTaggedValue> keyHandle = GetHArg<JSTaggedValue>(argv, argc, 2);  // 2: means the second parameter
+    JSHandle<JSTaggedValue> valueHandle = GetHArg<JSTaggedValue>(argv, argc, 3);  // 3: means the third parameter
+    JSTaggedValue slotId = GetArg(argv, argc, 4);   // 4: means the fourth parameter
+
+    if (profileHandle->IsUndefined()) {
+        RuntimeDefineField(thread, receiverHandle.GetTaggedValue(), keyHandle.GetTaggedValue(),
+                           valueHandle.GetTaggedValue());
+        RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Exception().GetRawData());
+        return JSTaggedValue::True().GetRawData();
+    }
+    StoreICRuntime icRuntime(
+        thread, JSHandle<ProfileTypeInfo>::Cast(profileHandle), slotId.GetInt(), ICKind::NamedStoreIC);
+    return icRuntime.StoreMiss(receiverHandle, keyHandle, valueHandle, true, true, true).GetRawData();
+}
+#else
+DEF_RUNTIME_STUBS(DefineFieldICByName)
+{
+    RUNTIME_STUBS_HEADER(DefineFieldICByName);
+    return JSTaggedValue::Undefined().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(DefinePropertyICByName)
+{
+    RUNTIME_STUBS_HEADER(DefinePropertyICByName);
+    return JSTaggedValue::Undefined().GetRawData();
+}
+#endif
 
 DEF_RUNTIME_STUBS(SetFunctionNameNoPrefix)
 {
