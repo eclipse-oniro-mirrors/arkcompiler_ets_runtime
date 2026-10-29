@@ -237,7 +237,6 @@ enum CommandValues {
     OPTION_COMPILER_OSR_HOTNESS_THRESHOLD,
     OPTION_COMPILER_FORCE_JIT_COMPILE_MAIN,
     OPTION_COMPILER_TRACE_JIT,
-    OPTION_COMPILER_ENABLE_JIT_PGO,
     OPTION_COMPILER_ENABLE_AOT_PGO,
     OPTION_COMPILER_ENABLE_FRAMEWORK_AOT,
     OPTION_COMPILER_ENABLE_PROPFILE_DUMP,
@@ -2485,16 +2484,6 @@ public:
         return enableMemoryAnalysis_;
     }
 
-    void SetEnableJITPGO(bool value)
-    {
-        enableJITPGO_ = value;
-    }
-
-    bool IsEnableJITPGO() const
-    {
-        return enableJITPGO_;
-    }
-
     void SetEnableProfileDump(bool value)
     {
         enableProfileDump_ = value;
@@ -3144,7 +3133,6 @@ private:
     bool enableContext_ {false};
     bool enablePrintExecuteTime_ {false};
     bool enablePGOProfiler_ {false};
-    bool enableJITPGO_ {true};
     bool enableAOTPGO_ {true};
     bool enableProfileDump_ {true};
     bool enableFrameworkAOT_ {false};

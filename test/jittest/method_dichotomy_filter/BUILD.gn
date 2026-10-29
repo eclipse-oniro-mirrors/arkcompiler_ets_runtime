@@ -16,5 +16,5 @@ import("//arkcompiler/ets_runtime/test/test_helper.gni")
 host_jit_test_action("method_dichotomy_filter") {
   deps = []
   jit_method_dichotomy_filter = true
-  extra_option = " --compiler-enable-jit-pgo=false --compiler-jit-method-dichotomy=filter "
+  extra_option = " --compiler-jit-method-dichotomy=filter "
 }

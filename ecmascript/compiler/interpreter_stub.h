@@ -100,11 +100,6 @@ private:
     StringIdType stringIdType { StringIdType::STRING_ID_INFO };
 };
 
-enum class BCStubMode {
-    INTERPRETER,
-    JIT,
-};
-
 class InterpreterStubBuilder : public StubBuilder {
 public:
     InterpreterStubBuilder(CallSignature *callSignature, Environment *env)
@@ -213,15 +208,6 @@ public:
     template <bool needPrint>
     void DebugPrintInstruction();
 
-protected:
-    BCStubMode bcStubMode_ {BCStubMode::INTERPRETER};
-
-public:
-    bool IsJitStub() const
-    {
-        return bcStubMode_ == BCStubMode::JIT;
-    }
-
 private:
     template<typename... Args>
     void DispatchBase(GateRef target, GateRef glue, Args... args);
@@ -266,7 +252,6 @@ public:
         explicit name##StubBuilder(CallSignature *callSignature, Environment *env) \
             : base##StubBuilder(callSignature, env)                                \
         {                                                                          \
-            bcStubMode_ = BCStubMode::JIT;                                          \
         }                                                                          \
         ~name##StubBuilder() = default;                                            \
         NO_MOVE_SEMANTIC(name##StubBuilder);                                       \
@@ -274,24 +259,10 @@ public:
         void GenerateCircuit() override;                                           \
     };
     ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DECLARE_HANDLE_PROFILE_STUB_CLASS)
+#define DECLARE_HANDLE_PROFILE_STW_CLASS(name, base, ...) DECLARE_HANDLE_PROFILE_STUB_CLASS(name##StwCopy, base)
+    ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DECLARE_HANDLE_PROFILE_STW_CLASS)
+#undef DECLARE_HANDLE_PROFILE_STW_CLASS
 #undef DECLARE_HANDLE_PROFILE_STUB_CLASS
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-#define DECLARE_HANDLE_JIT_PROFILE_STUB_CLASS(name, base, ...)                     \
-    class name##StubBuilder : public base##StubBuilder {                           \
-    public:                                                                        \
-        explicit name##StubBuilder(CallSignature *callSignature, Environment *env) \
-            : base##StubBuilder(callSignature, env)                                \
-        {                                                                          \
-            bcStubMode_ = BCStubMode::JIT;                                          \
-        }                                                                          \
-        ~name##StubBuilder() = default;                                            \
-        NO_MOVE_SEMANTIC(name##StubBuilder);                                       \
-        NO_COPY_SEMANTIC(name##StubBuilder);                                       \
-        void GenerateCircuit() override;                                           \
-    };
-    ASM_INTERPRETER_BC_JIT_PROFILER_STUB_LIST(DECLARE_HANDLE_JIT_PROFILE_STUB_CLASS)
-#undef DECLARE_HANDLE_JIT_PROFILE_STUB_CLASS
-#endif
 #endif
 #define DECLARE_HANDLE_STW_COPY_STUB_CLASS_SECOND(base)                            \
     DECLARE_HANDLE_STW_COPY_STUB_CLASS(base##StwCopy, base)

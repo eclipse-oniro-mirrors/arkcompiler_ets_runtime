@@ -44,8 +44,9 @@ config("include_maple") {
 # Numeric C++ coverage measurement of the ArkSteed JIT compiler. Both configs
 # are inert unless `arksteed_coverage` (js_runtime_config.gni) is true. The
 # compile config instruments the translation units of
-# `libark_jsoptimizer_set_with_maple`, which is where the ArkSteed compiler
-# sources (`arksteed_jit_sources`) are compiled, and of `libark_jsruntime_set`
+# `libark_jsoptimizer_set_with_maple`,
+# which compile the ArkSteed compiler sources (`arksteed_jit_sources`),
+# and of `libark_jsruntime_set`
 # (js_runtime_config.gni), which is where the ArkSteed runtime sources
 # (`arksteed_deopt_helper.cpp`, `arksteed_safepoint_table.cpp`,
 # `arksteed_task.cpp`) are compiled; together these cover every production
@@ -154,6 +155,7 @@ libark_jsoptimizer_sources = [
   "ir_module.cpp",
   "jit_compilation_env.cpp",
   "jit_compiler.cpp",
+  "jit_fort.cpp",
   "later_elimination.cpp",
   "lcr_circuit_builder.cpp",
   "lcr_gate_meta_data.cpp",
@@ -250,9 +252,8 @@ if (ets_runtime_enable_ark_steed) {
     "trampoline/x64/arksteed_call.cpp",
   ]
 
-  # ArkSteed's JIT implementation is only needed by the full optimizer. Keep
-  # it out of libark_jsoptimizer_set so changes here do not relink
-  # ark_stub_compiler or regenerate stub.an.
+  # Keep ArkSteed JIT implementation out of the stub compiler. AOT and the
+  # runtime share the optimizer source set with Maple.
   arksteed_jit_sources += [
     "${ARK_STEED_ROOT}/arksteed_access_info_factory.cpp",
     "${ARK_STEED_ROOT}/arksteed_assembler.cpp",
@@ -395,6 +396,12 @@ ohos_source_set("libark_jsoptimizer_set_with_maple") {
   sources = libark_jsoptimizer_sources + arksteed_jit_sources
   if (!ets_runtime_disable_llvm_backend || !is_ohos) {
     sources += libark_llvmcodegen_sources
+  }
+  if (ets_runtime_enable_ark_steed) {
+    # AOT and ArkSteed share this backend. Keep AOT exports, but
+    # remove the legacy JIT entry roots instead of duplicating the backend.
+    sources -= [ "jit_compiler.cpp" ]
+    sources += [ "arksteed_jit_entry.cpp" ]
   }
   if (enable_local_code_sign) {
     sources += [ "$js_root/ecmascript/platform/unix/ohos/code_sign.cpp" ]

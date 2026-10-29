@@ -141,7 +141,7 @@ void Jit::SetJitEnablePostFork(EcmaVM *vm, const std::string &bundleName)
 
 void Jit::SwitchProfileStubs(EcmaVM *vm)
 {
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
+#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
     JSThread *thread = vm->GetAssociatedJSThread();
     JSRuntimeOptions &options = vm->GetJSOptions();
     std::shared_ptr<PGOProfiler> pgoProfiler = vm->GetPGOProfiler();
@@ -153,22 +153,22 @@ void Jit::SwitchProfileStubs(EcmaVM *vm)
         thread->CheckOrSwitchPGOStubs();
         return;
     }
-    if (!options.IsEnableJITPGO() || pgoProfiler == nullptr) {
-        thread->SwitchJitProfileStubs(false);
-    } else {
-        // if not enable aot pgo
-        if (!pgo::PGOProfilerManager::GetInstance()->IsEnable()) {
-            // disable dump
-            options.SetEnableProfileDump(false);
-            SetProfileNeedDump(false);
-            // enable profiler
-            options.SetEnablePGOProfiler(true);
-            pgoProfiler->Reset(true);
-            // switch pgo stub
-            thread->SwitchJitProfileStubs(true);
-        }
-        pgoProfiler->InitJITProfiler();
+    if (pgoProfiler == nullptr) {
+        return;
     }
+    // if not enable aot pgo
+    if (!pgo::PGOProfilerManager::GetInstance()->IsEnable()) {
+        // disable dump
+        options.SetEnableProfileDump(false);
+        SetProfileNeedDump(false);
+        // enable profiler
+        options.SetEnablePGOProfiler(true);
+        pgoProfiler->Reset(true);
+        // switch pgo stub
+        thread->SetPGOProfilerEnable(true);
+        thread->CheckOrSwitchPGOStubs();
+    }
+    pgoProfiler->InitJITProfiler();
 #else
     (void)vm;
 #endif
@@ -240,7 +240,12 @@ void Jit::ConfigJitFortOptions(EcmaVM *vm)
 void Jit::SetEnableOrDisable(const JSRuntimeOptions &options, bool isEnableFastJit, bool isEnableBaselineJit)
 {
     LockHolder holder(setEnableLock_);
-#if !ECMASCRIPT_ENABLE_ARK_STEED
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (isEnableBaselineJit || (isEnableFastJit && options.GetCompilerJitBackend() != JitBackend::ARKSTEED)) {
+        LOG_JIT(ERROR) << "This build supports only ArkSteed JIT; legacy and baseline JIT are unavailable";
+        return;
+    }
+#else
     if (isEnableFastJit && options.GetCompilerJitBackend() == JitBackend::ARKSTEED) {
         LOG_JIT(ERROR) << "ArkSteed JIT backend is not available in this build";
         return;

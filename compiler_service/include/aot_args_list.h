@@ -128,7 +128,6 @@ std::unordered_set<std::string> aotArgsList {
     "compiler-jit-hotness-threshold",
     "compiler-osr-hotness-threshold",
     "compiler-force-jit-compile-main",
-    "compiler-enable-jit-pgo",
     "compiler-enable-aot-pgo",
     "compiler-enable-framework-aot",
     "compiler-enable-profile-dump",

@@ -981,7 +981,7 @@ void ProfilerStubBuilder::ResetTieringForRecompile(GateRef glue, GateRef func, G
 GateRef ProfilerStubBuilder::IsCompiledOrTryCompile(GateRef glue, GateRef func, GateRef profileTypeInfo,
                                                     ProfileOperation callback, GateRef pc)
 {
-    if (callback.IsEmpty() && callback.IsJitEmpty()) {
+    if (callback.IsEmpty()) {
         return Boolean(true);
     }
     return IsCompiledOrTryCompile(glue, func, profileTypeInfo, pc);

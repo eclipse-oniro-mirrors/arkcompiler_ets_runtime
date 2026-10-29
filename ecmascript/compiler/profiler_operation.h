@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <initializer_list>
+#include <utility>
 
 #include "ecmascript/compiler/share_gate_meta_data.h"
 
@@ -46,18 +47,12 @@ using SlotIDFormat = BytecodeInstruction::Format;
 using Callback = std::function<void(const std::initializer_list<GateRef> &, OperationType)>;
 class ProfileOperation {
 public:
-    ProfileOperation() : callback_(nullptr), jitCallback_(nullptr) {}
-    explicit ProfileOperation(Callback callback, Callback jitCallback) : callback_(callback),
-        jitCallback_(jitCallback) {}
+    ProfileOperation() = default;
+    explicit ProfileOperation(Callback callback) : callback_(std::move(callback)) {}
 
     inline bool IsEmpty() const
     {
         return callback_ == nullptr;
-    }
-
-    inline bool IsJitEmpty() const
-    {
-        return jitCallback_ == nullptr;
     }
 
     inline void ProfileCall(GateRef func) const
@@ -115,8 +110,6 @@ public:
     {
         if (callback_) {
             callback_({ target }, OperationType::INSTANCEOF);
-        } else if (jitCallback_) {
-            jitCallback_({ target }, OperationType::INSTANCEOF);
         }
     }
 
@@ -150,7 +143,6 @@ public:
 
 private:
     Callback callback_;
-    Callback jitCallback_;
 };
 } // namespace panda::ecmascript::kungfu
 #endif // ECMASCRIPT_COMPILER_PROFILER_OPERATION_H

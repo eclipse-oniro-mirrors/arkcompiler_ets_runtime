@@ -156,7 +156,7 @@ CallSignature BaselineStubCSigns::callSigns_[BaselineStubCSigns::NUM_OF_STUBS];
                                                     OperationType type) {                         \
             ProfilerStubBuilder profiler(this, GetGlobalEnv(glue));                               \
             profiler.PGOProfiler(glue, func, profileTypeInfo, slotId, values, type);              \
-        }, nullptr)
+        })
 
 #define DEFINE_SINGLEOP_PARAM_AND_PROFILE_CALLBACK(BaselineBianryOP)                              \
     GateRef glue = PtrArgument(PARAM_INDEX(BaselineBianryOP, GLUE));                              \
@@ -173,7 +173,7 @@ CallSignature BaselineStubCSigns::callSigns_[BaselineStubCSigns::NUM_OF_STUBS];
                                                     OperationType type) {                         \
             ProfilerStubBuilder profiler(this, GetGlobalEnv(glue));                               \
             profiler.PGOProfiler(glue, func, profileTypeInfo, slotId, values, type);              \
-        }, nullptr)
+        })
 
 
 #define DEFINE_PROFILE_CALLBACK(glue, sp, slotId)                                                    \
@@ -185,7 +185,7 @@ CallSignature BaselineStubCSigns::callSigns_[BaselineStubCSigns::NUM_OF_STUBS];
                                                        OperationType type) {                         \
             ProfilerStubBuilder profiler(this, GetGlobalEnv(glue));                                  \
             profiler.PGOProfiler(glue, curFunc, profileTypeInfo, slotId, values, type);              \
-        }, nullptr)
+        })
 
 #define DEFINE_BY_NAME(newIc)                                                                                        \
     DEFVARIABLE(holder, VariableType::JS_ANY(), receiver);                                                           \

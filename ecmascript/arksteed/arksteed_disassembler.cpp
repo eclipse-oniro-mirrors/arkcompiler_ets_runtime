@@ -32,21 +32,17 @@ namespace panda::ecmascript::arksteed {
 void ArkSteedDisassembler::InitializeDisassemblerTarget()
 {
     static std::once_flag initOnce;
+    // LLVMCreateDisasm uses MC factories. TargetMC also registers the
+    // MCInstPrinter; the code-generation AsmPrinter pass is not needed.
     std::call_once(initOnce, []() {
 #if defined(PANDA_TARGET_AMD64)
         LLVMInitializeX86TargetInfo();
         LLVMInitializeX86TargetMC();
         LLVMInitializeX86Disassembler();
-        LLVMInitializeX86AsmPrinter();
-        LLVMInitializeX86AsmParser();
-        LLVMInitializeX86Target();
 #elif defined(PANDA_TARGET_ARM64)
         LLVMInitializeAArch64TargetInfo();
         LLVMInitializeAArch64TargetMC();
         LLVMInitializeAArch64Disassembler();
-        LLVMInitializeAArch64AsmPrinter();
-        LLVMInitializeAArch64AsmParser();
-        LLVMInitializeAArch64Target();
 #endif
     });
 }

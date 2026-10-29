@@ -13,12 +13,15 @@
  * limitations under the License.
  */
 
+#include <array>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <new>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -27,8 +30,10 @@
 #include "gtest/gtest.h"
 
 #include "ecmascript/base/file_header.h"
+#include "ecmascript/compiler/aot_file/an_file_data_manager.h"
 #include "ecmascript/ecma_vm.h"
 #include "ecmascript/elements.h"
+#include "ecmascript/js_runtime_options.h"
 #include "ecmascript/js_symbol.h"
 #include "ecmascript/js_thread.h"
 #include "ecmascript/jspandafile/js_pandafile.h"
@@ -50,6 +55,7 @@
 #include "ecmascript/pgo_profiler/types/pgo_profile_type.h"
 #include "ecmascript/pgo_profiler/types/pgo_profiler_type.h"
 #include "ecmascript/platform/file.h"
+#include "ecmascript/tests/ecma_test_common.h"
 #include "ecmascript/tests/test_helper.h"
 
 using namespace panda;
@@ -59,6 +65,333 @@ using namespace panda::panda_file;
 using namespace panda::pandasm;
 
 namespace panda::test {
+#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
+class PGOStubBankTest : public BaseTestWithScope<false> {
+public:
+    void SetUp() override
+    {
+        JSRuntimeOptions options;
+        instance = JSNApi::CreateEcmaVM(options);
+        ASSERT_TRUE(instance != nullptr) << "Cannot create EcmaVM";
+        thread = instance->GetJSThread();
+        thread->ManagedCodeBegin();
+    }
+
+    void RunPGOStubBankTest(const std::function<void(JSThread*)>& verify,
+                            bool enableAtStartup = false,
+                            bool enableAsm = true)
+    {
+        if (sizeof(uintptr_t) == 4) { // ASM stub banks are tested on the host 64-bit configuration.
+            GTEST_SKIP();
+        }
+        std::thread worker([&]() {
+            JSRuntimeOptions options;
+            options.SetEnableAsmInterpreter(enableAsm);
+            options.SetEnablePGOProfiler(enableAtStartup);
+            options.SetEnableJIT(false);
+            options.SetEnableBaselineJIT(false);
+            options.SetEnableForceGC(false);
+            options.SetEnableProfileDump(false);
+            EcmaVM* vm = JSNApi::CreateEcmaVM(options);
+            ASSERT_NE(vm, nullptr);
+            JSThread* testThread = vm->GetJSThread();
+            if (testThread->IsEnableCMCGC()) {
+                JSNApi::DestroyJSVM(vm);
+                GTEST_SKIP() << "STW bank permutations require the legacy heap configuration";
+            }
+            testThread->ManagedCodeBegin();
+            verify(testThread);
+            testThread->ReleaseReadBarrier(ReadBarrierOwner::LOCAL_CC);
+            testThread->ReleaseReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
+            testThread->ReleaseReadBarrier(ReadBarrierOwner::SHARED_CC);
+            testThread->SetPGOProfilerEnable(false);
+            testThread->CheckOrSwitchPGOStubs();
+            testThread->TryRestoreNormalStubs();
+            testThread->ManagedCodeEnd();
+            JSNApi::DestroyJSVM(vm);
+        });
+        ecmascript::ThreadSuspensionScope scope(thread);
+        worker.join();
+    }
+};
+
+namespace {
+using BytecodeStubCSigns = ecmascript::kungfu::BytecodeStubCSigns;
+using BytecodeBank = std::array<uintptr_t, BytecodeStubCSigns::NUM_OF_STUBS>;
+using DebugBank = std::array<uintptr_t, BCStubEntries::BC_HANDLER_COUNT>;
+
+constexpr BytecodeStubCSigns::ID UNPROFILED_STUB_PAIRS[][2] = {
+    {BytecodeStubCSigns::ID_HandleExpImm8V8, BytecodeStubCSigns::ID_HandleExpImm8V8StwCopy},
+    {BytecodeStubCSigns::ID_HandleDefinegettersetterbyvalueV8V8V8V8,
+     BytecodeStubCSigns::ID_HandleDefinegettersetterbyvalueV8V8V8V8StwCopy},
+    {BytecodeStubCSigns::ID_HandleCreateemptyobject, BytecodeStubCSigns::ID_HandleCreateemptyobjectStwCopy},
+    {BytecodeStubCSigns::ID_HandleLdPrivatePropertyImm8Imm16Imm16,
+     BytecodeStubCSigns::ID_HandleLdPrivatePropertyImm8Imm16Imm16StwCopy},
+    {BytecodeStubCSigns::ID_HandleStPrivatePropertyImm8Imm16Imm16V8,
+     BytecodeStubCSigns::ID_HandleStPrivatePropertyImm8Imm16Imm16V8StwCopy},
+    {BytecodeStubCSigns::ID_HandleStobjbyindexImm8V8Imm16,
+     BytecodeStubCSigns::ID_HandleStobjbyindexImm8V8Imm16StwCopy},
+    {BytecodeStubCSigns::ID_HandleStobjbyindexImm16V8Imm16,
+     BytecodeStubCSigns::ID_HandleStobjbyindexImm16V8Imm16StwCopy},
+    {BytecodeStubCSigns::ID_HandleWideStobjbyindexPrefV8Imm32,
+     BytecodeStubCSigns::ID_HandleWideStobjbyindexPrefV8Imm32StwCopy},
+    {BytecodeStubCSigns::ID_HandleWideStownbyindexPrefV8Imm32,
+     BytecodeStubCSigns::ID_HandleWideStownbyindexPrefV8Imm32StwCopy},
+    {BytecodeStubCSigns::ID_HandleDefineFieldByNameImm8Id16V8,
+     BytecodeStubCSigns::ID_HandleDefineFieldByNameImm8Id16V8StwCopy},
+    {BytecodeStubCSigns::ID_HandleWideNewobjrangePrefImm16V8,
+     BytecodeStubCSigns::ID_HandleWideNewobjrangePrefImm16V8StwCopy},
+};
+
+BytecodeBank ReadBytecodeBank(JSThread* thread)
+{
+    BytecodeBank bank {};
+    for (size_t i = 0; i < bank.size(); i++) {
+        bank[i] = thread->GetBCStubEntry(i);
+    }
+    return bank;
+}
+
+BytecodeBank WithStwBank(BytecodeBank bank)
+{
+    static constexpr BytecodeStubCSigns::ID pairs[][2] = {
+#define STUB_PAIR(base) {BytecodeStubCSigns::ID_##base, BytecodeStubCSigns::ID_##base##StwCopy},
+        ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(STUB_PAIR)
+#undef STUB_PAIR
+    };
+    for (const auto& [first, second] : pairs) {
+        std::swap(bank[first], bank[second]);
+    }
+    return bank;
+}
+
+BytecodeBank WithPGOBank(const BytecodeBank &normal, bool isStw = false)
+{
+    auto bank = isStw ? WithStwBank(normal) : normal;
+    using IDs = BytecodeStubCSigns;
+#define EXPECT_PROFILE_ENTRY(profile, base, ...) \
+    { \
+        const auto target = isStw ? IDs::ID_##profile##StwCopy : IDs::ID_##profile; \
+        bank[IDs::ID_##base] = normal[target]; \
+        bank[target] = normal[IDs::ID_##base]; \
+        bank[IDs::ID_##base##StwCopy] = normal[IDs::ID_##base##StwCopy]; \
+    }
+    ASM_INTERPRETER_BC_PROFILER_STUB_LIST(EXPECT_PROFILE_ENTRY)
+#undef EXPECT_PROFILE_ENTRY
+    return bank;
+}
+
+void SwapDebugBank(JSThread* thread)
+{
+    for (size_t i = 0; i < BCStubEntries::BC_HANDLER_COUNT; i++) {
+        uintptr_t entry = thread->GetBCStubEntry(i);
+        thread->SetBCStubEntry(i, thread->GetBCDebugStubEntry(i));
+        thread->SetBCDebugStubEntry(i, entry);
+    }
+}
+
+void ExpectBytecodeBank(JSThread* thread, const BytecodeBank& expected, const DebugBank* debug = nullptr)
+{
+    for (size_t i = 0; i < expected.size(); i++) {
+        SCOPED_TRACE(i);
+        if (debug != nullptr && i < debug->size()) {
+            EXPECT_EQ(thread->GetBCStubEntry(i), (*debug)[i]);
+            EXPECT_EQ(thread->GetBCDebugStubEntry(i), expected[i]);
+        } else {
+            EXPECT_EQ(thread->GetBCStubEntry(i), expected[i]);
+        }
+    }
+}
+
+void CheckOwnerReleaseOrder(JSThread* testThread, const BytecodeBank& normal, bool releaseActiveFirst)
+{
+    EXPECT_TRUE(testThread->TryRestoreNormalStubs());
+    testThread->SetPGOProfilerEnable(true);
+    testThread->CheckOrSwitchPGOStubs();
+    ExpectBytecodeBank(testThread, WithPGOBank(normal, true));
+    testThread->HoldReadBarrier(ReadBarrierOwner::LOCAL_CC);
+    testThread->HoldReadBarrier(ReadBarrierOwner::LOCAL_CC);
+    EXPECT_FALSE(testThread->NeedReadBarrier());
+    ExpectBytecodeBank(testThread, WithPGOBank(normal));
+    testThread->SetPGOProfilerEnable(false);
+    testThread->CheckOrSwitchPGOStubs();
+    ExpectBytecodeBank(testThread, normal);
+    testThread->SetPGOProfilerEnable(true);
+    testThread->CheckOrSwitchPGOStubs();
+    testThread->AcquireReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
+    EXPECT_TRUE(testThread->NeedReadBarrier());
+    auto first = releaseActiveFirst ? ReadBarrierOwner::SHARED_PARTIAL_GC : ReadBarrierOwner::LOCAL_CC;
+    auto last = releaseActiveFirst ? ReadBarrierOwner::LOCAL_CC : ReadBarrierOwner::SHARED_PARTIAL_GC;
+    testThread->ReleaseReadBarrier(first);
+    EXPECT_EQ(testThread->NeedReadBarrier(), !releaseActiveFirst);
+    EXPECT_FALSE(testThread->TryRestoreNormalStubs());
+    ExpectBytecodeBank(testThread, WithPGOBank(normal));
+    EXPECT_EQ(testThread->GetCommonStubStatus(), CommonStubStatus::NORMAL_COMMON_STUB);
+    EXPECT_EQ(testThread->GetBuiltinsStubStatus(), BuiltinsStubStatus::NORMAL_BUILTINS_STUB);
+    EXPECT_FALSE(testThread->HasSwitchedToStwStub());
+    testThread->ReleaseReadBarrier(last);
+    testThread->ReleaseReadBarrier(last);
+    EXPECT_TRUE(testThread->TryRestoreNormalStubs());
+    EXPECT_FALSE(testThread->NeedReadBarrier());
+    EXPECT_TRUE(testThread->HasSwitchedToStwStub());
+    ExpectBytecodeBank(testThread, WithPGOBank(normal, true));
+    testThread->SwitchAllStub(false);
+    ExpectBytecodeBank(testThread, WithPGOBank(normal));
+    testThread->SetPGOProfilerEnable(false);
+    testThread->CheckOrSwitchPGOStubs();
+    ExpectBytecodeBank(testThread, normal);
+}
+} // namespace
+
+HWTEST_F_L0(PGOStubBankTest, PGOStubBankTransitions)
+{
+    RunPGOStubBankTest([](JSThread* testThread) {
+        testThread->SwitchAllStub(false);
+        auto normal = ReadBytecodeBank(testThread);
+        ASSERT_NE(normal[BytecodeStubCSigns::ID_HandleLdundefined], 0U);
+        ASSERT_NE(normal[BytecodeStubCSigns::ID_HandleLdundefined],
+                  normal[BytecodeStubCSigns::ID_HandleLdundefinedStwCopy]);
+        ASSERT_NE(normal[BytecodeStubCSigns::ID_HandleIncImm8],
+                  normal[BytecodeStubCSigns::ID_HandleIncImm8WithProf]);
+        EXPECT_EQ(JSThread::ArkSteedInlineStatusBits::Encode(true), 1U << 21U);
+        EXPECT_EQ(JSThread::CommonStubStatusBits::Encode(CommonStubStatus::STW_COPY_COMMON_STUB), 1U << 19U);
+        EXPECT_EQ(JSThread::BuiltinsStubStatusBits::Encode(BuiltinsStubStatus::STW_COPY_BUILTINS_STUB), 1U << 20U);
+        for (bool initialStw: {false, true}) {
+            testThread->SwitchAllStub(initialStw);
+            auto underlying = initialStw ? WithStwBank(normal) : normal;
+            ExpectBytecodeBank(testThread, underlying);
+            testThread->SetPGOProfilerEnable(true);
+            for (int repeat = 0; repeat < 2; repeat++) {
+                testThread->CheckOrSwitchPGOStubs();
+                ExpectBytecodeBank(testThread, WithPGOBank(normal, initialStw));
+                EXPECT_EQ(testThread->GetBCStubStatus(), initialStw ? BCStubStatus::PROFILE_STW_COPY_BC_STUB
+                                                                   : BCStubStatus::PROFILE_BC_STUB);
+            }
+            for (bool stw: {false, true, true, false, false, true}) {
+                testThread->SwitchAllStub(stw);
+                underlying = stw ? WithStwBank(normal) : normal;
+                ExpectBytecodeBank(testThread, WithPGOBank(normal, stw));
+            }
+            testThread->SetPGOProfilerEnable(false);
+            testThread->CheckOrSwitchPGOStubs();
+            testThread->CheckOrSwitchPGOStubs();
+            EXPECT_EQ(testThread->GetBCStubStatus(), BCStubStatus::STW_COPY_BC_STUB);
+            ExpectBytecodeBank(testThread, underlying);
+            testThread->SwitchAllStub(false);
+            ExpectBytecodeBank(testThread, normal);
+        }
+    });
+}
+
+HWTEST_F_L0(PGOStubBankTest, UnprofiledBytecodeDispatch)
+{
+    RunPGOStubBankTest([](JSThread* testThread) {
+        testThread->SwitchAllStub(false);
+        const auto normal = ReadBytecodeBank(testThread);
+        using IDs = BytecodeStubCSigns;
+        for (bool stw : {false, true}) {
+            testThread->SwitchAllStub(stw);
+            for (bool profile : {false, true}) {
+                testThread->SetPGOProfilerEnable(profile);
+                testThread->CheckOrSwitchPGOStubs();
+                for (const auto& [base, baseStw]: UNPROFILED_STUB_PAIRS) {
+                    SCOPED_TRACE(base);
+                    const auto expected = normal[stw ? baseStw : base];
+                    ASSERT_NE(expected, 0U);
+                    EXPECT_EQ(testThread->GetBCStubEntry(base), expected);
+                }
+                const auto baseInc = stw ? IDs::ID_HandleIncImm8StwCopy : IDs::ID_HandleIncImm8;
+                const auto profileInc = stw ? IDs::ID_HandleIncImm8WithProfStwCopy : IDs::ID_HandleIncImm8WithProf;
+                ASSERT_NE(normal[baseInc], normal[profileInc]);
+                EXPECT_EQ(testThread->GetBCStubEntry(IDs::ID_HandleIncImm8), normal[profile ? profileInc : baseInc]);
+            }
+        }
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        // The optimizer rejects baseline requests before any of these reserved slots can be used.
+        for (size_t i = 0; i < kungfu::BaselineStubCSigns::NUM_OF_STUBS; i++) {
+            EXPECT_EQ(testThread->GetBaselineStubEntry(i), 0U);
+        }
+#endif
+    });
+}
+
+HWTEST_F_L0(PGOStubBankTest, PGOStubBankOwnersAndDebug)
+{
+    RunPGOStubBankTest([](JSThread* testThread) {
+        testThread->SwitchAllStub(false);
+        auto normal = ReadBytecodeBank(testThread);
+        DebugBank debug {};
+        for (size_t i = 0; i < debug.size(); i++) {
+            debug[i] = testThread->GetBCDebugStubEntry(i);
+        }
+        ASSERT_NE(debug[0], 0U);
+        ASSERT_EQ(debug[0], debug[1]);
+        for (bool releaseActiveFirst: {false, true}) {
+            CheckOwnerReleaseOrder(testThread, normal, releaseActiveFirst);
+        }
+        SwapDebugBank(testThread);
+        testThread->SwitchAllStub(true);
+        ExpectBytecodeBank(testThread, WithStwBank(normal), &debug);
+        testThread->SwitchAllStub(false);
+        ExpectBytecodeBank(testThread, normal, &debug);
+        SwapDebugBank(testThread);
+    });
+}
+
+HWTEST_F_L0(PGOStubBankTest, PGOStubBankUnloadedImage)
+{
+    RunPGOStubBankTest([](JSThread* testThread) {
+        testThread->SwitchAllStub(false);
+        auto normal = ReadBytecodeBank(testThread);
+        for (size_t i = 0; i < normal.size(); i++) {
+            testThread->SetBCStubEntry(i, 0);
+        }
+        testThread->SetPGOProfilerEnable(true);
+        testThread->CheckOrSwitchPGOStubs();
+        EXPECT_EQ(testThread->GetBCStubStatus(), BCStubStatus::NORMAL_BC_STUB);
+        ExpectBytecodeBank(testThread, BytecodeBank {});
+        testThread->SetPGOProfilerEnable(false);
+        testThread->CheckOrSwitchPGOStubs();
+        for (size_t i = 0; i < normal.size(); i++) {
+            testThread->SetBCStubEntry(i, normal[i]);
+        }
+    });
+}
+
+HWTEST_F_L0(PGOStubBankTest, PGOStubBankCppInterpreter)
+{
+    RunPGOStubBankTest(
+        [](JSThread* testThread) {
+            EXPECT_FALSE(testThread->IsAsmInterpreter());
+            auto status = testThread->GetBCStubStatus();
+            testThread->SetPGOProfilerEnable(true);
+            testThread->CheckOrSwitchPGOStubs();
+            EXPECT_TRUE(testThread->IsPGOProfilerEnable());
+            EXPECT_EQ(testThread->GetBCStubStatus(), status);
+        },
+        false,
+        false);
+}
+
+HWTEST_F_L0(PGOStubBankTest, PGOStubBankEnabledAtStartup)
+{
+    RunPGOStubBankTest(
+        [](JSThread* testThread) {
+            EXPECT_TRUE(testThread->IsPGOProfilerEnable());
+            EXPECT_EQ(testThread->GetBCStubStatus(), BCStubStatus::PROFILE_STW_COPY_BC_STUB);
+            auto startup = ReadBytecodeBank(testThread);
+            testThread->SetPGOProfilerEnable(false);
+            testThread->CheckOrSwitchPGOStubs();
+            EXPECT_EQ(testThread->GetBCStubStatus(), BCStubStatus::STW_COPY_BC_STUB);
+            testThread->SwitchAllStub(false);
+            auto normal = ReadBytecodeBank(testThread);
+            EXPECT_EQ(startup, WithPGOBank(normal, true));
+        },
+        true);
+}
+
+#endif
+
 class PGOProfilerTest : public testing::Test {
 public:
     using ApGenMode = PGOProfilerEncoder::ApGenMode;
@@ -510,7 +843,7 @@ HWTEST_F_L0(PGOProfilerTest, PGOProfilerDoubleVM)
     // worker vm read profile enable from PGOProfilerManager singleton
     option.SetEnableProfile(false);
 
-    std::thread t1([&]() {
+    std::thread t1([this, &option, checksum, &methodLiterals]() {
         auto vm2 = JSNApi::CreateJSVM(option);
         vm2->GetJSThread()->ManagedCodeBegin();
         JSHandle<ConstantPool> constPool2 = vm2->GetFactory()->NewSConstantPool(4);

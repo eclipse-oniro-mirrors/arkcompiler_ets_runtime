@@ -47,9 +47,6 @@ public:
     explicit InsufficientProfileResolver(const ArkSteedCompilationUnit *unit)
     {
         JitCompilationEnv *env = unit->GetEnv();
-        if (!env->GetJSOptions().IsEnableJITPGO()) {
-            return;
-        }
         JSHandle<ProfileTypeInfo> profileTypeInfo = unit->GetProfileTypeInfo();
         JSTaggedValue value = profileTypeInfo.GetTaggedValue();
         if (profileTypeInfo.GetTaggedType() == 0 || !value.IsProfileTypeInfo()) {
