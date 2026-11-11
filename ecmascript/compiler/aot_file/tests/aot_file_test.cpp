@@ -14,6 +14,8 @@
  */
 
 #include "ecmascript/compiler/aot_compilation_env.h"
+#include <getopt.h>
+
 #include "ecmascript/compiler/aot_compiler_stats.h"
 #include "ecmascript/compiler/aot_file/tests/aot_file_generator_mock.h"
 #include "gtest/gtest.h"
@@ -425,6 +427,20 @@ protected:
     std::string workerAotPath_ {""};
     size_t testAnExpectedSize_ {0};
 };
+
+HWTEST_F_L0(AOTFileTest, parseCommandDistinguishesUnknownOptionFromInlineSize)
+{
+    const char *valid[] = {"ark_aot_compiler", "--compiler-max-inline-size-large=1"};
+    JSRuntimeOptions options;
+    optind = 0;
+    EXPECT_TRUE(options.ParseCommand(2, valid));
+    EXPECT_EQ(options.GetMaxInlineSizeLarge(), 1U);
+
+    const char *invalid[] = {"ark_aot_compiler", "--compiler-max-inline-size-large=1", "--unknown-option"};
+    optind = 0;
+    EXPECT_FALSE(options.ParseCommand(3, invalid));
+    optind = 0;
+}
 
 HWTEST_F_L0(AOTFileTest, fileSizeEqualExpectedTest)
 {

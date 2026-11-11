@@ -256,7 +256,7 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {nullptr, 0, nullptr, 0},
     };
 
-    int index = 0;
+    int index = -1;
     opterr = 0;
     bool ret = false;
     int option = 0;
@@ -273,6 +273,7 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
     }
 
     while (true) {
+        index = -1;
         option = getopt_long_only(argc, const_cast<char **>(argv), "", longOptions, &index);
         LOG_ECMA(INFO) << "option: " << option << ", optopt: " << optopt << ", optind: " << optind;
 
@@ -289,16 +290,13 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
             return true;
         }
 
-        SetOption(option);
-        // unknown option or required_argument option has no argument
-        if (option == OPTION_DEFAULT) {
-            ret = SetDefaultValue(const_cast<char *>(argv[optind - 1]));
-            if (ret) {
-                continue;
-            } else {
-                return ret;
-            }
+        // getopt only sets the long-option index on success. Its '?' error
+        // return can also be a valid CommandValues value, so do not dispatch it.
+        if (index == -1) {
+            LOG_ECMA(ERROR) << "Invalid command: " << argv[optind - 1];
+            return false;
         }
+        SetOption(option);
 
         switch (option) {
             case OPTION_AOT_FILE:
@@ -1716,20 +1714,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
     SetEnableJitLazyDeopt(false);
     SetEnableLazyDeoptTrace(false);
 #endif
-}
-
-bool JSRuntimeOptions::SetDefaultValue(char* argv)
-{
-    if (optopt == OPTION_DEFAULT) { // unknown option
-        LOG_ECMA(ERROR) << " Invalid option \"" << argv << "\"";
-        return false;
-    }
-
-    if (optopt >= OPTION_LAST) { // unknown argument
-        LOG_ECMA(ERROR) << "getopt: \"" << argv <<"\" argument has invalid parameter value \n";
-        return false;
-    }
-    return true;
 }
 
 bool JSRuntimeOptions::ParseBool(const std::string &arg, bool* argBool)
