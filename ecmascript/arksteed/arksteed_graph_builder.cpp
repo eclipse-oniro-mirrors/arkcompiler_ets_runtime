@@ -43,7 +43,6 @@
 #include "ecmascript/arksteed/arksteed_write_barrier_value_kind_pass.h"
 #include "ecmascript/base/bit_helper.h"
 #include "ecmascript/base/number_helper.h"
-#include "ecmascript/builtin_entries.h"
 #include "ecmascript/compiler/lazy_deopt_dependency.h"
 #include "ecmascript/deoptimizer/deoptimizer.h"
 #include "ecmascript/ecma_string-inl.h" // IWYU pragma: keep
@@ -3357,24 +3356,6 @@ struct GraphBuilder::BytecodeVisitor {
         return true;
     }
 
-    bool TryBuildLoadBuiltinObject(uint32_t bcIndex, const BytecodeInfo *bcInfo)
-    {
-        if (!self->preproc_->GetEnv()->GetJSOptions().IsEnableLoweringBuiltin()) {
-            return false;
-        }
-        ArkSteedHeapBroker *broker = self->pgoContext_.GetBroker();
-        size_t builtinIndex = BuiltinIndex::NOT_FOUND;
-        if (!broker->TryGetBuiltinIndexFromConstantPool(GetConstDataId<uint16_t>(bcInfo, 1), &builtinIndex)) {
-            return false;
-        }
-        ValueVertex *result =
-            self->NewVertex<LoadBuiltinObjectVertex>(compileInfoFacts_, currentBlock, {}, builtinIndex);
-        ValueVertex *hole = self->graph_->GetTaggedConstant(JSTaggedValue::VALUE_HOLE);
-        BuildCheckTaggedCondition(bcIndex, result, hole, Condition::EQUAL, kungfu::DeoptType::BUILTINISHOLE1);
-        frameState.SetAcc(result);
-        return true;
-    }
-
     bool TryBuildStoreGlobalCell(uint32_t bcIndex, const BytecodeInfo *bcInfo)
     {
         std::optional<ArkSteedObjectRef> boxRef = TryGetGlobalCellBox(bcInfo);
@@ -3397,7 +3378,7 @@ struct GraphBuilder::BytecodeVisitor {
 
     void LowerTryLdGlobalByName(const BytecodeInfo *bcInfo, uint32_t bcIndex)
     {
-        if (!TryBuildLoadBuiltinObject(bcIndex, bcInfo) && !TryBuildLoadGlobalCell(bcIndex, bcInfo)) {
+        if (!TryBuildLoadGlobalCell(bcIndex, bcInfo)) {
             ValueVertex *id = self->graph_->GetIntPtrConstant(GetConstDataId<intptr_t>(bcInfo, 1));
             CommonStubCallToAccWithICAndLazyDeopt(bcInfo, {id, GlobalEnv()}, CommonStubID::TryLdGlobalByName);
         }
@@ -3593,16 +3574,6 @@ struct GraphBuilder::BytecodeVisitor {
         }
         size_t globalEnvField = kungfu::BuiltinsStubCSigns::GetGlobalEnvIndex(feedback.builtinId);
         return BuiltinConstructPlan(actualArgc, feedback.builtinId, static_cast<uint32_t>(globalEnvField));
-    }
-
-    std::optional<BuiltinConstructPlan> TryCreateBuiltinLoadConstructPlan(ValueVertex *target, uint32_t actualArgc)
-    {
-        auto *load = target->TryCast<LoadBuiltinObjectVertex>();
-        if (load == nullptr || load->GetBuiltinIndex() != static_cast<size_t>(BuiltinType::BT_NUMBER)) {
-            return std::nullopt;
-        }
-        return BuiltinConstructPlan(actualArgc, BuiltinId::NumberConstructor,
-                                    static_cast<uint32_t>(GlobalEnv::NUMBER_FUNCTION_INDEX));
     }
 
     bool BuildKnownJSFunctionGuards(const CallFeedback &feedback, ValueVertex *target, bool forInline)
@@ -5572,11 +5543,9 @@ struct GraphBuilder::BytecodeVisitor {
             args.push_back(LoadRegister(bcInfo, idx));
         }
         uint32_t actualArgc = inputSize - 1U;
-        std::optional<BuiltinConstructPlan> builtinPlan = TryCreateBuiltinLoadConstructPlan(args.front(), actualArgc);
         ConstructorFeedback feedback = self->pgoContext_.ReadConstructorFeedback(bcInfo);
-        if (!builtinPlan.has_value()) {
-            builtinPlan = TryCreateProfiledKnownBuiltinConstructPlan(feedback, actualArgc);
-        }
+        std::optional<BuiltinConstructPlan> builtinPlan =
+            TryCreateProfiledKnownBuiltinConstructPlan(feedback, actualArgc);
         if (builtinPlan.has_value()) {
             ValueVertex *result = BuildKnownBuiltinConstruct(args, builtinPlan.value());
             frameState.SetAcc(result);

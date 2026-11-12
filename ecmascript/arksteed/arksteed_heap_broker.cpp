@@ -31,7 +31,6 @@
 #include "ecmascript/mem/region.h"
 
 #include "ecmascript/arksteed/arksteed_opcode.h"
-#include "ecmascript/builtin_entries.h"
 #include "ecmascript/jspandafile/program_object.h"
 #include "ecmascript/layout_info.h"
 #include "ecmascript/mem/mem.h"
@@ -948,26 +947,6 @@ bool ArkSteedHeapBroker::TryGetObjectLiteralFromConstantPool(uint16_t cpIdx,
     snapshot.fieldValues = Span<const uint64_t>(fieldValues, snapshot.fieldCount);
     *literal = MakeObjectRef(object.GetTaggedValue());
     *info = snapshot;
-    return true;
-}
-
-bool ArkSteedHeapBroker::TryGetBuiltinIndexFromConstantPool(uint16_t cpIdx, size_t *index) const
-{
-    ASSERT(index != nullptr);
-    NoGCScope scope(this);
-    ArkSteedNameRef name;
-    if (!TryGetNameFromConstantPool(cpIdx, &name)) {
-        return false;
-    }
-    JSTaggedValue nameValue;
-    if (!TryResolveRef(name, &nameValue)) {
-        return false;
-    }
-    size_t builtinIndex = BuiltinIndex::GetInstance().GetBuiltinIndex(compilerThread_, nameValue);
-    if (builtinIndex == BuiltinIndex::NOT_FOUND) {
-        return false;
-    }
-    *index = builtinIndex;
     return true;
 }
 
