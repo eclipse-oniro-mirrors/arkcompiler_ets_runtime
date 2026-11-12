@@ -1002,7 +1002,7 @@
         ]
     },
     {
-        "reason": "Not support getV8Statistics",
+        "reason": "Engine-specific statistics API is not supported",
         "files": [
           "mjsunit/regress/regress-12657.js"
         ]
@@ -1573,7 +1573,7 @@
       ]
     },
     {
-      "reason": "Not support Intl.v8BreakIterator",
+      "reason": "Non-standard internationalized text segmentation API is not supported",
       "files": [
         "intl/break-iterator/zh-break.js",
         "intl/break-iterator/supported-locales-is-method.js",

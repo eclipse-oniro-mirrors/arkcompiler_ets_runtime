@@ -41,7 +41,7 @@ def parse_args():
     parser.add_argument('-p', '--product', metavar='name',
         help='product name, default is hispark_taurus on x64, rk3568 on arm64, baltimore on arm64')
     parser.add_argument('-t', '--tool', metavar='opt',
-        help='run tool supported opt: aot, int(c interpreter tool), asmint(asm interpreter tool), node(v8), qjs, hermes')
+        help='run tool supported opt: aot, int(c interpreter tool), asmint(asm interpreter tool), node, qjs, hermes')
     parser.add_argument('-f', '--frontend', metavar='opt',
         help='run frontend supported opt: ts2abc (slow), es2abc (quick not released)')
     parser.add_argument('-s', '--step', metavar='opt',
