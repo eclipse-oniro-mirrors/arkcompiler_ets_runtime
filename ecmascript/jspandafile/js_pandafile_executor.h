@@ -73,7 +73,8 @@ public:
                                                              const CString &entry, const JSPandaFile *jsPandaFile);
     static Expected<JSTaggedValue, bool> ExecuteSecureWithOhmUrl(JSThread *thread, uint8_t *buffer,
                                                                  size_t size, const CString &fileName,
-                                                                 const CString &entryPoint);
+                                                                 const CString &entryPoint,
+                                                                 void *fileMapper = nullptr);
 
     static int ExecuteAbcFileWithSingletonPatternFlag(JSThread *thread, const CString &bundleName,
         const CString &moduleName, const CString &entry, bool isSingletonPattern);

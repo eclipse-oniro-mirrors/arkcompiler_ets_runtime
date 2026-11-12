@@ -1952,7 +1952,7 @@ public:
                                           bool needUpdate = false, void *fileMapper = nullptr);
 
     static bool ExecuteSecureWithOhmUrl(EcmaVM *vm, uint8_t *data, int32_t size, const std::string &srcFilename,
-                                        const std::string &ohmUrl);
+                                        const std::string &ohmUrl, void *fileMapper = nullptr);
 
     static bool FindModuleInAbcFile(EcmaVM *vm, const std::string &srcFilename, const std::string &ohmUrl);
 
