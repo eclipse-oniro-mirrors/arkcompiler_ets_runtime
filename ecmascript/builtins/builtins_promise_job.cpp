@@ -324,7 +324,15 @@ JSTaggedValue BuiltinsPromiseJob::DynamicImportJob(EcmaRuntimeCallInfo *argv)
         }
     } else {
         JSHandle<SourceTextModule> moduleRecord = moduleManager->GetImportedModule(moduleName);
-        ModuleDeregister::DisableMultiEntryDeregister(thread, moduleRecord, ExecuteTypes::DYNAMIC);
+        if (moduleRecord->GetStatus() != ModuleStatus::EVALUATED) {
+            ModuleDeregister::DisableMultiEntryDeregister(thread, moduleRecord, ExecuteTypes::DYNAMIC);
+        } else if (moduleRecord->GetNamespace(thread).GetWeakRawValue().IsUndefined()) {
+            if (ModuleDeregister::HasPendingNamespaceFinalizer(thread, moduleName)) {
+                ModuleDeregister::IncreaseRegisterCounts(thread, moduleRecord);
+            } else {
+                ModuleDeregister::DisableMultiEntryDeregister(thread, moduleRecord, ExecuteTypes::DYNAMIC);
+            }
+        }
     }
 
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread,

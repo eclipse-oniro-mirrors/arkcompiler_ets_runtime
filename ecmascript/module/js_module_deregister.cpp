@@ -25,6 +25,31 @@ namespace panda::ecmascript {
 using PathHelper = base::PathHelper;
 
 namespace {
+void IncreaseRegisterCountsInner(JSThread *thread, JSHandle<SourceTextModule> module,
+                                 CUnorderedSet<CString, CStringHash> &visitedModules,
+                                 CVector<JSHandle<SourceTextModule>> &modules)
+{
+    CString moduleRecordName = SourceTextModule::GetModuleName(module.GetTaggedValue());
+    if (!visitedModules.emplace(moduleRecordName).second) {
+        return;
+    }
+    if (module->GetLoadingTypes() != LoadingTypes::DYNAMITC_MODULE) {
+        return;
+    }
+    modules.emplace_back(module);
+    if (module->GetRequestedModules(thread).IsUndefined()) {
+        return;
+    }
+    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    for (size_t idx = 0; idx < requestedModules->GetLength(); idx++) {
+        JSHandle<SourceTextModule> requiredModule =
+            SourceTextModule::GetModuleFromCacheOrResolveNewOne(thread, module, requestedModules, idx);
+        RETURN_IF_ABRUPT_COMPLETION(thread);
+        IncreaseRegisterCountsInner(thread, requiredModule, visitedModules, modules);
+        RETURN_IF_ABRUPT_COMPLETION(thread);
+    }
+}
+
 void ResetRegisterCountsForDeregisterInner(JSThread *thread, JSHandle<SourceTextModule> module,
                                            CUnorderedSet<CString, CStringHash> &visitedModules)
 {
@@ -74,24 +99,27 @@ void ModuleDeregister::FreeModuleRecord([[maybe_unused]] void *env, void *pointe
     [[maybe_unused]] EcmaHandleScope scope(thread);
 
     // pointer is module's name, which will be deregistered.
-    JSTaggedValue moduleVal =
-        thread->GetModuleManager()->HostGetImportedModule(pointer);
+    auto moduleManager = thread->GetModuleManager();
+    CString recordNameStr(reinterpret_cast<char *>(pointer));
+    JSTaggedValue moduleVal = moduleManager->HostGetImportedModule(pointer);
     NativeAreaAllocator* allocator = thread->GetEcmaVM()->GetNativeAreaAllocator();
     allocator->FreeBuffer(pointer);
     if (moduleVal.IsUndefined()) {
+        moduleManager->DecrementNamespaceFinalizerCount(recordNameStr);
         return;
     }
 
     JSHandle<SourceTextModule> module(thread, SourceTextModule::Cast(moduleVal.GetTaggedObject()));
     LoadingTypes type = module->GetLoadingTypes();
-    CString recordNameStr = SourceTextModule::GetModuleName(module.GetTaggedValue());
     if (type != LoadingTypes::DYNAMITC_MODULE) {
+        // Namespaces of stable modules are not tracked any more, there is no count to decrement.
         LOG_FULL(DEBUG) << "free stable module's ModuleNameSpace" << recordNameStr;
         return;
     }
 
     std::set<CString> decreaseModule = {recordNameStr};
     DecreaseRegisterCounts(thread, module, decreaseModule);
+    moduleManager->DecrementNamespaceFinalizerCount(recordNameStr);
     uint16_t counts = module->GetRegisterCounts();
     if (counts == 0) {
         thread->GetEcmaVM()->RemoveFromDeregisterModuleList(recordNameStr);
@@ -109,6 +137,28 @@ void ModuleDeregister::ResetRegisterCountsForDeregister(JSThread *thread, JSHand
 {
     CUnorderedSet<CString, CStringHash> visitedModules;
     ResetRegisterCountsForDeregisterInner(thread, module, visitedModules);
+}
+
+void ModuleDeregister::IncreaseRegisterCounts(JSThread *thread, JSHandle<SourceTextModule> module)
+{
+    CUnorderedSet<CString, CStringHash> visitedModules;
+    CVector<JSHandle<SourceTextModule>> modules;
+    IncreaseRegisterCountsInner(thread, module, visitedModules, modules);
+    RETURN_IF_ABRUPT_COMPLETION(thread);
+    for (const auto &registeredModule : modules) {
+        if (registeredModule->GetRegisterCounts() == UINT16_MAX) {
+            LOG_FULL(FATAL) << "module register counts overflow";
+            return;
+        }
+    }
+    for (const auto &registeredModule : modules) {
+        registeredModule->SetRegisterCounts(registeredModule->GetRegisterCounts() + 1);
+    }
+}
+
+bool ModuleDeregister::HasPendingNamespaceFinalizer(JSThread *thread, const CString &recordName)
+{
+    return thread->GetModuleManager()->GetNamespaceFinalizerCount(recordName) > 0;
 }
 
 void ModuleDeregister::RestoreModuleFromPending(JSThread *thread, const JSHandle<JSTaggedValue> &moduleRecord,
@@ -196,6 +246,9 @@ void ModuleDeregister::SetModuleLoadingTypeToStable(JSThread *thread, JSHandle<S
         return;
     }
     module->SetLoadingTypes(LoadingTypes::STABLE_MODULE);
+    // A stable module never reads the namespace finalizer count, release its entry right away.
+    thread->GetModuleManager()->RemoveNamespaceFinalizerCount(
+        SourceTextModule::GetModuleName(module.GetTaggedValue()));
     if (!module->GetRequestedModules(thread).IsUndefined()) {
         JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
         size_t requestedModulesLen = requestedModules->GetLength();

@@ -5692,6 +5692,103 @@ HWTEST_F(EcmaModuleTest, DeregisterCircular1, TestSize.Level0)
     EXPECT_EQ(normalModuleSize, 3);
 }
 
+HWTEST_F(EcmaModuleTest, DeregisterRepeatedImportBeforeGC, TestSize.Level0)
+{
+    CString baseFileName = MODULE_ABC_PATH "deregister_test.abc";
+    CString recordNameA = "circularA";
+    CString recordNameB = "circularB";
+    CString recordNameC = "circular_entry";
+
+    for (size_t idx = 0; idx < 2; idx++) {
+        Expected<JSTaggedValue, bool> result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordNameC);
+        EXPECT_TRUE(result);
+    }
+    JSHandle<SourceTextModule> moduleA =
+        thread->GetModuleManager()->GetImportedModule(recordNameA);
+    JSHandle<SourceTextModule> moduleB =
+        thread->GetModuleManager()->GetImportedModule(recordNameB);
+    EXPECT_EQ(moduleA->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_FALSE(moduleA->GetNamespace(thread).GetWeakRawValue().IsUndefined());
+    EXPECT_EQ(moduleA->GetLoadingTypes(), LoadingTypes::DYNAMITC_MODULE);
+    EXPECT_EQ(moduleB->GetLoadingTypes(), LoadingTypes::DYNAMITC_MODULE);
+    EXPECT_EQ(moduleA->GetRegisterCounts(), 1);
+    EXPECT_EQ(moduleB->GetRegisterCounts(), 1);
+
+    auto ecmaRuntimeCallInfo = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 0);
+    [[maybe_unused]] auto prev = TestHelper::SetupFrame(thread, ecmaRuntimeCallInfo);
+    builtins::BuiltinsArkTools::ForceFullGC(ecmaRuntimeCallInfo);
+    EXPECT_EQ(thread->GetModuleManager()->GetResolvedModulesSize(), 1U);
+    EXPECT_EQ(thread->GetModuleManager()->pendingRemovalModules_.Size(), 2U);
+}
+
+HWTEST_F(EcmaModuleTest, DeregisterRepeatedImportAfterNamespaceCleared, TestSize.Level0)
+{
+    CString baseFileName = MODULE_ABC_PATH "deregister_test.abc";
+    CString recordNameA = "circularA";
+    CString recordNameB = "circularB";
+    CString recordNameC = "circular_entry";
+    ModuleManager *moduleManager = thread->GetModuleManager();
+
+    Expected<JSTaggedValue, bool> result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordNameC);
+    EXPECT_TRUE(result);
+    JSHandle<SourceTextModule> moduleA = moduleManager->GetImportedModule(recordNameA);
+    JSHandle<SourceTextModule> moduleB = moduleManager->GetImportedModule(recordNameB);
+    EXPECT_EQ(moduleA->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_EQ(moduleB->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 1U);
+
+    {
+        EcmaHandleScope deferredFinalizerScope(thread);
+        JSHandle<JSTaggedValue> oldNameSp = SourceTextModule::GetModuleNamespace(thread, moduleA);
+        moduleA->SetNamespace(thread, JSTaggedValue::Undefined());
+        result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordNameC);
+    }
+    EXPECT_TRUE(result);
+    EXPECT_EQ(moduleA->GetLoadingTypes(), LoadingTypes::DYNAMITC_MODULE);
+    EXPECT_EQ(moduleB->GetLoadingTypes(), LoadingTypes::DYNAMITC_MODULE);
+    EXPECT_EQ(moduleA->GetRegisterCounts(), 2);
+    EXPECT_EQ(moduleB->GetRegisterCounts(), 2);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 2U);
+
+    auto ecmaRuntimeCallInfo = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 0);
+    [[maybe_unused]] auto prev = TestHelper::SetupFrame(thread, ecmaRuntimeCallInfo);
+    builtins::BuiltinsArkTools::ForceFullGC(ecmaRuntimeCallInfo);
+    EXPECT_EQ(moduleManager->GetResolvedModulesSize(), 1U);
+    EXPECT_EQ(moduleManager->pendingRemovalModules_.Size(), 2U);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 0U);
+}
+
+HWTEST_F(EcmaModuleTest, DeregisterNamespaceFinalizerCountTracksDynamicModulesOnly, TestSize.Level0)
+{
+    CString baseFileName = MODULE_ABC_PATH "deregister_test.abc";
+    CString recordNameA = "circularA";
+    CString recordNameC = "circular_entry";
+    ModuleManager *moduleManager = thread->GetModuleManager();
+
+    Expected<JSTaggedValue, bool> result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordNameC);
+    EXPECT_TRUE(result);
+    JSHandle<SourceTextModule> moduleA = moduleManager->GetImportedModule(recordNameA);
+    EXPECT_EQ(moduleA->GetLoadingTypes(), LoadingTypes::DYNAMITC_MODULE);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 1U);
+
+    // The entry of a module is released as soon as the module becomes stable.
+    ModuleDeregister::DisableMultiEntryDeregister(thread, moduleA, ExecuteTypes::STATIC);
+    EXPECT_EQ(moduleA->GetLoadingTypes(), LoadingTypes::STABLE_MODULE);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 0U);
+
+    // Namespaces created for a module which is already stable are not tracked.
+    JSHandle<SourceTextModule> moduleC = moduleManager->GetImportedModule(recordNameC);
+    JSHandle<JSTaggedValue> nameSpC = SourceTextModule::GetModuleNamespace(thread, moduleC);
+    EXPECT_TRUE(nameSpC->IsModuleNamespace());
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameC), 0U);
+
+    // The finalizer of an untracked namespace leaves the table untouched.
+    auto ecmaRuntimeCallInfo = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 0);
+    [[maybe_unused]] auto prev = TestHelper::SetupFrame(thread, ecmaRuntimeCallInfo);
+    builtins::BuiltinsArkTools::ForceFullGC(ecmaRuntimeCallInfo);
+    EXPECT_EQ(moduleManager->GetNamespaceFinalizerCount(recordNameA), 0U);
+}
+
 HWTEST_F(EcmaModuleTest, DeregisterCircular2, TestSize.Level0)
 {
     CString baseFileName = MODULE_ABC_PATH "deregister_test.abc";

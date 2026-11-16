@@ -249,6 +249,37 @@ private:
 
     void RemoveModuleFromCacheToPending(const CString &recordName);
 
+    // Namespace finalizers of a module which have been created but have not run yet.
+    // Only dynamic modules are tracked, see ModuleNamespace::SetModuleDeregisterProcession.
+    uint32_t GetNamespaceFinalizerCount(const CString &recordName) const
+    {
+        auto iter = namespaceFinalizerCounts_.find(recordName);
+        return iter == namespaceFinalizerCounts_.end() ? 0 : iter->second;
+    }
+
+    void IncrementNamespaceFinalizerCount(const CString &recordName)
+    {
+        namespaceFinalizerCounts_[recordName]++;
+    }
+
+    void DecrementNamespaceFinalizerCount(const CString &recordName)
+    {
+        auto iter = namespaceFinalizerCounts_.find(recordName);
+        if (iter == namespaceFinalizerCounts_.end()) {
+            // Namespaces of untracked modules never add a count, nothing to decrement.
+            return;
+        }
+        if (--iter->second == 0) {
+            namespaceFinalizerCounts_.erase(iter);
+        }
+    }
+
+    // A stable module never reads the count again, so its entry is released as soon as it becomes stable.
+    void RemoveNamespaceFinalizerCount(const CString &recordName)
+    {
+        namespaceFinalizerCounts_.erase(recordName);
+    }
+
     bool IsPendingRemovalModule(const CString &recordName)
     {
         return pendingRemovalModules_.Find(recordName).has_value();
@@ -278,6 +309,8 @@ private:
     ModuleImportStackScope *moduleImportScopeTop_ {nullptr};
     // for module deregister. <recordName <unsharedConstPoolIndex, value index>>.
     CUnorderedMap<CString, CUnorderedMap<uint32_t, std::vector<uint32_t>>> classLiteralConstPoolMap_;
+    // for module deregister. <recordName, number of namespace finalizers created but not run yet>, dynamic only.
+    CUnorderedMap<CString, uint32_t, CStringHash> namespaceFinalizerCounts_;
 #if ENABLE_MODULE_MEMORY_OPTIMIZATION
     // SourceTextModules share immutable filenames. References remain valid across rehash and are released when the
     // last module using a filename is destroyed.
@@ -287,6 +320,7 @@ private:
     friend class EcmaVM;
     friend class PatchLoader;
     friend class ModuleDeregister;
+    friend class ModuleNamespace;
     friend class SharedModuleManager;
 };
 } // namespace panda::ecmascript

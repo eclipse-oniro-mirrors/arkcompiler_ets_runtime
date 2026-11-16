@@ -414,5 +414,9 @@ void ModuleNamespace::SetModuleDeregisterProcession(JSThread *thread, const JSHa
     JSHandle<JSNativePointer> registerPointer = factory->NewJSNativePointer(
         reinterpret_cast<void *>(moduleNameData), callback, reinterpret_cast<void *>(thread), false, srcLength);
     nameSpace->SetDeregisterProcession(thread, registerPointer.GetTaggedValue());
+    // Only dynamic modules read the finalizer count, namespaces of other modules are not tracked.
+    if (SourceTextModule::IsDynamicModule(module)) {
+        thread->GetModuleManager()->IncrementNamespaceFinalizerCount(moduleStr);
+    }
 }
 }  // namespace panda::ecmascript
