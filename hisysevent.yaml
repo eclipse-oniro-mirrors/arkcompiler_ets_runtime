@@ -110,7 +110,8 @@ ARK_RUNTIME_INCOMPATIBLE:
   __BASE: {type: STATISTIC, level: MINOR, desc: ARKTSRUNTIME INCOMPATIBLE EVENT, preserve: true}
   FUNCTIONNAME: {type: STRING, desc: Name of the incompatible function}
   STACK: {type: STRING, desc: Function call stack}
-  BUNDLE_NAME: {type: STRING, desc: Application bundle name}
+  BUNDLENAME: {type: STRING, desc: Application bundle name}
+  TRIGGERCOUNT: {type: INT32, desc: Number of times the incompatible event is triggered}
 
 ARK_SECURITY_FAULT:
   __BASE: {type: FAULT, level: CRITICAL, desc: ARKTSRUNTIME SECURITY FAULT EVENT, preserve: true}
