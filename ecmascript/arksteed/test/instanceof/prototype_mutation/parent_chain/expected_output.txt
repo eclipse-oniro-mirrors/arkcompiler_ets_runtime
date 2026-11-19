@@ -1,0 +1,4 @@
+initial=1
+after=1
+afterParentProperty=1
+afterCompile=1

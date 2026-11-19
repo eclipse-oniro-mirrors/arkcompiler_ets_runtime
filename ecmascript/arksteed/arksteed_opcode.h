@@ -1100,6 +1100,23 @@ private:
     bool isOnHeap_;
 };
 
+class LoadFunctionPrototypeVertex : public FixedInputVertexMixin<ValueVertex, LoadFunctionPrototypeVertex> {
+public:
+    enum Indices : uint32_t {
+        FUNCTION_INDEX = 0,
+        NUM_INPUTS = 1,
+    };
+    static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::TAGGED;
+    static constexpr ValueRepresentationArray<NUM_INPUTS> INPUT_TYPES = {
+        ValueRepresentation::TAGGED,
+    };
+    static constexpr VertexPropertyFlag PROPERTIES = VertexPropertyFlag::CAN_READ;
+
+    explicit LoadFunctionPrototypeVertex() : FixedInputVertexMixin() {}
+
+    void SetValueLocationConstraints();
+};
+
 /**
  * LoadPrototypeFromNonJSProxyObject vertex - loads the [[Prototype]] of an object
  * that is statically known not to be a JSProxy, via the two-load sequence

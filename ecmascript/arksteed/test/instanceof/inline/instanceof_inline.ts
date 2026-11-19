@@ -16,7 +16,6 @@
 //! PARAMS --compiler-jit-hotness-threshold=60000      # Keep arkSteedCompileSync the only compile
 
 //! METHOD      instanceof_inline_check
-//! HAS         BranchIfReferenceEqual
 //! HAS         HasInPrototypeChain
 //! HAS         CallCommonStub InstanceofJit
 

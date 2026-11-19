@@ -27,15 +27,20 @@
 //! HAS_NOT     HasInPrototypeChain
 
 // Primitive and proxy inputs exercise the loop node without an LHS prewalk.
+// Proxy results use the cold generic stub; over-budget deep chains eagerly deopt.
 //! METHOD      checkPrimitive
 //! HAS         HasInPrototypeChain
+//! HAS         CallCommonStub InstanceofJit
 //! METHOD      checkStringPrewalk
 //! HAS         HasInPrototypeChain
+//! HAS         CallCommonStub InstanceofJit
 //! METHOD      checkProxy
 //! HAS         HasInPrototypeChain
+//! HAS         CallCommonStub InstanceofJit
 //! DEOPT_COUNT checkProxy 0
 //! METHOD      checkDeep
 //! HAS         HasInPrototypeChain
+//! HAS         CallCommonStub InstanceofJit
 
 function StringProtoCtor(this: any) {}
 StringProtoCtor.prototype = "x";
@@ -105,6 +110,7 @@ function checkDeep(o: Object): number {
     return o instanceof DeepTarget ? 1 : 0;
 }
 
+checkDeep(new DeepTarget());
 for (let i = 0; i < 50; i++) {
     checkStringProto({});
     checkSymbolProto({});

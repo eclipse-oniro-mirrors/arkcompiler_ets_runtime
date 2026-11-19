@@ -29,6 +29,7 @@
 #include "ecmascript/compiler/gate.h"
 #include "ecmascript/compiler/new_object_stub_builder.h"
 #include "ecmascript/compiler/operations_stub_builder.h"
+#include "ecmascript/compiler/profiler_stub_builder.h"
 #include "ecmascript/compiler/share_gate_meta_data.h"
 #include "ecmascript/global_env.h"
 #include "ecmascript/js_function.h"
@@ -617,20 +618,30 @@ void IsInStubBuilder::GenerateCircuit()
     Return(IsIn(glue, prop, obj));
 }
 
-// JIT-only instanceof common stub: always lowers to the single-slot feedback
-// body (InstanceOfSingleSlot). It is used by arksteed and slowpath lowering.
-// JIT-off interpreters without PGO profiling use the dual-slot body instead.
+// JIT-only instanceof common stub: adapt the existing function and slot arguments to the JIT profiler callback.
+// The actual sampling remains in ProfilerStubBuilder. It is used by arksteed and slowpath lowering.
 void InstanceofJitStubBuilder::GenerateCircuit()
 {
     GateRef glue = PtrArgument(0);
     GateRef object = TaggedArgument(1);
     GateRef target = TaggedArgument(2); // 2: 3rd argument
     GateRef globalEnv = TaggedArgument(3);  // 3: 4th argument
-    GateRef jsFunc = TaggedArgument(4);     // 4 : 5th para
-    GateRef slotId = Int32Argument(5);      // 5 : 6th pars
+    GateRef jsFunc = TaggedArgument(4);
+    GateRef slotId = Int32Argument(5);
     GateRef profileTypeInfo = UpdateProfileTypeInfo(glue, jsFunc);
     SetCurrentGlobalEnv(globalEnv);
-    Return(InstanceOfSingleSlot(glue, object, target, profileTypeInfo, slotId, ProfileOperation()));
+    ProfileOperation callback(
+        nullptr,
+        [this, glue, jsFunc, profileTypeInfo, slotId](const std::initializer_list<GateRef> &values,
+                                                      OperationType type) {
+            if (type != OperationType::INSTANCEOF) {
+                return;
+            }
+            ProfilerStubBuilder profiler(this);
+            profiler.ProfileInstanceof(glue, SlotIDInfo(slotId, SlotIDInfo::SlotIDInfoType::SLOT_ID),
+                                       *values.begin(), profileTypeInfo);
+        });
+    Return(InstanceOfSingleSlot(glue, object, target, callback));
 }
 
 void OrdinaryHasInstanceStubBuilder::GenerateCircuit()

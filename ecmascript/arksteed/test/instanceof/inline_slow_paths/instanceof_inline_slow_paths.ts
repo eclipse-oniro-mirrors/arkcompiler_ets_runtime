@@ -15,35 +15,29 @@
 
 //! PARAMS --compiler-jit-hotness-threshold=60000
 
-// check_deep / check_proxy use the constant-target form: identity mismatch goes
-// to InstanceofJit, while the matching target uses one loop-based chain-walk node.
+// check_deep / check_proxy use the constant-target form with one loop-based
+// chain-walk node. Unsupported chain-walk results use the cold generic stub.
 //! METHOD      check_deep
-//! HAS         BranchIfReferenceEqual
 //! HAS         HasInPrototypeChain
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
 //! HAS         CallCommonStub InstanceofJit
 
 //! METHOD      check_proxy
-//! HAS         BranchIfReferenceEqual
 //! HAS         HasInPrototypeChain
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
 //! HAS         CallCommonStub InstanceofJit
-//! DEOPT_COUNT check_proxy 0
 
-// Rebinding before compilation does not disable later constant-target sites.
+// Compilation after the rebind reads the current prototype directly. Identity
+// guards protect the specialized code without waiting for marker refresh.
 //! METHOD      check_replaced_proto
-//! HAS         BranchIfReferenceEqual
-//! HAS         HasInPrototypeChain
+//! HAS         LoadFunctionPrototype
+//! HAS         DeoptIfReferenceNotEqual
 //! HAS_NOT     DeoptIfHClassMismatch
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
+//! HAS         HasInPrototypeChain
 //! HAS         CallCommonStub InstanceofJit
-//! DEOPT_COUNT check_replaced_proto 0
 
 // An arrow function has no instance prototype, so it also uses the generic stub.
 //! METHOD      check_arrow_target
 //! HAS_NOT     DeoptIfHClassMismatch
 //! HAS_NOT     HasInPrototypeChain
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
 //! HAS         CallCommonStub InstanceofJit
 
 class InstanceofSlowBase {}
@@ -87,6 +81,8 @@ const arrowTarget = (a: number) => a + 1;
 let proxied: Object = new Proxy({}, {});
 
 // Warmup: populate each instanceof IC slot with its mono target.
+check_deep(new InstanceofSlowPoint());
+check_proxy(new InstanceofSlowProxyTarget());
 for (let i = 0; i < 50; i++) {
     check_deep(new InstanceofSlowDeep());
     check_proxy(proxied);
@@ -94,7 +90,7 @@ for (let i = 0; i < 50; i++) {
     check_arrow_target(new Object());
 }
 
-// Compile the constant-target forms before changing an unrelated prototype.
+// Compile the ordinary and proxy-target sites before the rebind.
 ArkTools.arkSteedCompileSync(check_deep);
 ArkTools.arkSteedCompileSync(check_proxy);
 ArkTools.arkSteedCompileSync(check_arrow_target);
@@ -104,7 +100,7 @@ const deepMissResult = check_deep(new InstanceofSlowDeep());
 const proxyResult = check_proxy(proxied);
 const proxyHitResult = check_proxy(new InstanceofSlowProxyTarget());
 
-// Prototype rebinding does not disable constant-target compilation at this site.
+// Rebind and compile directly against the current prototype; no marker refresh is needed.
 InstanceofSlowReplaced.prototype = { marker: 1 };
 
 ArkTools.arkSteedCompileSync(check_replaced_proto);

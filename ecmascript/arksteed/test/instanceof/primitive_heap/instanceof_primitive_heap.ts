@@ -18,7 +18,6 @@
 
 // Heap primitives return false directly instead of deoptimizing the walk.
 //! METHOD      check_heap_primitive
-//! HAS         BranchIfReferenceEqual
 //! HAS         HasInPrototypeChain
 //! HAS         CallCommonStub InstanceofJit
 

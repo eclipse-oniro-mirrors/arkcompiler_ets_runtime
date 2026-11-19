@@ -1333,6 +1333,7 @@ protected:
     void BuildGraph(FixtureMethodKind kind, Graph *graph, Chunk *chunk, JSTaggedValue object,
                     JSTaggedValue target, JSHClass *lhsHClass)
     {
+        kungfu::CommonStubCSigns::Initialize();
         const auto &method = GetMethod(kind);
         ArkSteedCompilationUnit unit(method.env);
         BytecodePreprocessor preproc(&unit, chunk);
@@ -1387,6 +1388,63 @@ TEST_F(ArkSteedInstanceofGraphBuilderTest, PlanStageTerminatedSkipsBody)
         BuildGraph(FixtureMethodKind::INSTANCEOF_LHS_TERMINATED, &graph, &chunk, object.GetTaggedValue(),
                    target.GetTaggedValue(), lhsObject.GetTaggedValue().GetTaggedObject()->GetClass());
         ExpectUnconditionalDeoptWithoutBody(graph);
+    });
+}
+
+static void ExpectHoleFallbackUsesCommonStub(const Graph &graph)
+{
+    const HasInPrototypeChainVertex *walk = nullptr;
+    const CallCommonStubVertex *genericCall = nullptr;
+    size_t genericCallCount = 0;
+    size_t deoptCount = 0;
+    for (const BB *block : graph) {
+        const ControlVertex *control = block->GetControlVertex();
+        if (control != nullptr && control->GetOpcode() == VertexOpcode::Deopt) {
+            deoptCount++;
+        }
+        for (const NonControlVertex *vertex : block->GetVertices()) {
+            if (vertex->GetOpcode() == VertexOpcode::HasInPrototypeChain) {
+                walk = vertex->Cast<HasInPrototypeChainVertex>();
+            }
+            if (vertex->GetOpcode() == VertexOpcode::CallCommonStub &&
+                static_cast<const CallCommonStubVertex *>(vertex)->GetCommonStubID() ==
+                kungfu::CommonStubCSigns::ID::InstanceofJit) {
+                genericCall = vertex->Cast<CallCommonStubVertex>();
+                genericCallCount++;
+            }
+        }
+    }
+    ASSERT_NE(walk, nullptr);
+    ASSERT_NE(genericCall, nullptr);
+    EXPECT_EQ(genericCallCount, 1U);
+    EXPECT_EQ(deoptCount, 0U);
+
+    const BB *walkBlock = walk->GetOwner();
+    const auto *branch = walkBlock->GetControlVertex()->TryCast<BranchControlVertex>();
+    ASSERT_NE(branch, nullptr);
+    ASSERT_EQ(branch->GetInput(0), walk);
+    const BB *fallbackBlock = branch->IfTrue();
+    ASSERT_NE(fallbackBlock, genericCall->GetOwner());
+    ASSERT_EQ(fallbackBlock->PredecessorCount(), 1U);
+    EXPECT_EQ(fallbackBlock->GetPredecessor(0), walkBlock);
+    EXPECT_TRUE(fallbackBlock->GetVertices().empty());
+    const auto *jump = fallbackBlock->GetControlVertex()->TryCast<UnconditionalControlVertex>();
+    ASSERT_NE(jump, nullptr);
+    EXPECT_EQ(jump->Target(), genericCall->GetOwner());
+}
+
+TEST_F(ArkSteedInstanceofGraphBuilderTest, ProxyHoleFallbackUsesCommonStub)
+{
+    GetMethod(FixtureMethodKind::INSTANCEOF_LHS_TERMINATED);
+    JSHandle<JSTaggedValue> object(HostThread(), GetFixtureProperty("INSTANCEOF_PROXY_OBJECT"));
+    JSHandle<JSTaggedValue> target(HostThread(), GetFixtureProperty("INSTANCEOF_LHS_TARGET"));
+    RunOnJitThread([this, &object, &target] {
+        NativeAreaAllocator native;
+        Chunk chunk {&native};
+        Graph graph {&chunk};
+        BuildGraph(FixtureMethodKind::INSTANCEOF_LHS_TERMINATED, &graph, &chunk, object.GetTaggedValue(),
+                   target.GetTaggedValue(), nullptr);
+        ExpectHoleFallbackUsesCommonStub(graph);
     });
 }
 

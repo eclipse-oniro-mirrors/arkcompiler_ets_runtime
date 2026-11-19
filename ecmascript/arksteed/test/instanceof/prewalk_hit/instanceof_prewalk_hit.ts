@@ -16,10 +16,11 @@
 //! PARAMS --compiler-jit-hotness-threshold=60000
 
 //! METHOD      check_hit
-//! HAS         BranchIfReferenceEqual
+//! HAS         LoadFunctionPrototype
+//! HAS         DeoptIfReferenceNotEqual
 //! HAS         DeoptIfHClassMismatch
 //! HAS_NOT     HasInPrototypeChain
-//! HAS         CallCommonStub InstanceofJit
+//! HAS_NOT     CallCommonStub InstanceofJit
 
 class PrewalkHitPoint {
     x: number;

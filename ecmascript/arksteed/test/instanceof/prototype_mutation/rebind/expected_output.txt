@@ -1,0 +1,4 @@
+initial=1
+oldAfterReplace=0
+oldAfterCompile=0
+newAfterCompile=1

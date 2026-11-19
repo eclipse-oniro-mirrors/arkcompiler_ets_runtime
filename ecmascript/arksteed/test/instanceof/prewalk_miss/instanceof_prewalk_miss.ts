@@ -16,11 +16,11 @@
 //! PARAMS --compiler-jit-hotness-threshold=60000
 
 //! METHOD      check_miss
-//! HAS         BranchIfReferenceEqual
+//! HAS         LoadFunctionPrototype
+//! HAS         DeoptIfReferenceNotEqual
 //! HAS         DeoptIfHClassMismatch
 //! HAS_NOT     HasInPrototypeChain
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
-//! HAS         CallCommonStub InstanceofJit
+//! HAS_NOT     CallCommonStub InstanceofJit
 
 class PrewalkMissBase {
     x: number;

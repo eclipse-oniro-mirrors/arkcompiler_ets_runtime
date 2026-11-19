@@ -34,6 +34,7 @@ enum class OperationType : uint8_t {
     TRY_DUMP,
     TRY_PREDUMP,
     ITERATOR_FUNC_KIND,
+    INSTANCEOF,
 };
 
 using SlotIDFormat = BytecodeInstruction::Format;
@@ -107,6 +108,15 @@ public:
     {
         if (callback_) {
             callback_({ newObj }, OperationType::CREATE_OBJECT);
+        }
+    }
+
+    inline void ProfileInstanceof(GateRef target) const
+    {
+        if (callback_) {
+            callback_({ target }, OperationType::INSTANCEOF);
+        } else if (jitCallback_) {
+            jitCallback_({ target }, OperationType::INSTANCEOF);
         }
     }
 

@@ -1102,33 +1102,29 @@ bool ArkSteedHeapBroker::TryGetInstanceofCtorHClass(ArkSteedFunctionRef ctorFunc
 }
 
 bool ArkSteedHeapBroker::TryGetInstanceofCtorProto(ArkSteedFunctionRef ctorFunc,
-                                                   ArkSteedObjectRef *ctorProto,
-                                                   ArkSteedObjectRef *protoOrDyn) const
+                                                   ArkSteedObjectRef *ctorProto) const
 {
     NoGCScope scope(this);
     JSTaggedValue ctorFuncValue;
-    if (!TryResolveRef(ctorFunc, &ctorFuncValue) || !ctorFuncValue.IsJSFunction()) {
+    if (!TryResolveRef(ctorFunc, &ctorFuncValue) || !ctorFuncValue.IsJSFunction() ||
+        ctorFuncValue.GetTaggedObject()->GetClass()->GetObjectType() != JSType::JS_FUNCTION) {
         return false;
     }
-    JSTaggedValue protoOrDynValue = JSTaggedValue(Barriers::GetTaggedValue(
+    JSTaggedValue protoOrDyn = JSTaggedValue(Barriers::GetTaggedValue(
         compilerThread_, ctorFuncValue.GetTaggedObject(),
         static_cast<size_t>(JSFunction::PROTO_OR_DYNCLASS_OFFSET)));
-    if (!protoOrDynValue.IsHeapObject()) {
+    if (!protoOrDyn.IsHeapObject()) {
         return false;
     }
-    JSTaggedValue ctorProtoValue = protoOrDynValue;
-    if (protoOrDynValue.IsJSHClass()) {
-        ctorProtoValue = JSHClass::Cast(protoOrDynValue.GetTaggedObject())->GetPrototype(compilerThread_);
-        if (!ctorProtoValue.IsHeapObject()) {
-            return false;
-        }
+    JSTaggedValue ctorProtoValue = protoOrDyn;
+    if (protoOrDyn.IsJSHClass()) {
+        ctorProtoValue = JSHClass::Cast(protoOrDyn.GetTaggedObject())->GetPrototype(compilerThread_);
     }
     if (!ctorProtoValue.IsECMAObject()) {
         return false;
     }
     *ctorProto = MakeObjectRef(ctorProtoValue);
-    *protoOrDyn = MakeObjectRef(protoOrDynValue);
-    return ctorProto->IsSafeForCompile() && protoOrDyn->IsSafeForCompile();
+    return ctorProto->IsSafeForCompile();
 }
 
 bool ArkSteedHeapBroker::SameHeapObject(const ArkSteedHeapRef &lhs, const ArkSteedHeapRef &rhs) const

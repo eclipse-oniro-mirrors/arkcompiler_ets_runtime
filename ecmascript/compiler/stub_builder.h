@@ -612,8 +612,7 @@ public:
     GateRef HasFunctionPrototype(GateRef glue, GateRef ctor);
     GateRef InstanceOf(GateRef glue, GateRef object, GateRef target, GateRef profileTypeInfo, GateRef slotId,
         ProfileOperation callback);
-    GateRef InstanceOfSingleSlot(GateRef glue, GateRef object, GateRef target, GateRef profileTypeInfo,
-                                 GateRef slotId, ProfileOperation callback);
+    GateRef InstanceOfSingleSlot(GateRef glue, GateRef object, GateRef target, ProfileOperation callback);
     GateRef OrdinaryHasInstance(GateRef glue, GateRef target, GateRef obj);
 
 private:
@@ -627,10 +626,6 @@ private:
     GateRef GetMethodImpl(GateRef glue, GateRef obj, GateRef key, GateRef profileTypeInfo, GateRef slotId);
     void CheckInstanceofTarget(GateRef glue, GateRef target, Label *targetIsEcmaObject, Label *exit,
                                Variable *result);
-    void InstanceofPopulate(GateRef glue, GateRef object, GateRef target, GateRef profileTypeInfo, GateRef slotId,
-                            Label *exit, Variable *result);
-    void InstanceofExecuteSingleSlot(GateRef glue, GateRef object, GateRef target, ProfileOperation callback,
-                                     Label *exit, Variable *result, Variable *customHandler);
     GateRef GetMethod(GateRef glue, GateRef obj, GateRef key, GateRef profileTypeInfo, GateRef slotId);
     GateRef GetMethodWithoutIC(GateRef glue, GateRef obj, GateRef key);
 

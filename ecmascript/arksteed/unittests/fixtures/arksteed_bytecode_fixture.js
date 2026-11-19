@@ -193,13 +193,15 @@ function fixtureEmptySlot(receiver, flag) {
 
 const fixtureLhsObject = { value: 1 };
 const fixtureLhsOtherObject = { alpha: 0, value: 1 };
-const fixtureLhsTarget = function() {};
+const FixtureLhsTarget = function() {};
+new FixtureLhsTarget();
 const fixtureOtherArrowTarget = (value) => value;
 fixtureOtherArrowTarget.extra = 1;
+const fixtureLhsProxyObject = new Proxy({}, {});
 
 function fixtureLhsTerminated() {
     let value = fixtureLhsObject.value;
-    return fixtureLhsObject instanceof fixtureLhsTarget ? value : 0;
+    return fixtureLhsObject instanceof FixtureLhsTarget ? value : 0;
 }
 
 globalThis.__arksteedFixtures = {
@@ -223,6 +225,8 @@ globalThis.__arksteedFixtures = {
     INSTANCEOF_LHS_OBJECT: fixtureLhsObject,
     INSTANCEOF_OTHER_OBJECT: fixtureLhsOtherObject,
     INSTANCEOF_OTHER_ARROW: fixtureOtherArrowTarget,
+    INSTANCEOF_LHS_TARGET: FixtureLhsTarget,
+    INSTANCEOF_PROXY_OBJECT: fixtureLhsProxyObject,
 };
 
 /*

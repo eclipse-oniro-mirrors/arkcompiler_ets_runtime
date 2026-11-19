@@ -83,6 +83,7 @@ static constexpr VertexId INVALID_VERTEX_ID = static_cast<VertexId>(-1);
     V(LoadSingleCharTableElement)               \
     V(TypedArrayIntLoadElement)                 \
     V(TypedArrayDoubleLoadElement)              \
+    V(LoadFunctionPrototype)                    \
     V(LoadPrototypeFromNonJSProxyObject)        \
     V(HasInPrototypeChain)                      \
     V(LoadPrototypeHolderByHClass)              \
