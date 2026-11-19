@@ -110,6 +110,8 @@ declare_args() {
   # Turn off optimization features if set to false
   # For v61
   enable_latest_optimization = true
+  # Enable chained hash map optimization for the string table
+  enable_chain_hash_optimization = true
   # For v70
   enable_v70_optimization = true
 

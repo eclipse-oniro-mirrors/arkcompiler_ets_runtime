@@ -29,6 +29,12 @@ namespace common {
 #define ENABLE_V70_OPTIMIZATION 0
 #endif
 
+#if defined (CHAIN_HASH_OPTIMIZATION)
+#define ENABLE_CHAIN_HASH_OPTIMIZATION 1    // Optimization for the string-table chained hash map
+#else
+#define ENABLE_CHAIN_HASH_OPTIMIZATION 0
+#endif
+
 #define ENABLE_MEMORY_OPTIMIZATION 1
 
 #define ENABLE_MODULE_MEMORY_OPTIMIZATION 1

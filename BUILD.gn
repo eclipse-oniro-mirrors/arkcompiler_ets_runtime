@@ -846,6 +846,10 @@ config("ark_jsruntime_feature_config") {
     defines += [ "V70_OPTIMIZATION_MACRO" ]
   }
 
+  if (enable_chain_hash_optimization) {
+    defines += [ "CHAIN_HASH_OPTIMIZATION" ]
+  }
+
   if (ets_runtime_feature_enable_list) {
     defines += [ "ENABLE_API_FUNCTION_OPTIMIZATION" ]
   }

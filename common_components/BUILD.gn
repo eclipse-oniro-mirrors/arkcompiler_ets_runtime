@@ -162,6 +162,10 @@ config("common_components_common_config") {
     defines += [ "V70_OPTIMIZATION_MACRO" ]
   }
 
+  if (enable_chain_hash_optimization) {
+    defines += [ "CHAIN_HASH_OPTIMIZATION" ]
+  }
+
   cflags_cc = [
     "-Wall",
     "-Wshadow",
