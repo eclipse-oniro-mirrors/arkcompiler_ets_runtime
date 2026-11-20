@@ -5910,7 +5910,8 @@ struct GraphBuilder::BytecodeVisitor {
     void LowerDefineFunc(const BytecodeInfo *bcInfo)
     {
         ValueVertex *jsFunc = LoadParam(CALL_TARGET_PARAM_INDEX);
-        ValueVertex *slotId = self->graph_->GetInt32Constant(GetICSlotId<int>(bcInfo, 0));
+        uint32_t rawSlotId = GetICSlotId<uint32_t>(bcInfo, 0);
+        ValueVertex *slotId = self->graph_->GetInt32Constant(static_cast<int32_t>(rawSlotId));
         uint16_t methodConstPoolIndex = GetConstDataId<uint16_t>(bcInfo, 1);
         ValueVertex *methodId = self->graph_->GetInt32Constant(methodConstPoolIndex);
         // 2: length operand index
@@ -5918,8 +5919,37 @@ struct GraphBuilder::BytecodeVisitor {
         // 3: lexicalEnv register index
         ValueVertex *lexicalEnv = LoadRegister(bcInfo, 3);
 
-        CallCommonStubVertex *closure = CommonStubCallToAccWithLazyDeopt(
-            {jsFunc, methodId, length, lexicalEnv, slotId, GlobalEnv()}, CommonStubID::Definefunc);
+        CallCommonStubVertex *closure = nullptr;
+        auto *broker = self->pgoContext_.GetBroker();
+        ArkSteedHeapBroker::DefineFuncInfo info;
+        if (broker != nullptr && self->preproc_->GetCompilationUnit()->IsTopLevel() &&
+            broker->TryGetDefineFuncInfo(methodConstPoolIndex, rawSlotId, &info)) {
+            ValueVertex *method = GetHeapConstant(info.method);
+            ValueVertex *hclass = GetHeapConstant(info.hclass);
+            if (method != nullptr && hclass != nullptr) {
+                CommonStubID target;
+                switch (info.kind) {
+                    case FunctionKind::NORMAL_FUNCTION:
+                        target = CommonStubID::DefineNormalFuncForJit;
+                        break;
+                    case FunctionKind::ARROW_FUNCTION:
+                        target = CommonStubID::DefineArrowFuncForJit;
+                        break;
+                    case FunctionKind::BASE_CONSTRUCTOR:
+                        target = CommonStubID::DefineBaseConstructorForJit;
+                        break;
+                    default:
+                        UNREACHABLE();
+                }
+                closure = CommonStubCallToAccWithLazyDeopt(
+                    {jsFunc, hclass, method, length, lexicalEnv, slotId}, target);
+            }
+        }
+        if (closure == nullptr) {
+            closure = CommonStubCallToAccWithLazyDeopt(
+                {jsFunc, methodId, length, lexicalEnv, slotId, GlobalEnv()}, CommonStubID::Definefunc);
+        }
+        compileInfoFacts_->EnsureType(closure, NodeInfo::NodeType::JS_FUNCTION);
         self->localClosureInfos_.emplace(
             closure, self->chunk_->New<LocalClosureInfo>(methodConstPoolIndex));
     }
@@ -7675,6 +7705,9 @@ struct GraphBuilder::BytecodeVisitor {
             // These allocation/constant-pool helpers create or load values without observing receiver hooks.
             case CommonStubID::CreateObjectHavingMethod:
             case CommonStubID::Definefunc:
+            case CommonStubID::DefineNormalFuncForJit:
+            case CommonStubID::DefineArrowFuncForJit:
+            case CommonStubID::DefineBaseConstructorForJit:
             case CommonStubID::GetObjectFromConstPool:
             case CommonStubID::GetStringFromConstPool:
             case CommonStubID::CopyRestArgs:
