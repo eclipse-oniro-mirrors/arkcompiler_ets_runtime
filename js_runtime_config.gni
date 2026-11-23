@@ -495,6 +495,12 @@ template("libark_jsruntime_common_set") {
     if (enable_jit_code_sign) {
       defines += [ "JIT_ENABLE_CODE_SIGN" ]
       external_deps += [ "code_signature:libjit_code_sign" ]
+      if (ets_runtime_enable_jit_runtime) {
+        external_deps += [
+          "access_token:libaccesstoken_sdk",
+          "access_token:libtokensetproc_shared",
+        ]
+      }
       if (disable_fort_switch) {
         defines += [ "JIT_FORT_DISABLE" ]
       }
