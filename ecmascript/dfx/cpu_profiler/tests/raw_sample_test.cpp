@@ -70,6 +70,15 @@ HWTEST_F_L0(RawSampleTest, DefaultInitialization)
     EXPECT_EQ(frame.state, RawRunningState::OTHER);
     EXPECT_EQ(frame.deoptType, 0U);
     EXPECT_EQ(frame.nativePointer, 0U);
+    EXPECT_EQ(frame.nameIdx, RAW_NATIVE_NAME_NONE);
+
+    RawSample empty;
+    EXPECT_EQ(empty.nativeNameCount, 0U);
+    EXPECT_EQ(empty.nativeNames[0][0], '\0');
+
+    // The queue's 1 MiB budget (raw_samples_queue.h) must keep holding the
+    // widened sample; the side table stays a small fraction of it.
+    EXPECT_LT(sizeof(RawSample), 1024U * 1024U / RawSamplesQueue::QUEUE_CAPACITY);
 }
 
 HWTEST_F_L0(RawSampleTest, MemcpyRoundTrip)

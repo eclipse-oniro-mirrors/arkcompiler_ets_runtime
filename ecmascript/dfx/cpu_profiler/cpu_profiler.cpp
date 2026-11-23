@@ -14,6 +14,7 @@
  */
 
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
+#include "ecmascript/dfx/cpu_profiler/profiler_native_name_reader.h"
 #include "ecmascript/dfx/cpu_profiler/profiler_raw_reads.h"
 
 #include <algorithm>
@@ -997,6 +998,7 @@ void CpuProfiler::GetStackSignalHandlerLockFree(int signal, [[maybe_unused]] sig
         slot->threadOrTaskId = ctx->threadOrTaskId;
         slot->profilerGeneration = ctx->generation.load(std::memory_order_acquire);
         slot->frameCount = 0;
+        slot->nativeNameCount = 0;
         slot->status = SampleStatus::OK;
         ctx->profiler->CollectSampleInto(*slot, ctx, context);
         ctx->queue->FinishEnqueue();
@@ -1155,6 +1157,22 @@ void CpuProfiler::CollectUContextFrames(RawSample &sample, CpuProfilerSignalCont
     CollectRawFrames(sample, ctx, it);
 }
 
+// Signal-context helper: copies the interrupted function's own "name" bytes
+// into the sample's native-name table (reader is plain-loads-only). Returns
+// the slot index, or RAW_NATIVE_NAME_NONE on decline/overflow.
+static uint8_t CaptureNativeNameSignalSafe(RawSample &sample, JSTaggedValue function)
+{
+    if (sample.nativeNameCount >= RAW_NATIVE_NAME_SLOTS) {
+        return RAW_NATIVE_NAME_NONE;
+    }
+    char *slot = sample.nativeNames[sample.nativeNameCount];
+    uint32_t length = TryReadFunctionNameSignalSafe(function, slot, RAW_NATIVE_NAME_BYTES);
+    if (length == 0) {
+        return RAW_NATIVE_NAME_NONE;
+    }
+    return static_cast<uint8_t>(sample.nativeNameCount++);
+}
+
 // Signal-context frame walk: the dedicated iterator validates every sp (bounds,
 // alignment, monotonicity) and stops on unknown frame types; reads are plain loads
 // only. Writes only into the preallocated slot.
@@ -1182,6 +1200,7 @@ void CpuProfiler::CollectRawFrames(RawSample &sample, CpuProfilerSignalContext *
         frame.state = ToRawRunningState(state);
         frame.deoptType = static_cast<uint8_t>(method->GetDeoptType());
         frame.nativePointer = hasNativePointer ? 1 : 0;
+        frame.nameIdx = isNative ? CaptureNativeNameSignalSafe(sample, it.GetFunction()) : RAW_NATIVE_NAME_NONE;
         if (isNative) {
             frame.jsPandaFile = 0;
             frame.bytecodeOffset = 0;

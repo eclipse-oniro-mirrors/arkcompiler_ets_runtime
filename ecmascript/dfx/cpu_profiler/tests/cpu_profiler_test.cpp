@@ -357,6 +357,37 @@ HWTEST_F_L0(CpuProfilerTest, TestCpuProfilerHasSameName)
     ASSERT_TRUE(res);
 }
 
+// Native (builtin) frames must carry their JS "name" through the signal-safe
+// capture path with legacy GetNativeStack parity: the driver spends its time
+// inside Array.prototype.sort's C++ builtin, whose frames must appear as
+// nodes named "sort".
+HWTEST_F_L0(CpuProfilerTest, TestNativeFrameNameCapture)
+{
+    int interval = 500;
+
+    bool res = DFXJSNApi::StartCpuProfilerForInfo(instance, interval);
+    EXPECT_TRUE(res);
+    std::string fileName = DEBUGGER_ABC_DIR "cpuprofiler_native_name.abc";
+    std::string entryPoint = "cpuprofiler_native_name";
+    res = JSNApi::Execute(instance, fileName, entryPoint);
+    ASSERT_TRUE(res);
+    std::unique_ptr<ProfileInfo> profileInfo = DFXJSNApi::StopCpuProfilerForInfo(instance);
+    ASSERT_NE(profileInfo, nullptr);
+    // Node names may carry a VM-state tag suffix ("sort(BUILTIN)" with
+    // EnableCpuProfilerVMTag, bare "sort" without), so match the prefix.
+    bool foundSortName = false;
+    std::string allNames;
+    for (size_t i = 0; i < profileInfo->nodeCount; ++i) {
+        const std::string& functionName = profileInfo->nodes[i].codeEntry.functionName;
+        allNames += functionName + ",";
+        if (functionName.compare(0, 4, "sort") == 0) { // 4:strlen("sort")
+            foundSortName = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(foundSortName) << "native builtin frame 'sort' lost its captured name; nodes: " << allNames;
+}
+
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
 HWTEST_F_L0(CpuProfilerTest, TestCpuProfilerHasSameNameLegacy)
 {

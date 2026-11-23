@@ -109,24 +109,51 @@ bool CpuProfilerSymbolizer::SymbolizeFrame(const RawSample &sample, uint16_t fra
     return SymbolizeBytecodeFrame(rawFrame, codeEntry);
 }
 
+namespace {
+// Appends src[srcLen] at dest[length] fully or not at all: the part fits only
+// when it leaves room for the terminator. Mirrors the legacy CheckAndCopy
+// chain in GetNativeStack, which never truncated a component (a failed
+// append kept the successful prefix and stopped the assembly).
+bool AppendPart(char *dest, size_t capacity, size_t &length, const char *src, size_t srcLen)
+{
+    if (length + srcLen >= capacity) {
+        return false;
+    }
+    for (size_t i = 0; i < srcLen; i++) {
+        dest[length + i] = src[i];
+    }
+    length += srcLen;
+    return true;
+}
+} // namespace
+
 bool CpuProfilerSymbolizer::SymbolizeBuiltinFrame(const RawSample &sample, uint16_t frameIndex,
                                                   struct MethodKey &methodKey, FrameInfoTemp &codeEntry)
 {
     const RawFrame &rawFrame = sample.frames[frameIndex];
-    // NAPI + JSNativePointer renders "(0xaddr)" via the resolver ("(0x0)" on
-    // null); other native frames get an empty name.
+    // Assembles the legacy GetNativeStack output shape from the handler-captured
+    // name and the NAPI address render: "name(0xaddr)" / "name" / "(0xaddr)" /
+    // "" when nothing was captured ("0x0" on a null address).
+    char *functionName = codeEntry.functionName;
+    const size_t capacity = sizeof(codeEntry.functionName);
+    size_t length = 0;
+    if (rawFrame.nameIdx != RAW_NATIVE_NAME_NONE && rawFrame.nameIdx < RAW_NATIVE_NAME_SLOTS) {
+        const char *name = sample.nativeNames[rawFrame.nameIdx];
+        AppendPart(functionName, capacity, length, name, strnlen(name, RAW_NATIVE_NAME_BYTES));
+    }
     if (methodKey.state == RunningState::NAPI && rawFrame.nativePointer != 0 &&
         nativePtrGetter_ != nullptr) {
         void *addr = nativePtrGetter_(reinterpret_cast<void *>(rawFrame.value));
-        int len = snprintf_s(codeEntry.functionName, sizeof(codeEntry.functionName),
-            sizeof(codeEntry.functionName) - 1, "(0x%lx)",
+        char addrBuf[24]; // 24:"0x" + 16 hex digits + NUL
+        int written = snprintf_s(addrBuf, sizeof(addrBuf), sizeof(addrBuf) - 1, "0x%lx",
             addr != nullptr ? static_cast<unsigned long>(reinterpret_cast<uintptr_t>(addr)) : 0UL);
-        if (len <= 0 || static_cast<size_t>(len) >= sizeof(codeEntry.functionName) - 1) {
-            return false;
+        if (written > 0 && AppendPart(functionName, capacity, length, "(", 1)) {
+            if (AppendPart(functionName, capacity, length, addrBuf, static_cast<size_t>(written))) {
+                AppendPart(functionName, capacity, length, ")", 1);
+            }
         }
-    } else {
-        codeEntry.functionName[0] = '\0';
     }
+    functionName[length] = '\0';
     if (!FillCallerSource(sample, frameIndex, codeEntry)) {
         return false;
     }

@@ -155,6 +155,79 @@ HWTEST_F_L0(CpuProfilerSymbolizerTest, SymbolizeBuiltinLegacyNameShapes)
     EXPECT_STREQ(codeEntry.functionName, "(0x0)");
 }
 
+HWTEST_F_L0(CpuProfilerSymbolizerTest, SymbolizeBuiltinCapturedNameShapes)
+{
+    // Handler-captured names assemble into the legacy GetNativeStack shapes:
+    // "name(0xaddr)" for NAPI, bare "name" for other native frames, and the
+    // nameless shapes fall back to "" / "(0xaddr)".
+    CpuProfilerSymbolizer symbolizer;
+
+    RawSample sample;
+    sample.frameCount = 1;
+    sample.frames[0].value = 0x1234000;
+    sample.frames[0].kind = RawFrameKind::BUILTIN;
+    sample.frames[0].jsPandaFile = 0;
+    sample.frames[0].bytecodeOffset = 0;
+
+    MethodKey methodKey;
+    FrameInfoTemp codeEntry;
+    methodKey.methodIdentifier = reinterpret_cast<void*>(sample.frames[0].value);
+    methodKey.lineNumber = 0;
+
+    symbolizer.BeginSession();
+    strcpy_s(sample.nativeNames[0], RAW_NATIVE_NAME_BYTES, "napi_cb");
+    sample.frames[0].nameIdx = 0;
+    methodKey.state = RunningState::BUILTIN; // non-NAPI native frame: bare name
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, "napi_cb");
+
+    symbolizer.BeginSession([](void* info) -> void* { return info; });
+    methodKey.state = RunningState::NAPI;
+    sample.frames[0].nativePointer = 1;
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, "napi_cb(0x1234000)");
+
+    symbolizer.BeginSession([](void*) -> void* { return nullptr; }); // null renders "0x0"
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, "napi_cb(0x0)");
+
+    sample.frames[0].nameIdx = RAW_NATIVE_NAME_NONE; // no captured name
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, "(0x0)");
+}
+
+HWTEST_F_L0(CpuProfilerSymbolizerTest, SymbolizeBuiltinNameAssemblyOverflowKeepsPrefix)
+{
+    // Legacy CheckAndCopy chain parity: each component ("name", "(", addr, ")")
+    // is appended fully or not at all, so an overflow keeps the successful
+    // prefix instead of truncating a component.
+    CpuProfilerSymbolizer symbolizer;
+    symbolizer.BeginSession([](void* info) -> void* { return info; });
+
+    RawSample sample;
+    sample.frameCount = 1;
+    sample.frames[0].value = 0x1234000;
+    sample.frames[0].kind = RawFrameKind::BUILTIN;
+    sample.frames[0].nativePointer = 1;
+    sample.frames[0].nameIdx = 0;
+
+    MethodKey methodKey;
+    FrameInfoTemp codeEntry;
+    methodKey.methodIdentifier = reinterpret_cast<void*>(sample.frames[0].value);
+    methodKey.lineNumber = 0;
+    methodKey.state = RunningState::NAPI;
+
+    std::string name95(95, 'a'); // 95:fits; "(" fits; addr "0x1234000" (9 bytes) does not
+    strcpy_s(sample.nativeNames[0], RAW_NATIVE_NAME_BYTES, name95.c_str());
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, (name95 + "(").c_str());
+
+    std::string name99(99, 'b'); // 99:fits; "(" no longer fits
+    strcpy_s(sample.nativeNames[0], RAW_NATIVE_NAME_BYTES, name99.c_str());
+    ASSERT_TRUE(symbolizer.SymbolizeFrame(sample, 0, methodKey, codeEntry));
+    EXPECT_STREQ(codeEntry.functionName, name99.c_str());
+}
+
 HWTEST_F_L0(CpuProfilerSymbolizerTest, SymbolizeFrameRejectsNullFile)
 {
     // Interpreter frame without a backing file cannot be resolved: rejected.

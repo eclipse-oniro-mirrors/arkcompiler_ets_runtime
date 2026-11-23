@@ -26,6 +26,16 @@ namespace panda::ecmascript {
 // Must equal MAX_STACK_SIZE in samples_record.h; cpu_profiler.cpp static_asserts the match.
 constexpr uint16_t RAW_MAX_STACK_SIZE = 128; // 128:the maximum size of the js stack
 
+// Native function-name capture budget. The legacy scheme stored names into
+// FrameInfoTemp::functionName[100] through CheckAndCopy, which fails (empty
+// name, frame kept) for names of 100 bytes or more; the budget mirrors that.
+constexpr uint32_t RAW_NATIVE_NAME_BYTES = 100; // 100:legacy functionName cap incl. NUL
+// Native frames per stack rarely exceed a handful; frames beyond the table
+// degrade to the legacy empty-name shape.
+constexpr uint32_t RAW_NATIVE_NAME_SLOTS = 16; // 16:native-name slots per sample
+// Per-frame marker: no name captured (or capture declined).
+constexpr uint8_t RAW_NATIVE_NAME_NONE = 0xFF;
+
 // Classification of a raw frame, derived from frame/method metadata in the signal handler.
 // It only decides how the processor symbolizes the frame; the profile-facing running state
 // is carried separately by RawRunningState.
@@ -87,6 +97,9 @@ struct RawFrame {
     uint8_t deoptType {0};
     // Native frames only: 1 when the extra info is a JSNativePointer (legacy NAPI rendering).
     uint8_t nativePointer {0};
+    // BUILTIN frames only: index into RawSample::nativeNames, or
+    // RAW_NATIVE_NAME_NONE when no name was captured.
+    uint8_t nameIdx {RAW_NATIVE_NAME_NONE};
 };
 
 // One sample produced by the signal handler and consumed by the sampling processor.
@@ -101,6 +114,11 @@ struct RawSample {
     // Profiler session generation, used to reject samples from a stale session.
     uint32_t profilerGeneration {0};
     uint16_t frameCount {0};
+    // Fixed-budget native function-name table filled by the signal handler
+    // (plan §6: handler-side capture of the interrupted thread's own "name"
+    // property bytes; processor-side symbolization reads it back).
+    char nativeNames[RAW_NATIVE_NAME_SLOTS][RAW_NATIVE_NAME_BYTES] {};
+    uint16_t nativeNameCount {0};
     // True while the timestamp comes from the sending thread (plan §5.2 H1 default).
     bool timestampIsApproximate {true};
     SampleStatus status {SampleStatus::OK};
