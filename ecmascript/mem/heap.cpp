@@ -2478,6 +2478,7 @@ size_t Heap::VerifyHeapObjects(VerifyKind verifyKind) const
             slotSpace_->IterateOverObjects(verifier);
         } else {
             oldSpace_->IterateOverObjects(verifier);
+            nativePointerSpace_->IterateOverObjects(verifier);
         }
     }
 
@@ -3688,9 +3689,8 @@ void Heap::CleanCallback()
         return;
     }
     NativePointerTaskCallback asyncTaskCb = thread_->GetAsyncCleanTaskCallback();
-    size_t currentSize = asyncCallbacks->GetTotalBindingSize();
     if (asyncTaskCb != nullptr && thread_->IsMainThreadFast() &&
-        (pendingAsyncNativeCallbackSize_ + currentSize) < asyncClearNativePointerThreshold_) {
+        pendingAsyncNativeCallbackSize_ < asyncClearNativePointerThreshold_) {
         IncreasePendingAsyncNativeCallbackSize(asyncCallbacks->GetTotalBindingSize());
         asyncCallbacks->RegisterFinishNotify([this] (size_t bindingSize) {
             this->DecreasePendingAsyncNativeCallbackSize(bindingSize);
@@ -3753,6 +3753,7 @@ void Heap::HandleDeferredCleanCallback()
 void Heap::DeferCleanCallback()
 {
     deferredCleanCallback_.store(true, std::memory_order_release);
+    GetJSThread()->SetCheckSafePointStatus();
 }
 
 bool Heap::DeleteCallbackTask::Run([[maybe_unused]] uint32_t threadIndex)

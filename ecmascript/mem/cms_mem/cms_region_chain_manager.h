@@ -94,6 +94,8 @@ public:
     // In stw
     void FinishSweeping();
 
+    void DiscardUsableSlotFreeList();
+
     void PrepareCompact(std::vector<Region *> &pendingReclaimFromRegions);
 
     void ClearRegionList()

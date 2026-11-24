@@ -72,6 +72,25 @@ constexpr bool ShouldRunNativePointerSpaceTest()
     return !G_USE_CMS_GC;
 }
 
+class TaggedReferenceCounter final : public BaseObjectVisitor<TaggedReferenceCounter> {
+public:
+    void VisitObjectRangeImpl([[maybe_unused]] BaseObject *rootObject, ObjectSlot start, ObjectSlot end,
+                              VisitObjectArea area) override
+    {
+        if (area == VisitObjectArea::NORMAL) {
+            count += (end.SlotAddress() - start.SlotAddress()) / sizeof(JSTaggedType);
+        }
+    }
+
+    void VisitCompressedObjectRangeImpl([[maybe_unused]] BaseObject *rootObject,
+                                        [[maybe_unused]] CompressedObjectSlot start,
+                                        [[maybe_unused]] CompressedObjectSlot end) override
+    {
+    }
+
+    size_t count {0};
+};
+
 JSHandle<JSRegExp> CreateRegExpForNativePointerTest(JSThread *thread)
 {
     auto *factory = thread->GetEcmaVM()->GetFactory();
@@ -166,6 +185,21 @@ HWTEST_F_L0(NativePointerTest, CollectDeadCallbacksWithoutFromRegion)
     EXPECT_EQ(heap->GetNativeBindingSize(), nativeBindingSizeBefore);
     EXPECT_TRUE(thread->GetEcmaVM()->GetConcurrentNativePointerCallbacks().empty());
     EXPECT_EQ(thread->GetEcmaVM()->GetAsyncNativePointerCallbacksPack().GetNumCallBacks(), 0U);
+}
+
+HWTEST_F_L0(NativePointerTest, NativePointerHasNoTaggedReference)
+{
+    if (!ShouldRunNativePointerSpaceTest()) {
+        return;
+    }
+
+    int externalPointer = 1;
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSNativePointer> nativePointer = factory->NewJSNativePointer(
+        &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+    TaggedReferenceCounter visitor;
+    nativePointer->VisitRangeSlot<VisitType::ALL_VISIT>(visitor);
+    EXPECT_EQ(visitor.count, 0U);
 }
 
 HWTEST_F_L0(NativePointerTest, FullGCCompactsLiveNativePointer)
