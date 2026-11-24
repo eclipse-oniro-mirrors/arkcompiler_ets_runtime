@@ -70,7 +70,10 @@ protected:
     inline void SerializeTaggedObject(TaggedObject *object);
     bool SerializeReference(TaggedObject *object);
     bool SerializeRootObject(TaggedObject *object);
-    void SerializeSharedObject(TaggedObject *object);
+    // Serializes a shared object into the data buffer and the shared object chunk. When
+    // isErrorInfoSlot is true, only a placeholder slot is reserved for a JSError message/stack
+    // value: the real value is not available yet and is filled in after the traversal finishes.
+    uint32_t SerializeSharedObject(TaggedObject *object, bool isErrorInfoSlot = false);
     inline void SerializeObjectField(TaggedObject *object);
     bool SerializeSpecialObjIndividually(JSType objectType, TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeHClassFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);

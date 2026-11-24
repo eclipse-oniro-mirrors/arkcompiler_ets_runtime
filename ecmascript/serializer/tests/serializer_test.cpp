@@ -13,7 +13,9 @@
  * limitations under the License.
  */
 
+#include <atomic>
 #include <memory>
+#include <set>
 #include <thread>
 
 #include "libpandabase/utils/utf.h"
@@ -63,6 +65,93 @@ using Clock = std::chrono::high_resolution_clock;
 using Duration = std::chrono::duration<uint64_t, std::nano>;
 
 constexpr int32_t INITIALIZE_SIZE = 100;
+
+static std::atomic<bool> g_jsErrorAccessorGetterCalled {false};
+static std::atomic<bool> g_jsErrorMsgGetterCalled {false};
+static std::atomic<bool> g_jsErrorStackGetterCalled {false};
+static std::atomic<bool> g_jsErrorRootRemoved {false};
+static std::atomic<bool> g_detachFinalizerCalled {false};
+static std::atomic<bool> g_detachRemoveSerializeRootCalled {false};
+static std::unique_ptr<SerializeData> g_nestedSerializeData;
+static constexpr uint32_t ROOT_INDEX_SCAN_LIMIT = 65536;
+static std::set<uint32_t> g_serializerRootIndexesBefore;
+
+JSTaggedValue JSErrorAccessorTestGetter([[maybe_unused]] EcmaRuntimeCallInfo *argv)
+{
+    g_jsErrorAccessorGetterCalled.store(true);
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue JSErrorMsgGetterReturnString(EcmaRuntimeCallInfo *argv)
+{
+    g_jsErrorMsgGetterCalled.store(true);
+    ObjectFactory *factory = argv->GetThread()->GetEcmaVM()->GetFactory();
+    return factory->NewFromASCII("getter error message").GetTaggedValue();
+}
+
+JSTaggedValue JSErrorStackGetterReturnString(EcmaRuntimeCallInfo *argv)
+{
+    g_jsErrorStackGetterCalled.store(true);
+    ObjectFactory *factory = argv->GetThread()->GetEcmaVM()->GetFactory();
+    return factory->NewFromASCII("custom error stack").GetTaggedValue();
+}
+
+JSTaggedValue JSErrorMsgGetterThrow(EcmaRuntimeCallInfo *argv)
+{
+    JSThread *thread = argv->GetThread();
+    JSHandle<EcmaString> err(thread->GetEcmaVM()->GetFactory()->NewFromASCII("throw from message getter"));
+    thread->SetException(err.GetTaggedValue());
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue JSErrorStackGetterThrow(EcmaRuntimeCallInfo *argv)
+{
+    JSThread *thread = argv->GetThread();
+    JSHandle<EcmaString> err(thread->GetEcmaVM()->GetFactory()->NewFromASCII("throw from stack getter"));
+    thread->SetException(err.GetTaggedValue());
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue JSErrorMsgGetterRemoveSerializeRoot(EcmaRuntimeCallInfo *argv)
+{
+    JSThread *thread = argv->GetThread();
+    for (uint32_t i = 1; i < ROOT_INDEX_SCAN_LIMIT; i++) {
+        SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread, i);
+        if (chunk == nullptr || g_serializerRootIndexesBefore.count(i) > 0) {
+            continue;
+        }
+        Runtime::GetInstance()->RemoveSerializationRoot(thread, i);
+        if (Runtime::GetInstance()->GetSerializeRootMapValue(thread, i) == nullptr) {
+            g_jsErrorRootRemoved.store(true);
+        }
+        break;
+    }
+    return JSTaggedValue::Undefined();
+}
+
+// Removes the serialization root of the ongoing WriteValue and immediately runs a nested
+// serialization. The nested one reuses the recycled root index, so the deferred resolve of
+// the outer serialization sees a foreign chunk which does not cover the reserved slots.
+JSTaggedValue JSErrorMsgGetterRemoveRootAndReserialize(EcmaRuntimeCallInfo *argv)
+{
+    JSThread *thread = argv->GetThread();
+    for (uint32_t i = 1; i < ROOT_INDEX_SCAN_LIMIT; i++) {
+        SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread, i);
+        if (chunk == nullptr || g_serializerRootIndexesBefore.count(i) > 0) {
+            continue;
+        }
+        Runtime::GetInstance()->RemoveSerializationRoot(thread, i);
+        break;
+    }
+    JSHandle<JSTaggedValue> str(thread->GetEcmaVM()->GetFactory()->NewFromASCII("nested"));
+    ValueSerializer nested(thread);
+    nested.WriteValue(thread, str, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                      JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    // Keep the nested data alive so its serialization root stays registered until the outer
+    // WriteValue has finished; the test body releases it afterwards.
+    g_nestedSerializeData = nested.Release();
+    return JSTaggedValue::Undefined();
+}
 
 class JSDeserializerTest {
 public:
@@ -331,6 +420,134 @@ public:
                 JSObject::GetProperty(thread, JSHandle<JSTaggedValue>(retObj), key).GetValue();
             EXPECT_TRUE(value->IsJSError());
         }
+
+        Destroy();
+    }
+
+    void JSErrorTestNoMsg(SerializeData* data)
+    {
+        Init();
+        BaseDeserializer deserializer(thread, data);
+        JSHandle<JSTaggedValue> objValue = deserializer.ReadValue();
+        ecmaVm->CollectGarbage(TriggerGCType::YOUNG_GC);
+        ecmaVm->CollectGarbage(TriggerGCType::OLD_GC);
+
+        EXPECT_FALSE(objValue.IsEmpty());
+        EXPECT_TRUE(objValue->IsJSError());
+
+        JSHandle<JSObject> errObj = JSHandle<JSObject>::Cast(objValue);
+        JSHandle<JSTaggedValue> msgKey(thread->GlobalConstants()->GetHandledMessageString());
+        PropertyDescriptor msgDesc(thread);
+        bool hasOwnMsg = JSObject::GetOwnProperty(thread, errObj, msgKey, msgDesc);
+        EXPECT_FALSE(hasOwnMsg && msgDesc.HasValue());
+
+        Destroy();
+    }
+
+    void JSErrorTestMsgCheck(SerializeData* data)
+    {
+        Init();
+        BaseDeserializer deserializer(thread, data);
+        JSHandle<JSTaggedValue> objValue = deserializer.ReadValue();
+        ecmaVm->CollectGarbage(TriggerGCType::YOUNG_GC);
+        ecmaVm->CollectGarbage(TriggerGCType::OLD_GC);
+
+        EXPECT_FALSE(objValue.IsEmpty());
+        EXPECT_TRUE(objValue->IsJSError());
+
+        JSHandle<JSObject> errObj = JSHandle<JSObject>::Cast(objValue);
+        JSHandle<JSTaggedValue> msgKey(thread->GlobalConstants()->GetHandledMessageString());
+        PropertyDescriptor msgDesc(thread);
+        bool hasOwnMsg = JSObject::GetOwnProperty(thread, errObj, msgKey, msgDesc);
+        EXPECT_TRUE(hasOwnMsg);
+        EXPECT_TRUE(msgDesc.HasValue());
+        JSHandle<JSTaggedValue> msg = msgDesc.GetValue();
+        EXPECT_TRUE(msg->IsString());
+        JSHandle<EcmaString> expected(ecmaVm->GetFactory()->NewFromASCII("this is error"));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread, msg, JSHandle<JSTaggedValue>::Cast(expected)));
+
+        Destroy();
+    }
+
+    void JSErrorTestMsgGetterCheck(SerializeData* data)
+    {
+        Init();
+        BaseDeserializer deserializer(thread, data);
+        JSHandle<JSTaggedValue> objValue = deserializer.ReadValue();
+        ecmaVm->CollectGarbage(TriggerGCType::YOUNG_GC);
+        ecmaVm->CollectGarbage(TriggerGCType::OLD_GC);
+
+        EXPECT_FALSE(objValue.IsEmpty());
+        EXPECT_TRUE(objValue->IsJSError());
+
+        JSHandle<JSObject> errObj = JSHandle<JSObject>::Cast(objValue);
+        JSHandle<JSTaggedValue> msgKey(thread->GlobalConstants()->GetHandledMessageString());
+        PropertyDescriptor msgDesc(thread);
+        bool hasOwnMsg = JSObject::GetOwnProperty(thread, errObj, msgKey, msgDesc);
+        EXPECT_TRUE(hasOwnMsg);
+        EXPECT_TRUE(msgDesc.HasValue());
+        JSHandle<JSTaggedValue> msg = msgDesc.GetValue();
+        EXPECT_TRUE(msg->IsString());
+        JSHandle<EcmaString> expected(ecmaVm->GetFactory()->NewFromASCII("getter error message"));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread, msg, JSHandle<JSTaggedValue>::Cast(expected)));
+
+        Destroy();
+    }
+
+    void JSErrorTestEmptyMsg(SerializeData* data)
+    {
+        Init();
+        BaseDeserializer deserializer(thread, data);
+        JSHandle<JSTaggedValue> objValue = deserializer.ReadValue();
+        ecmaVm->CollectGarbage(TriggerGCType::YOUNG_GC);
+        ecmaVm->CollectGarbage(TriggerGCType::OLD_GC);
+
+        EXPECT_FALSE(objValue.IsEmpty());
+        EXPECT_TRUE(objValue->IsJSError());
+
+        JSHandle<JSObject> errObj = JSHandle<JSObject>::Cast(objValue);
+        JSHandle<JSTaggedValue> msgKey(thread->GlobalConstants()->GetHandledMessageString());
+        PropertyDescriptor msgDesc(thread);
+        bool hasOwnMsg = JSObject::GetOwnProperty(thread, errObj, msgKey, msgDesc);
+        EXPECT_TRUE(hasOwnMsg);
+        EXPECT_TRUE(msgDesc.HasValue());
+        JSHandle<JSTaggedValue> msg = msgDesc.GetValue();
+        EXPECT_TRUE(msg->IsString());
+        JSHandle<EcmaString> expected(ecmaVm->GetFactory()->NewFromASCII(""));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread, msg, JSHandle<JSTaggedValue>::Cast(expected)));
+
+        Destroy();
+    }
+
+    void JSErrorTestMsgAndStackCheck(SerializeData* data)
+    {
+        Init();
+        BaseDeserializer deserializer(thread, data);
+        JSHandle<JSTaggedValue> objValue = deserializer.ReadValue();
+        ecmaVm->CollectGarbage(TriggerGCType::YOUNG_GC);
+        ecmaVm->CollectGarbage(TriggerGCType::OLD_GC);
+
+        EXPECT_FALSE(objValue.IsEmpty());
+        EXPECT_TRUE(objValue->IsJSError());
+
+        JSHandle<JSObject> errObj = JSHandle<JSObject>::Cast(objValue);
+        JSHandle<JSTaggedValue> msgKey(thread->GlobalConstants()->GetHandledMessageString());
+        PropertyDescriptor msgDesc(thread);
+        bool hasOwnMsg = JSObject::GetOwnProperty(thread, errObj, msgKey, msgDesc);
+        EXPECT_TRUE(hasOwnMsg);
+        EXPECT_TRUE(msgDesc.HasValue());
+        JSHandle<EcmaString> expectedMsg(ecmaVm->GetFactory()->NewFromASCII("this is error"));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread, msgDesc.GetValue(),
+                                             JSHandle<JSTaggedValue>::Cast(expectedMsg)));
+
+        JSHandle<JSTaggedValue> stackKey(thread->GlobalConstants()->GetHandledStackString());
+        PropertyDescriptor stackDesc(thread);
+        bool hasOwnStack = JSObject::GetOwnProperty(thread, errObj, stackKey, stackDesc);
+        EXPECT_TRUE(hasOwnStack);
+        EXPECT_TRUE(stackDesc.HasValue());
+        JSHandle<EcmaString> expectedStack(ecmaVm->GetFactory()->NewFromASCII("custom error stack"));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread, stackDesc.GetValue(),
+                                             JSHandle<JSTaggedValue>::Cast(expectedStack)));
 
         Destroy();
     }
@@ -4213,5 +4430,452 @@ HWTEST_F_L0(JSSerializerTest, SerializeModuleCNativeObjectsBothEmpty)
                                       JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
                                       JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
     EXPECT_FALSE(res);
+}
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorWithAccessor)
+{
+    g_jsErrorAccessorGetterCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorAccessorTestGetter));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    bool redefined = JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc);
+    EXPECT_TRUE(redefined);
+
+    PropertyDescriptor checkDesc(thread);
+    bool hasOwn = JSObject::GetOwnProperty(thread, errorObj, msgKey, checkDesc);
+    EXPECT_TRUE(hasOwn);
+    EXPECT_TRUE(checkDesc.HasGetter());
+    EXPECT_FALSE(checkDesc.HasValue());
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    EXPECT_TRUE(g_jsErrorAccessorGetterCalled.load());
+
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestNoMsg, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorOwnDataPropertyUnchanged)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSTaggedValue> errorTag =
+        JSHandle<JSTaggedValue>::Cast(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, errorTag,
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestMsgCheck, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorWithAbsentMessage)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    bool deleted = JSObject::DeleteProperty(thread, errorObj, msgKey);
+    EXPECT_TRUE(deleted);
+
+    PropertyDescriptor checkDesc(thread);
+    bool hasOwn = JSObject::GetOwnProperty(thread, errorObj, msgKey, checkDesc);
+    EXPECT_FALSE(hasOwn);
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestEmptyMsg, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredMsgFromGetter)
+{
+    g_jsErrorMsgGetterCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorMsgGetterReturnString));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    EXPECT_TRUE(g_jsErrorMsgGetterCalled.load());
+
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestMsgGetterCheck, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredMsgAndStackFromGetter)
+{
+    g_jsErrorStackGetterCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorStackGetterReturnString));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> stackKey(globalConst->GetHandledStackString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, stackKey, accDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread, false, false, true);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    EXPECT_TRUE(g_jsErrorStackGetterCalled.load());
+
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestMsgAndStackCheck, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredMsgGetterThrow)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorMsgGetterThrow));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_FALSE(success);
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearException();
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    EXPECT_TRUE(data->IsIncompleteData());
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredStackGetterThrow)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorStackGetterThrow));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> stackKey(globalConst->GetHandledStackString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, stackKey, accDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_FALSE(success);
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearException();
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    EXPECT_TRUE(data->IsIncompleteData());
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredWithNotSupportObject)
+{
+    g_jsErrorMsgGetterCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<JSObject> obj = factory->NewEmptyJSObject();
+    JSHandle<EcmaString> key1(factory->NewFromASCII("err"));
+    JSHandle<EcmaString> key2(factory->NewFromASCII("func"));
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorMsgGetterReturnString));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc));
+
+    JSHandle<JSFunction> function = factory->NewJSFunction(env, nullptr, FunctionKind::NORMAL_FUNCTION);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj), JSHandle<JSTaggedValue>(key1),
+                          JSHandle<JSTaggedValue>(errorObj));
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj), JSHandle<JSTaggedValue>(key2),
+                          JSHandle<JSTaggedValue>(function));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(obj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_FALSE(success);
+    EXPECT_FALSE(g_jsErrorMsgGetterCalled.load());
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorMsgNotStringOwnDataProperty)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    JSHandle<JSTaggedValue> numValue(thread, JSTaggedValue(42));
+    PropertyDescriptor numDesc(thread, numValue, true, false, true);
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, numDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestNoMsg, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorStackNotStringWithStackSerialization)
+{
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> stackKey(globalConst->GetHandledStackString());
+    JSHandle<JSTaggedValue> numValue(thread, JSTaggedValue(42));
+    PropertyDescriptor numDesc(thread, numValue, true, false, true);
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, stackKey, numDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread, false, false, true);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestMsgCheck, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredStackNotStringWithStackSerialization)
+{
+    g_jsErrorMsgGetterCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorMsgGetterReturnString));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc));
+
+    JSHandle<JSTaggedValue> stackKey(globalConst->GetHandledStackString());
+    JSHandle<JSTaggedValue> numValue(thread, JSTaggedValue(42));
+    PropertyDescriptor numDesc(thread, numValue, true, false, true);
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, stackKey, numDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread, false, false, true);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success);
+    EXPECT_TRUE(g_jsErrorMsgGetterCalled.load());
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    JSDeserializerTest jsDeserializerTest;
+    std::thread t1(&JSDeserializerTest::JSErrorTestMsgGetterCheck, jsDeserializerTest, data.release());
+    ecmascript::ThreadSuspensionScope scope(thread);
+    t1.join();
+    delete serializer;
+};
+
+HWTEST_F_L0(JSSerializerTest, SerializeJSErrorDeferredRootRemoveDuringResolve)
+{
+    g_jsErrorRootRemoved.store(false);
+    g_serializerRootIndexesBefore.clear();
+    for (uint32_t i = 1; i < ROOT_INDEX_SCAN_LIMIT; i++) {
+        if (Runtime::GetInstance()->GetSerializeRootMapValue(thread, i) != nullptr) {
+            g_serializerRootIndexesBefore.insert(i);
+        }
+    }
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<GlobalEnv> env = ecmaVm->GetGlobalEnv();
+    JSHandle<EcmaString> msg(factory->NewFromASCII("this is error"));
+    JSHandle<JSObject> errorObj(factory->NewJSError(base::ErrorType::ERROR, msg, StackCheck::NO));
+
+    JSHandle<JSFunction> getter =
+        factory->NewJSFunction(env, reinterpret_cast<void *>(JSErrorMsgGetterRemoveSerializeRoot));
+    auto globalConst = thread->GlobalConstants();
+    JSHandle<JSTaggedValue> msgKey(globalConst->GetHandledMessageString());
+    PropertyDescriptor accDesc(thread);
+    accDesc.SetGetter(JSHandle<JSTaggedValue>::Cast(getter));
+    EXPECT_TRUE(JSObject::DefineOwnProperty(thread, errorObj, msgKey, accDesc));
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(errorObj),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_FALSE(success);
+    EXPECT_TRUE(g_jsErrorRootRemoved.load());
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    EXPECT_TRUE(data->IsIncompleteData());
+    delete serializer;
+};
+
+static void DetachFinalizer([[maybe_unused]] void *detachedObject, [[maybe_unused]] void *finalizerHint)
+{
+    g_detachFinalizerCalled.store(true);
+}
+
+static void* DetachRemoveSerializeRoot([[maybe_unused]] void *enginePointer, [[maybe_unused]] void *objPointer,
+                                       void *hint, [[maybe_unused]] void *detachData)
+{
+    JSThread *thread = reinterpret_cast<JSThread *>(hint);
+    ecmascript::ThreadManagedScope managedScope(thread);
+    for (uint32_t i = 1; i < ROOT_INDEX_SCAN_LIMIT; i++) {
+        SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread, i);
+        if (chunk == nullptr || g_serializerRootIndexesBefore.count(i) > 0) {
+            continue;
+        }
+        Runtime::GetInstance()->RemoveSerializationRoot(thread, i);
+        g_detachRemoveSerializeRootCalled.store(true);
+        break;
+    }
+    return objPointer;
+}
+
+HWTEST_F_L0(JSSerializerTest, SerializeNativeBindingObjectWithDetachFinalizer)
+{
+    g_detachFinalizerCalled.store(false);
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<JSObject> obj1 = factory->NewEmptyJSObject();
+
+    JSHandle<JSTaggedValue> key1 = thread->GlobalConstants()->GetHandledNativeBindingSymbol();
+    JSHandle<JSTaggedValue> key2(factory->NewFromASCII("x"));
+    auto info = CreateNativeBindingInfo(reinterpret_cast<void*>(Attach), reinterpret_cast<void*>(Detach));
+    info->detachedFinalizer = reinterpret_cast<void*>(DetachFinalizer);
+    JSHandle<JSTaggedValue> value1(factory->NewJSNativePointer(reinterpret_cast<void*>(info)));
+    JSHandle<JSTaggedValue> value2(thread, JSTaggedValue(1));
+
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj1), key1, value1);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj1), key2, value2);
+    obj1->GetClass()->SetIsNativeBindingObject(true);
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(obj1),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_TRUE(success) << "Serialize fail";
+    {
+        std::unique_ptr<SerializeData> data = serializer->Release();
+        EXPECT_FALSE(data->IsIncompleteData());
+    }
+    // The detach finalizer is invoked when the serialization data is destroyed.
+    EXPECT_TRUE(g_detachFinalizerCalled.load());
+    delete serializer;
+}
+
+HWTEST_F_L0(JSSerializerTest, SerializeNativeBindingObjectDetachRemoveSerializeRoot)
+{
+    g_detachRemoveSerializeRootCalled.store(false);
+    g_serializerRootIndexesBefore.clear();
+    for (uint32_t i = 1; i < ROOT_INDEX_SCAN_LIMIT; i++) {
+        if (Runtime::GetInstance()->GetSerializeRootMapValue(thread, i) != nullptr) {
+            g_serializerRootIndexesBefore.insert(i);
+        }
+    }
+
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    JSHandle<JSObject> obj1 = factory->NewEmptyJSObject();
+    JSHandle<JSObject> obj2 = factory->NewEmptyJSObject();
+
+    JSHandle<JSTaggedValue> key1 = thread->GlobalConstants()->GetHandledNativeBindingSymbol();
+    JSHandle<JSTaggedValue> key2(factory->NewFromASCII("x"));
+    JSHandle<JSTaggedValue> key3(factory->NewFromASCII("xx"));
+    auto info = CreateNativeBindingInfo(reinterpret_cast<void*>(Attach),
+                                         reinterpret_cast<void*>(DetachRemoveSerializeRoot));
+    info->hint = reinterpret_cast<void*>(thread);
+    JSHandle<JSTaggedValue> value1(factory->NewJSNativePointer(reinterpret_cast<void*>(info)));
+    JSHandle<JSTaggedValue> value3(thread, JSTaggedValue(2));
+
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj1), key1, value1);
+    obj1->GetClass()->SetIsNativeBindingObject(true);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj2), key2, JSHandle<JSTaggedValue>(obj1));
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(obj2), key3, value3);
+
+    ValueSerializer *serializer = new ValueSerializer(thread);
+    bool success = serializer->WriteValue(thread, JSHandle<JSTaggedValue>(obj2),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
+                                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    EXPECT_FALSE(success);
+    EXPECT_TRUE(g_detachRemoveSerializeRootCalled.load());
+    std::unique_ptr<SerializeData> data = serializer->Release();
+    EXPECT_TRUE(data->IsIncompleteData());
+    delete serializer;
 }
 }  // namespace panda::test

@@ -122,12 +122,24 @@ bool BaseSerializer::SerializeRootObject(TaggedObject *object)
     return false;
 }
 
-void BaseSerializer::SerializeSharedObject(TaggedObject *object)
+uint32_t BaseSerializer::SerializeSharedObject(TaggedObject *object, bool isErrorInfoSlot)
 {
     data_->WriteEncodeFlag(EncodeFlag::SHARED_OBJECT);
-    data_->WriteUint32(sharedObjChunk_->Size());
-    referenceMap_.emplace(object, objectIndex_++);
-    sharedObjChunk_->Emplace(static_cast<JSTaggedType>(ToUintPtr(object)));
+    uint32_t chunkIndex = static_cast<uint32_t>(sharedObjChunk_->Size());
+    data_->WriteUint32(chunkIndex);
+    // Every SHARED_OBJECT entry pushes one element into the deserializer objectVector, so a
+    // reserved slot must consume an object index as well to keep REFERENCE indexes aligned.
+    size_t reservedObjectIndex = objectIndex_++;
+    if (isErrorInfoSlot) {
+        // The error message/stack value is not available yet: reading it may run user JS and
+        // trigger a moving GC during the traversal. Only reserve the slot here, the serializer
+        // fills the placeholder after the traversal is finished.
+        sharedObjChunk_->Emplace(JSTaggedValue::Undefined().GetRawData());
+    } else {
+        referenceMap_.emplace(object, reservedObjectIndex);
+        sharedObjChunk_->Emplace(static_cast<JSTaggedType>(ToUintPtr(object)));
+    }
+    return chunkIndex;
 }
 
 bool BaseSerializer::SerializeSpecialObjIndividually(JSType objectType, TaggedObject *root,

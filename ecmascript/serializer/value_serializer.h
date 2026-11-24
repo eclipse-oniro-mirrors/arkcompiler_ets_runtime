@@ -47,8 +47,26 @@ protected:
     }
 
 private:
+    // JSError message/stack values are read through GetProperty, which may run user accessors and
+    // trigger a moving GC. During the traversal only chunk slots are reserved (with an undefined
+    // placeholder) by SerializeJSError; after the traversal the real values are read and filled
+    // into the reserved slots.
+    struct DeferredJSErrorInfo {
+        JSHandle<JSObject> error_ {};
+        uint32_t msgChunkIndex_ {0};
+        uint32_t stackChunkIndex_ {0};
+    };
+
     virtual bool SerializeSharedObj([[maybe_unused]] TaggedObject *object);
     void SerializeJSError(TaggedObject *object);
+    bool ResolveDeferredJSErrors(uint32_t serializationRootIndex);
+    bool PrepareTransferAndCloneList(JSThread *thread, const JSHandle<JSTaggedValue> &transfer,
+                                     const JSHandle<JSTaggedValue> &cloneList);
+    bool ProcessDeferredJSErrors(uint32_t serializationRootIndex, bool chunkEmpty);
+    void SetIncompleteDataAndRemoveRoot(uint32_t serializationRootIndex, bool chunkEmpty);
+    void ExecuteDetachCallbacks();
+    bool PublishTreeStringsInChunk(uint32_t serializationRootIndex);
+    bool CheckSerializeDataSize();
     void SerializeNativeBindingObject(TaggedObject *object);
     bool SerializeJSArrayBufferPrologue(TaggedObject *object);
     void SerializeJSSharedArrayBufferPrologue(TaggedObject *object);
@@ -85,6 +103,7 @@ private:
     bool supportJSNativePointer_ {false};
     bool needSerializeStack_ {false};
     std::vector<std::pair<ssize_t, panda::JSNApi::NativeBindingInfo *>> detachCallbackInfo_;
+    std::vector<DeferredJSErrorInfo> deferredErrors_;
     CUnorderedSet<uintptr_t> transferDataSet_;
     CUnorderedSet<uintptr_t> cloneArrayBufferSet_;
     CUnorderedSet<uintptr_t> cloneSharedSet_;
