@@ -169,25 +169,31 @@ void ArkSteedWriteBarrierEmitter::EmitWriteBarrier(ArkSteedRegister object,
     Label callBarrier;
     constexpr int64_t REGION_BASE_MASK = static_cast<int64_t>(~(JSTaggedValue::TAG_MARK | DEFAULT_REGION_MASK));
     static_assert(RegionSpaceFlag::VALID_SPACE_MASK == 0xff);
-    __ Move(valueRegionScratch, value);
-    __ And(valueRegionScratch, REGION_BASE_MASK);
+    static_assert(static_cast<uint32_t>(RegionSpaceFlag::SHARED_SPACE_BEGIN) >
+                  static_cast<uint32_t>(RegionSpaceFlag::IN_YOUNG_SPACE) + 1U);
+    static_assert(static_cast<uint32_t>(MarkStatus::READY_TO_MARK) == 0U);
+    if (ArkSteedAssembler::CanUseLogicalImmediate(static_cast<uint64_t>(REGION_BASE_MASK))) {
+        __ And(valueRegionScratch, value, REGION_BASE_MASK);
+    } else {
+        __ Move(valueRegionScratch, value);
+        __ And(valueRegionScratch, REGION_BASE_MASK);
+    }
     __ LoadUint8Field(valueRegionScratch, valueRegionScratch,
                       static_cast<int32_t>(Region::PackedData::GetFlagsOffset(false)));
     __ Compare(valueRegionScratch, static_cast<int32_t>(RegionSpaceFlag::IN_SHARED_READ_ONLY_SPACE));
     __ JumpIf(Condition::EQUAL, &done);
 
     // Only local non-young values can skip the barrier based on local marking.
-    // Compare space boundaries directly so young and shared values go to the
-    // common stub, which handles shared marking independently of the local GC state.
+    // Unsigned range check: flags in [LOCAL_NON_YOUNG_BEGIN, SHARED_SPACE_BEGIN).
     constexpr int32_t LOCAL_NON_YOUNG_BEGIN = static_cast<int32_t>(RegionSpaceFlag::IN_YOUNG_SPACE) + 1;
-    __ Compare(valueRegionScratch, LOCAL_NON_YOUNG_BEGIN);
-    __ JumpIf(Condition::LESS_THAN, &callBarrier);
-    __ Compare(valueRegionScratch, static_cast<int32_t>(RegionSpaceFlag::SHARED_SPACE_BEGIN));
-    __ JumpIf(Condition::GREATER_THAN_OR_EQUAL, &callBarrier);
+    constexpr int32_t LOCAL_NON_YOUNG_SPAN =
+        static_cast<int32_t>(RegionSpaceFlag::SHARED_SPACE_BEGIN) - LOCAL_NON_YOUNG_BEGIN;
+    __ Sub(valueRegionScratch, LOCAL_NON_YOUNG_BEGIN);
+    __ Compare(valueRegionScratch, LOCAL_NON_YOUNG_SPAN);
+    __ JumpIf(Condition::ABOVE_OR_EQUAL, &callBarrier);
     __ LoadField(objectRegionScratch, ArkSteedAssembler::GLUE_ROOT_REGISTER,
                  static_cast<int32_t>(JSThread::GlueData::GetGCStateBitFieldOffset(false)));
-    __ And(objectRegionScratch, static_cast<int64_t>(JSThread::CONCURRENT_MARKING_BITFIELD_MASK));
-    __ Compare(objectRegionScratch, static_cast<int32_t>(MarkStatus::READY_TO_MARK));
+    __ AndSetZeroCondition(objectRegionScratch, static_cast<int64_t>(JSThread::CONCURRENT_MARKING_BITFIELD_MASK));
     __ JumpIf(Condition::EQUAL, &done);
 
     __ Bind(&callBarrier);
@@ -217,10 +223,7 @@ void ArkSteedWriteBarrierEmitter::StoreTaggedField(ArkSteedRegister object,
 
     Label done;
     __ StoreField(value, object, offset);
-    __ Move(objectRegionScratch, value);
-    __ And(objectRegionScratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-    __ Compare(objectRegionScratch, 0);
-    __ JumpIf(Condition::NOT_EQUAL, &done);
+    __ JumpIfNotTaggedHeapObject(value, objectRegionScratch, &done);
     EmitWriteBarrier(object, value, offset, barrierKind, objectRegionScratch, valueRegionScratch);
     __ Bind(&done);
 }
@@ -273,20 +276,16 @@ void ArkSteedWriteBarrierEmitter::StoreTaggedElement(ArkSteedRegister object,
         return;
     }
 
-    Label needsBarrier;
+    Label notHeap;
     Label done;
-    __ Move(scratch, value);
-    __ And(scratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-    __ Compare(scratch, 0);
-    __ JumpIf(Condition::EQUAL, &needsBarrier);
-    __ StoreField(value, object, byteOffset);
-    __ Jump(&done);
-
-    __ Bind(&needsBarrier);
+    __ JumpIfNotTaggedHeapObject(value, scratch, &notHeap);
     __ StoreField(value, object, byteOffset);
     __ MoveRepr(MachineRepresentation::Word64, ArkSteedAssembler::GetParameterRegister(0),
                 ArkSteedAssembler::GLUE_ROOT_REGISTER);
     __ CallNGCRuntime(RTSTUB_ID(ASMFastWriteBarrier));
+    __ Jump(&done);
+    __ Bind(&notHeap);
+    __ StoreField(value, object, byteOffset);
     __ Bind(&done);
 }
 

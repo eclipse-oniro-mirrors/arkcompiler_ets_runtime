@@ -785,6 +785,94 @@ HWTEST_F_L0(ArkSteedDeferredCodeTest, CheckedInt32ModGeneralPathEmitsSingleSdiv)
     EXPECT_EQ(sdivCount, 1U);
     EXPECT_EQ(branchCount, 0U);
 }
+
+HWTEST_F_L0(ArkSteedDeferredCodeTest, JumpIfNotTaggedHeapObjectEmitsThreeInstructions)
+{
+    NativeAreaAllocator nativeArea;
+    Chunk chunk(&nativeArea);
+    ArkSteedAssembler assembler(&chunk, nullptr);
+    Label notHeap;
+
+    assembler.JumpIfNotTaggedHeapObject(aarch64::x0, aarch64::x1, &notHeap);
+    constexpr uint32_t EXPECTED_INSTRUCTIONS = 3U;
+    ASSERT_EQ(assembler.GetPcOffset(), EXPECTED_INSTRUCTIONS * ARM64_INSTRUCTION_SIZE);
+    assembler.Move(aarch64::x2, aarch64::x0);
+    assembler.Bind(&notHeap);
+    assembler.FinalizeVeneers();
+
+    constexpr uint32_t CBNZ_X_MASK = 0xFF00001FU;
+    constexpr uint32_t CBNZ_X1 = 0xB5000001U;
+    EXPECT_EQ(ReadArm64Instruction(assembler, 2U * ARM64_INSTRUCTION_SIZE) & CBNZ_X_MASK, CBNZ_X1);
+}
+
+HWTEST_F_L0(ArkSteedDeferredCodeTest, FillTaggedFieldsPairsSlotsAndFallsBack)
+{
+    NativeAreaAllocator nativeArea;
+    Chunk chunk(&nativeArea);
+    ArkSteedAssembler assembler(&chunk, nullptr);
+
+    constexpr uint32_t SLOT = JSTaggedValue::TaggedTypeSize();
+    const uint32_t beforeZero = assembler.GetPcOffset();
+    assembler.FillTaggedFields(aarch64::x0, JSObject::SIZE, JSObject::SIZE, aarch64::x1);
+    EXPECT_EQ(assembler.GetPcOffset(), beforeZero);
+
+    const uint32_t beforeThree = assembler.GetPcOffset();
+    assembler.FillTaggedFields(aarch64::x0, JSObject::SIZE, JSObject::SIZE + 3U * SLOT, aarch64::x1);
+    EXPECT_EQ(assembler.GetPcOffset() - beforeThree, 2U * ARM64_INSTRUCTION_SIZE);
+
+    constexpr uint32_t BEYOND_STP_OFFSET = 512U;
+    const uint32_t beforeFallback = assembler.GetPcOffset();
+    assembler.FillTaggedFields(aarch64::x0, BEYOND_STP_OFFSET, BEYOND_STP_OFFSET + 2U * SLOT, aarch64::x1);
+    EXPECT_EQ(assembler.GetPcOffset() - beforeFallback, 2U * ARM64_INSTRUCTION_SIZE);
+}
+
+HWTEST_F_L0(ArkSteedDeferredCodeTest, InitializeArrayFieldsUsesZeroAndTaggedPairs)
+{
+    NativeAreaAllocator nativeArea;
+    Chunk chunk(&nativeArea);
+    ArkSteedAssembler assembler(&chunk, nullptr);
+
+    constexpr uint32_t OBJECT_SIZE = JSArray::SIZE + JSTaggedValue::TaggedTypeSize();
+    assembler.InitializeArrayFields(aarch64::x28, aarch64::x0, OBJECT_SIZE, aarch64::x1);
+    constexpr uint32_t EXPECTED_INSTRUCTIONS = 9U;
+    ASSERT_EQ(assembler.GetPcOffset(), EXPECTED_INSTRUCTIONS * ARM64_INSTRUCTION_SIZE);
+
+    constexpr uint32_t STP_W_MASK = 0xFFC07FFFU;
+    constexpr uint32_t STP_WZR_WZR_X0 = 0x29007C1FU;
+    EXPECT_EQ(ReadArm64Instruction(assembler, 0) & STP_W_MASK, STP_WZR_WZR_X0);
+}
+
+HWTEST_F_L0(ArkSteedDeferredCodeTest, CallHeaderPairUsesZeroRegisterForZeroImmediates)
+{
+    NativeAreaAllocator nativeArea;
+    Chunk chunk(&nativeArea);
+    ArkSteedAssembler assembler(&chunk, nullptr);
+
+    const uint32_t beforeOneZero = assembler.GetPcOffset();
+    EXPECT_TRUE(assembler.TryReserveCallArgSlotsWithHeader(4, 5, 0));
+    EXPECT_EQ(assembler.GetPcOffset() - beforeOneZero, 2U * ARM64_INSTRUCTION_SIZE);
+
+    const uint32_t beforeTwoZeros = assembler.GetPcOffset();
+    EXPECT_TRUE(assembler.TryReserveCallArgSlotsWithHeader(4, 0, 0));
+    EXPECT_EQ(assembler.GetPcOffset() - beforeTwoZeros, ARM64_INSTRUCTION_SIZE);
+    constexpr uint32_t STP_XZR_XZR_SP_PRE_MINUS32 = 0xA9BE7FFFU;
+    EXPECT_EQ(ReadArm64Instruction(assembler, beforeTwoZeros), STP_XZR_XZR_SP_PRE_MINUS32);
+}
+
+HWTEST_F_L0(ArkSteedDeferredCodeTest, ExtractBitFieldEmitsSingleUbfm)
+{
+    NativeAreaAllocator nativeArea;
+    Chunk chunk(&nativeArea);
+    ArkSteedAssembler assembler(&chunk, nullptr);
+
+    constexpr uint32_t START_BIT = 32U;
+    constexpr uint32_t BIT_WIDTH = 28U;
+    assembler.ExtractBitField(aarch64::x0, START_BIT, BIT_WIDTH);
+    ASSERT_EQ(assembler.GetPcOffset(), ARM64_INSTRUCTION_SIZE);
+
+    constexpr uint32_t UBFM_X0_X0_32_59 = 0xD360EC00U;
+    EXPECT_EQ(ReadArm64Instruction(assembler, 0), UBFM_X0_X0_32_59);
+}
 #endif
 
 }  // namespace panda::ecmascript::arksteed

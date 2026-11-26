@@ -60,6 +60,37 @@ void ArkSteedAssembler::LoadHClassFromObject(ArkSteedRegister dst, ArkSteedRegis
     And(dst, static_cast<int64_t>(TaggedObject::GC_STATE_MASK));
 }
 
+void ArkSteedAssembler::CheckHClass(ArkSteedRegister receiver, uint32_t expectedHandleIndex, Label *deopt)
+{
+    CheckHClassIn(receiver, &expectedHandleIndex, 1U, deopt);
+}
+
+void ArkSteedAssembler::CheckHClassIn(ArkSteedRegister receiver, const uint32_t *expectedHandleIndices,
+                                      uint32_t count, Label *deopt)
+{
+    if (count == 0) {
+        Jump(deopt);
+        return;
+    }
+    JumpIfNotTaggedHeapObject(receiver, deopt);
+    TemporaryRegisterScope scope(this);
+    auto actual = scope.Acquire();
+    auto expected = scope.Acquire();
+    LoadHClassFromObject(actual, receiver);
+    Label pass;
+    for (uint32_t i = 0; i + 1 < count; ++i) {
+        MoveEmbeddedTagged(expected, expectedHandleIndices[i]);
+        Compare(actual, expected);
+        JumpIf(Condition::EQUAL, &pass);
+    }
+    MoveEmbeddedTagged(expected, expectedHandleIndices[count - 1]);
+    Compare(actual, expected);
+    JumpIf(Condition::NOT_EQUAL, deopt);
+    if (count > 1) {
+        Bind(&pass);
+    }
+}
+
 void ArkSteedAssembler::JumpIfNotECMAObject(ArkSteedRegister value, Label *target)
 {
     JumpIfNotStrongHeapObject(value, target);

@@ -992,6 +992,18 @@ void ArkSteedAssembler::Lsr(ArkSteedRegister dst, uint32_t shift)
     assembler_.Shrq(x64::Immediate(static_cast<int32_t>(shift)), dst);
 }
 
+void ArkSteedAssembler::ExtractBitField(ArkSteedRegister dst, uint32_t startBit, uint32_t bitWidth)
+{
+    constexpr uint32_t X64_WORD_BITS = 64U;
+    ASSERT(bitWidth > 0U && startBit + bitWidth <= X64_WORD_BITS);
+    if (startBit != 0U) {
+        Lsr(dst, startBit);
+    }
+    if (bitWidth < X64_WORD_BITS) {
+        And(dst, static_cast<int64_t>((1ULL << bitWidth) - 1ULL));
+    }
+}
+
 void ArkSteedAssembler::ShiftRightLogical(ArkSteedRegister dst, uint32_t shift)
 {
     assembler_.Shrq(shift, dst);
@@ -1262,21 +1274,53 @@ void ArkSteedAssembler::CheckTaggedNumber(ArkSteedRegister value, Label *deopt)
     Bind(&done);
 }
 
-void ArkSteedAssembler::CheckHClass(ArkSteedRegister receiver, uint32_t expectedHandleIndex, Label *deopt)
+void ArkSteedAssembler::FillTaggedFields(ArkSteedRegister object, uint32_t startOffset, uint32_t endOffset,
+                                         ArkSteedRegister value)
 {
-    TemporaryRegisterScope scope(this);
-    auto actual = scope.Acquire();
-    auto expected = scope.Acquire();
+    ASSERT(startOffset <= endOffset);
+    ASSERT(startOffset % JSTaggedValue::TaggedTypeSize() == 0);
+    ASSERT(endOffset % JSTaggedValue::TaggedTypeSize() == 0);
+    for (uint32_t offset = startOffset; offset < endOffset; offset += JSTaggedValue::TaggedTypeSize()) {
+        StoreField(value, object, static_cast<int32_t>(offset));
+    }
+}
 
-    Move(actual, receiver);
-    Move(expected, static_cast<uint64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-    And(actual, expected);
-    Compare(actual, 0);
-    JumpIf(Condition::NOT_EQUAL, deopt);
-    LoadHClassFromObject(actual, receiver);
-    MoveEmbeddedTagged(expected, expectedHandleIndex);
-    Compare(actual, expected);
-    JumpIf(Condition::NOT_EQUAL, deopt);
+void ArkSteedAssembler::InitializeObjectHeader(ArkSteedRegister glue, ArkSteedRegister object, ArkSteedRegister temp)
+{
+    Move(temp, static_cast<uint64_t>(JSTaggedValue::VALUE_ZERO));
+    StoreField(temp, object, static_cast<int32_t>(JSObject::HASH_OFFSET));
+    constexpr size_t EMPTY_ARRAY_OFFSET =
+        static_cast<size_t>(ConstantIndex::EMPTY_ARRAY_OBJECT_INDEX) * JSTaggedValue::TaggedTypeSize();
+    static_assert(EMPTY_ARRAY_OFFSET <= static_cast<size_t>(std::numeric_limits<int32_t>::max()));
+    LoadField(temp, glue, static_cast<int32_t>(JSThread::GlueData::GetGlobalConstOffset(false)));
+    LoadField(temp, temp, static_cast<int32_t>(EMPTY_ARRAY_OFFSET));
+    StoreField(temp, object, static_cast<int32_t>(JSObject::PROPERTIES_OFFSET));
+    StoreField(temp, object, static_cast<int32_t>(JSObject::ELEMENTS_OFFSET));
+}
+
+void ArkSteedAssembler::InitializeArrayFields(ArkSteedRegister glue, ArkSteedRegister object, uint32_t objectSize,
+                                              ArkSteedRegister value)
+{
+    ASSERT(objectSize >= JSArray::SIZE + JSTaggedValue::TaggedTypeSize());
+    ASSERT(objectSize % JSTaggedValue::TaggedTypeSize() == 0);
+    constexpr uint32_t EXTRA_INLINE_OFFSET = JSArray::SIZE + JSTaggedValue::TaggedTypeSize();
+    Move(value, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
+    if (EXTRA_INLINE_OFFSET < objectSize) {
+        FillTaggedFields(object, EXTRA_INLINE_OFFSET, objectSize, value);
+    }
+    StoreField(value, object, static_cast<int32_t>(JSArray::TRACK_INFO_OFFSET));
+    Move(value, 0);
+    StoreInt32Field(value, object, static_cast<int32_t>(JSArray::LENGTH_OFFSET));
+    StoreInt32Field(value, object, static_cast<int32_t>(JSArray::TRACE_INDEX_OFFSET));
+    InitializeObjectHeader(glue, object, value);
+    constexpr size_t LENGTH_ACCESSOR_OFFSET =
+        static_cast<size_t>(ConstantIndex::ARRAY_LENGTH_ACCESSOR) * JSTaggedValue::TaggedTypeSize();
+    static_assert(LENGTH_ACCESSOR_OFFSET <= static_cast<size_t>(std::numeric_limits<int32_t>::max()));
+    static_assert(JSArray::LENGTH_INLINE_PROPERTY_INDEX == 0);
+    LoadField(value, glue, static_cast<int32_t>(JSThread::GlueData::GetGlobalConstOffset(false)));
+    LoadField(value, value, static_cast<int32_t>(LENGTH_ACCESSOR_OFFSET));
+    // The broker accepts only ordinary array layouts whose inline slots start at JSArray::SIZE.
+    StoreField(value, object, static_cast<int32_t>(JSArray::SIZE));
 }
 
 void ArkSteedAssembler::CheckStableElements(ArkSteedRegister receiver, Label *deopt)
@@ -1290,14 +1334,20 @@ void ArkSteedAssembler::CheckStableElements(ArkSteedRegister receiver, Label *de
     JumpIf(Condition::EQUAL, deopt);
 }
 
-void ArkSteedAssembler::JumpIfNotTaggedHeapObject(ArkSteedRegister value, Label *target)
+void ArkSteedAssembler::JumpIfNotTaggedHeapObject(ArkSteedRegister value, ArkSteedRegister scratch, Label *target)
 {
-    TemporaryRegisterScope scope(this);
-    ArkSteedRegister scratch = scope.Acquire();
+    ASSERT(scratch != value);
     Move(scratch, value);
     And(scratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
     Compare(scratch, 0);
     JumpIf(Condition::NOT_EQUAL, target);
+}
+
+void ArkSteedAssembler::JumpIfNotTaggedHeapObject(ArkSteedRegister value, Label *target)
+{
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister scratch = scope.Acquire();
+    JumpIfNotTaggedHeapObject(value, scratch, target);
 }
 
 void ArkSteedAssembler::JumpIfNotJSFunction(ArkSteedRegister value, Label *target)
@@ -1311,6 +1361,12 @@ void ArkSteedAssembler::JumpIfNotJSFunction(ArkSteedRegister value, Label *targe
     JumpIf(Condition::LESS_THAN, target);
     Compare(scratch, static_cast<int32_t>(JSType::JS_FUNCTION_LAST));
     JumpIf(Condition::GREATER_THAN, target);
+}
+
+void ArkSteedAssembler::JumpIfNotNonClassJSFunction(ArkSteedRegister value, Label *target)
+{
+    JumpIfNotJSFunction(value, target);
+    JumpIfClassConstructor(value, target);
 }
 
 void ArkSteedAssembler::JumpIfNotEcmaObject(ArkSteedRegister value, Label *target)

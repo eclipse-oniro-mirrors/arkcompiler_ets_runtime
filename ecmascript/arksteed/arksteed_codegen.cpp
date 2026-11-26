@@ -567,6 +567,7 @@ namespace {
 constexpr int CALL_ARG0 = 0;
 constexpr int CALL_ARG1 = CALL_ARG0 + 1;
 constexpr int CALL_ARG2 = CALL_ARG1 + 1;
+constexpr int32_t STEED_CALL_FIXED_SLOTS = 1 + NUM_MANDATORY_JSFUNC_ARGS;  // argc, target, newTarget, this
 
 constexpr int32_t INT32_SIGN_BIT_INDEX = 31;
 
@@ -1440,9 +1441,7 @@ void ArkSteedCodeGenerator::LoadSteedExpectedArgc(ArkSteedRegister target, ArkSt
 {
     __ LoadField(expectedArgc, target, JSFunction::METHOD_OFFSET);
     __ LoadField(expectedArgc, expectedArgc, Method::CALL_FIELD_OFFSET);
-    __ Lsr(expectedArgc, Method::NumArgsBits::START_BIT);
-    __ And(expectedArgc, static_cast<int64_t>(
-        Method::NumArgsBits::Mask() >> Method::NumArgsBits::START_BIT));
+    __ ExtractBitField(expectedArgc, Method::NumArgsBits::START_BIT, Method::NumArgsBits::SIZE);
 }
 
 template <typename CallVertexT>
@@ -1456,14 +1455,15 @@ void ArkSteedCodeGenerator::ComputeSteedCallSlotCount(CallVertexT *call, ArkStee
     __ Move(slotCount, static_cast<int32_t>(userArgc));
 
     __ Bind(&countDone);
-    __ Add(slotCount, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + 1));
-    __ Add(slotCount, static_cast<int32_t>(1));
+    // 2: argc slot plus even-alignment rounding
+    __ Add(slotCount, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + 2));
     __ And(slotCount, static_cast<int32_t>(~1));
 }
 
 template <typename CallVertexT>
 void ArkSteedCodeGenerator::PrepareArkSteedCall(CallVertexT *call, ArkSteedRegister target, ArkSteedRegister scratch)
 {
+    ASSERT(target != scratch);
     const uint32_t userArgc = call->GetActualArgc();
     const uint32_t totalArgc = userArgc + NUM_MANDATORY_JSFUNC_ARGS;
 
@@ -1471,24 +1471,27 @@ void ArkSteedCodeGenerator::PrepareArkSteedCall(CallVertexT *call, ArkSteedRegis
     ComputeSteedCallSlotCount(call, scratch);
     __ ReserveCallArgSlots(scratch);
     __ Sub(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + 1 + userArgc));
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
 
-    StoreStubStackArgument(call, CallVertexT::TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertexT::TARGET_INDEX + CALL_ARG1));
-    StoreStubStackArgument(call, CallVertexT::NEW_TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertexT::NEW_TARGET_INDEX + CALL_ARG1));
-    StoreStubStackArgument(call, CallVertexT::THIS_INDEX,
-                           __ GetCallArgSlot(CallVertexT::THIS_INDEX + CALL_ARG1));
-    for (uint32_t i = 0; i < userArgc; i++) {
-        StoreStubStackArgument(call, CallVertexT::FIRST_ARG_INDEX + i,
-                               __ GetCallArgSlot(CallVertexT::FIRST_ARG_INDEX + CALL_ARG1 + i));
+    if constexpr (CallVertexT::NEW_TARGET_INDEX == CallVertexT::TARGET_INDEX + 1U &&
+                  CallVertexT::THIS_INDEX == CallVertexT::TARGET_INDEX + 2U &&
+                  CallVertexT::FIRST_ARG_INDEX == CallVertexT::TARGET_INDEX + 3U) {
+        StoreKnownCallArguments(call, CallVertexT::TARGET_INDEX, CallVertexT::TARGET_INDEX + CALL_ARG1, totalArgc);
+    } else {
+        StoreStubStackArgument(call, CallVertexT::TARGET_INDEX,
+                               __ GetCallArgSlot(CallVertexT::TARGET_INDEX + CALL_ARG1));
+        StoreStubStackArgument(call, CallVertexT::NEW_TARGET_INDEX,
+                               __ GetCallArgSlot(CallVertexT::NEW_TARGET_INDEX + CALL_ARG1));
+        StoreStubStackArgument(call, CallVertexT::THIS_INDEX,
+                               __ GetCallArgSlot(CallVertexT::THIS_INDEX + CALL_ARG1));
+        for (uint32_t i = 0; i < userArgc; i++) {
+            StoreStubStackArgument(call, CallVertexT::FIRST_ARG_INDEX + i,
+                                   __ GetCallArgSlot(CallVertexT::FIRST_ARG_INDEX + CALL_ARG1 + i));
+        }
     }
 
-    __ MoveRepr(MachineRepresentation::Word64, target, __ GetCallArgSlot(CALL_ARG0));
-    __ PushUndefinedForSteedCall(target, userArgc);
-    __ Move(target, static_cast<uint64_t>(totalArgc));
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), target);
-    __ MoveRepr(MachineRepresentation::Tagged, target, __ GetCallArgSlot(CallVertexT::TARGET_INDEX + CALL_ARG1));
+    __ PushUndefinedForSteedCall(scratch, userArgc);
+    __ Move(scratch, static_cast<uint64_t>(totalArgc));
+    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
 }
 
 void ArkSteedCodeGenerator::PrepareKnownCallArguments(const Vertex *call, uint32_t actualArgc, uint32_t expectedArgc,
@@ -1546,16 +1549,13 @@ void ArkSteedCodeGenerator::PrepareArkSteedSpreadCall(CallVertexT *call, ArkStee
     // hole-mapped undefineds between the argc and the fill keep a callee
     // expecting more arguments reading undefined.
     LoadSteedExpectedArgc(target, scratch);
-    // scratch = max(expectedArgc, elementsLength) + NUM_MANDATORY_JSFUNC_ARGS + 2,
-    // aligned even (the same formula as ComputeSteedCallSlotCount with the
-    // user-argc immediate replaced by the runtime argv-buffer length).
+    // Reserve the fixed slots and max(expectedArgc, elementsLength), rounded up to an even slot count.
     Label countDone;
     __ Compare(scratch, elementsLength);
     __ JumpIf(Condition::GREATER_THAN, &countDone);
     __ Move(scratch, elementsLength);
     __ Bind(&countDone);
-    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + 1));
-    __ Add(scratch, static_cast<int32_t>(1));
+    __ Add(scratch, STEED_CALL_FIXED_SLOTS + 1);
     __ And(scratch, static_cast<int32_t>(~1));
 
     __ ReserveCallArgSlots(scratch);
@@ -1637,21 +1637,44 @@ void ArkSteedCodeGenerator::PrepareKnownArkSteedCall(CallKnownJSFunctionVertex *
     // 2U: argc slot and even-alignment padding
     const uint32_t slotCount = (frameArgc + NUM_MANDATORY_JSFUNC_ARGS + 2U) & ~1U;
     const uint32_t fillSlotCount = slotCount - (userArgc + NUM_MANDATORY_JSFUNC_ARGS + 1U);
+    constexpr uint32_t MAX_UNROLLED_FILL_SLOTS = 4U;
 
     __ ReserveCallArgSlots(static_cast<int32_t>(slotCount));
     static_assert(CallKnownJSFunctionVertex::FIRST_ARG_INDEX ==
                   CallKnownJSFunctionVertex::TARGET_INDEX + NUM_MANDATORY_JSFUNC_ARGS);
     StoreKnownCallArguments(call, CallKnownJSFunctionVertex::TARGET_INDEX,
                             CallKnownJSFunctionVertex::TARGET_INDEX + CALL_ARG1, totalArgc);
-    if (fillSlotCount != 0U) {
+    bool targetClobbered = false;
+    if (fillSlotCount > 0U && fillSlotCount <= MAX_UNROLLED_FILL_SLOTS) {
+        TemporaryRegisterScope scope(assembler_);
+        ArkSteedRegister scratch = scope.AcquireScratch();
+        __ Move(scratch, static_cast<int64_t>(JSTaggedValue::VALUE_UNDEFINED));
+        int32_t slot = static_cast<int32_t>(totalArgc + CALL_ARG1);
+        uint32_t remaining = fillSlotCount;
+        constexpr int32_t PAIR_SLOT_COUNT = 2;
+        while (remaining >= PAIR_SLOT_COUNT && __ TryStoreCallArgumentPair(scratch, scratch, slot)) {
+            slot += PAIR_SLOT_COUNT;
+            remaining -= PAIR_SLOT_COUNT;
+        }
+        for (uint32_t i = 0; i < remaining; ++i) {
+            __ MoveRepr(MachineRepresentation::Tagged, __ GetCallArgSlot(slot + static_cast<int32_t>(i)), scratch);
+        }
+    } else if (fillSlotCount != 0U) {
         __ Move(target, static_cast<uint64_t>(fillSlotCount));
         __ PushUndefinedForSteedCall(target, userArgc);
+        targetClobbered = true;
     }
 
-    __ Move(target, static_cast<uint64_t>(totalArgc));
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), target);
-    __ MoveRepr(MachineRepresentation::Tagged, target,
-                __ GetCallArgSlot(CallKnownJSFunctionVertex::TARGET_INDEX + CALL_ARG1));
+    {
+        TemporaryRegisterScope scope(assembler_);
+        ArkSteedRegister scratch = scope.AcquireScratch();
+        __ Move(scratch, static_cast<uint64_t>(totalArgc));
+        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
+    }
+    if (targetClobbered) {
+        __ MoveRepr(MachineRepresentation::Tagged, target,
+                    __ GetCallArgSlot(CallKnownJSFunctionVertex::TARGET_INDEX + CALL_ARG1));
+    }
 }
 
 template <typename CallVertexT>
@@ -1762,8 +1785,7 @@ void ArkSteedCodeGenerator::EmitCallConstructorSpreadGeneric(CallVertexT *call, 
     // given args and the callee-side convention handles the shortfall.
     // scratch = elementsLength + mandatory + 2 (the argc and argv slots), rounded even.
     __ Move(scratch, elementsLength);
-    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + CALL_ARG2));
-    __ Add(scratch, static_cast<int32_t>(1));
+    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + CALL_ARG2 + 1));
     __ And(scratch, static_cast<int32_t>(~1));
     __ ReserveCallArgSlots(scratch);
 
@@ -1851,18 +1873,25 @@ int ArkSteedCodeGenerator::PrepareTrampolineArguments(const Vertex *call, uint32
     // stack layout: totalArgc, actualArgV, target, newTarget, this, userArgs
     uint32_t stackArgCount = totalArgc + CALL_ARG2;
     uint32_t reservedSlotCount = (stackArgCount + 1) & ~1U;
-    __ ReserveCallArgSlots(static_cast<int32_t>(reservedSlotCount));
+    if (!__ TryReserveCallArgSlotsWithHeader(static_cast<int32_t>(reservedSlotCount),
+                                             static_cast<int32_t>(totalArgc), 0)) {
+        __ ReserveCallArgSlots(static_cast<int32_t>(reservedSlotCount));
+        __ Move(scratch, static_cast<int64_t>(totalArgc));
+        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
+        __ Move(scratch, 0);
+        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
+    }
 
-    __ Move(scratch, static_cast<int64_t>(totalArgc));
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
-    __ Move(scratch, 0);
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
-
-    StoreStubStackArgument(call, targetIndex, __ GetCallArgSlot(CallVertex::TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, newTargetIndex, __ GetCallArgSlot(CallVertex::NEW_TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, receiverIndex, __ GetCallArgSlot(CallVertex::THIS_INDEX + CALL_ARG2));
-    for (uint32_t i = 0; i < userArgc; i++) {
-        StoreStubStackArgument(call, firstArgIndex + i, __ GetCallArgSlot(CallVertex::FIRST_ARG_INDEX + CALL_ARG2 + i));
+    if (newTargetIndex == targetIndex + 1U && receiverIndex == targetIndex + 2U && firstArgIndex == targetIndex + 3U) {
+        StoreKnownCallArguments(call, targetIndex, CallVertex::TARGET_INDEX + CALL_ARG2, totalArgc);
+    } else {
+        StoreStubStackArgument(call, targetIndex, __ GetCallArgSlot(CallVertex::TARGET_INDEX + CALL_ARG2));
+        StoreStubStackArgument(call, newTargetIndex, __ GetCallArgSlot(CallVertex::NEW_TARGET_INDEX + CALL_ARG2));
+        StoreStubStackArgument(call, receiverIndex, __ GetCallArgSlot(CallVertex::THIS_INDEX + CALL_ARG2));
+        for (uint32_t i = 0; i < userArgc; i++) {
+            StoreStubStackArgument(call, firstArgIndex + i,
+                                   __ GetCallArgSlot(CallVertex::FIRST_ARG_INDEX + CALL_ARG2 + i));
+        }
     }
     return static_cast<int>(reservedSlotCount);
 }
@@ -1870,26 +1899,8 @@ int ArkSteedCodeGenerator::PrepareTrampolineArguments(const Vertex *call, uint32
 template <class CallT>
 int ArkSteedCodeGenerator::PrepareTrampolineArguments(CallT *call, ArkSteedRegister scratch)
 {
-    uint32_t userArgc = call->GetActualArgc();
-    uint32_t totalArgc = userArgc + NUM_MANDATORY_JSFUNC_ARGS;
-    // stack layout: totalArgc, actualArgV, target, newTarget, this, userArgs
-    uint32_t stackArgCount = totalArgc + CALL_ARG2;
-    uint32_t reservedSlotCount = (stackArgCount + 1) & ~1U;
-    __ ReserveCallArgSlots(static_cast<int32_t>(reservedSlotCount));
-
-    __ Move(scratch, static_cast<int64_t>(totalArgc));
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
-    __ Move(scratch, 0);
-    __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
-
-    StoreStubStackArgument(call, CallT::TARGET_INDEX, __ GetCallArgSlot(CallT::TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, CallT::NEW_TARGET_INDEX, __ GetCallArgSlot(CallT::NEW_TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, CallT::THIS_INDEX, __ GetCallArgSlot(CallT::THIS_INDEX + CALL_ARG2));
-    for (uint32_t i = 0; i < userArgc; i++) {
-        StoreStubStackArgument(call, CallT::FIRST_ARG_INDEX + i,
-                               __ GetCallArgSlot(CallT::FIRST_ARG_INDEX + CALL_ARG2 + i));
-    }
-    return static_cast<int>(reservedSlotCount);
+    return PrepareTrampolineArguments(call, call->GetActualArgc(), CallT::TARGET_INDEX, CallT::NEW_TARGET_INDEX,
+                                      CallT::THIS_INDEX, CallT::FIRST_ARG_INDEX, scratch);
 }
 
 int ArkSteedCodeGenerator::PrepareKnownBuiltinStubArguments(CallKnownBuiltinVertex *call)
@@ -2071,8 +2082,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CallVertex>(CallVertex *call)
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister scratch = scope.Acquire();
     __ JumpIfNotTaggedHeapObject(target, &callGeneric);
-    __ JumpIfNotJSFunction(target, &callGeneric);
-    __ JumpIfClassConstructor(target, &callGeneric);
+    __ JumpIfNotNonClassJSFunction(target, &callGeneric);
     __ JumpIfFunctionNotCompiled(target, &callGeneric);
     EmitCallArkSteed(call, target, scratch, &exit);
     __ Bind(&callGeneric);
@@ -2155,9 +2165,9 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<InitializeEmptyObjectVertex>(I
     ASSERT(objectSize >= JSObject::SIZE && objectSize % JSTaggedValue::TaggedTypeSize() == 0);
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister temp = scope.Acquire();
-    __ Move(temp, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
-    for (uint32_t offset = JSObject::SIZE; offset < objectSize; offset += JSTaggedValue::TaggedTypeSize()) {
-        __ StoreField(temp, result, static_cast<int32_t>(offset));
+    if (JSObject::SIZE < objectSize) {
+        __ Move(temp, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
+        __ FillTaggedFields(result, JSObject::SIZE, objectSize, temp);
     }
     __ InitializeObjectHeader(ArkSteedAssembler::GLUE_ROOT_REGISTER, result, temp);
     __ StoreHeaderRelease(hclass, result);
@@ -2253,11 +2263,10 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<InitializeObjectWithBufferVert
     const auto& info = vertex->GetInfo();
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister temp = scope.Acquire();
-    __ Move(temp, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
-    for (uint32_t offset = JSObject::SIZE + info.fieldCount * JSTaggedValue::TaggedTypeSize();
-         offset < info.objectSize;
-         offset += JSTaggedValue::TaggedTypeSize()) {
-        __ StoreField(temp, result, static_cast<int32_t>(offset));
+    const uint32_t firstUndefinedOffset = JSObject::SIZE + info.fieldCount * JSTaggedValue::TaggedTypeSize();
+    if (firstUndefinedOffset < info.objectSize) {
+        __ Move(temp, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
+        __ FillTaggedFields(result, firstUndefinedOffset, info.objectSize, temp);
     }
     __ InitializeObjectHeader(ArkSteedAssembler::GLUE_ROOT_REGISTER, result, temp);
     for (uint32_t i = 0; i < info.fieldCount; ++i) {
@@ -2998,8 +3007,7 @@ void ArkSteedCodeGenerator::PrepareArkSteedForwardAllArgsCall(CallVertexT *call,
     __ JumpIf(Condition::GREATER_THAN, &countDone);
     __ Move(scratch, userArgc);
     __ Bind(&countDone);
-    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + 1));
-    __ Add(scratch, static_cast<int32_t>(1));
+    __ Add(scratch, STEED_CALL_FIXED_SLOTS + 1);
     __ And(scratch, static_cast<int32_t>(~1));
 
     __ ReserveCallArgSlots(scratch);
@@ -3062,8 +3070,7 @@ void ArkSteedCodeGenerator::EmitCallConstructorForwardAllArgsGeneric(CallVertexT
 {
     ArkSteedRegister argc = GetInputRegister(call, CallVertexT::ARGC_INDEX);
     __ Move(scratch, userArgc);
-    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + CALL_ARG2));
-    __ Add(scratch, static_cast<int32_t>(1));
+    __ Add(scratch, static_cast<int32_t>(NUM_MANDATORY_JSFUNC_ARGS + CALL_ARG2 + 1));
     __ And(scratch, static_cast<int32_t>(~1));
     __ ReserveCallArgSlots(scratch);
 
@@ -3214,30 +3221,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfHClassMismatchVertex>(D
 template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfHClassNotInVertex>(DeoptIfHClassNotInVertex *checkHClass)
 {
-    constexpr int RECEIVER_INDEX = static_cast<int>(DeoptIfHClassNotInVertex::RECEIVER_INDEX);
     ASSERT(safepointBuilder_ != nullptr);
-    TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister actualHClass = scope.Acquire();
-    ArkSteedRegister expectedHClass = scope.Acquire();
-    ArkSteedRegister receiver = GetInputRegister(checkHClass, RECEIVER_INDEX);
-    Label deopt;
-    Label pass;
-    __ Move(actualHClass, receiver);
-    __ Move(expectedHClass, static_cast<uint64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-    __ AndSetZeroCondition(actualHClass, expectedHClass);
-    __ JumpIf(Condition::NOT_EQUAL, &deopt);
-
-    __ LoadHClassFromObject(actualHClass, receiver);
-    for (uint32_t i = 0; i < checkHClass->GetExpectedHClassCount(); ++i) {
-        __ MoveEmbeddedTagged(expectedHClass, checkHClass->GetExpectedHClassHandleIndex(i));
-        __ Compare(actualHClass, expectedHClass);
-        __ JumpIf(Condition::EQUAL, &pass);
-    }
-
-    __ Bind(&deopt);
-    EmitEagerDeoptExit(checkHClass, kungfu::DeoptType::KEYMISSMATCH);
-
-    __ Bind(&pass);
+    ArkSteedRegister receiver = GetInputRegister(checkHClass, DeoptIfHClassNotInVertex::RECEIVER_INDEX);
+    Label *deopt = RecordEagerDeoptTarget(checkHClass, kungfu::DeoptType::KEYMISSMATCH);
+    const auto &expected = checkHClass->GetExpectedHClassHandleIndices();
+    __ CheckHClassIn(receiver, expected.data(), static_cast<uint32_t>(expected.size()), deopt);
 }
 
 template <>
@@ -3346,27 +3334,15 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfNotBooleanVertex>(Deopt
     auto value = GetInputRegister(check, DeoptIfNotBooleanVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister bits = scope.Acquire();
-#if defined(PANDA_TARGET_AMD64)
     Label *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOTBOOL1);
-#else
-    Label deoptLabel;
-    Label *deopt = &deoptLabel;
-#endif
-    Label done;
     // (value | 1) == VALUE_TRUE accepts exactly {VALUE_FALSE, VALUE_TRUE}: the
     // OR-immediate replaces the movabs+AND mask sequence and also rejects
     // internal sentinels (VALUE_EXCEPTION, VALUE_OPTIMIZED_OUT) that share the
     // boolean tag bits.
-    __ Move(bits, value);
-    __ Or(bits, 1);
+    static_assert((JSTaggedValue::VALUE_FALSE | 1ULL) == JSTaggedValue::VALUE_TRUE);
+    __ Or(bits, value, int64_t {1});
     __ Compare(bits, static_cast<int32_t>(JSTaggedValue::VALUE_TRUE));
     __ JumpIf(Condition::NOT_EQUAL, deopt);
-#if !defined(PANDA_TARGET_AMD64)
-    __ Jump(&done);
-    __ Bind(deopt);
-    EmitEagerDeoptExit(check, kungfu::DeoptType::NOTBOOL1);
-#endif
-    __ Bind(&done);
 }
 
 template <>
@@ -4603,34 +4579,15 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CheckedTaggedStringVertex>(Che
     ASSERT(GetResultRegister(check) == value);
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister scratch = scope.Acquire();
-#if defined(PANDA_TARGET_AMD64)
     Label *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOTSTRING1);
+    static_assert(static_cast<uint32_t>(JSType::STRING_LAST) >= static_cast<uint32_t>(JSType::STRING_FIRST));
+    constexpr int32_t STRING_TYPE_FIRST = static_cast<int32_t>(JSType::STRING_FIRST);
+    constexpr int32_t STRING_TYPE_SPAN = static_cast<int32_t>(JSType::STRING_LAST) - STRING_TYPE_FIRST;
     __ JumpIfNotTaggedHeapObject(value, deopt);
-    __ LoadHClassFromObject(scratch, value);
-    __ LoadField(scratch, scratch, JSHClass::BIT_FIELD_OFFSET);
-    __ And(scratch, static_cast<int32_t>((1U << JSHClass::TYPE_BITFIELD_NUM) - 1));
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_FIRST));
-    __ JumpIf(Condition::LESS_THAN, deopt);
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_LAST));
-    __ JumpIf(Condition::GREATER_THAN, deopt);
-#else
-    Label deopt;
-    Label done;
-
-    __ JumpIfNotTaggedHeapObject(value, &deopt);
-    __ LoadHClassFromObject(scratch, value);
-    __ LoadField(scratch, scratch, JSHClass::BIT_FIELD_OFFSET);
-    __ And(scratch, static_cast<int32_t>((1U << JSHClass::TYPE_BITFIELD_NUM) - 1));
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_FIRST));
-    __ JumpIf(Condition::LESS_THAN, &deopt);
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_LAST));
-    __ JumpIf(Condition::GREATER_THAN, &deopt);
-    __ Jump(&done);
-
-    __ Bind(&deopt);
-    EmitEagerDeoptExit(check, kungfu::DeoptType::NOTSTRING1);
-    __ Bind(&done);
-#endif
+    __ LoadObjectType(scratch, value);
+    __ Sub(scratch, STRING_TYPE_FIRST);
+    __ Compare(scratch, STRING_TYPE_SPAN);
+    __ JumpIf(Condition::ABOVE, deopt);
 }
 
 template <>
@@ -4651,8 +4608,8 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfTaggedBooleanVertex>(Bran
     auto value = GetInputRegister(jumpIf, BranchIfTaggedBooleanVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
     ArkSteedRegister bits = scope.Acquire();
-    __ Move(bits, value);
-    __ Or(bits, 1);
+    static_assert((JSTaggedValue::VALUE_FALSE | 1ULL) == JSTaggedValue::VALUE_TRUE);
+    __ Or(bits, value, int64_t {1});
     __ Compare(bits, static_cast<int32_t>(JSTaggedValue::VALUE_TRUE));
     __ JumpIf(Condition::EQUAL, jumpIf->IfTrue()->GetLabel());
     __ Jump(jumpIf->IfFalse()->GetLabel());
@@ -4667,14 +4624,14 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfTaggedStringVertex>(Branc
     BB *ifTrue = jumpIf->IfTrue();
     BB *ifFalse = jumpIf->IfFalse();
 
+    static_assert(static_cast<uint32_t>(JSType::STRING_LAST) >= static_cast<uint32_t>(JSType::STRING_FIRST));
+    constexpr int32_t STRING_TYPE_FIRST = static_cast<int32_t>(JSType::STRING_FIRST);
+    constexpr int32_t STRING_TYPE_SPAN = static_cast<int32_t>(JSType::STRING_LAST) - STRING_TYPE_FIRST;
     __ JumpIfNotTaggedHeapObject(value, ifFalse->GetLabel());
-    __ LoadHClassFromObject(scratch, value);
-    __ LoadField(scratch, scratch, JSHClass::BIT_FIELD_OFFSET);
-    __ And(scratch, static_cast<int32_t>((1U << JSHClass::TYPE_BITFIELD_NUM) - 1));
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_FIRST));
-    __ JumpIf(Condition::LESS_THAN, ifFalse->GetLabel());
-    __ Compare(scratch, static_cast<int32_t>(JSType::STRING_LAST));
-    __ JumpIf(Condition::GREATER_THAN, ifFalse->GetLabel());
+    __ LoadObjectType(scratch, value);
+    __ Sub(scratch, STRING_TYPE_FIRST);
+    __ Compare(scratch, STRING_TYPE_SPAN);
+    __ JumpIf(Condition::ABOVE, ifFalse->GetLabel());
     __ Jump(ifTrue->GetLabel());
 }
 
@@ -4867,9 +4824,10 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<StringEqualVertex>(StringEqual
     __ CallCommonStub(kungfu::CommonStubCSigns::FastStringEqual);
     safepointBuilder_->DefineSafepoint(__ GetPcOffset());
     __ FreeCallArgSlots(stackArgCount);
-    __ AndSetZeroCondition(dst, 1);
-
-    EmitTaggedBooleanFromCondition(assembler_, dst, Condition::NOT_EQUAL);
+    static_assert((JSTaggedValue::VALUE_FALSE & 1ULL) == 0ULL &&
+                  (JSTaggedValue::VALUE_FALSE | 1ULL) == JSTaggedValue::VALUE_TRUE);
+    __ And(dst, 1);
+    __ Or(dst, static_cast<int32_t>(JSTaggedValue::VALUE_FALSE));
 }
 
 template <>
