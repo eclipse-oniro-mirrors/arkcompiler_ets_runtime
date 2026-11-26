@@ -1052,9 +1052,10 @@ void RuntimeStubs::SetProfileTypeInfoCellToFunction(JSThread *thread, const JSHa
     }
 
     ASSERT(definedFunc->IsJSFunction());
-    ASSERT(!definedFunc->IsSharedFunction());
     ASSERT(jsFunc->IsJSFunction());
-    ASSERT(!jsFunc->IsSharedFunction());
+    if (jsFunc->IsSharedFunction() || definedFunc->IsSharedFunction()) {
+        return;
+    }
 
     auto profileTypeInfo = jsFunc->GetProfileTypeInfo(thread);
     if (profileTypeInfo.IsUndefined()) {
@@ -1245,6 +1246,44 @@ JSTaggedValue RuntimeStubs::RuntimeSetClassConstructorLength(JSThread *thread, J
     return JSTaggedValue::Undefined();
 }
 
+// SendableFunctionNotifyIC guarantees its return PTI is always fully published.
+JSTaggedValue RuntimeStubs::SendableFunctionNotifyIC(JSThread *thread, const JSHandle<JSFunction> &function,
+                                                     uint32_t icSlotSize)
+{
+    ASSERT(function->IsSharedFunction());
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    // Enable IC for Sendable functions with shared-heap ProfileTypeInfo.
+    // Skip when CMCGC is enabled.
+    if (g_isEnableCMCGC != 0) {
+        return JSTaggedValue::Undefined();
+    }
+    // ArkSteed/Fast-jit: keep Sendable IC disabled until adapted.
+    if (thread->GetEcmaVM()->IsEnableFastJit()) {
+        return JSTaggedValue::Undefined();
+    }
+    // Non-atomic read PTI from function to judge quickly
+    // PTI has only two possible states: Undefined or a valid value that will not be overwritten.
+    JSTaggedValue existing = function->GetProfileTypeInfo(thread);
+    if (!existing.IsUndefined()) {
+        // PTI is fully published by GetProfileTypeInfo — no fence needed here.
+        return existing;
+    }
+    JSHandle<Method> method(thread, function->GetMethod(thread));
+    JSHandle<ProfileTypeInfo> profileTypeInfo = factory->NewSharedProfileTypeInfo(icSlotSize, method);
+    auto codeSize = method->GetCodeSize(thread);
+#ifndef EXCLUDE_PGO
+    if (pgo::PGOProfilerManager::GetInstance()->IsBigMethod(codeSize)) {
+        LOG_ECMA(DEBUG) << "method size is too large, skip pgo. code size: " << codeSize
+                        << ", max code size: " << pgo::PGOProfilerManager::GetInstance()->GetMaxAotMethodSize();
+        profileTypeInfo->SetBigMethodPeriodIndex();
+    }
+#endif
+    // CAS: losers adopt the winner's PTI, never overwrite it.
+    // PTI is fully published by SetSharedProfileTypeInfo — no fence needed here.
+    return JSFunction::SetSharedProfileTypeInfo(thread, function,
+        JSHandle<JSTaggedValue>::Cast(profileTypeInfo));
+}
+
 JSTaggedValue RuntimeStubs::RuntimeNotifyInlineCache(JSThread *thread, const JSHandle<JSFunction> &function,
                                                      uint32_t icSlotSize)
 {
@@ -1253,7 +1292,7 @@ JSTaggedValue RuntimeStubs::RuntimeNotifyInlineCache(JSThread *thread, const JSH
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<ProfileTypeInfo> profileTypeInfo;
     if (function->IsSharedFunction()) {
-        return JSTaggedValue::Undefined();
+        return SendableFunctionNotifyIC(thread, function, icSlotSize);
     } else {
         JSHandle<Method> method(thread, function->GetMethod(thread));
         profileTypeInfo = factory->NewProfileTypeInfo(icSlotSize, method);
@@ -1577,8 +1616,6 @@ JSTaggedValue RuntimeStubs::RuntimeAsyncFunctionEnter(JSThread *thread)
 
 JSTaggedValue RuntimeStubs::RuntimeGetIterator(JSThread *thread, const JSHandle<JSTaggedValue> &obj)
 {
-    EcmaVM *vm = thread->GetEcmaVM();
-    JSHandle<GlobalEnv> env = vm->GetGlobalEnv();
     JSHandle<JSTaggedValue> valuesFunc =
         JSTaggedValue::GetProperty(thread, obj, thread->GlobalConstants()->GetHandledIteratorSymbol()).GetValue();
     RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);

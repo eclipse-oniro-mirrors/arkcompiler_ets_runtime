@@ -604,6 +604,7 @@ private:
     V(ArkSteedDeoptimize)                       \
     V(InsertOldToNewRSet)                       \
     V(InsertLocalToShareRSet)                   \
+    V(FenceAcquire)                             \
     V(SetBitAtomic)                             \
     V(DoubleToInt)                              \
     V(SaturateTruncDoubleToInt32)            \

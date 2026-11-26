@@ -19,6 +19,8 @@
 #include "ecmascript/ic/ic_info.h"
 #include "ecmascript/js_hclass.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
+#include "ecmascript/mem/barriers.h"
+#include "ecmascript/mem/region.h"
 #include "ecmascript/pgo_profiler/pgo_extra_profiler.h"
 #include "ecmascript/tagged_array.h"
 #include "ecmascript/tagged_dictionary.h"
@@ -227,12 +229,22 @@ public:
 #endif
 
     ProfileTypeInfoNexus() = default;
-    ProfileTypeInfoNexus(JSThread *thread, JSHandle<ProfileTypeInfo> pti, uint32_t slotId, ICKind kind);
+    ProfileTypeInfoNexus(JSThread *thread, JSHandle<ProfileTypeInfo> pti, uint32_t slotId, ICKind kind)
+        : thread_(thread), pti_(pti), slotId_(slotId), kind_(kind)
+    {
+        enableICMega_ = thread_->GetEcmaVM()->GetJSOptions().IsEnableMegaIC();
+        isSharedFunction_ = pti.GetTaggedValue().IsInSharedHeap();
+    }
     ~ProfileTypeInfoNexus() = default;
 
     ICState GetMegaState() const;
     ICState GetICState() const;
     static std::string ICStateToString(ICState state);
+
+    bool IsSharedPTI() const
+    {
+        return isSharedFunction_;
+    }
 
     void AddHandlerWithoutKey(JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler,
                               JSHandle<JSTaggedValue> keyForMegaIC = JSHandle<JSTaggedValue>(),
@@ -261,6 +273,8 @@ public:
     uint32_t GetSlotId() const { return slotId_; }
 
 private:
+    bool CanCacheSendableIC(JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler) const;
+
     void AddWithoutKeyPoly(JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler,
                            uint32_t index, JSTaggedValue profileData,
                            JSHandle<JSTaggedValue> keyForMegaIC = JSHandle<JSTaggedValue>(),
@@ -274,6 +288,9 @@ private:
     uint32_t slotId_;
     ICKind kind_;
     bool enableICMega_;
+
+    // true if the owning function is @Sendable (ProfileTypeInfo on shared heap).
+    bool isSharedFunction_ {false};
 };
 
 }  // namespace panda::ecmascript

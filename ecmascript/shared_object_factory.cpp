@@ -14,6 +14,8 @@
  */
 
 #include "objects/base_class.h"
+#include "ecmascript/ic/ic_handler.h"
+#include "ecmascript/ic/profile_type_info.h"
 #include "ecmascript/jspandafile/program_object.h"
 #include "ecmascript/layout_info-inl.h"
 #include "ecmascript/lexical_env.h"
@@ -816,6 +818,54 @@ JSHandle<ClassInfoExtractor> ObjectFactory::NewSClassInfoExtractor(
 JSHandle<TaggedArray> ObjectFactory::NewSOldSpaceTaggedArray(uint32_t length, JSTaggedValue initVal)
 {
     return NewSTaggedArray(length, initVal, MemSpaceType::SHARED_OLD_SPACE);
+}
+
+JSHandle<ProfileTypeInfo> ObjectFactory::NewSharedProfileTypeInfo(uint32_t icSlotSize,
+                                                                  const JSHandle<Method> &method)
+{
+    NewSObjectHook();
+    size_t size = ProfileTypeInfo::ComputeSize(icSlotSize);
+    JSHandle<JSHClass> arrayClass(thread_->GlobalConstants()->GetHandledProfileTypeInfoClass());
+    TaggedObject *header = sHeap_->AllocateOldOrHugeObject(thread_, arrayClass, size);
+    JSHandle<ProfileTypeInfo> array(thread_, header);
+    array->InitializeWithSpecialValue(JSTaggedValue::Undefined(), icSlotSize);
+    if (method.IsEmpty()) {
+        array->SetMethod(thread_, JSTaggedValue::Undefined());
+    } else {
+        ASSERT(method->IsSendableMethod());
+        array->SetMethod(thread_, method);
+    }
+    return array;
+}
+
+JSHandle<ProfileTypeInfoCell> ObjectFactory::NewSharedProfileTypeInfoCell(
+    const JSHandle<JSTaggedValue> &value)
+{
+    NewSObjectHook();
+    JSHandle<JSHClass> cellClass(thread_->GlobalConstants()->GetHandledProfileTypeInfoCell0Class());
+    TaggedObject *header = sHeap_->AllocateOldOrHugeObject(thread_, cellClass);
+    JSHandle<ProfileTypeInfoCell> cell(thread_, header);
+    cell->SetValue(thread_, value.GetTaggedValue());
+    cell->SetMachineCode<SKIP_BARRIER>(thread_, JSTaggedValue::Hole());
+#ifndef REMOVE_PGO_HANDLE
+    cell->SetHandle<SKIP_BARRIER>(thread_, JSTaggedValue::Undefined());
+#endif
+    return cell;
+}
+
+JSHandle<PrototypeHandler> ObjectFactory::NewSPrototypeHandler()
+{
+    NewSObjectHook();
+    PrototypeHandler *header = PrototypeHandler::Cast(
+        sHeap_->AllocateOldOrHugeObject(
+            thread_, JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledPrototypeHandlerClass())));
+    JSHandle<PrototypeHandler> handler(thread_, header);
+    handler->SetHandlerInfo<SKIP_BARRIER>(thread_, JSTaggedValue::Undefined());
+    handler->SetProtoCell<SKIP_BARRIER>(thread_, JSTaggedValue::Undefined());
+    handler->SetHolder<SKIP_BARRIER>(thread_, JSTaggedValue::Undefined());
+    handler->SetAccessorJSFunction<SKIP_BARRIER>(thread_, JSTaggedValue::Undefined());
+    handler->SetAccessorMethodId(0);
+    return handler;
 }
 
 JSHandle<TaggedArray> ObjectFactory::NewSTaggedArray(uint32_t length, JSTaggedValue initVal, MemSpaceType spaceType)

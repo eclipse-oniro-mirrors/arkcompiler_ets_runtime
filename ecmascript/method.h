@@ -244,6 +244,15 @@ public:
         SetHotnessCounterField(counter);
     }
 
+    // Cross-Worker atomic RMW for the hotness counter of a shared (Sendable) Method.
+    // Returns the pre-add value so the caller can make the threshold crossing unique.
+    // Relaxed ordering suffices — the counter is a plain statistic with no publication role.
+    inline int32_t AtomicFetchAddHotnessCounter(int32_t delta)
+    {
+        auto *counter = reinterpret_cast<int32_t *>(ToUintPtr(this) + HOTNESS_COUNTER_OFFSET);
+        return __atomic_fetch_add(counter, delta, __ATOMIC_RELAXED);
+    }
+
     uint64_t SetTieringDecision(uint64_t extraLiteralInfo, TieringDecision decision)
     {
         return TieringDecisionBits::Update(extraLiteralInfo, static_cast<uint8_t>(decision));

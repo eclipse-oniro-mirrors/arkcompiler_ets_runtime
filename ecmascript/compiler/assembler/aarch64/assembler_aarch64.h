@@ -298,6 +298,7 @@ public:
     void Tbnz(const Register &rt, int32_t bitPos, int32_t imm);
     void Tst(const Register &rn, const Operand &operand);
     void Tst(const Register &rn, const LogicalImmediate &imm);
+    void DmbIsh();
     void Ret();
     void Ret(const Register &rn);
     void Brk(const Immediate &imm);

@@ -24,6 +24,7 @@
 #include "ecmascript/pgo_profiler/pgo_profiler.h"
 #include "ecmascript/require/js_require_manager.h"
 #include "ecmascript/ic/profile_type_info.h"
+#include "ecmascript/mem/barriers-inl.h"
 
 namespace panda::ecmascript {
 void JSFunction::InitializeJSFunctionCommon(JSThread *thread, const JSHandle<JSFunction> &func, FunctionKind kind)
@@ -1224,12 +1225,64 @@ void JSFunction::SetProfileTypeInfo(const JSThread *thread, const JSHandle<JSFun
 {
     JSHandle<ProfileTypeInfoCell> handleRaw(thread, func->GetRawProfileTypeInfo(thread));
     if (handleRaw->IsEmptyProfileTypeInfoCell(thread)) {
+        ASSERT(!func->IsSharedFunction()); // ShareToLocal is prohibited
         JSHandle<ProfileTypeInfoCell> handleProfileTypeInfoCell =
             thread->GetEcmaVM()->GetFactory()->NewProfileTypeInfoCell(value);
         func->SetRawProfileTypeInfo(thread, handleProfileTypeInfoCell);
         return;
     }
     handleRaw->SetValue(thread, value);
+}
+
+// SetSharedProfileTypeInfo guarantees its return value is always fully published
+// (acquire fences inside) — safe to dereference directly.
+JSTaggedValue JSFunction::SetSharedProfileTypeInfo(const JSThread *thread,
+                                                   const JSHandle<JSFunction> &func,
+                                                   const JSHandle<JSTaggedValue> &newPTI)
+{
+    ASSERT(func->IsSharedFunction() && newPTI->IsInSharedHeap());
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSTaggedValue rawCell = func->GetRawProfileTypeInfo(thread);
+    ASSERT(rawCell.IsInSharedHeap());
+    // There are only two states for rawCell: EmptyProfileTypeInfoCell or valid-cell.
+    // The empty sentinel is identified by REGION, not pointer identity.
+    auto *cellRegion = Region::ObjectAddressToRange(rawCell.GetTaggedObject());
+    if (cellRegion->InSharedReadOnlySpace()) {
+        // First build: CAS(func.Raw: EmptyProfileTypeInfoCell → new cell). Only EmptyProfileTypeInfoCell
+        // will be overwritten. The CAS hands back the winner's cell and we adopt its PTI instead of overwriting.
+        JSHandle<ProfileTypeInfoCell> newCell = factory->NewSharedProfileTypeInfoCell(newPTI);
+        auto *funcPtr = static_cast<void *>(*func);
+        auto expected = rawCell.GetRawData();
+        auto old = Barriers::AtomicSetPrimitive(funcPtr, RAW_PROFILE_TYPE_INFO_OFFSET,
+                                                expected, newCell.GetTaggedValue().GetRawData());
+        if (old == expected) {
+            // CAS win: cell has set into function.
+            // Publish barrier: the raw CAS carries no barrier bookkeeping.
+            WriteBarrier(thread, funcPtr, RAW_PROFILE_TYPE_INFO_OFFSET,
+                         newCell.GetTaggedValue().GetRawData());
+            return newPTI.GetTaggedValue();
+        }
+        // Ensure that the Cell-memory(PTI) is visible
+        std::atomic_thread_fence(std::memory_order_acquire);
+        JSTaggedValue winnerPti = ProfileTypeInfoCell::Cast(JSTaggedValue(old).GetTaggedObject())
+            ->GetValue(thread);
+        // Ensure that the PTI-memory is visible
+        std::atomic_thread_fence(std::memory_order_acquire);
+        return winnerPti;
+    }
+    // CAS: try set newPTI into a no-empty cell.
+    auto *cellPtr = rawCell.GetTaggedObject();
+    auto expectedValue = JSTaggedValue::Undefined().GetRawData();
+    auto old = Barriers::AtomicSetPrimitive(cellPtr, ProfileTypeInfoCell::VALUE_OFFSET,
+                                            expectedValue, newPTI.GetTaggedValue().GetRawData());
+    if (old == expectedValue) {
+        WriteBarrier(thread, cellPtr, ProfileTypeInfoCell::VALUE_OFFSET,
+                     newPTI.GetTaggedValue().GetRawData());
+        return newPTI.GetTaggedValue();
+    }
+    // Lost the value race: the returned value is the winner's PTI.
+    std::atomic_thread_fence(std::memory_order_acquire);
+    return JSTaggedValue(old);
 }
 
 void JSFunction::UpdateProfileTypeInfoCell(JSThread *thread, JSHandle<FunctionTemplate> literalFunc,

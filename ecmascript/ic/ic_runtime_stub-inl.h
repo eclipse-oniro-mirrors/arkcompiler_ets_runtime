@@ -24,6 +24,7 @@
 #include "ecmascript/ic/ic_runtime.h"
 #include "ecmascript/interpreter/fast_runtime_stub-inl.h"
 #include "ecmascript/ic/proto_change_details.h"
+#include "ecmascript/mem/region.h"
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/js_array.h"
 #include "ecmascript/js_hclass-inl.h"
@@ -75,6 +76,11 @@ JSTaggedValue ICRuntimeStub::CheckPolyHClass(const JSThread *thread, JSTaggedVal
     if (!cachedValue.IsWeak()) {
         ASSERT(cachedValue.IsTaggedArray());
         TaggedArray *array = TaggedArray::Cast(cachedValue.GetTaggedObject());
+        // For Sendable IC, acquire fence pairs with the writer's release CAS
+        // so array field writes (WHC, Handler) are visible.
+        if (cachedValue.IsInSharedHeap()) {
+            std::atomic_thread_fence(std::memory_order_acquire);
+        }
         uint32_t length = array->GetLength();
 #if ENABLE_V70_OPTIMIZATION
         ASSERT(length >= 2); // 2 means one ic, two slot, at least one ic exist
@@ -177,6 +183,16 @@ ARK_INLINE JSTaggedValue ICRuntimeStub::TryStoreICByValue(JSThread *thread, JSTa
             JSTaggedValue cachedHandler = CheckPolyHClass(thread, secondValue, hclass);
             if (!cachedHandler.IsHole()) {
                 return StoreICWithHandler(thread, receiver, receiver, value, cachedHandler);
+            }
+        }
+        // Check element poly — Sendable PTI only.
+        if (firstValue.IsInSharedHeap() && secondValue.IsHole()) {
+            JSTaggedValue cachedHandler = CheckPolyHClass(thread, firstValue, hclass);
+            if (!cachedHandler.IsHole()) {
+                if (hclass->IsJSSharedArray()) {
+                    return SharedStoreElement(thread, receiver, hclass, key, value, cachedHandler);
+                }
+                return StoreElement(thread, JSObject::Cast(receiver.GetTaggedObject()), key, value, cachedHandler);
             }
         }
     }

@@ -95,6 +95,10 @@ void TieringManager::TryJitCompile(const JSThread *thread, JSHandle<JSFunction> 
         return;
     }
 
+    if (func->IsSharedFunction()) {
+        return;
+    }
+
     JSHandle<Method> method(thread, func->GetMethod(thread));
     switch (method->GetTieringDecision()) {
         case TieringDecision::PENDING: {
@@ -121,6 +125,9 @@ void TieringManager::TryJitCompile(const JSThread *thread, JSHandle<JSFunction> 
 void TieringManager::SubmitJitTask(const JSThread *thread, JSHandle<JSFunction> func)
 {
     if (!thread->GetEcmaVM()->IsEnableFastJit()) {
+        return;
+    }
+    if (func->IsSharedFunction()) {
         return;
     }
     JSHandle<Method> method(thread, func->GetMethod(thread));

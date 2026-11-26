@@ -149,6 +149,32 @@ host_unittest_action("IC_PropertyBox_Test") {
   deps += hiviewdfx_deps
 }
 
+host_unittest_action("IC_SendableFn_Test") {
+  module_out_path = module_output_path
+
+  sources = [
+    "ic_sendable_fn_test.cpp",
+  ]
+
+  configs = [ "../../../:ecma_test_config" ]
+
+  cflags = [
+    "-Werror=unused-variable",
+    "-Werror=unused-but-set-variable",
+    "-Werror=unused-lambda-capture",
+  ]
+
+  deps = [ "../../../:libark_jsruntime_test" ]
+
+  external_deps = hiviewdfx_ext_deps
+  external_deps += [
+    "icu:shared_icui18n",
+    "icu:shared_icuuc",
+    "zlib:libz",
+  ]
+  deps += hiviewdfx_deps
+}
+
 host_unittest_action("IC_ProtoChangeDetails_Test") {
   module_out_path = module_output_path
 
@@ -206,6 +232,7 @@ group("unittest") {
     ":IC_ProtoShared_Test",
     ":IC_RuntimeStub_Test",
     ":IC_Runtime_Test",
+    ":IC_SendableFn_Test",
   ]
 }
 
@@ -222,6 +249,7 @@ group("host_unittest") {
     ":IC_ProtoShared_TestAction",
     ":IC_RuntimeStub_TestAction",
     ":IC_Runtime_TestAction",
+    ":IC_SendableFn_TestAction",
   ]
 
   if (is_mac) {

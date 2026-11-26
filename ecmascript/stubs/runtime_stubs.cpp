@@ -3869,6 +3869,11 @@ void RuntimeStubs::InsertLocalToShareRSet([[maybe_unused]] uintptr_t argGlue,
     region->InsertLocalToShareRSet<ReferenceType::NORMAL>(slotAddr);
 }
 
+void RuntimeStubs::FenceAcquire([[maybe_unused]] uintptr_t argGlue)
+{
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+}
+
 void RuntimeStubs::SetBitAtomic(GCBitset::GCBitsetWord *word, GCBitset::GCBitsetWord mask,
                                 GCBitset::GCBitsetWord oldValue)
 {

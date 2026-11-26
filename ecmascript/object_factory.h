@@ -219,6 +219,10 @@ public:
                                                 MemSpaceType methodSpaceType = SHARED_OLD_SPACE);
 
     JSHandle<ProfileTypeInfo> NewProfileTypeInfo(uint32_t length, const JSHandle<Method> &method = JSHandle<Method>());
+    JSHandle<ProfileTypeInfo> NewSharedProfileTypeInfo(uint32_t length,
+        const JSHandle<Method> &method = JSHandle<Method>());
+    JSHandle<ProfileTypeInfoCell> NewSharedProfileTypeInfoCell(const JSHandle<JSTaggedValue> &value);
+    JSHandle<PrototypeHandler> NewSPrototypeHandler();
     JSHandle<ICInfo> NewICInfo(uint32_t length);
     JSHandle<ConstantPool> NewConstantPool(uint32_t numOfCache);
     JSHandle<Program> NewProgram();

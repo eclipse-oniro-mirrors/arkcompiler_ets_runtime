@@ -155,11 +155,12 @@ JSHandle<JSTaggedValue> TransitionHandler::StoreTransition(const JSThread *threa
 }
 
 JSHandle<JSTaggedValue> PrototypeHandler::LoadPrototype(const JSThread *thread, const ObjectOperator &op,
-                                                        const JSHandle<JSHClass> &hclass)
+                                                        const JSHandle<JSHClass> &hclass, bool needSharedHandler)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<JSTaggedValue> handlerInfo = LoadHandler::LoadProperty(thread, op);
-    JSHandle<PrototypeHandler> handler = factory->NewPrototypeHandler();
+    JSHandle<PrototypeHandler> handler = needSharedHandler ? factory->NewSPrototypeHandler()
+                                                           : factory->NewPrototypeHandler();
     handler->SetHandlerInfo(thread, handlerInfo);
     if (op.IsFound()) {
         handler->SetHolder(thread, op.GetHolder());
@@ -215,10 +216,11 @@ JSHandle<JSTaggedValue> PrototypeHandler::LoadPrototype(const JSThread *thread, 
 }
 
 JSHandle<JSTaggedValue> PrototypeHandler::StorePrototype(const JSThread *thread, const ObjectOperator &op,
-                                                         const JSHandle<JSHClass> &hclass)
+                                                         const JSHandle<JSHClass> &hclass, bool needSharedHandler)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<PrototypeHandler> handler = factory->NewPrototypeHandler();
+    JSHandle<PrototypeHandler> handler = needSharedHandler ? factory->NewSPrototypeHandler()
+                                                           : factory->NewPrototypeHandler();
     JSHandle<JSTaggedValue> handlerInfo = StoreHandler::StoreProperty(thread, op);
     handler->SetHandlerInfo(thread, handlerInfo);
     handler->SetHolder(thread, op.GetHolder());

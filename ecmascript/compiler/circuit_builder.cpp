@@ -962,6 +962,17 @@ GateRef CircuitBuilder::IsEcmaObject(GateRef glue, GateRef obj)
     return LogicAndBuilder(env_).And(TaggedIsHeapObject(obj)).And(TaggedObjectIsEcmaObject(glue, obj)).Done();
 }
 
+GateRef CircuitBuilder::IsSendableFunction(GateRef method)
+{
+    GateRef fieldOffset = IntPtr(Method::EXTRA_LITERAL_INFO_OFFSET);
+    GateRef literalField = LoadWithoutBarrier(VariableType::INT64(), method, fieldOffset);
+    return Int64NotEqual(
+        Int64And(
+            Int64LSR(literalField, Int64(Method::IsSharedBit::START_BIT)),
+            Int64((1LU << Method::IsSharedBit::SIZE) - 1)),
+        Int64(0));
+}
+
 GateRef CircuitBuilder::CheckJSType(GateRef glue, GateRef object, JSType jsType)
 {
     Label entryPass(env_);
@@ -1700,7 +1711,9 @@ void CircuitBuilder::UpdateProfileTypeInfoCellToFunction(GateRef glue, GateRef f
     Label slotValueNotUndefined(env_);
     Label profileTypeInfoEnd(env_);
     NewObjectStubBuilder newBuilder(env_);
-    BRANCH(TaggedIsUndefined(profileTypeInfo), &profileTypeInfoEnd, &profileTypeInfoNotUndefined);
+
+    BRANCH(BitOr(TaggedIsUndefined(profileTypeInfo), IsSendableFunction(GetMethodFromFunction(glue, function))),
+        &profileTypeInfoEnd, &profileTypeInfoNotUndefined);
     Bind(&profileTypeInfoNotUndefined);
     {
         GateRef slotValue = GetICSlot(glue, profileTypeInfo, slotId);

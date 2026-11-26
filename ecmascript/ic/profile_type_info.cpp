@@ -22,6 +22,7 @@
 #include "ecmascript/ic/ic_runtime_stub-inl.h"
 #include "ecmascript/jit/tiering_manager.h"
 #include "ecmascript/js_function.h"
+#include "ecmascript/mem/barriers-inl.h"
 #include "ecmascript/tagged_array-inl.h"
 
 namespace panda::ecmascript {
@@ -90,15 +91,36 @@ inline void ProfileTypeInfoNexus::SetMultiIcSlotLocked(uint32_t firstIdx, const 
     pti_->SetICSlot(thread_, secondIdx, secondValue);
 }
 
-ProfileTypeInfoNexus::ProfileTypeInfoNexus(JSThread *thread, JSHandle<ProfileTypeInfo> pti,
-                                           uint32_t slotId, ICKind kind)
-    : thread_(thread), pti_(pti), slotId_(slotId), kind_(kind)
+// Unified ownership gate. Returns true when this miss may be cached.
+// handler will be in local heap, Shared PTI cannot hold local heap.
+bool ProfileTypeInfoNexus::CanCacheSendableIC(
+    JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler) const
 {
-    enableICMega_ = thread_->GetEcmaVM()->GetJSOptions().IsEnableMegaIC();
+    if (!isSharedFunction_) {
+        return true;
+    }
+    // The hclass weak ref will be stored in a shared-heap array.
+    if (!hclass.GetTaggedValue().IsInSharedHeap()) {
+        SetAsMega();
+        return false;
+    }
+    // Heap-object handlers must live in the shared heap; int handlers always pass.
+    if (handler->IsHeapObject() && !handler->IsInSharedHeap()) {
+        SetAsMega();
+        return false;
+    }
+    return true;
 }
 
 void ProfileTypeInfoNexus::AddElementHandler(JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler) const
 {
+    if (!CanCacheSendableIC(hclass, handler)) {
+        return;
+    }
+    if (isSharedFunction_) {
+        AddHandlerWithoutKey(hclass, handler);
+        return;
+    }
     TieringManager::NotifyICChanged(thread_, pti_->GetMethod(thread_));
     ALLOW_LOCAL_TO_SHARE_WEAK_REF_HANDLE;
     auto profileData = pti_->GetICSlot(thread_, slotId_);
@@ -152,11 +174,17 @@ void ProfileTypeInfoNexus::AddWithoutKeyPoly(JSHandle<JSTaggedValue> hclass, JSH
                                              JSHandle<JSTaggedValue> keyForMegaIC,
                                              MegaICCache::MegaICKind kind) const
 {
-    ASSERT(pti_->GetICSlot(thread_, index + 1).IsHole());
+    // Slot[index+1] == Hole may not be visible in Sendable. Skip hole-check in sendable function.
+    ASSERT(pti_->GetICSlot(thread_, index + 1).IsHole() || isSharedFunction_);
     JSHandle<TaggedArray> arr(thread_, profileData);
     const uint32_t step = 2;
     uint32_t newLen = arr->GetLength() + step;
     if (newLen > CACHE_MAX_LEN) {
+        // Sendable function IC skips MegaICCache.
+        if (isSharedFunction_) {
+            SetAsMega();
+            return;
+        }
         if (!enableICMega_ || keyForMegaIC.IsEmpty() || !keyForMegaIC->IsString()) {
             SetMultiIcSlotLocked(index, JSTaggedValue::Hole(), index + 1, JSTaggedValue::Hole());
             return;
@@ -182,8 +210,25 @@ void ProfileTypeInfoNexus::AddWithoutKeyPoly(JSHandle<JSTaggedValue> hclass, JSH
         return;
     }
 
+    // Dedup: if this hclass is already in the array (can happen when two
+    // Workers miss the same shape concurrently before either CAS succeeds),
+    // skip the add — no need to duplicate the entry.
+    if (isSharedFunction_) {
+        auto *hc = JSHClass::Cast(hclass.GetTaggedValue().GetTaggedObject());
+        for (uint32_t pos = 0; pos < arr->GetLength(); pos += step) {
+            auto entry = arr->Get(thread_, pos);
+            if (!entry.IsUndefined() && entry.GetWeakReferentUnChecked() == hc) {
+                return;
+            }
+        }
+    }
+
+    // For Sendable function IC, allocate TaggedArray on shared heap.
+    // Use CAS to atomically swap the old POLY array with the new one.
     auto factory = thread_->GetEcmaVM()->GetFactory();
-    JSHandle<TaggedArray> newArr = factory->NewTaggedArray(newLen);
+    JSHandle<TaggedArray> newArr = isSharedFunction_
+        ? factory->NewSOldSpaceTaggedArray(newLen)
+        : factory->NewTaggedArray(newLen);
     uint32_t newArrPos = 0;
     for (uint32_t pos = 0; pos < arr->GetLength(); pos += step) {
         if (arr->Get(thread_, pos).IsUndefined()) {
@@ -198,13 +243,35 @@ void ProfileTypeInfoNexus::AddWithoutKeyPoly(JSHandle<JSTaggedValue> hclass, JSH
     if (newLen > newArrPos) {
         newArr->Trim(thread_, newArrPos);
     }
-    SetMultiIcSlotLocked(index, newArr.GetTaggedValue(), index + 1, JSTaggedValue::Hole());
+
+    if (isSharedFunction_) {
+        // CAS: atomically replace old POLY array with new expanded one
+        auto firstOffset = ProfileTypeInfo::DATA_OFFSET + JSTaggedValue::TaggedTypeSize() * index;
+        auto *ptiPtr = static_cast<void *>(*pti_);
+        auto expected = arr.GetTaggedValue().GetRawData();
+        auto oldValue = Barriers::AtomicSetPrimitive(ptiPtr, firstOffset,
+            expected, newArr.GetTaggedValue().GetRawData());
+        if (oldValue != expected) {
+            // CAS lost: another Worker already changed the array. Do NOT SetAsMega. Skip caching.
+            return;
+        }
+        // CAS won. Publish barrier: AtomicSetPrimitive is a raw CAS with no barrier bookkeeping.
+        WriteBarrier(thread_, ptiPtr, firstOffset, newArr.GetTaggedValue().GetRawData());
+        // Companion Hole: TryLoadICByValue's element poly branch
+        // requires slot[index+1] == Hole. Named IC never reads slot[index+1].
+        pti_->SetICSlot(thread_, index + 1, JSTaggedValue::Hole());
+    } else {
+        SetMultiIcSlotLocked(index, newArr.GetTaggedValue(), index + 1, JSTaggedValue::Hole());
+    }
 }
 
 void ProfileTypeInfoNexus::AddHandlerWithoutKey(JSHandle<JSTaggedValue> hclass, JSHandle<JSTaggedValue> handler,
                                                 JSHandle<JSTaggedValue> keyForMegaIC,
                                                 MegaICCache::MegaICKind kind) const
 {
+    if (!CanCacheSendableIC(hclass, handler)) {
+        return;
+    }
     TieringManager::NotifyICChanged(thread_, pti_->GetMethod(thread_));
     ALLOW_LOCAL_TO_SHARE_WEAK_REF_HANDLE;
     auto index = slotId_;
@@ -213,7 +280,47 @@ void ProfileTypeInfoNexus::AddHandlerWithoutKey(JSHandle<JSTaggedValue> hclass, 
         return;
     }
     auto profileData = pti_->GetICSlot(thread_, slotId_);
-    ASSERT(!profileData.IsHole());
+    ASSERT(!profileData.IsHole() || isSharedFunction_);
+
+    // Sendable function IC — shared-heap ProfileTypeInfo is visible across Workers.
+    // All slot transitions are single-slot CAS so that the [WHC, Handler] pair is never observed in
+    // a half-written state. MONO is stored as a shared-heap TaggedArray of MONO_CASE_NUM(2)
+    // [WeakHClass, Handler] in slot[index]; slot[index+1] is the companion Hole
+    // which TryLoadICByValue's element poly branch requires and the named IC never reads.
+    if (isSharedFunction_) {
+        // Acquire fence: Pair with the writer's release CAS so array field writes (WHC, Hdl) are visible.
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (profileData.IsUndefined()) {
+            auto factory = thread_->GetEcmaVM()->GetFactory();
+            JSHandle<TaggedArray> monoArr = factory->NewSOldSpaceTaggedArray(MONO_CASE_NUM);
+            // hclass/handler ownership is guaranteed by CanCacheSendableIC: both writes below
+            // are legal shared->shared references and go through the regular write barrier.
+            monoArr->Set(thread_, 0, GetWeakRef(hclass.GetTaggedValue()));
+            monoArr->Set(thread_, 1, handler.GetTaggedValue());
+            auto firstOffset = ProfileTypeInfo::DATA_OFFSET + JSTaggedValue::TaggedTypeSize() * index;
+            auto *ptiPtr = static_cast<void *>(*pti_);
+            auto oldValue = Barriers::AtomicSetPrimitive(ptiPtr, firstOffset,
+                JSTaggedValue::Undefined().GetRawData(),
+                monoArr.GetTaggedValue().GetRawData());
+            if (oldValue == JSTaggedValue::Undefined().GetRawData()) {
+                // CAS won, publish barrier: raw CAS has no GC bookkeeping.
+                WriteBarrier(thread_, ptiPtr, firstOffset, monoArr.GetTaggedValue().GetRawData());
+                // Companion Hole.
+                pti_->SetICSlot(thread_, index + 1, JSTaggedValue::Hole());
+            }
+            // CAS lost: another Worker already populated the slot. Do NOT SetAsMega. Just
+            // skip caching this miss; the winner's state stays.
+            return;
+        }
+        if (profileData.IsTaggedArray()) {
+            // MONO(2)→POLY(4) or POLY add.
+            AddWithoutKeyPoly(hclass, handler, index, profileData, keyForMegaIC, kind);
+            return;
+        }
+        SetAsMega();
+        return;
+    }
+
     if (profileData.IsUndefined()) {
         SetMultiIcSlotLocked(index, GetWeakRef(hclass.GetTaggedValue()),
             index + 1, handler.GetTaggedValue());
@@ -238,6 +345,13 @@ void ProfileTypeInfoNexus::AddHandlerWithoutKey(JSHandle<JSTaggedValue> hclass, 
 void ProfileTypeInfoNexus::AddHandlerWithKey(JSHandle<JSTaggedValue> key, JSHandle<JSTaggedValue> hclass,
                                              JSHandle<JSTaggedValue> handler) const
 {
+    // Keyed IC layout stores the key (a local-heap string) in
+    // slot[i] and a TaggedArray in slot[i+1] — it cannot be installed with a
+    // single-pointer CAS and both values are local-heap objects on this path.
+    if (isSharedFunction_) {
+        SetAsMega();
+        return;
+    }
     TieringManager::NotifyICChanged(thread_, pti_->GetMethod(thread_));
     ALLOW_LOCAL_TO_SHARE_WEAK_REF_HANDLE;
     if (IsValueGlobalIC(GetKind())) {
@@ -294,6 +408,12 @@ void ProfileTypeInfoNexus::AddHandlerWithKey(JSHandle<JSTaggedValue> key, JSHand
 
 void ProfileTypeInfoNexus::AddGlobalHandlerKey(JSHandle<JSTaggedValue> key, JSHandle<JSTaggedValue> handler) const
 {
+    // PropertyBox handlers are local-heap objects and global
+    // records are per-worker state — never cache them into a shared PTI.
+    if (isSharedFunction_) {
+        SetAsMega();
+        return;
+    }
     ALLOW_LOCAL_TO_SHARE_WEAK_REF_HANDLE;
     auto index = slotId_;
     const uint8_t step = 2;
@@ -327,6 +447,11 @@ void ProfileTypeInfoNexus::AddGlobalHandlerKey(JSHandle<JSTaggedValue> key, JSHa
 
 void ProfileTypeInfoNexus::AddGlobalRecordHandler(JSHandle<JSTaggedValue> handler) const
 {
+    // PropertyBox is a local-heap object, SharedToLocal is prohibited.
+    if (isSharedFunction_) {
+        SetAsMega();
+        return;
+    }
     TieringManager::NotifyICChanged(thread_, pti_->GetMethod(thread_));
     uint32_t index = slotId_;
     pti_->SetICSlot(thread_, index, handler.GetTaggedValue());
@@ -370,6 +495,8 @@ void ProfileTypeInfoNexus::SetAsMegaForTrace(JSTaggedValue value) const
 {
     if (IsGlobalIC(kind_)) {
         pti_->SetICSlot(thread_, slotId_, JSTaggedValue::Hole());
+    } else if (isSharedFunction_) {
+        SetMultiIcSlotLocked(slotId_, JSTaggedValue::Hole(), slotId_ + 1, JSTaggedValue::Hole());
     } else {
         SetMultiIcSlotLocked(slotId_, JSTaggedValue::Hole(), slotId_ + 1, value);
     }
@@ -406,6 +533,12 @@ ProfileTypeInfoNexus::ICState ProfileTypeInfoNexus::GetICState() const
                 return ICState::MONO;
             }
             ASSERT(profileData.IsTaggedArray());
+            // Sendable MONO is a TaggedArray[WHC, Hdl] (length 2).
+            // Non-Sendable MONO is a WeakRef, so any TaggedArray is POLY.
+            if (isSharedFunction_) {
+                auto *arr = TaggedArray::Cast(profileData.GetTaggedObject());
+                return arr->GetLength() == MONO_CASE_NUM ? ICState::MONO : ICState::POLY;
+            }
             return ICState::POLY;
         case ICKind::LoadIC:
         case ICKind::StoreIC: {

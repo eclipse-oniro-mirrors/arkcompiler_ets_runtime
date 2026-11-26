@@ -48,7 +48,10 @@ void ProfilerStubBuilder::TryDump(GateRef glue, GateRef func, GateRef profileTyp
     Label exit(env);
     Label needDump(env);
 
-    BRANCH(IsProfileTypeInfoWithBigMethod(profileTypeInfo), &exit, &needDump);
+    // Sendable — shared-heap PTI header write + PGODump worklist; skip
+    BRANCH(BitOr(IsProfileTypeInfoWithBigMethod(profileTypeInfo),
+                 IsSendableFunction(GetMethodFromFunction(glue, func))),
+           &exit, &needDump);
     Bind(&needDump);
     BRANCH(IsProfileTypeInfoDumped(profileTypeInfo), &exit, &updatePeriodCounter);
     Bind(&updatePeriodCounter);
@@ -174,7 +177,10 @@ void ProfilerStubBuilder::ProfileCreateObject(
     Label exit(env);
 
     Label profiler(env);
-    BRANCH(IsProfileTypeInfoHotAndValid(profileTypeInfo), &profiler, &exit);
+    // Sendable creator — a local literal hclass weak ref must never enter the shared-heap PTI
+    BRANCH(BitAnd(IsProfileTypeInfoHotAndValid(profileTypeInfo),
+                  BoolNot(IsSendableFunction(GetMethodFromFunction(glue, func)))),
+           &profiler, &exit);
     Bind(&profiler);
     {
         Label icSlotValid(env);
@@ -225,7 +231,11 @@ void ProfilerStubBuilder::ProfileCall(
     env->SubCfgEntry(&subEntry);
 
     StartTraceCallDetail(glue, profileTypeInfo, IntToTaggedInt(GetSlotID(slotInfo)));
-    IR_IF (IsJSFunction(glue, target)) {
+    // Skip when the caller or callee is Sendable: shared PTI / cross-Worker
+    // unfenced read; a Sendable callee is never compiled, sampling is moot.
+    IR_IF (BitAnd(BitAnd(IsJSFunction(glue, target),
+                         BoolNot(IsSendableFunction(GetMethodFromFunction(glue, func)))),
+                  BoolNot(IsSendableFunction(GetMethodFromFunction(glue, target))))) {
         GateRef targetProfileInfo = GetProfileTypeInfo(glue, target);
         IR_IF (BoolNot(IsProfileTypeInfoHotAndValid(targetProfileInfo))) {
             CallRuntime(glue, RTSTUB_ID(UpdateHotnessCounterWithProf), { target });
@@ -310,7 +320,10 @@ void ProfilerStubBuilder::ProfileGetterSetterCall(GateRef glue, GateRef target)
     Label exit(env);
 
     Label targetIsFunction(env);
-    BRANCH(IsJSFunction(glue, target), &targetIsFunction, &exit);
+    // Skip Sendable targets: unfenced shared-PTI read, no consumer.
+    BRANCH(BitAnd(IsJSFunction(glue, target),
+                  BoolNot(IsSendableFunction(GetMethodFromFunction(glue, target)))),
+           &targetIsFunction, &exit);
     Bind(&targetIsFunction);
     {
         // Deferred compilation
