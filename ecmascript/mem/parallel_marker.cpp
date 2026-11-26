@@ -202,11 +202,21 @@ void NonMovableMarker::ProcessYoungGCMarkStack(uint32_t threadId)
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
 void NonMovableMarker::ProcessOldGCMarkStack(uint32_t threadId)
 {
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if constexpr (!enableColdJitCodeMark) {
+        if (heap_->GetEcmaVM()->IsEnableFastJit() && heap_->GetJitFort() != nullptr) {
+            ProcessOldGCMarkStack<cmsGC, evacuateNonMovableSpace, true>(threadId);
+            return;
+        }
+    }
+#endif
+
     WorkNodeHolder *workNodeHolder = workManager_->GetWorkNodeHolder(threadId);
-    OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace> oldGCMarkObjectVisitor(workNodeHolder);
+    OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark> oldGCMarkObjectVisitor(
+        workNodeHolder);
     SemiSpace *newSpace = heap_->GetNewSpace();
     TaggedObject *obj = nullptr;
     while (workNodeHolder->Pop(&obj)) {
@@ -273,12 +283,21 @@ void CompressGCMarker::ProcessMarkStack(uint32_t threadId)
     }
 }
 
-template <bool evacuateNonMovableSpace>
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
 void CompressGCMarker::ProcessMarkStackImpl(uint32_t threadId)
 {
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if constexpr (!enableColdJitCodeMark) {
+        if (heap_->GetEcmaVM()->IsEnableFastJit() && heap_->GetJitFort() != nullptr) {
+            ProcessMarkStackImpl<evacuateNonMovableSpace, true>(threadId);
+            return;
+        }
+    }
+#endif
+
     WorkNodeHolder *workNodeHolder = workManager_->GetWorkNodeHolder(threadId);
     FullGCRunner<evacuateNonMovableSpace> fullGCRunner(heap_, workNodeHolder, isAppSpawn_);
-    FullGCMarkObjectVisitor<evacuateNonMovableSpace> &fullGCMarkObjectVisitor = fullGCRunner.GetMarkObjectVisitor();
+    FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark> fullGCMarkObjectVisitor(&fullGCRunner);
     TaggedObject *obj = nullptr;
     WeakAggregate weakAggregate;
     while (true) {

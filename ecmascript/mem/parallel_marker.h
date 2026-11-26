@@ -86,7 +86,7 @@ protected:
 private:
     template <bool cmsGC>
     void ProcessYoungGCMarkStack(uint32_t threadId);
-    template <bool cmsGC, bool evacuateNonMovableSpace>
+    template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark = false>
     void ProcessOldGCMarkStack(uint32_t threadId);
     void ProcessCMSGCMarkStack(uint32_t threadId);
     void ProcessCCGCMarkStack(uint32_t threadId);
@@ -110,7 +110,7 @@ protected:
     void ProcessMarkStack(uint32_t threadId) override;
 
 private:
-    template <bool evacuateNonMovableSpace>
+    template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark = false>
     void ProcessMarkStackImpl(uint32_t threadId);
     template <bool evacuateNonMovableSpace>
     void MarkJitCodeMapImpl(uint32_t threadId);

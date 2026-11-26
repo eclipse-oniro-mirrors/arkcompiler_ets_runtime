@@ -86,6 +86,13 @@ void Jit::SetJitEnablePostFork(EcmaVM *vm, const std::string &bundleName)
             jitDeoptThreshold = defaultDeoptThreshold;
         }
         options.SetDeoptThreshold(static_cast<uint8_t>(jitDeoptThreshold));
+        uint32_t defaultColdJitCodeAgeSeconds = 180;
+        uint32_t coldJitCodeAgeSeconds = ohos::JitTools::GetJitColdCodeAgeThreshold(defaultColdJitCodeAgeSeconds);
+        if (coldJitCodeAgeSeconds < JSRuntimeOptions::MIN_COLD_JIT_CODE_AGE_SECONDS ||
+            coldJitCodeAgeSeconds > JSRuntimeOptions::MAX_COLD_JIT_CODE_AGE_SECONDS) {
+            coldJitCodeAgeSeconds = defaultColdJitCodeAgeSeconds;
+        }
+        options.SetJitColdCodeAgeThreshold(coldJitCodeAgeSeconds);
         bundleName_ = bundleName;
         SetEnableOrDisable(options, isEnableFastJit, isEnableBaselineJit);
         if (fastJitEnable_ || baselineJitEnable_) {

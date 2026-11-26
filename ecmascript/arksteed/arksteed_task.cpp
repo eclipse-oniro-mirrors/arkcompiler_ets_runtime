@@ -28,6 +28,7 @@
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/jit/jit_dfx.h"
 #include "ecmascript/jit/jit_thread.h"
+#include "ecmascript/jit/tiering_manager.h"
 #include "ecmascript/js_function.h"
 #include "ecmascript/mem/embedded_code_ref_set.h"
 #include "ecmascript/mem/heap.h"
@@ -163,15 +164,28 @@ void ArkSteedTask::Compile()
     }
 }
 
+namespace {
+struct ClearCompilingFlag {
+    JSHandle<JSFunction> function;
+    JSThread *thread;
+    MachineCodeDesc &desc;
+    ~ClearCompilingFlag()
+    {
+        function->SetJitCompilingFlag(false);
+        if (desc.fortAllocationFailed) {
+            auto *method = Method::Cast(function->GetMethod(thread));
+            if (method->GetTieringDecision() == TieringDecision::ARKSTEED_SUBMITTED) {
+                method->SetTieringDecision(TieringDecision::PREHEATED);
+                method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, JSHandle<Method>(thread, method)));
+            }
+        }
+    }
+};
+}  // namespace
+
 void ArkSteedTask::InstallCode()
 {
-    struct ClearCompilingFlag {
-        JSHandle<JSFunction> function;
-        ~ClearCompilingFlag()
-        {
-            function->SetJitCompilingFlag(false);
-        }
-    } clearFlag {GetJsFunction()};
+    ClearCompilingFlag clearFlag {GetJsFunction(), GetHostThread(), GetMachineCodeDesc()};
     if (!IsCompileSuccess()) {
         return;
     }

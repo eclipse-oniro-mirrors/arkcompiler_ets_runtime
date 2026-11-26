@@ -69,6 +69,17 @@ public:
     NO_MOVE_SEMANTIC(BaseObjectVisitor);
     NO_COPY_SEMANTIC(BaseObjectVisitor);
 
+    void VisitMachineCode(BaseObject *rootObject, ObjectSlot slot)
+    {
+        static_cast<DerivedVisitor *>(this)->VisitMachineCodeImpl(rootObject, slot);
+    }
+
+    void VisitMachineCodeImpl(BaseObject *rootObject, ObjectSlot slot)
+    {
+        (*this)(rootObject, slot, ObjectSlot(slot.SlotAddress() + JSTaggedValue::TaggedTypeSize()),
+                VisitObjectArea::NORMAL);
+    }
+
     void operator()(BaseObject *rootObject, ObjectSlot start, ObjectSlot end, VisitObjectArea area)
     {
         static_cast<DerivedVisitor *>(this)->VisitObjectRangeImpl(rootObject, start, end, area);

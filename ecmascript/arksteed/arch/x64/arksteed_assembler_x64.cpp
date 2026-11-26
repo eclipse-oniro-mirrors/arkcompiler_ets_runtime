@@ -1832,6 +1832,12 @@ void ArkSteedAssembler::PrepareSteedCalleeContext(ArkSteedRegister target, ArkSt
 // Function Prologue/Epilogue
 // =============================================================================
 
+void ArkSteedAssembler::RecordCodeEntry()
+{
+    LoadField(x64::r11, CALLEE_TARGET_REGISTER, JSFunction::MACHINECODE_OFFSET);
+    assembler_.Movl(x64::Immediate(0), x64::Operand(x64::r11, MachineCode::AGE_OFFSET));
+}
+
 void ArkSteedAssembler::Prologue(Graph *graph)
 {
     RecordComment("Prologue");

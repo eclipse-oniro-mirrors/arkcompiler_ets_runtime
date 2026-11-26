@@ -232,6 +232,7 @@ enum CommandValues {
     OPTION_COMPILER_ENABLE_OSR,
     OPTION_COMPILER_JIT_HOTNESS_THRESHOLD,
     OPTION_COMPILER_JIT_CALL_THRESHOLD,
+    OPTION_COMPILER_JIT_COLDCODE_AGE_THRESHOLD,
     OPTION_COMPILER_JIT_IC_FEEDBACK_THRESHOLD,
     OPTION_COMPILER_OSR_HOTNESS_THRESHOLD,
     OPTION_COMPILER_FORCE_JIT_COMPILE_MAIN,
@@ -1809,6 +1810,18 @@ public:
         return jitCallThreshold_;
     }
 
+    uint32_t GetJitColdCodeAgeThreshold() const
+    {
+        return jitColdCodeAgeThreshold_;
+    }
+
+    void SetJitColdCodeAgeThreshold(uint32_t seconds)
+    {
+        ASSERT(seconds >= MIN_COLD_JIT_CODE_AGE_SECONDS);
+        ASSERT(seconds <= MAX_COLD_JIT_CODE_AGE_SECONDS);
+        jitColdCodeAgeThreshold_ = seconds;
+    }
+
     void SetOsrHotnessThreshold(uint16_t value)
     {
         osrHotnessThreshold_ = value;
@@ -2864,6 +2877,8 @@ public:
 public:
     static constexpr int32_t MAX_APP_COMPILE_METHOD_SIZE = 4_KB;
     static constexpr uint8_t MAX_DEOPT_THRESHOLD = 31;
+    static constexpr uint32_t MIN_COLD_JIT_CODE_AGE_SECONDS = 2;
+    static constexpr uint32_t MAX_COLD_JIT_CODE_AGE_SECONDS = UINT32_MAX;
 
 private:
     void ParseRuntimeParam(const std::string &str);
@@ -3118,6 +3133,7 @@ private:
     bool enableOSR_ {false};
     uint16_t jitHotnessThreshold_ {2};
     uint16_t jitCallThreshold_ {1};
+    uint32_t jitColdCodeAgeThreshold_ {180};
     uint32_t jitIcFeedbackThreshold_ {0};
     uint16_t osrHotnessThreshold_ {2};
     bool forceJitCompileMain_ {false};

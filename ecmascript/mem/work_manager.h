@@ -33,6 +33,7 @@ using MarkWorkNode = GlobalMarkStack::InternalStack;
 class CompressGCMarker;
 class FullGC;
 class Heap;
+class MachineCode;
 class Region;
 class SharedHeap;
 class Stack;
@@ -67,6 +68,8 @@ struct WeakAggregate {
 
 using GlobalWeakAggregateStack = StackList<WeakAggregate, WORK_STACK_MAX_SIZE>;
 using WeakAggregateWorkNode = GlobalWeakAggregateStack::InternalStack;
+
+using ColdJitCodeCandidateQueue = ContinuousStack<TaggedObject>;
 
 #define WEAK_AGGREGATE_LIST(V)                                                          \
     V(WeakAggregate, pendingWeakAggregate, PendingWeakAggregate)                        \
@@ -160,6 +163,11 @@ public:
     WEAK_AGGREGATE_LIST(DEFINE_WEAK_AGGREGATE_FUNC)
 #undef DEFINE_WEAK_AGGREGATE_FUNC
 
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void PushColdJitCodeCandidate(TaggedObject *function);
+    inline ColdJitCodeCandidateQueue *GetColdJitCodeCandidateQueue() const;
+#endif
+
     inline void PushWeakReference(JSTaggedType *weak);
 
     inline void PushWeakLinkedHashMap(TaggedObject *weakLinkedHasMap);
@@ -184,6 +192,11 @@ private:
     WorkNodeWrapper<Global##type##Stack> name##WorkNodeWrapper_ {};
     WEAK_AGGREGATE_LIST(DECLARE_WEAK_AGGREGATE)
 #undef DECLARE_WEAK_AGGREGATE
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    ColdJitCodeCandidateQueue *coldJitCodeCandidateQueue_ {nullptr};
+    ContinuousStack<TaggedObject> *continuousColdJitCodeCandidateQueue_ {nullptr};
+#endif
 
     ProcessQueue *weakQueue_ {nullptr};
     WeakLinkedHashMapProcessQueue *weakLinkedHashMapQueue_ {nullptr};

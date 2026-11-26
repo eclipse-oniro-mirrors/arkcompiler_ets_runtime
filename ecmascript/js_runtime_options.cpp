@@ -194,6 +194,7 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {"compiler-trace-jit", required_argument, nullptr, OPTION_COMPILER_TRACE_JIT},
         {"compiler-jit-hotness-threshold", required_argument, nullptr, OPTION_COMPILER_JIT_HOTNESS_THRESHOLD},
         {"compiler-jit-call-threshold", required_argument, nullptr, OPTION_COMPILER_JIT_CALL_THRESHOLD},
+        {"compiler-jit-coldcode-age-threshold", required_argument, nullptr, OPTION_COMPILER_JIT_COLDCODE_AGE_THRESHOLD},
         {"compiler-jit-ic-feedback-threshold", required_argument, nullptr,
          OPTION_COMPILER_JIT_IC_FEEDBACK_THRESHOLD},
         {"compiler-osr-hotness-threshold", required_argument, nullptr, OPTION_COMPILER_OSR_HOTNESS_THRESHOLD},
@@ -1320,6 +1321,15 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                 } else {
                     return false;
                 }
+                break;
+            case OPTION_COMPILER_JIT_COLDCODE_AGE_THRESHOLD:
+                if (!ParseUint32Param("compiler-jit-coldcode-age-threshold", &argUint32) ||
+                    argUint32 < MIN_COLD_JIT_CODE_AGE_SECONDS || argUint32 > MAX_COLD_JIT_CODE_AGE_SECONDS) {
+                    LOG_ECMA(ERROR) << "compiler-jit-coldcode-age-threshold must be between "
+                                   << MIN_COLD_JIT_CODE_AGE_SECONDS << " and " << MAX_COLD_JIT_CODE_AGE_SECONDS;
+                    return false;
+                }
+                SetJitColdCodeAgeThreshold(argUint32);
                 break;
             case OPTION_COMPILER_JIT_IC_FEEDBACK_THRESHOLD:
                 ret = ParseUint32Param("compiler-jit-ic-feedback-threshold", &argUint32);

@@ -289,6 +289,7 @@ bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
     SetOsrDeoptFlag(false);
     SetOsrExecuteCnt(0);
     SetIsArkSteedCode(true);
+    ResetAge();
 
     size_t instrSizeAlign = desc.codeSizeAlign;
     SetInstructionsSize(instrSizeAlign);

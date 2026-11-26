@@ -69,13 +69,30 @@ void OldGCMarkRootVisitor::HandleSlot(ObjectSlot slot)
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::OldGCMarkObjectVisitor(WorkNodeHolder *workNodeHolder)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::OldGCMarkObjectVisitor(
+    WorkNodeHolder *workNodeHolder)
     : workNodeHolder_(workNodeHolder) {}
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitObjectRangeImpl(BaseObject *rootObject,
-    ObjectSlot start, ObjectSlot end, VisitObjectArea area)
+#if ECMASCRIPT_ENABLE_ARK_STEED
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitMachineCodeImpl(
+    BaseObject *rootObject, ObjectSlot slot)
+{
+    if constexpr (enableColdJitCodeMark) {
+        if (JitFort::AgeAndTryDeferJitCode(JSFunction::Cast(TaggedObject::Cast(rootObject)), workNodeHolder_)) {
+            return;
+        }
+    }
+    BaseObjectVisitor<
+        OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>>::VisitMachineCodeImpl(
+        rootObject, slot);
+}
+#endif
+
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitObjectRangeImpl(
+    BaseObject *rootObject, ObjectSlot start, ObjectSlot end, VisitObjectArea area)
 {
     auto root = TaggedObject::Cast(rootObject);
     Region *rootRegion = Region::ObjectAddressToRange(root);
@@ -102,8 +119,8 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitObjectRangeImp
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitCompressedObjectRangeImpl(
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitCompressedObjectRangeImpl(
     BaseObject *rootObject, CompressedObjectSlot start, CompressedObjectSlot end)
 {
     TaggedObject *root = TaggedObject::Cast(rootObject);
@@ -114,8 +131,9 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitCompressedObje
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitWeakLinkedHashMapImpl(BaseObject *rootObject)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitWeakLinkedHashMapImpl(
+    BaseObject *rootObject)
 {
     TaggedObject *obj = TaggedObject::Cast(rootObject);
     ASSERT(JSTaggedValue(obj).IsWeakLinkedHashMap());
@@ -123,9 +141,9 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitWeakLinkedHash
     workNodeHolder_->PushWeakLinkedHashMap(obj);
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitObjectHClassImpl(BaseObject *rootObject,
-                                                                                   BaseObject *hclassObject)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitObjectHClassImpl(
+    BaseObject *rootObject, BaseObject *hclassObject)
 {
     auto hclass = reinterpret_cast<TaggedObject *>(hclassObject);
     ASSERT(hclass->GetClass()->IsHClass());
@@ -142,10 +160,10 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::VisitObjectHClassIm
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
 template <ReferenceType refType>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::HandleSlot(ObjectSlotBase<refType> slot,
-    Region *rootRegion, bool rootNeedEvacuate)
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::HandleSlot(
+    ObjectSlotBase<refType> slot, Region *rootRegion, bool rootNeedEvacuate)
 {
     if constexpr (cmsGC) {
         TaggedValueType<refType> value = slot.GetTaggedValue();
@@ -193,24 +211,27 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::HandleSlot(ObjectSl
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::HandleObject(TaggedObject *object, Region *objectRegion)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::HandleObject(
+    TaggedObject *object, Region *objectRegion)
 {
     if (!objectRegion->InSharedHeap() && !objectRegion->IsFreshRegion()) {
         MarkAndPush(object, objectRegion);
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::MarkAndPush(TaggedObject *object, Region *objectRegion)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::MarkAndPush(
+    TaggedObject *object, Region *objectRegion)
 {
     if (objectRegion->AtomicMark(object)) {
         workNodeHolder_->Push(object);
     }
 }
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>::RecordWeakReference(JSTaggedType *weak)
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::RecordWeakReference(
+    JSTaggedType *weak)
 {
     workNodeHolder_->PushWeakReference(weak);
 }

@@ -14,13 +14,21 @@
  */
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <getopt.h>
+#include <initializer_list>
 #include <mutex>
 #include <set>
 #include <thread>
+
+#include "ecmascript/mem/region.h"
+#include "ecmascript/mem/machine_code.h"
+
+#include "ecmascript/mem/jit_fort.h"
 
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/global_env.h"
@@ -30,10 +38,13 @@
 #include "ecmascript/object_factory-inl.h"
 #include "ecmascript/tests/test_helper.h"
 #include "ecmascript/jit/jit_task.h"
+#include "ecmascript/jit/tiering_manager.h"
 #if ECMASCRIPT_ENABLE_ARK_STEED
 #include "ecmascript/arksteed/arksteed_task.h"
-#include "ecmascript/mem/jit_fort.h"
+#include "ecmascript/deoptimizer/deoptimizer.h"
+#include "ecmascript/mem/concurrent_marker.h"
 #include "ecmascript/mem/heap_region_allocator.h"
+#include "ecmascript/mem/work_manager-inl.h"
 #include "ecmascript/platform/map.h"
 #endif
 
@@ -48,7 +59,7 @@ constexpr int FP_DELTA_PREV_FRAME_SP = static_cast<int>(sizeof(uint64_t) + sizeo
 
 class JitOptionsTest : public testing::Test {
 protected:
-    static bool ParseWorkerCount(JSRuntimeOptions &options, const char *value)
+    static bool ParseOption(JSRuntimeOptions &options, const char *name, const char *value)
     {
         int savedOptind = optind;
         int savedOpterr = opterr;
@@ -56,7 +67,7 @@ protected:
 #if defined(PANDA_TARGET_MACOS)
         optreset = 1;
 #endif
-        const char *argv[] = {"ark_js_vm", "--compiler-jit-worker-count", value};
+        const char *argv[] = {"ark_js_vm", name, value};
         bool result = options.ParseCommand(3, argv);
         optind = savedOptind;
         opterr = savedOpterr;
@@ -64,13 +75,32 @@ protected:
     }
 };
 
+HWTEST_F_L0(JitOptionsTest, ColdJitCodeAgeOptionValidation)
+{
+    JSRuntimeOptions options;
+    EXPECT_EQ(options.GetJitColdCodeAgeThreshold(), 180U);
+    for (uint32_t seconds : {2U, 15U, 180U, 255U, 256U, UINT32_MAX}) {
+        auto value = std::to_string(seconds);
+        ASSERT_TRUE(ParseOption(options, "--compiler-jit-coldcode-age-threshold", value.c_str()));
+        EXPECT_EQ(options.GetJitColdCodeAgeThreshold(), seconds);
+    }
+    ASSERT_TRUE(ParseOption(options, "--compiler-jit-coldcode-age-threshold", "000180"));
+    EXPECT_EQ(options.GetJitColdCodeAgeThreshold(), 180U);
+    options.SetJitColdCodeAgeThreshold(15);
+    for (uint32_t seconds : {0U, 1U}) {
+        auto value = std::to_string(seconds);
+        EXPECT_FALSE(ParseOption(options, "--compiler-jit-coldcode-age-threshold", value.c_str())) << value;
+        EXPECT_EQ(options.GetJitColdCodeAgeThreshold(), 15U);
+    }
+}
+
 HWTEST_F_L0(JitOptionsTest, WorkerCountDefaultsAndValidValues)
 {
     JSRuntimeOptions options;
     EXPECT_EQ(options.GetCompilerJitWorkerCount(), JitTaskpool::DEFAULT_WORKER_COUNT);
     for (uint32_t count = 1; count <= common::MAX_TASKPOOL_THREAD_NUM; ++count) {
         std::string value = std::to_string(count);
-        ASSERT_TRUE(ParseWorkerCount(options, value.c_str()));
+        ASSERT_TRUE(ParseOption(options, "--compiler-jit-worker-count", value.c_str()));
         EXPECT_EQ(options.GetCompilerJitWorkerCount(), count);
     }
     options.SetCompilerJitWorkerCount(2);
@@ -86,7 +116,7 @@ HWTEST_F_L0(JitOptionsTest, WorkerCountRejectsInvalidValues)
         "18446744073709551616",
     };
     for (const char *value : invalidValues) {
-        EXPECT_FALSE(ParseWorkerCount(options, value)) << value;
+        EXPECT_FALSE(ParseOption(options, "--compiler-jit-worker-count", value)) << value;
         EXPECT_EQ(options.GetCompilerJitWorkerCount(), 2U);
     }
 }
@@ -568,13 +598,33 @@ HWTEST_F_L0(ParallelJitTest, StopClosesAdmissionAndDrainsWorkers)
     EXPECT_FALSE(fresh->IsCompileSuccess());
 }
 
-static void InstallHostFortCode(EcmaVM *vm, JSThread *host, JSHandle<JSFunction> &function, JSHandle<Method> &method,
-                                CString &name, bool prepared, size_t codeSize)
+static void PrepareFortText(EcmaVM *vm, JSThread *host, MachineCodeDesc &desc, const std::vector<uint8_t> &bytes,
+                            size_t size)
 {
+    if (desc.isHugeObj) {
+        desc.hugeObjRegion = reinterpret_cast<uintptr_t>(
+            vm->GetHeap()->GetHugeMachineCodeSpace()->AllocateFort(size + MachineCode::SIZE, host, &desc));
+        ASSERT_NE(desc.hugeObjRegion, 0U);
+    } else {
+        desc.instructionsAddr = vm->GetHeap()->GetMachineCodeSpace()->JitFortAllocate(&desc);
+    }
+    ASSERT_NE(desc.instructionsAddr, 0U);
+    std::copy_n(bytes.data(), bytes.size(), reinterpret_cast<uint8_t *>(desc.instructionsAddr));
+    desc.isAsyncCompileMode = true;
+}
+
+static void InstallHostFortCode(EcmaVM *vm, JSThread *host, JSHandle<JSFunction> &function, JSHandle<Method> &method,
+                                CString &name, bool prepared, size_t codeSize, uintptr_t *installedText = nullptr,
+                                std::initializer_list<uint8_t> prefix = {})
+{
+    // Installation temporaries must not keep the code alive in the caller's next GC.
+    EcmaHandleScope installScope(host);
     arksteed::ArkSteedTask task(host, nullptr, Jit::GetInstance(), function,
                                 CompilerTier(CompilerTier::Tier::ARKSTEED), name,
                                 MachineCode::INVALID_OSR_OFFSET, JitCompileMode(JitCompileMode::Mode::ASYNC));
     std::vector<uint8_t> bytes(codeSize, 0x5A);
+    ASSERT_LE(prefix.size(), bytes.size());
+    std::copy(prefix.begin(), prefix.end(), bytes.begin());
     FuncEntryDes entry {};
     entry.funcSize_ = codeSize;
     entry.fpDeltaPrevFrameSp_ = FP_DELTA_PREV_FRAME_SP;
@@ -588,17 +638,9 @@ static void InstallHostFortCode(EcmaVM *vm, JSThread *host, JSHandle<JSFunction>
 #if defined(PANDA_TARGET_MACOS)
     JitWriteScope writeScope;
 #endif
+    desc.fortAllocationFailed = true;
     if (prepared) {
-        if (desc.isHugeObj) {
-            desc.hugeObjRegion = reinterpret_cast<uintptr_t>(
-                vm->GetHeap()->GetHugeMachineCodeSpace()->AllocateFort(size + MachineCode::SIZE, host, &desc));
-            ASSERT_NE(desc.hugeObjRegion, 0U);
-        } else {
-            desc.instructionsAddr = vm->GetHeap()->GetMachineCodeSpace()->JitFortAllocate(&desc);
-        }
-        ASSERT_NE(desc.instructionsAddr, 0U);
-        std::copy_n(bytes.data(), bytes.size(), reinterpret_cast<uint8_t *>(desc.instructionsAddr));
-        desc.isAsyncCompileMode = true;
+        ASSERT_NO_FATAL_FAILURE(PrepareFortText(vm, host, desc, bytes, size));
     }
     task.SetCodeData(bytes.data(), bytes.size(), entry);
     if (prepared) {
@@ -610,8 +652,14 @@ static void InstallHostFortCode(EcmaVM *vm, JSThread *host, JSHandle<JSFunction>
     desc.hugeObjRegion = 0;
     auto code = factory->SetMachineCodeObjectData(object, size, desc, method);
     ASSERT_FALSE(code.IsEmpty());
+    EXPECT_FALSE(desc.fortAllocationFailed);
     EXPECT_EQ(std::memcmp(reinterpret_cast<void *>(code->GetText()), bytes.data(), bytes.size()), 0);
     vm->GetHeap()->GetOrCreateJitFort()->MarkJitFortMemInstalled(code.GetObject<MachineCode>(), desc.isHugeObj);
+    if (installedText != nullptr) {
+        function->SetJitCompiledFuncEntry(host, code, code->GetIsFastCall());
+        function->SetJitMachineCodeCache(host, code);
+        *installedText = code->GetText();
+    }
     desc.instructionsAddr = 0;
 }
 
@@ -641,6 +689,470 @@ HWTEST_F_L0(ParallelJitTest, HostInstallsPreparedAndUnpreparedFortCode)
             InstallHostFortCode(vm_, host_, function, method, name, prepared, codeSize);
         }
     }
+}
+
+static constexpr size_t COLD_TEST_CODE_SIZE = 32_KB;
+static JSHandle<JSFunction> NewColdTestFunction(EcmaVM *vm, JSThread *host, JSHandle<Method> method)
+{
+    auto fn = vm->GetFactory()->NewJSFunction(vm->GetGlobalEnv(), method);
+    auto feedback = vm->GetFactory()->NewProfileTypeInfo(2);
+    JSFunction::SetProfileTypeInfo(host, fn, JSHandle<JSTaggedValue>(feedback));
+    return fn;
+}
+
+static std::vector<uintptr_t> FillFort(JitFort *fort, MachineCodeDesc &request)
+{
+    std::vector<uintptr_t> reserved;
+    while (uintptr_t addr = fort->Allocate(&request)) {
+        reserved.push_back(addr);
+    }
+    return reserved;
+}
+
+static void CheckReplacementEntry(EcmaVM *vm, JSThread *host, JSHandle<Method> method, uintptr_t text, size_t codeSize)
+{
+    auto *heap = vm->GetHeap();
+    const bool prepared = vm->GetJSOptions().GetEnableAsyncCopyToFort();
+    CString name("replacement-fort-block");
+    // Install a second MachineCode with its own entry. A later collection must not
+    // clear or release the block now owned by the replacement.
+    auto replacement = NewColdTestFunction(vm, host, method);
+    uintptr_t reused = 0;
+#if defined(PANDA_TARGET_AMD64)
+    // mov eax, 42; ret
+    constexpr uint8_t result = 42;
+    InstallHostFortCode(vm, host, replacement, method, name, prepared, codeSize, &reused,
+                        {0xB8, result, 0, 0, 0, 0xC3});
+#elif defined(PANDA_TARGET_ARM64)
+    // mov w0, #42; ret
+    constexpr uint8_t result = 42;
+    InstallHostFortCode(vm, host, replacement, method, name, prepared, codeSize, &reused,
+                        {0x40, 0x05, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6});
+#endif
+    ASSERT_EQ(reused, text);
+    auto *start = reinterpret_cast<char *>(reused);
+    __builtin___clear_cache(start, start + codeSize);
+    using Entry = uint32_t (*)();
+    EXPECT_EQ(reinterpret_cast<Entry>(replacement->GetCodeEntry())(), result);
+    vm->CollectGarbage(TriggerGCType::YOUNG_GC);
+    ASSERT_EQ(replacement->GetCodeEntry(), reused);
+    EXPECT_EQ(reinterpret_cast<Entry>(replacement->GetCodeEntry())(), result);
+    {
+        auto *current = MachineCode::Cast(replacement->GetMachineCode(host).GetTaggedObject());
+        current->ResetAge();
+    }
+    vm->CollectGarbage(TriggerGCType::OLD_GC);
+    heap->GetSweeper()->EnsureAllTaskFinished();
+    EXPECT_TRUE(replacement->IsCompiledCode());
+    ASSERT_EQ(replacement->GetCodeEntry(), reused);
+    EXPECT_EQ(reinterpret_cast<Entry>(replacement->GetCodeEntry())(), result);
+}
+
+static void CheckFortAllocationFailureReason(JitFort *fort, const MachineCodeDesc &request)
+{
+    EXPECT_TRUE(request.fortAllocationFailed);
+    auto oversized = request;
+    oversized.instructionsSize = SIZE_MAX;
+    EXPECT_EQ(fort->Allocate(&oversized), 0U);
+    EXPECT_FALSE(oversized.fortAllocationFailed);
+}
+
+static void PrepareColdJitCodeBlockReuse(EcmaVM *vm, JSThread *host, JSHandle<JSFunction> function,
+                                         TriggerGCType type, size_t codeSize, bool sweepInstallationMarks,
+                                         MachineCodeDesc &request, uintptr_t &text, uintptr_t &weak)
+{
+    const bool prepared = vm->GetJSOptions().GetEnableAsyncCopyToFort();
+    JSHandle<Method> method(host, function->GetMethod(host));
+    CString name("cold-fort-block");
+    {
+        EcmaHandleScope install(host);
+        InstallHostFortCode(vm, host, function, method, name, prepared, codeSize, &text);
+        ASSERT_NE(text, 0U);
+        auto value = function->GetMachineCode(host);
+        request.isHugeObj = codeSize > g_maxRegularHeapObjectSize;
+        request.instructionsSize = MachineCode::Cast(value.GetTaggedObject())->GetInstructionsSize();
+        weak = host->SetWeak(host->NewGlobalHandle(value.GetRawData()), nullptr, [](void *) {});
+    }
+    vm->CollectGarbage(TriggerGCType::YOUNG_GC);
+    ASSERT_TRUE(function->IsCompiledCode());
+    ASSERT_NE(*reinterpret_cast<JSTaggedType *>(weak), JSTaggedValue::Undefined().GetRawData());
+
+    // Consume installation marks in a normal live-code sweep before testing steady-state reuse.
+    if (sweepInstallationMarks) {
+        vm->CollectGarbage(type);
+        vm->GetHeap()->GetSweeper()->EnsureAllTaskFinished();
+        ASSERT_TRUE(function->IsCompiledCode());
+        ASSERT_TRUE(function->GetMachineCode(host).IsHeapObject());
+    }
+}
+
+static void CheckColdJitCodeBlockReuse(EcmaVM *vm, JSThread *host, TriggerGCType type,
+                                       size_t codeSize = COLD_TEST_CODE_SIZE, bool sweepInstallationMarks = true)
+{
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires a local Fort";
+    }
+    auto *heap = vm->GetHeap();
+    auto *fort = heap->GetOrCreateJitFort();
+    constexpr uint32_t coldAgeSeconds = 2;
+    vm->GetJSOptions().SetJitColdCodeAgeThreshold(coldAgeSeconds);
+    JSHandle<JSFunction> array(vm->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host, array->GetMethod(host));
+    auto function = NewColdTestFunction(vm, host, method);
+    JSHandle<JSTaggedValue> feedback(host, function->GetProfileTypeInfo(host));
+    uintptr_t text = 0;
+    uintptr_t weak = 0;
+    MachineCodeDesc request{};
+    ASSERT_NO_FATAL_FAILURE(PrepareColdJitCodeBlockReuse(vm, host, function, type, codeSize,
+                                                         sweepInstallationMarks, request, text, weak));
+    // Leave no other block of this size. Awaiting-install reservations survive the collection.
+    auto reserved = FillFort(fort, request);
+    ASSERT_TRUE(fort->IsCapacityExhausted());
+    CheckFortAllocationFailureReason(fort, request);
+    MachineCode::Cast(function->GetMachineCode(host).GetTaggedObject())->SetAge(coldAgeSeconds);
+    vm->CollectGarbage(type);
+    ASSERT_EQ(heap->GetGCType(), type);
+    heap->GetSweeper()->WaitAllTaskFinished();
+    heap->GetSweeper()->TryFillSweptRegion();
+    EXPECT_FALSE(function->IsCompiledCode());
+    EXPECT_TRUE(function->GetMachineCode(host).IsUndefined());
+    EXPECT_EQ(*reinterpret_cast<JSTaggedType *>(weak), JSTaggedValue::Undefined().GetRawData());
+    EXPECT_EQ(function->GetProfileTypeInfo(host), feedback.GetTaggedValue());
+    if (!sweepInstallationMarks) {
+        // The first sweep consumes the allocation marks without freeing this block.
+        EXPECT_EQ(fort->Allocate(&request), 0U);
+        vm->CollectGarbage(type);
+        heap->GetSweeper()->EnsureAllTaskFinished();
+        heap->GetSweeper()->TryFillSweptRegion();
+    }
+    ASSERT_NO_FATAL_FAILURE(CheckReplacementEntry(vm, host, method, text, codeSize));
+    EXPECT_EQ(*reinterpret_cast<JSTaggedType *>(weak), JSTaggedValue::Undefined().GetRawData());
+    for (uintptr_t addr : reserved) {
+        fort->ClearJitFortMemAwaitInstall(addr, fort->FortAllocSize(request.instructionsSize));
+    }
+    host->DisposeGlobalHandle(weak);
+}
+
+HWTEST_F_L0(ParallelJitTest, CollectionsWithoutCodeDoNotCreateFort)
+{
+    auto *heap = vm_->GetHeap();
+    ASSERT_EQ(heap->GetJitFort(), nullptr);
+    for (auto type : {TriggerGCType::YOUNG_GC, TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
+        vm_->CollectGarbage(type);
+        heap->GetSweeper()->EnsureAllTaskFinished();
+        EXPECT_EQ(heap->GetJitFort(), nullptr);
+    }
+}
+
+HWTEST_F_L0(ParallelJitTest, DisabledJitPreservesColdEntry)
+{
+    JSHandle<JSFunction> array(vm_->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host_, array->GetMethod(host_));
+    auto function = NewColdTestFunction(vm_, host_, method);
+    CString name("disabled-jit-cold-entry");
+    uintptr_t text = 0;
+    InstallHostFortCode(vm_, host_, function, method, name, true, COLD_TEST_CODE_SIZE, &text);
+    ASSERT_NE(text, 0U);
+    ASSERT_NE(vm_->GetHeap()->GetJitFort(), nullptr);
+    auto *jit = Jit::GetInstance();
+    struct RestoreJit {
+        Jit *jit;
+        const JSRuntimeOptions &options;
+        ~RestoreJit() { jit->SetEnableOrDisable(options, true, false); }
+    } restore{jit, vm_->GetJSOptions()};
+    jit->SetEnableOrDisable(vm_->GetJSOptions(), false, false);
+    ASSERT_FALSE(vm_->IsEnableFastJit());
+    for (auto type : {TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
+        MachineCode::Cast(function->GetMachineCode(host_).GetTaggedObject())->SetAge(UINT32_MAX);
+        vm_->CollectGarbage(type);
+        vm_->GetHeap()->GetSweeper()->EnsureAllTaskFinished();
+        ASSERT_TRUE(function->IsCompiledCode());
+        ASSERT_TRUE(function->GetMachineCode(host_).IsHeapObject());
+        EXPECT_EQ(MachineCode::Cast(function->GetMachineCode(host_).GetTaggedObject())->LoadAge(), UINT32_MAX);
+    }
+}
+
+HWTEST_F_L0(ParallelJitTest, ColdCollectionsReclaimAndReuseFortBlocks)
+{
+    for (auto type : {TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
+        for (size_t size : {COLD_TEST_CODE_SIZE, size_t(g_maxRegularHeapObjectSize) + 64}) {
+            for (bool sweepInstallationMarks : {false, true}) {
+                SCOPED_TRACE(testing::Message() << "GC=" << static_cast<int>(type) << " size=" << size
+                                               << " sweepInstallationMarks=" << sweepInstallationMarks);
+                // Release the previous scenario's code before checking exact block reuse.
+                vm_->CollectGarbage(TriggerGCType::FULL_GC);
+                vm_->GetHeap()->GetSweeper()->EnsureAllTaskFinished();
+                EcmaHandleScope scope(host_);
+                ASSERT_NO_FATAL_FAILURE(CheckColdJitCodeBlockReuse(vm_, host_, type, size, sweepInstallationMarks));
+            }
+        }
+    }
+}
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+static void CheckDeoptimizedColdCandidate(EcmaVM *vm, JSThread *host, JSHandle<JSFunction> function,
+                                          JSHandle<Method> method)
+{
+    auto *heap = vm->GetHeap();
+    auto *holder = heap->GetWorkManager()->GetWorkNodeHolder(MAIN_THREAD_INDEX);
+    MachineCode::Cast(function->GetMachineCode(host).GetTaggedObject())->SetAge(UINT32_MAX);
+    ASSERT_TRUE(JitFort::AgeAndTryDeferJitCode(*function, holder));
+    Deoptimizier::ClearCompiledCodeStatusWhenDeopt(host, *function, *method, kungfu::DeoptType::NOTINT1, true);
+    ASSERT_TRUE(function->GetMachineCode(host).IsUndefined());
+    auto entry = function->GetCodeEntry();
+    auto decision = method->GetTieringDecision();
+    auto budget = method->GetHotnessCounter();
+    heap->GetJitFort()->DetachColdJitCode(heap);
+    EXPECT_TRUE(function->GetMachineCode(host).IsUndefined());
+    EXPECT_FALSE(function->IsCompiledCode());
+    EXPECT_EQ(function->GetCodeEntry(), entry);
+    EXPECT_EQ(method->GetTieringDecision(), decision);
+    EXPECT_EQ(method->GetHotnessCounter(), budget);
+    EXPECT_EQ(holder->GetColdJitCodeCandidateQueue()->PopBack(), nullptr);
+}
+
+HWTEST_F_L0(ParallelJitTest, CandidateCleanupPreservesReplacementBinding)
+{
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires Fort marking";
+    }
+    auto *heap = vm_->GetHeap();
+    auto *fort = heap->GetOrCreateJitFort();
+    JSHandle<JSFunction> array(vm_->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host_, array->GetMethod(host_));
+    auto function = NewColdTestFunction(vm_, host_, method);
+    auto replacement = NewColdTestFunction(vm_, host_, method);
+    CString name("cold-candidate-replacement");
+    uintptr_t oldText = 0;
+    uintptr_t newText = 0;
+    InstallHostFortCode(vm_, host_, function, method, name, true, 32, &oldText);
+    InstallHostFortCode(vm_, host_, replacement, method, name, true, 32, &newText);
+    JSHandle<MachineCode> oldCode(host_, function->GetMachineCode(host_));
+    JSHandle<MachineCode> newCode(host_, replacement->GetMachineCode(host_));
+    oldCode->SetAge(vm_->GetJSOptions().GetJitColdCodeAgeThreshold());
+    auto *manager = heap->GetWorkManager();
+    manager->Finish();
+    manager->Initialize(TriggerGCType::OLD_GC, ParallelGCTaskPhase::HANDLE_GLOBAL_POOL_TASK);
+    fort->BeginColdJitCodeMark(heap);
+    ASSERT_TRUE(JitFort::AgeAndTryDeferJitCode(
+        *function, heap->GetWorkManager()->GetWorkNodeHolder(MAIN_THREAD_INDEX)));
+    function->SetJitCompiledFuncEntry(host_, newCode, newCode->GetIsFastCall());
+    function->SetJitMachineCodeCache(host_, newCode);
+    // The replacement is independently alive when candidates are consumed.
+    Region::ObjectAddressToRange(*newCode)->NonAtomicMark(*newCode);
+    // The old version no longer belongs to the current entry.
+    Region::ObjectAddressToRange(*oldCode)->ClearMark(*oldCode);
+    auto decision = method->GetTieringDecision();
+    auto budget = method->GetHotnessCounter();
+    fort->DetachColdJitCode(heap);
+    EXPECT_TRUE(function->IsCompiledCode());
+    EXPECT_EQ(function->GetMachineCode(host_), newCode.GetTaggedValue());
+    EXPECT_EQ(function->GetCodeEntry(), newText);
+    auto *cell = ProfileTypeInfoCell::Cast(function->GetRawProfileTypeInfo(host_));
+    ASSERT_TRUE(cell->GetMachineCode(host_).IsWeak());
+    EXPECT_EQ(cell->GetMachineCode(host_).GetWeakReferent(), *newCode);
+    EXPECT_EQ(method->GetTieringDecision(), decision);
+    EXPECT_EQ(method->GetHotnessCounter(), budget);
+    EXPECT_EQ(oldCode->GetText(), oldText);
+    ASSERT_NO_FATAL_FAILURE(CheckDeoptimizedColdCandidate(vm_, host_, function, method));
+    manager->Finish();
+}
+#endif
+
+static void CheckFailedFortInstallState(JSThread *host, JSHandle<JSFunction> function, JSHandle<Method> method)
+{
+    CString name("failed-fort-install-state");
+    for (bool allocationFailed : {false, true}) {
+        for (auto decision : {TieringDecision::ARKSTEED_SUBMITTED, TieringDecision::DISABLED,
+                              TieringDecision::PREHEATED}) {
+            SCOPED_TRACE(testing::Message() << "allocationFailed=" << allocationFailed
+                                           << " decision=" << static_cast<int>(decision));
+            method->SetTieringDecision(decision);
+            method->SetHotnessCounter(TieringManager::MAX_BUDGET);
+            function->SetJitCompilingFlag(true);
+            arksteed::ArkSteedTask task(host, nullptr, Jit::GetInstance(), function,
+                                       CompilerTier(CompilerTier::Tier::ARKSTEED), name,
+                                       MachineCode::INVALID_OSR_OFFSET, JitCompileMode(JitCompileMode::Mode::ASYNC));
+            task.SetCompileFailed();
+            task.GetMachineCodeDesc().fortAllocationFailed = allocationFailed;
+            task.InstallCode();
+            EXPECT_FALSE(function->IsJitCompiling());
+            bool retry = allocationFailed && decision == TieringDecision::ARKSTEED_SUBMITTED;
+            EXPECT_EQ(method->GetTieringDecision(), retry ? TieringDecision::PREHEATED : decision);
+            EXPECT_EQ(method->GetHotnessCounter(),
+                      retry ? TieringManager::HotnessBudgetFor(host, method) : TieringManager::MAX_BUDGET);
+        }
+    }
+}
+
+HWTEST_F_L0(ParallelJitTest, ColdRetirementPreservesSiblingCacheAndDisabledMethod)
+{
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires Fort marking";
+    }
+    JSHandle<JSFunction> array(vm_->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host_, array->GetMethod(host_));
+    auto originalDecision = method->GetTieringDecision();
+    auto originalBudget = method->GetHotnessCounter();
+    CString name("cold-retirement-shared-cache");
+    for (auto type : {TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
+        EcmaHandleScope scope(host_);
+        auto cold = NewColdTestFunction(vm_, host_, method);
+        auto hot = NewColdTestFunction(vm_, host_, method);
+        uintptr_t coldText = 0;
+        uintptr_t hotText = 0;
+        InstallHostFortCode(vm_, host_, cold, method, name, true, 32, &coldText);
+        InstallHostFortCode(vm_, host_, hot, method, name, true, 32, &hotText);
+        cold->SetRawProfileTypeInfo(host_, hot->GetRawProfileTypeInfo(host_));
+        MachineCode::Cast(cold->GetMachineCode(host_).GetTaggedObject())->SetAge(
+            vm_->GetJSOptions().GetJitColdCodeAgeThreshold());
+        MachineCode::Cast(hot->GetMachineCode(host_).GetTaggedObject())->ResetAge();
+        method->SetTieringDecision(TieringDecision::DISABLED);
+        method->SetHotnessCounter(TieringManager::MAX_BUDGET);
+        vm_->CollectGarbage(type);
+        vm_->GetHeap()->GetSweeper()->EnsureAllTaskFinished();
+        EXPECT_FALSE(cold->IsCompiledCode());
+        EXPECT_TRUE(hot->IsCompiledCode());
+        EXPECT_EQ(hot->GetCodeEntry(), hotText);
+        auto *cell = ProfileTypeInfoCell::Cast(hot->GetRawProfileTypeInfo(host_));
+        EXPECT_EQ(cell->GetMachineCode(host_), hot->GetMachineCode(host_).CreateAndGetWeakRef());
+        EXPECT_EQ(method->GetTieringDecision(), TieringDecision::DISABLED);
+        EXPECT_EQ(method->GetHotnessCounter(), TieringManager::MAX_BUDGET);
+    }
+    auto function = NewColdTestFunction(vm_, host_, method);
+    ASSERT_NO_FATAL_FAILURE(CheckFailedFortInstallState(host_, function, method));
+    method->SetTieringDecision(originalDecision);
+    method->SetHotnessCounter(originalBudget);
+}
+
+static bool AreColdJitCodeCandidatesEmpty(WorkManager *manager)
+{
+    for (uint32_t i = 0; i < manager->GetTotalThreadNum(); i++) {
+        auto *holder = manager->GetWorkNodeHolder(i);
+        auto *queue = holder->GetColdJitCodeCandidateQueue();
+        auto *function = queue == nullptr ? nullptr : queue->PopBack();
+        if (function != nullptr) {
+            queue->PushBack(function);
+            return false;
+        }
+    }
+    return true;
+}
+
+static void CheckConcurrentColdCandidates(EcmaVM *vm, JSThread *host, TriggerGCType collection)
+{
+    auto *heap = vm->GetHeap();
+    auto *marker = heap->GetConcurrentMarker();
+    marker->EnableConcurrentMarking(EnableConcurrentMarkType::ENABLE);
+    ASSERT_TRUE(marker->IsEnabled());
+    JSHandle<JSFunction> array(vm->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host, array->GetMethod(host));
+    auto function = NewColdTestFunction(vm, host, method);
+    CString name("concurrent-cold-candidate");
+    uintptr_t text = 0;
+    uintptr_t weak = 0;
+    {
+        EcmaHandleScope installScope(host);
+        constexpr uint32_t instructionSize = 32;
+        InstallHostFortCode(vm, host, function, method, name, true, instructionSize, &text);
+        auto value = function->GetMachineCode(host);
+        MachineCode::Cast(value.GetTaggedObject())->SetAge(vm->GetJSOptions().GetJitColdCodeAgeThreshold());
+        weak = host->SetWeak(host->NewGlobalHandle(value.GetRawData()), nullptr, [](void *) {});
+    }
+    heap->SetMarkType(MarkType::MARK_FULL);
+    marker->Mark();
+    ASSERT_TRUE(heap->CheckOngoingConcurrentMarking());
+    heap->WaitRunningMarkTaskFinished();
+    ASSERT_FALSE(AreColdJitCodeCandidatesEmpty(heap->GetWorkManager()));
+    EXPECT_TRUE(function->IsCompiledCode());
+    vm->CollectGarbage(collection);
+    heap->GetSweeper()->EnsureAllTaskFinished();
+    EXPECT_FALSE(function->IsCompiledCode());
+    EXPECT_TRUE(function->GetMachineCode(host).IsUndefined());
+    EXPECT_EQ(ObjectSlot(weak).GetTaggedValue(), JSTaggedValue::Undefined());
+    EXPECT_TRUE(AreColdJitCodeCandidatesEmpty(heap->GetWorkManager()));
+    host->DisposeGlobalHandle(weak);
+}
+
+HWTEST_F_L0(ParallelJitTest, ColdCollectionsFinishConcurrentCandidates)
+{
+    for (auto type : {TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
+        SCOPED_TRACE(testing::Message() << "GC=" << static_cast<int>(type));
+        EcmaHandleScope scope(host_);
+        ASSERT_NO_FATAL_FAILURE(CheckConcurrentColdCandidates(vm_, host_, type));
+    }
+}
+
+static void CheckColdJitCodeAgeClock(EcmaVM *vm, JSThread *host)
+{
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires a local Fort clock";
+    }
+    JSHandle<JSFunction> array(vm->GetGlobalEnv()->GetArrayFunction());
+    JSHandle<Method> method(host, array->GetMethod(host));
+    auto function = NewColdTestFunction(vm, host, method);
+    CString name("cold-code-age-clock");
+    uintptr_t text = 0;
+    ASSERT_EQ(vm->GetHeap()->GetJitFort(), nullptr);
+    constexpr size_t instructionSize = 32;
+    InstallHostFortCode(vm, host, function, method, name, true, instructionSize, &text);
+    ASSERT_NE(text, 0U);
+    auto *fort = vm->GetHeap()->GetJitFort();
+    ASSERT_NE(fort, nullptr);
+    JSHandle<MachineCode> code(host, function->GetMachineCode(host));
+    code->SetAge(1);
+    auto *manager = vm->GetHeap()->GetWorkManager();
+    manager->Finish();
+    manager->Initialize(TriggerGCType::OLD_GC, ParallelGCTaskPhase::HANDLE_GLOBAL_POOL_TASK);
+    struct Observation {
+        int64_t milliseconds;
+        uint32_t age;
+    };
+    const Observation observations[] = {
+        {100000, 1}, {100600, 1}, {101200, 2}, {101900, 2}, {102100, 2}, {102200, 3},
+        {(static_cast<int64_t>(UINT32_MAX) + 200) * 1000, UINT32_MAX}
+    };
+    auto baseline = std::chrono::steady_clock::now().time_since_epoch() -
+                    std::chrono::seconds(static_cast<int64_t>(UINT32_MAX) + 200);
+    // Inject the clock directly: first sample, subsecond accumulation, discarded remainder and saturation.
+    // End at the current time so teardown does not observe a future baseline. Discard candidates without detaching.
+    for (const auto &observation : observations) {
+        SCOPED_TRACE(testing::Message() << "milliseconds=" << observation.milliseconds);
+        fort->UpdateJitCodeAgeDelta(baseline + std::chrono::milliseconds(observation.milliseconds));
+        JitFort::AgeAndTryDeferJitCode(*function, manager->GetWorkNodeHolder(MAIN_THREAD_INDEX));
+        EXPECT_EQ(code->LoadAge(), observation.age);
+    }
+    manager->Finish();
+}
+
+HWTEST_F_L0(ParallelJitTest, JitCodeAgeUsesElapsedSecondsAndSaturates)
+{
+    alignas(MachineCode) std::array<uint8_t, MachineCode::SIZE> storage{};
+    auto *code = reinterpret_cast<MachineCode *>(storage.data());
+    code->ResetAge();
+    code->IncreaseAge(0);
+    EXPECT_EQ(code->LoadAge(), 0U);
+    code->IncreaseAge(180);
+    EXPECT_EQ(code->LoadAge(), 1U);
+    code->IncreaseAge(178);
+    EXPECT_EQ(code->LoadAge(), 179U);
+    code->IncreaseAge(1);
+    EXPECT_EQ(code->LoadAge(), 180U);
+    code->IncreaseAge(UINT32_MAX);
+    EXPECT_EQ(code->LoadAge(), UINT32_MAX);
+    code->IncreaseAge(1);
+    EXPECT_EQ(code->LoadAge(), UINT32_MAX);
+    code->ResetAge();
+    code->IncreaseAge(2);
+    EXPECT_EQ(code->LoadAge(), 1U);
+    // Allocation-triggered debug GC must not initialize the clock before its first injected sample.
+    struct RestoreForceGC {
+        EcmaVM *vm;
+        bool enabled;
+        ~RestoreForceGC() { vm->SetEnableForceGC(enabled); }
+    } restore {vm_, vm_->GetJSOptions().EnableForceGC()};
+    vm_->SetEnableForceGC(false);
+    ASSERT_NO_FATAL_FAILURE(CheckColdJitCodeAgeClock(vm_, host_));
 }
 
 HWTEST_F_L0(ParallelJitTest, DiscardedFortCodeReleasesReservations)

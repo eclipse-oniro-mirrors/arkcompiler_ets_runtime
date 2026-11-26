@@ -85,11 +85,15 @@ private:
     FullGCRunner<evacuateNonMovableSpace> *runner_ {nullptr};
 };
 
-template <bool evacuateNonMovableSpace>
-class FullGCMarkObjectVisitor final : public BaseObjectVisitor<FullGCMarkObjectVisitor<evacuateNonMovableSpace>> {
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark = false>
+class FullGCMarkObjectVisitor final
+    : public BaseObjectVisitor<FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>> {
 public:
     inline explicit FullGCMarkObjectVisitor(FullGCRunner<evacuateNonMovableSpace> *runner);
     ~FullGCMarkObjectVisitor() override = default;
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void VisitMachineCodeImpl(BaseObject *rootObject, ObjectSlot slot);
+#endif
 
     inline void VisitObjectRangeImpl(BaseObject *root, ObjectSlot start, ObjectSlot end,
                                      VisitObjectArea area) override;
@@ -187,6 +191,7 @@ private:
     friend class FullGC;
     friend class FullGCMarkRootVisitor<evacuateNonMovableSpace>;
     friend class FullGCMarkObjectVisitor<evacuateNonMovableSpace>;
+    friend class FullGCMarkObjectVisitor<evacuateNonMovableSpace, true>;
     friend class FullGCUpdateLocalToShareRSetVisitor<evacuateNonMovableSpace>;
     friend class CompressGCMarker;
 };

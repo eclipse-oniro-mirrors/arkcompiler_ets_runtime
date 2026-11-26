@@ -127,6 +127,9 @@ void WorkNodeHolder::Setup(Heap *heap, WorkManagerBase *workManager,
 #undef SETUP_WEAK_AGGREGATE
     continuousQueue_ = new ProcessQueue();
     continuousWeakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    continuousColdJitCodeCandidateQueue_ = new ContinuousStack<TaggedObject>();
+#endif
 }
 
 void WorkNodeHolder::Destroy()
@@ -138,6 +141,11 @@ void WorkNodeHolder::Destroy()
     continuousWeakLinkedHashMapQueue_->Destroy();
     delete continuousWeakLinkedHashMapQueue_;
     continuousWeakLinkedHashMapQueue_ = nullptr;
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    continuousColdJitCodeCandidateQueue_->Destroy();
+    delete continuousColdJitCodeCandidateQueue_;
+    continuousColdJitCodeCandidateQueue_ = nullptr;
+#endif
 }
 
 void WorkNodeHolder::Initialize(TriggerGCType gcType, ParallelGCTaskPhase taskPhase)
@@ -150,6 +158,10 @@ void WorkNodeHolder::Initialize(TriggerGCType gcType, ParallelGCTaskPhase taskPh
     weakQueue_->BeginMarking(continuousQueue_);
     weakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
     weakLinkedHashMapQueue_->BeginMarking(continuousWeakLinkedHashMapQueue_);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    coldJitCodeCandidateQueue_ = new ColdJitCodeCandidateQueue();
+    coldJitCodeCandidateQueue_->BeginMarking(continuousColdJitCodeCandidateQueue_);
+#endif
     aliveSize_ = 0;
     promotedSize_ = 0;
     if (gcType == TriggerGCType::FULL_GC) {
@@ -175,6 +187,13 @@ void WorkNodeHolder::Finish()
         delete weakLinkedHashMapQueue_;
         weakLinkedHashMapQueue_ = nullptr;
     }
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (coldJitCodeCandidateQueue_ != nullptr) {
+        coldJitCodeCandidateQueue_->FinishMarking(continuousColdJitCodeCandidateQueue_);
+        delete coldJitCodeCandidateQueue_;
+        coldJitCodeCandidateQueue_ = nullptr;
+    }
+#endif
     if (allocator_ != nullptr) {
         allocator_->Finalize();
         delete allocator_;
@@ -186,6 +205,18 @@ void WorkNodeHolder::Finish()
         slotGCAllocator_ = nullptr;
     }
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void WorkNodeHolder::PushColdJitCodeCandidate(TaggedObject *function)
+{
+    coldJitCodeCandidateQueue_->PushBack(function);
+}
+
+ColdJitCodeCandidateQueue *WorkNodeHolder::GetColdJitCodeCandidateQueue() const
+{
+    return coldJitCodeCandidateQueue_;
+}
+#endif
 
 void WorkNodeHolder::PushWeakReference(JSTaggedType *weak)
 {
