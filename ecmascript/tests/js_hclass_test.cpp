@@ -35,10 +35,10 @@ public:
         MachineCodeDesc desc;
         desc.codeType = MachineCodeType::BASELINE_CODE;
         desc.instructionsSize = INSTRUCTION_SIZE;
-        TaggedObject *machineCode = factory->NewMachineCodeObject(INSTRUCTION_SIZE, desc);
+        constexpr size_t payloadSize = MachineCode::CALLEE_REG_TABLE_SIZE + MachineCode::DATA_ALIGN;
+        TaggedObject *machineCode = factory->NewMachineCodeObject(payloadSize, desc);
         MachineCode *code = reinterpret_cast<MachineCode *>(machineCode);
-        code->SetPayLoadSizeInBytes(0);
-        EXPECT_EQ(code->GetClass()->SizeFromJSHClass(code), MachineCode::SIZE);
+        EXPECT_EQ(code->GetClass()->SizeFromJSHClass(code), MachineCode::SIZE + payloadSize);
     }
 };
 

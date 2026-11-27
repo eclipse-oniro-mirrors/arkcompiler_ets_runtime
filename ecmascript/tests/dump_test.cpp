@@ -503,11 +503,7 @@ HWTEST_F_L0(EcmaDumpTest, HeapProfileDump)
         RuntimeStubs::DebugDumpWithHint(hintStr, dumpRawData);                          \
     } while (false)
 
-#if defined(PANDA_TARGET_AMD64) || defined(PANDA_TARGET_ARM64)
-    static const unsigned int machineCodeSize = 42;
-#else
-    static const unsigned int machineCodeSize = 26;
-#endif
+    static const unsigned int machineCodeSize = 10;
 
 #define NEW_OBJECT_AND_DUMP(ClassName, TypeName)                                                \
     do {                                                                                        \

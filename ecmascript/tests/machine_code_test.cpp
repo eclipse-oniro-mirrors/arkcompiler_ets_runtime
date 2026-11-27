@@ -60,11 +60,12 @@ HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest001)
     desc.instructionsSize = 100;
     desc.instructionsAddr = 1000;
     desc.stackMapSizeAlign = 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     auto *code = MachineCode::Cast(machineCode);
     code->SetHeapConstantTableSize(sizeof(JSTaggedType));
     code->SetHeapConstantTableAddr(reinterpret_cast<uintptr_t>(code));
-    factory->SetMachineCodeObjectData(machineCode, 100, desc, method);
+    factory->SetMachineCodeObjectData(machineCode, length, desc, method);
     EXPECT_EQ(code->GetHeapConstantTableSize(), 0U);
     EXPECT_EQ(code->GetHeapConstantTableAddr(), 0U);
 }
@@ -85,8 +86,9 @@ HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest004)
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
     Jit::GetInstance()->SetEnableJitFort(true);
     ASSERT_EQ(Jit::GetInstance()->IsEnableAsyncCopyToFort(), true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
-    factory->SetMachineCodeObjectData(machineCode, 100, desc, method);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
+    factory->SetMachineCodeObjectData(machineCode, length, desc, method);
 }
 
 HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest006)
@@ -107,14 +109,15 @@ HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest006)
     desc.stackMapOrOffsetTableSize = 100;
     Jit::GetInstance()->SetEnableJitFort(true);
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     MachineCode *code = MachineCode::Cast(machineCode);
     const char src[] = "hello";
     const char src2[] = "world";
     desc.stackMapOrOffsetTableAddr = reinterpret_cast<uintptr_t>(src);
     desc.funcEntryDesAddr = reinterpret_cast<uintptr_t>(src2);
     desc.funcEntryDesSize = 100;
-    ASSERT_EQ(code->SetData(thread, desc, method, 100), true);
+    ASSERT_EQ(code->SetData(thread, desc, method, length), true);
 }
 
 HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest007)
@@ -135,14 +138,15 @@ HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest007)
     desc.stackMapOrOffsetTableSize = 100;
     Jit::GetInstance()->SetEnableJitFort(true);
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     MachineCode *code = MachineCode::Cast(machineCode);
     const char src[] = "hello";
     const char src2[] = "world";
     desc.stackMapOrOffsetTableAddr = reinterpret_cast<uintptr_t>(src);
     desc.funcEntryDesAddr = reinterpret_cast<uintptr_t>(src2);
     desc.funcEntryDesSize = 100;
-    ASSERT_EQ(code->SetData(thread, desc, method, -100), true);
+    ASSERT_EQ(code->SetData(thread, desc, method, -100), false);
 }
 
 HWTEST_F_L0(MachineCodeTest, SetText001)
@@ -164,7 +168,8 @@ HWTEST_F_L0(MachineCodeTest, SetText001)
     desc.stackMapOrOffsetTableSize = 100;
     Jit::GetInstance()->SetEnableJitFort(true);
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     MachineCode *code = MachineCode::Cast(machineCode);
     code->SetInstructionsAddr(desc.instructionsAddr);
     desc.rodataSizeAfterTextAlign = 0;
@@ -192,7 +197,8 @@ HWTEST_F_L0(MachineCodeTest, SetText002)
     desc.stackMapOrOffsetTableSize = 100;
     Jit::GetInstance()->SetEnableJitFort(true);
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     MachineCode *code = MachineCode::Cast(machineCode);
     code->SetInstructionsAddr(desc.instructionsAddr);
     desc.rodataSizeAfterTextAlign = 1;
@@ -220,7 +226,8 @@ HWTEST_F_L0(MachineCodeTest, SetText003)
     desc.stackMapOrOffsetTableSize = 100;
     Jit::GetInstance()->SetEnableJitFort(true);
     Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
+    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
     MachineCode *code = MachineCode::Cast(machineCode);
     code->SetInstructionsAddr(desc.instructionsAddr);
     desc.rodataSizeAfterTextAlign = 1;

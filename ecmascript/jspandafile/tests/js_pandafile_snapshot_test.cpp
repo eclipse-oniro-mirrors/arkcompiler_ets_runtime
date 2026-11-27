@@ -307,6 +307,7 @@ HWTEST_F_L0(JSPandaFileSnapshotTest, SerializeAndDeserializeTest)
     // deserialize
     const std::shared_ptr<JSPandaFile> pf = NewMockJSPandaFile();
     JSPandaFile *deserializePf = pf.get();
+    bool bundlePackSave = deserializePf->IsBundlePack();
     deserializePf->SetBundlePack(false);
     ASSERT_TRUE(JSPandaFileSnapshot::ReadDataFromFile(thread, deserializePf, path, version));
 
@@ -321,6 +322,7 @@ HWTEST_F_L0(JSPandaFileSnapshotTest, SerializeAndDeserializeTest)
     JSRecordInfo *serializeRecordInfo = serializePf->CheckAndGetRecordInfo("func_main_0");
     JSRecordInfo *deserializeRecordInfo = deserializePf->CheckAndGetRecordInfo("func_main_0");
     CheckJSRecordInfo(serializeRecordInfo, deserializeRecordInfo);
+    deserializePf->SetBundlePack(bundlePackSave);
 }
 
 HWTEST_F_L0(JSPandaFileSnapshotTest, ShouldNotSerializeWhenFileIsExists)
@@ -827,12 +829,14 @@ HWTEST_F_L0(JSPandaFileSnapshotTest, UseSnapshotSuccessWithStatsTest)
     // ReadDataFromFile runs with the stats option on: exercises the stats log branch.
     const std::shared_ptr<JSPandaFile> pf = NewMockJSPandaFile();
     JSPandaFile *deserializePf = pf.get();
+    bool bundlePackSave = deserializePf->IsBundlePack();
     deserializePf->SetBundlePack(false);
     // EXPECT so arkProperties is restored below even on failure.
     EXPECT_TRUE(JSPandaFileSnapshot::ReadDataFromFile(thread, deserializePf, path, version));
     EXPECT_EQ(serializePf->GetNumMethods(), deserializePf->GetNumMethods());
 
     options.SetArkProperties(arkProperties);
+    deserializePf->SetBundlePack(bundlePackSave);
 }
 
 HWTEST_F_L0(JSPandaFileSnapshotTest, ResetAfterSnapshotFailTest)

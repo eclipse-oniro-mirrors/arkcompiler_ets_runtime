@@ -4022,7 +4022,7 @@ std::tuple<uint64_t, uint8_t *, int, kungfu::CalleeRegAndOffsetVec> Heap::CalCal
     }
 
     if (code == nullptr ||
-        (code->GetPayLoadSizeInBytes() ==
+        (code->GetCodeAndMetadataSize() ==
          code->GetInstructionsSize() + code->GetStackMapOrOffsetTableSize())) { // baseline code
         return {};
     }

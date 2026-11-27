@@ -2,7 +2,7 @@
     "name": "MACHINE_CODE_OBJECT",
     "node_name": "MachineCode",
     "offsets": [],
-    "end_offset": 336,
+    "end_offset": 80,
     "parents": [
         "TAGGED_OBJECT"
     ]

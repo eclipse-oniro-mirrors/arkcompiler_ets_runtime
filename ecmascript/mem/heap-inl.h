@@ -16,6 +16,8 @@
 #ifndef ECMASCRIPT_MEM_HEAP_INL_H
 #define ECMASCRIPT_MEM_HEAP_INL_H
 
+#include <limits>
+
 #include "clang.h"
 #include "common_components/heap/heap_allocator-inl.h"
 #include "base_runtime.h"
@@ -831,10 +833,18 @@ TaggedObject *Heap::AllocateHugeMachineCodeObject(size_t size, MachineCodeDesc *
     return object;
 }
 
-TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t size, MachineCodeDesc *desc)
+TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t payloadSize, MachineCodeType codeType,
+                                              MachineCodeDesc *desc)
 {
+    constexpr size_t objectAlignment = static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT);
+    if (payloadSize < MachineCode::GetCalleeRegTableSize(codeType) ||
+        payloadSize > std::numeric_limits<uint32_t>::max() ||
+        payloadSize > std::numeric_limits<size_t>::max() - MachineCode::SIZE - (objectAlignment - 1U)) {
+        LOG_JIT(ERROR) << "Invalid MachineCode payload size: " << payloadSize;
+        return nullptr;
+    }
+    const size_t size = AlignUp(MachineCode::SIZE + payloadSize, objectAlignment);
     TaggedObject *object;
-    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     if (!desc) {
         // Jit Fort disabled
         ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
@@ -849,11 +859,22 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
         CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, machineCodeSpace_,
             "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
                 " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+        if (object == nullptr) {
+            return nullptr;
+        }
 #if ECMASCRIPT_ENABLE_ARK_STEED
         static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
 #endif
         object->SetClass(thread_, *hclass);
-        MachineCode::Cast(object)->SetLocalHeapAddress(0);
+        auto *code = MachineCode::Cast(object);
+        code->SetPayLoadSizeInBytes(static_cast<uint32_t>(payloadSize));
+        code->ClearBitField();
+        code->SetIsArkSteedCode(codeType == MachineCodeType::ARKSTEED_CODE);
+        code->SetInstructionsSize(0);
+        code->SetInstructionsAddr(0);
+        code->SetHeapConstantTableSize(0);
+        code->SetHeapConstantTableAddr(0);
+        code->SetLocalHeapAddress(0);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
         OnAllocateEvent(GetEcmaVM(), object, size);
 #endif
@@ -879,18 +900,29 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
             reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
                 size, common::LanguageType::DYNAMIC));
     } else {
-        object = (desc->isHugeObj) ?
-            reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc)) :
-            reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size, desc, true));
+        object = (desc->isHugeObj) ? reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc))
+                                   : reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size, desc, true));
     }
-    CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR_FORT(object, size, machineCodeSpace_, desc,
+    CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR_FORT(
+        object, size, machineCodeSpace_, desc,
         "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
-                " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+            " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+    if (object == nullptr) {
+        return nullptr;
+    }
 #if ECMASCRIPT_ENABLE_ARK_STEED
     static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
 #endif
     object->SetClass(thread_, *hclass);
-    MachineCode::Cast(object)->SetLocalHeapAddress(0);
+    auto *code = MachineCode::Cast(object);
+    code->SetPayLoadSizeInBytes(static_cast<uint32_t>(payloadSize));
+    code->ClearBitField();
+    code->SetIsArkSteedCode(codeType == MachineCodeType::ARKSTEED_CODE);
+    code->SetInstructionsSize(0);
+    code->SetInstructionsAddr(0);
+    code->SetHeapConstantTableSize(0);
+    code->SetHeapConstantTableAddr(0);
+    code->SetLocalHeapAddress(0);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
     OnAllocateEvent(GetEcmaVM(), object, size);
 #endif

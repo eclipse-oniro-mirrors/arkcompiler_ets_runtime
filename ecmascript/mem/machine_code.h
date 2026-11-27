@@ -104,11 +104,13 @@ using JitCodeMapVisitor = std::function<void(std::map<JSTaggedType, JitCodeVecto
 //                      +-----------------------------------+
 //                      |        callee register num        | 4 bytes
 //                      +-----------------------------------+
+//                      |             bit field             | 4 bytes
+//                      +-----------------------------------+
+//                      |               age                 | 4 bytes
+//       PAYLOAD_OFFSET +-----------------------------------+
 //                      |                                   | 64 * 4 bytes (AMD64 or ARM64)
 //                      |      callee reg2offset array      | or 32 * 4 bytes (others)
-//                      |                                   |
-//                      +-----------------------------------+
-//                      |             bit field             | 4 bytes
+//                      |        (payload prefix)           |
 //                      +-----------------------------------+
 //                      |              ...                  |
 //     INSTR_OFFSET     |                                   | if JitFort enabled, will be in JitFort space
@@ -148,11 +150,13 @@ using JitCodeMapVisitor = std::function<void(std::map<JSTaggedType, JitCodeVecto
 //                      +-----------------------------------+
 //                      |        callee register num        | 4 bytes
 //                      +-----------------------------------+
+//                      |             bit field             | 4 bytes
+//                      +-----------------------------------+
+//                      |               age                 | 4 bytes
+//       PAYLOAD_OFFSET +-----------------------------------+
 //                      |                                   | 64 * 4 bytes (AMD64 or ARM64)
 //                      |      callee reg2offset array      | or 32 * 4 bytes (others)
-//                      |                                   |
-//                      +-----------------------------------+
-//                      |             bit field             | 4 bytes
+//                      |        (payload prefix)           |
 //                      +-----------------------------------+
 //                      |                                   |
 //       INSTR_OFFSET   |                                   |
@@ -208,6 +212,7 @@ public:
     static constexpr size_t INS_SIZE_OFFSET = TaggedObjectSize();
     static constexpr size_t INT32_SIZE = sizeof(int32_t);
     static constexpr int CalleeReg2OffsetArraySize = 2 * kungfu::MAX_CALLEE_SAVE_REIGISTER_NUM;
+    static constexpr size_t CALLEE_REG_TABLE_SIZE = INT32_SIZE * CalleeReg2OffsetArraySize;
     ACCESSORS_PRIMITIVE_FIELD(LocalHeapAddress, uint64_t, INS_SIZE_OFFSET, LOCAL_HEAP_ADDRESS_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(OSROffset, int32_t, LOCAL_HEAP_ADDRESS_OFFSET, OSRMASK_OFFSET);
     // The high 16bit is used as the flag bit, and the low 16bit is used as the count of OSR execution times.
@@ -224,8 +229,7 @@ public:
     ACCESSORS_PRIMITIVE_FIELD(FuncAddr, uint64_t, FUNCADDR_OFFSET, FPDELTA_PRVE_FRAME_SP_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(FpDeltaPrevFrameSp, uintptr_t, FPDELTA_PRVE_FRAME_SP_OFFSET, FUNC_SIZE_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(FuncSize, uint32_t, FUNC_SIZE_OFFSET, CALLEE_REGISTERNUM_OFFSET);
-    ACCESSORS_PRIMITIVE_FIELD(CalleeRegisterNum, uint32_t, CALLEE_REGISTERNUM_OFFSET, CALLEE_R2O_OFFSET);
-    static constexpr size_t BIT_FIELD_OFFSET = CALLEE_R2O_OFFSET + INT32_SIZE * CalleeReg2OffsetArraySize;
+    ACCESSORS_PRIMITIVE_FIELD(CalleeRegisterNum, uint32_t, CALLEE_REGISTERNUM_OFFSET, BIT_FIELD_OFFSET);
     ACCESSORS_BIT_FIELD(BitField, BIT_FIELD_OFFSET, AGE_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(Age, uint32_t, AGE_OFFSET, AGE_END_OFFSET);
 #if ECMASCRIPT_ENABLE_ARK_STEED
@@ -264,8 +268,15 @@ public:
         } while (!__atomic_compare_exchange_n(address, &age, next, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED));
     }
     static constexpr size_t PAYLOAD_OFFSET = SIZE;
+    static constexpr size_t CALLEE_R2O_OFFSET = PAYLOAD_OFFSET;
     static constexpr uint32_t DATA_ALIGN = 8;
     static constexpr uint32_t TEXT_ALIGN = 16;
+    static_assert(CALLEE_REG_TABLE_SIZE % TEXT_ALIGN == 0);
+#if defined(PANDA_TARGET_AMD64) || defined(PANDA_TARGET_ARM64)
+    static constexpr size_t HEADER_SIZE_WITH_ARKSTEED = 96U;
+    static constexpr size_t HEADER_SIZE_WITHOUT_ARKSTEED = 88U;
+    static_assert(SIZE == (ECMASCRIPT_ENABLE_ARK_STEED ? HEADER_SIZE_WITH_ARKSTEED : HEADER_SIZE_WITHOUT_ARKSTEED));
+#endif
 #if ECMASCRIPT_ENABLE_ARK_STEED
     static constexpr size_t ARKSTEED_TRANSLATION_INFO_SIZE = sizeof(uint32_t) * 2U;
 #endif
@@ -275,6 +286,7 @@ public:
 
     void SetCalleeReg2OffsetArray(int32_t* calleeRegArray)
     {
+        ASSERT(!GetIsArkSteedCode());
         DASSERT_PRINT(calleeRegArray != nullptr, "Array pointer cannot be null.");
         for (size_t i = 0; i < CalleeReg2OffsetArraySize; i++) {
             Barriers::SetPrimitive<int32_t>(this, CALLEE_R2O_OFFSET + i * INT32_SIZE, calleeRegArray[i]);
@@ -283,7 +295,8 @@ public:
 
     int32_t GetCalleeReg2OffsetArray(int32_t calleeRegIndex) const
     {
-        DASSERT_PRINT(calleeRegIndex < CalleeReg2OffsetArraySize, "Array index out of bounds.");
+        ASSERT(!GetIsArkSteedCode());
+        DASSERT_PRINT(calleeRegIndex >= 0 && calleeRegIndex < CalleeReg2OffsetArraySize, "Array index out of bounds.");
         return Barriers::GetPrimitive<int32_t>(this, CALLEE_R2O_OFFSET + calleeRegIndex * INT32_SIZE);
     }
 
@@ -295,9 +308,27 @@ public:
 
     DECL_DUMP()
 
+    static constexpr size_t GetCalleeRegTableSize(MachineCodeType codeType)
+    {
+        return codeType == MachineCodeType::ARKSTEED_CODE ? 0 : CALLEE_REG_TABLE_SIZE;
+    }
+
+    size_t GetCalleeRegTableSize() const
+    {
+        return GetIsArkSteedCode() ? 0 : CALLEE_REG_TABLE_SIZE;
+    }
+
+    uint32_t GetCodeAndMetadataSize() const
+    {
+        const size_t prefixSize = GetCalleeRegTableSize();
+        const size_t payloadSize = GetPayLoadSizeInBytes();
+        return payloadSize >= prefixSize ? static_cast<uint32_t>(payloadSize - prefixSize) : 0;
+    }
+
     uintptr_t GetNonTextAddress() const
     {
-        return reinterpret_cast<const uintptr_t>(this) + SIZE;
+        // Preserve the original code/metadata offset for FastJIT and BaselineJIT.
+        return reinterpret_cast<const uintptr_t>(this) + SIZE + GetCalleeRegTableSize();
     }
 
     uintptr_t GetText() const;
@@ -315,10 +346,6 @@ public:
     bool SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandle<Method>& method, size_t dataSize);
     bool SetText(const MachineCodeDesc &desc);
     bool SetNonText(const MachineCodeDesc &desc, EntityId methodId);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    bool SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
-                         JSHandle<Method> &method, size_t dataSize);
-#endif
 
     template <VisitType visitType, class DerivedVisitor>
     void VisitRangeSlot(BaseObjectVisitor<DerivedVisitor> &visitor)
@@ -348,7 +375,8 @@ public:
 
     uint32_t GetInstructionSizeInBytes() const
     {
-        return GetPayLoadSizeInBytes();
+        // Keep the existing dump field's code/metadata size, excluding the table prefix.
+        return GetCodeAndMetadataSize();
     }
 
     bool IsInText(const uintptr_t pc) const;
@@ -371,8 +399,9 @@ public:
         Barriers::SetPrimitive(this, OSR_EXECUTE_CNT_OFFSET, count);
     }
 private:
-    bool SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method, size_t dataSize);
+    bool SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method);
 #if ECMASCRIPT_ENABLE_ARK_STEED
+    bool SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method);
     bool SetArkSteedTranslationData(const MachineCodeDesc &desc);
 #endif
 };
