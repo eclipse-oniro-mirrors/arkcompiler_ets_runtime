@@ -15,6 +15,7 @@
 #include "ecmascript/patch/patch_loader.h"
 
 #include "ecmascript/interpreter/interpreter-inl.h"
+#include "ecmascript/jit/tiering_manager.h"
 #include "ecmascript/method.h"
 #include "ecmascript/module/module_resolver.h"
 
@@ -241,6 +242,16 @@ void PatchLoader::ReplaceMethod(JSThread *thread,
     destMethod->SetConstantPool(thread, srcConstpool);
     destMethod->SetAotCodeBit(false);
     destMethod->SetFpDelta(0);
+    destMethod->SetTieringDecision(TieringDecision::PENDING);
+    destMethod->SetDeoptCount(0);
+    const JSPandaFile *jsPandaFile = ConstantPool::Cast(srcConstpool.GetTaggedObject())->GetJSPandaFile();
+    uint32_t codeSize = MethodLiteral::GetCodeSize(jsPandaFile, srcMethodLiteral->GetMethodId());
+    if (thread->GetEcmaVM()->IsEnableFastJit()) {
+        JSHandle<Method> method(thread, destMethod);
+        destMethod->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, method, codeSize));
+    } else {
+        destMethod->SetHotnessCounter(EcmaInterpreter::GetHotnessCounter(codeSize));
+    }
 }
 
 // Iterator heap to update module in JSFunction.

@@ -198,11 +198,11 @@ public:
         return NewHeader(version, pandafile->GetJSPandaFileDesc());
     }
 
-    std::shared_ptr<JSPandaFile> NewMockJSPandaFile() const
+    std::shared_ptr<JSPandaFile> NewMockJSPandaFile(const char *source = nullptr) const
     {
         Parser parser;
         const char *filename = MOCK_PANDAFILE_NAME.data();
-        const char *data = R"(
+        const char *data = source != nullptr ? source : R"(
             .function any func_main_0(any a0, any a1, any a2) {
                 ldai 1
                 return
@@ -661,6 +661,57 @@ HWTEST_F_L0(ConstPoolSnapshotTest, CacheRealMethodCanBeSerialized)
     // In-process raw copies preserve the literal pointer and call field.
     EXPECT_EQ(deserializedMethod->GetCodeEntryOrLiteral(), reinterpret_cast<uintptr_t>(methodLiteral));
     EXPECT_EQ(deserializedMethod->GetCallField(), methodLiteral->GetCallField());
+}
+
+HWTEST_F_L0(ConstPoolSnapshotTest, DeserializeMethodResetsJitState)
+{
+    ModulesSnapshotHelper::ResetStateForTest();
+    EcmaVM *vm = thread->GetEcmaVM();
+    ObjectFactory *factory = vm->GetFactory();
+    const char *source = R"(
+        .function any func_main_0(any a0, any a1, any a2) {
+            definefunc 0, func_main_0:(any, any, any), 0
+            return
+        }
+    )";
+    const auto serializePf = NewMockJSPandaFile(source);
+    NormalTranslateJSPandaFile(serializePf);
+    const EntityId methodId(MockMainMethodOffset(serializePf));
+    MethodLiteral *literal = serializePf->FindMethodLiteral(methodId.GetOffset());
+    ASSERT_NE(literal, nullptr);
+    JSHandle<ConstantPool> constpool(thread, vm->FindConstpool(serializePf.get(), methodId));
+    int methodIndex = constpool->GetMethodIndexByEntityId(methodId);
+    ASSERT_GE(methodIndex, 0);
+    JSHandle<Method> method = factory->NewSMethod(literal, SHARED_OLD_SPACE, serializePf.get());
+    method->SetConstantPool(thread, constpool);
+    const int32_t initialHotness = method->GetHotnessCounter();
+    method->SetTieringDecision(TieringDecision::ARKSTEED_SUBMITTED);
+    method->SetDeoptCount(Method::MAX_DEOPT_COUNT);
+    constexpr int32_t savedHotness = 1000000000;
+    ASSERT_NE(initialHotness, savedHotness);
+    method->SetHotnessCounter(savedHotness);
+    constpool->SetObjectToCache(thread, static_cast<uint32_t>(methodIndex), method.GetTaggedValue());
+
+    CString path = GetSnapshotPath();
+    CString version = TEST_ROM_VERSION.data();
+    CString fileName = path + GetSnapshotFileName(serializePf.get());
+    auto data = MockConstPoolSnapshot::GetSerializeData(thread, serializePf.get());
+    ASSERT_NE(data, nullptr);
+    ASSERT_TRUE(MockConstPoolSnapshot::WriteDataToFile(data, fileName, NewHeader(version, serializePf.get())));
+
+    // A fresh file registration exercises the same publication path as a new process.
+    const auto deserializePf = NewMockJSPandaFile(source);
+    TranslateMockJSPandaFile(deserializePf);
+    ASSERT_TRUE(ConstPoolSnapshot::DeserializeData(vm, deserializePf.get(), path, version));
+    JSHandle<ConstantPool> restoredPool(thread, vm->FindConstpool(deserializePf.get(), methodId));
+    JSTaggedValue cached = restoredPool->GetObjectFromCache(thread, static_cast<uint32_t>(methodIndex));
+    ASSERT_TRUE(cached.IsMethod());
+    JSHandle<Method> restored(thread, cached);
+    EXPECT_EQ(restored->GetTieringDecision(), TieringDecision::PENDING);
+    EXPECT_EQ(restored->GetDeoptCount(), 0);
+    EXPECT_EQ(restored->GetHotnessCounter(), initialHotness);
+    EXPECT_EQ(restored->GetConstantPool(thread), restoredPool.GetTaggedValue());
+    EXPECT_EQ(restored->GetMethodLiteral(thread), deserializePf->FindMethodLiteral(methodId.GetOffset()));
 }
 
 } // namespace panda::test
