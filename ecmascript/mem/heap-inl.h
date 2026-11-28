@@ -456,7 +456,7 @@ TaggedObject *BaseHeap::AllocateYoungForCMC(JSThread *thread, size_t size) const
         return object;
     }
     return reinterpret_cast<TaggedObject *>(
-        common::HeapAllocator::AllocateInYoungOrHuge(size, common::LanguageType::DYNAMIC));
+        common::HeapAllocator::Allocate(size, common::LanguageType::DYNAMIC));
 }
 
 TaggedObject *BaseHeap::AllocateOldForCMC(JSThread *thread, size_t size) const
@@ -468,7 +468,7 @@ TaggedObject *BaseHeap::AllocateOldForCMC(JSThread *thread, size_t size) const
         return object;
     }
     return reinterpret_cast<TaggedObject *>(
-        common::HeapAllocator::AllocateInOldOrHuge(size, common::LanguageType::DYNAMIC));
+        common::HeapAllocator::AllocateInOld(size, common::LanguageType::DYNAMIC));
 }
 
 bool BaseHeap::CheckCanDistributeTask() const
@@ -711,7 +711,7 @@ TaggedObject *Heap::AllocateNonMovableOrHugeObject(JSHandle<JSHClass> hclass, si
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     TaggedObject *object = nullptr;
     if (UNLIKELY(g_isEnableCMCGC)) {
-        object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmoveOrHuge(
+        object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
             size, common::LanguageType::DYNAMIC));
         object->SetClass(thread_, *hclass);
     } else {
@@ -739,7 +739,7 @@ TaggedObject *SharedHeap::AllocateClassClass(JSThread *thread, size_t size)
     if (UNLIKELY(g_isEnableCMCGC)) {
         // check why shareheap allocate in readonly
         object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmoveOrHuge(size, common::LanguageType::DYNAMIC));
+            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
     } else {
         object = reinterpret_cast<TaggedObject *>(sReadOnlySpace_->Allocate(thread, size));
     }
@@ -834,7 +834,7 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
         // Jit Fort disabled
         ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
         if (UNLIKELY(g_isEnableCMCGC)) {
-            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmoveOrHuge(
+            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
                 size, common::LanguageType::DYNAMIC));
         } else {
             object = (size > g_maxRegularHeapObjectSize) ?
@@ -868,7 +868,7 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
     if (UNLIKELY(g_isEnableCMCGC)) {
         object = (desc->isHugeObj) ?
             reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc)) :
-            reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmoveOrHuge(
+            reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
                 size, common::LanguageType::DYNAMIC));
     } else {
         object = (desc->isHugeObj) ?
@@ -902,7 +902,7 @@ uintptr_t Heap::AllocateSnapshotSpace(size_t size)
 TaggedObject *Heap::AllocateSharedNonMovableSpaceFromTlab(JSThread *thread, size_t size)
 {
     if (UNLIKELY(g_isEnableCMCGC)) {
-        return reinterpret_cast<TaggedObject*>(common::HeapAllocator::AllocateInNonmoveOrHuge(
+        return reinterpret_cast<TaggedObject*>(common::HeapAllocator::AllocateInNonmove(
             size, common::LanguageType::DYNAMIC));
     }
 
@@ -1308,7 +1308,7 @@ TaggedObject *SharedHeap::AllocateNonMovableOrHugeObject(JSThread *thread, JSHan
     TaggedObject *object = nullptr;
     if (UNLIKELY(g_isEnableCMCGC)) {
         object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmoveOrHuge(size, common::LanguageType::DYNAMIC));
+            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
         object->SetClass(thread, *hclass);
     } else {
         object = thread->IsJitThread() ? nullptr :
@@ -1339,7 +1339,7 @@ TaggedObject *SharedHeap::AllocateNonMovableOrHugeObject(JSThread *thread, size_
     TaggedObject *object = nullptr;
     if (UNLIKELY(g_isEnableCMCGC)) {
         object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmoveOrHuge(size, common::LanguageType::DYNAMIC));
+            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
     } else {
         object = thread->IsJitThread() ? nullptr :
             const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedNonMovableSpaceFromTlab(thread, size);

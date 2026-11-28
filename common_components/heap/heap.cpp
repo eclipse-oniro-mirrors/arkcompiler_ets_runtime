@@ -39,7 +39,7 @@ static_assert(Heap::NORMAL_UNIT_SIZE == RegionDesc::UNIT_SIZE);
 static_assert(Heap::NORMAL_UNIT_HEADER_SIZE == RegionDesc::UNIT_HEADER_SIZE);
 static_assert(Heap::NORMAL_UNIT_AVAILABLE_SIZE == RegionDesc::UNIT_AVAILABLE_SIZE);
 
-std::atomic<Barrier*>* Heap::currentBarrierPtr_ = nullptr;
+Barrier** Heap::currentBarrierPtr_ = nullptr;
 Barrier* Heap::stwBarrierPtr_ = nullptr;
 HeapAddress Heap::heapStartAddr_ = 0;
 HeapAddress Heap::heapCurrentEnd_ = 0;
@@ -53,7 +53,7 @@ public:
         remarkBarrier_(collectorProxy_), postMarkingBarrier_(collectorProxy_), preforwardBarrier_(collectorProxy_),
         copyBarrier_(collectorProxy_)
     {
-        currentBarrier_.store(&stwBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &stwBarrier_;
         stwBarrierPtr_ = &stwBarrier_;
         Heap::currentBarrierPtr_ = &currentBarrier_;
         RunType::InitRunTypeMap();
@@ -99,7 +99,6 @@ public:
     void SetGCPhase(const GCPhase phase) override;
     Collector& GetCollector() override;
     Allocator& GetAllocator() override;
-    HeuristicGCPolicy& GetHeuristicGCPolicy() override;
     size_t GetMaxCapacity() const override;
     size_t GetCurrentCapacity() const override;
     size_t GetUsedPageSize() const override;
@@ -118,6 +117,7 @@ public:
     void RegisterAllocBuffer(AllocationBuffer& buffer) override;
     void UnregisterAllocBuffer(AllocationBuffer& buffer) override;
     void StopGCWork() override;
+    HeuristicGCPolicy& GetHeuristicGCPolicy() override;
     void TryHeuristicGC() override;
     void TryIdleGC() override;
     void NotifyNativeAllocation(size_t bytes) override;
@@ -153,7 +153,7 @@ private:
     PostMarkingBarrier postMarkingBarrier_;
     PreforwardBarrier preforwardBarrier_;
     CopyBarrier copyBarrier_;
-    std::atomic<Barrier*> currentBarrier_ = nullptr;
+    Barrier* currentBarrier_ = nullptr;
     HeuristicGCPolicy heuristicGCPolicy_;
     // manage gc roots entry
     StaticRootTable staticRootTable_;
@@ -311,17 +311,17 @@ Allocator& HeapImpl::GetAllocator() { return *theSpace_; }
 void HeapImpl::InstallBarrier(const GCPhase phase)
 {
     if (phase == GCPhase::GC_PHASE_ENUM) {
-        currentBarrier_.store(&enumBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &enumBarrier_;
     } else if (phase == GCPhase::GC_PHASE_MARK) {
-        currentBarrier_.store(&markingBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &markingBarrier_;
     } else if (phase == GCPhase::GC_PHASE_PRECOPY) {
-        currentBarrier_.store(&preforwardBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &preforwardBarrier_;
     } else if (phase == GCPhase::GC_PHASE_COPY || phase == GCPhase::GC_PHASE_FIX) {
-        currentBarrier_.store(&copyBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &copyBarrier_;
     } else if (phase == GCPhase::GC_PHASE_IDLE) {
-        currentBarrier_.store(&idleBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &idleBarrier_;
     } else if (phase == GCPhase::GC_PHASE_POST_MARK) {
-        currentBarrier_.store(&postMarkingBarrier_, std::memory_order_relaxed);
+        currentBarrier_ = &postMarkingBarrier_;
     } else if (phase == GCPhase::GC_PHASE_FINAL_MARK ||
                phase == GCPhase::GC_PHASE_REMARK_SATB) {
         currentBarrier_ = &remarkBarrier_;

@@ -19,7 +19,6 @@
 #include <unordered_map>
 
 #include "common_components/heap/allocator/regional_heap.h"
-#include "common_components/heap/collector/copy_data_manager.h"
 #include "common_components/heap/collector/marking_collector.h"
 #include "base_runtime.h"
 
@@ -82,16 +81,12 @@ public:
 #endif
     }
 
-    void Fini() override
-    {
-        HeapBitmapManager::GetHeapBitmapManager().DestroyHeapBitmap();
-    }
-
     bool ShouldIgnoreRequest(GCRequest& request) override;
     bool MarkObject(BaseObject* obj) const override;
 
     MarkingRefFieldVisitor CreateMarkingObjectRefFieldsVisitor(ParallelLocalMarkStack &workStack,
                                                                WeakStack &weakStack) override;
+    void MarkingObjectRefFields(BaseObject *obj, MarkingRefFieldVisitor *data) override;
 #ifdef PANDA_JS_ETS_HYBRID_MODE
     void MarkingXRef(RefField<> &ref, ParallelLocalMarkStack &workStack) const;
     void MarkingObjectXRef(BaseObject *obj, ParallelLocalMarkStack &workStack) override;

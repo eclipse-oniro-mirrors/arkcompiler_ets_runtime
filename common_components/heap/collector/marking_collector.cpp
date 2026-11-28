@@ -22,6 +22,7 @@
 #include "common_components/heap/allocator/alloc_buffer.h"
 #include "common_components/heap/collector/heuristic_gc_policy.h"
 #include "base/runtime_param.h"
+#include "profiler/heap_profiler_listener.h"
 #include "common_components/heap/collector/utils.h"
 
 namespace common {
@@ -92,27 +93,22 @@ static void ClearWeakRef([[maybe_unused]] WeakStack::value_type *begin, [[maybe_
         RefField<> &field = reinterpret_cast<RefField<>&>(*fieldPointer);
         RefField<> oldField(field);
 
-        if (!Heap::IsTaggedObject(oldField.GetFieldValue())) {
-            continue;
-        }
         BaseObject* targetObj = oldField.GetTargetObject();
-        DCHECK_CC(Heap::IsHeapAddress(targetObj));
 
-        auto targetRegion = RegionDesc::GetAliveRegionDescAt(reinterpret_cast<MAddress>(targetObj));
-        if (targetRegion->IsMarkedObject(targetObj) || targetRegion->IsNewObjectSinceMarking(targetObj)) {
+        if (!Heap::IsHeapAddress(targetObj) || RegionalHeap::IsMarkedObject(targetObj) ||
+            targetRegion->IsNewObjectSinceMarking(targetObj)) {
             continue;
         }
 
         BaseObject* obj = reinterpret_cast<BaseObject*>(reinterpret_cast<uintptr_t>(&field) - offset);
-        if (RegionDesc::GetAliveRegionType(reinterpret_cast<MAddress>(obj)) == RegionDesc::RegionType::FROM_REGION) {
-            BaseObject* toObj = obj->GetForwardingPointer();
-
-            // Make sure even the object that contains the weak reference is trimed before forwarding, the weak ref
-            // field is still within the object
-            if (toObj != nullptr && offset < obj->GetSizeForwarded()) {
-                RefField<>& toField = *reinterpret_cast<RefField<>*>(reinterpret_cast<uintptr_t>(toObj) + offset);
-                toField.ClearRef(oldField.GetFieldValue());
-            }
+        auto regionType = RegionDesc::InlinedRegionMetaData::GetInlinedRegionMetaData(reinterpret_cast<uintptr_t>(obj))
+                              ->GetRegionType();
+        // the object might be trimed then forwarded, we need to make sure toField still points to the current object
+        if (regionType == RegionDesc::RegionType::FROM_REGION && obj->IsForwarded() &&
+            obj->GetSizeForwarded() > offset) {
+            BaseObject *toObj = obj->GetForwardingPointer();
+            RefField<> &toField = *reinterpret_cast<RefField<>*>(reinterpret_cast<uintptr_t>(toObj) + offset);
+            toField.ClearRef(oldField.GetFieldValue());
         }
         field.ClearRef(oldField.GetFieldValue());
     }
@@ -156,11 +152,9 @@ void MarkingCollector::ProcessMarkStack([[maybe_unused]] uint32_t threadIndex,
         BaseObject *object;
         while (markStack.Pop(&object)) {
             ++nNewlyMarked;
-            auto region = RegionDesc::GetAliveRegionDescAt(
-                static_cast<MAddress>(reinterpret_cast<uintptr_t>(object)));
-            visitor.SetMarkingRefFieldArgs(object);
-            auto objSize = object->ForEachRefFieldAndGetSize(visitor.GetRefFieldVisitor());
-            region->AddLiveByteCount(objSize);
+            auto region = RegionDesc::GetAliveRegionDescAt(static_cast<MAddress>(reinterpret_cast<uintptr_t>(object)));
+            region->AddLiveByteCount(object->GetSize());
+            MarkingObjectRefFields(object, &visitor);
 #ifdef PANDA_JS_ETS_HYBRID_MODE
             if constexpr (ProcessXRef) {
                 MarkingObjectXRef(object, markStack);
@@ -185,24 +179,7 @@ void MarkingCollector::ProcessMarkStack([[maybe_unused]] uint32_t threadIndex,
 void MarkingCollector::MergeWeakStack(WeakStack &weakStack)
 {
     std::lock_guard<std::mutex> lock(weakStackLock_);
-
-    // Preprocess the weak stack to minimize work during STW remark.
-    for (const auto &pair : weakStack) {
-        RefField<> oldField(*pair.first);
-
-        if (!Heap::IsTaggedObject(oldField.GetFieldValue())) {
-            continue;
-        }
-        auto obj = oldField.GetTargetObject();
-        DCHECK_CC(Heap::IsHeapAddress(obj));
-
-        auto region = RegionDesc::GetAliveRegionDescAt(reinterpret_cast<MAddress>(obj));
-        if (region->IsNewObjectSinceMarking(obj) || region->IsMarkedObject(obj)) {
-            continue;
-        }
-
-        globalWeakStack_.push_back(pair);
-    }
+    globalWeakStack_.insert(globalWeakStack_.end(), weakStack.begin(), weakStack.end());
 }
 
 void MarkingCollector::EnumConcurrencyModelRoots(RootSet& rootSet) const
@@ -255,13 +232,15 @@ void MarkingCollector::TracingImpl([[maybe_unused]] GlobalMarkStack &globalMarkS
         for (uint32_t i = 0; i < parallelCount; ++i) {
 #ifdef PANDA_JS_ETS_HYBRID_MODE
             if (gcReason_ == GCReason::GC_REASON_XREF) {
-                threadPool->PostTask(std::make_unique<ConcurrentMarkingTask<true>>(0, *this, monitor, globalMarkStack));
+                threadPool->PostTask(
+                    std::make_unique<ConcurrentMarkingTask<true>>(0, *this, monitor, globalMarkStack));
             } else {
-                threadPool->PostTask(std::make_unique<ConcurrentMarkingTask<false>>(0, *this, monitor,
-                    globalMarkStack));
+                threadPool->PostTask(
+                    std::make_unique<ConcurrentMarkingTask<false>>(0, *this, monitor, globalMarkStack));
             }
 #else
-            threadPool->PostTask(std::make_unique<ConcurrentMarkingTask<false>>(0, *this, monitor, globalMarkStack));
+            threadPool->PostTask(
+                std::make_unique<ConcurrentMarkingTask<false>>(0, *this, monitor, globalMarkStack));
 #endif
         }
         ParallelLocalMarkStack markStack(&globalMarkStack, &monitor);
@@ -289,13 +268,13 @@ void MarkingCollector::TracingImpl([[maybe_unused]] GlobalMarkStack &globalMarkS
         ParallelMarkingMonitor dummyMonitor(0, 0);
         ParallelLocalMarkStack markStack(&globalMarkStack, &dummyMonitor);
 #ifdef PANDA_JS_ETS_HYBRID_MODE
-            if (gcReason_ == GCReason::GC_REASON_XREF) {
-                ProcessMarkStack<true>(0, markStack);
-            } else {
-                ProcessMarkStack<false>(0, markStack);
-            }
-#else
+        if (gcReason_ == GCReason::GC_REASON_XREF) {
+            ProcessMarkStack<true>(0, markStack);
+        } else {
             ProcessMarkStack<false>(0, markStack);
+        }
+#else
+        ProcessMarkStack<false>(0, markStack);
 #endif
     }
 #endif
@@ -550,7 +529,6 @@ void MarkingCollector::PreGarbageCollection(bool isConcurrent)
     gcStats.isConcurrentMark = isConcurrent;
     gcStats.collectedBytes = 0;
     gcStats.smallGarbageSize = 0;
-    gcStats.nonMovableGarbageSize = 0;
     gcStats.largeGarbageSize = 0;
     gcStats.gcStartTime = TimeUtil::NanoSeconds();
     gcStats.totalSTWTime = 0;
@@ -683,6 +661,7 @@ void MarkingCollector::ReclaimGarbageMemory(GCReason reason)
 
 void MarkingCollector::RunGarbageCollection(uint64_t gcIndex, GCReason reason, GCType gcType)
 {
+    isHeapProfiler_ = HeapProfilerListener::GetInstance().HasMoveEventCb();
     gcReason_ = reason;
     gcType_ = gcType;
     auto gcReasonName = std::string(g_gcRequests[gcReason_].name);

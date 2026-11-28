@@ -64,37 +64,32 @@ bool ArkCollector::TryUpdateRefFieldImpl([[maybe_unused]] BaseObject *obj, [[may
 #ifndef CMC_LCOV_EXCL
     RefField<> oldRef(field);
     fromObj = oldRef.GetTargetObject();
-    if (IsFromObject(fromObj)) { //LCOV_EXCL_BR_LINE
-        if (copy) { //LCOV_EXCL_BR_LINE
+    if (IsFromObject(fromObj)) {
+        if (copy) {
             toObj = const_cast<ArkCollector*>(this)->TryForwardObject(fromObj);
-            if (toObj != nullptr) { //LCOV_EXCL_BR_LINE
-                HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(fromObj),
-                                                                reinterpret_cast<uintptr_t>(toObj),
-                                                                toObj->GetSize());
-            }
-        } else { //LCOV_EXCL_BR_LINE
+        } else {
             toObj = FindToVersion(fromObj);
         }
-        if (toObj == nullptr) { //LCOV_EXCL_BR_LINE
+        if (toObj == nullptr) {
             return false;
         }
         RefField<> tmpField(toObj, oldRef.IsWeak());
-        if (field.CompareExchange(oldRef.GetFieldValue(), tmpField.GetFieldValue())) { //LCOV_EXCL_BR_LINE
-            if (obj != nullptr) { //LCOV_EXCL_BR_LINE
+        if (field.CompareExchange(oldRef.GetFieldValue(), tmpField.GetFieldValue())) {
+            if (obj != nullptr) {
                 DLOG(TRACE, "update obj %p<%p>(%zu)+%zu ref-field@%p: %#zx -> %#zx", obj, obj->GetTypeInfo(),
                     obj->GetSize(), BaseObject::FieldOffset(obj, &field), &field, oldRef.GetFieldValue(),
                     tmpField.GetFieldValue());
-            } else { //LCOV_EXCL_BR_LINE
+            } else {
                 DLOG(TRACE, "update ref@%p: 0x%zx -> %p", &field, oldRef.GetFieldValue(), toObj);
             }
             return true;
-        } else { //LCOV_EXCL_BR_LINE
-            if (obj != nullptr) { //LCOV_EXCL_BR_LINE
+        } else {
+            if (obj != nullptr) {
                 DLOG(TRACE,
                     "update obj %p<%p>(%zu)+%zu but cas failed ref-field@%p: %#zx(%#zx) -> %#zx but cas failed ",
                      obj, obj->GetTypeInfo(), obj->GetSize(), BaseObject::FieldOffset(obj, &field), &field,
                      oldRef.GetFieldValue(), field.GetFieldValue(), tmpField.GetFieldValue());
-            } else { //LCOV_EXCL_BR_LINE
+            } else {
                 DLOG(TRACE, "update but cas failed ref@%p: 0x%zx(%zx) -> %p", &field, oldRef.GetFieldValue(),
                      field.GetFieldValue(), toObj);
             }
@@ -122,27 +117,6 @@ bool ArkCollector::TryForwardRefField(BaseObject* obj, RefField<>& field, BaseOb
 bool ArkCollector::TryUntagRefField([[maybe_unused]] BaseObject *obj, [[maybe_unused]] RefField<> &field,
                                     [[maybe_unused]] BaseObject *&target) const
 {
-#ifndef CMC_LCOV_EXCL
-    for (;;) { //LCOV_EXCL_BR_LINE
-        RefField<> oldRef(field);
-        if (oldRef.IsTagged()) { //LCOV_EXCL_BR_LINE
-            target = oldRef.GetTargetObject();
-            RefField<> newRef(target);
-            if (field.CompareExchange(oldRef.GetFieldValue(), newRef.GetFieldValue())) { //LCOV_EXCL_BR_LINE
-                if (obj != nullptr) { //LCOV_EXCL_BR_LINE
-                    DLOG(FIX, "untag obj %p<%p>(%zu) ref-field@%p: %#zx -> %#zx", obj, obj->GetTypeInfo(),
-                         obj->GetSize(), &field, oldRef.GetFieldValue(), newRef.GetFieldValue());
-                } else { //LCOV_EXCL_BR_LINE
-                    DLOG(FIX, "untag ref@%p: %#zx -> %#zx", &field, oldRef.GetFieldValue(), newRef.GetFieldValue());
-                }
-
-                return true;
-            }
-        } else { //LCOV_EXCL_BR_LINE
-            return false;
-        }
-    }
-#endif
     return false;
 }
 
@@ -217,6 +191,16 @@ MarkingCollector::MarkingRefFieldVisitor ArkCollector::CreateMarkingObjectRefFie
     }
 #endif
     return visitor;
+}
+
+void ArkCollector::MarkingObjectRefFields(BaseObject *obj, MarkingRefFieldVisitor *data)
+{
+    data->SetMarkingRefFieldArgs(obj);
+#ifdef PANDA_JS_ETS_HYBRID_MODE
+    obj->ForEachRefFieldSkipReferent(data->GetRefFieldVisitor());
+#else
+    obj->ForEachRefField(data->GetRefFieldVisitor());
+#endif
 }
 
 #ifdef PANDA_JS_ETS_HYBRID_MODE
@@ -310,9 +294,6 @@ BaseObject* ArkCollector::ForwardUpdateRawRef(ObjectRef& root)
     if (IsFromObject(oldObj)) {
         BaseObject* toVersion = TryForwardObject(oldObj);
         CHECK_CC(toVersion != nullptr);
-        HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(oldObj),
-                                                        reinterpret_cast<uintptr_t>(toVersion),
-                                                        toVersion->GetSize());
         RefField<> newField(toVersion);
         // CAS failure means some mutator or gc thread writes a new ref (must be a to-object), no need to retry.
         if (refField.CompareExchange(oldField.GetFieldValue(), newField.GetFieldValue())) {
@@ -341,13 +322,9 @@ public:
                 ->GetRegionType();
         if (regionType == RegionDesc::RegionType::FROM_REGION) {
             BaseObject* toVersion = collector_->TryForwardObject(oldObj);
-            if (toVersion == nullptr) { //LCOV_EXCL_BR_LINE
-                Heap::throwOOM();
+            if (toVersion == nullptr) {
                 return;
             }
-            HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(oldObj),
-                                                            reinterpret_cast<uintptr_t>(toVersion),
-                                                            toVersion->GetSize());
             RefField<> newField(toVersion);
             // CAS failure means some mutator or gc thread writes a new ref (must be a to-object), no need to retry.
             if (refField.CompareExchange(oldField.GetFieldValue(), newField.GetFieldValue())) {
@@ -482,10 +459,10 @@ void ArkCollector::PreforwardConcurrentRoots()
         DLOG(FIX, "visit raw-ref @%p: %p", &refField, oldObj);
         if (IsFromObject(oldObj)) {
             BaseObject *toVersion = TryForwardObject(oldObj);
-            ASSERT_LOGF(toVersion != nullptr, "TryForwardObject failed");
-            HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(oldObj),
-                                                            reinterpret_cast<uintptr_t>(toVersion),
-                                                            toVersion->GetSize());
+            if (toVersion == nullptr) {
+                Heap::throwOOM();
+                return;
+            }
             RefField<> newField(toVersion);
             // CAS failure means some mutator or gc thread writes a new ref (must be a to-object), no need to retry.
             if (refField.CompareExchange(oldField.GetFieldValue(), newField.GetFieldValue())) {
@@ -630,9 +607,6 @@ WeakRefFieldVisitor ArkCollector::GetWeakRefFieldVisitor()
         if (IsFromObject(oldObj)) {
             BaseObject *toVersion = TryForwardObject(oldObj);
             CHECK_CC(toVersion != nullptr);
-            HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(oldObj),
-                                                            reinterpret_cast<uintptr_t>(toVersion),
-                                                            toVersion->GetSize());
             RefField<> newField(toVersion);
             // CAS failure means some mutator or gc thread writes a new ref (must be
             // a to-object), no need to retry.
@@ -654,9 +628,6 @@ RefFieldVisitor ArkCollector::GetPrefowardRefFieldVisitor()
         if (IsFromObject(oldObj)) {
             BaseObject *toVersion = TryForwardObject(oldObj);
             CHECK_CC(toVersion != nullptr);
-            HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(oldObj),
-                                                            reinterpret_cast<uintptr_t>(toVersion),
-                                                            toVersion->GetSize());
             RefField<> newField(toVersion);
             // CAS failure means some mutator or gc thread writes a new ref (must be
             // a to-object), no need to retry.
@@ -1071,17 +1042,17 @@ void ArkCollector::ProcessFinalizers()
 BaseObject* ArkCollector::ForwardObject(BaseObject* obj)
 {
     BaseObject* to = TryForwardObject(obj);
-    if (to != nullptr) {
-        HeapProfilerListener::GetInstance().OnMoveEvent(reinterpret_cast<uintptr_t>(obj),
-                                                        reinterpret_cast<uintptr_t>(to),
-                                                        to->GetSize());
-    }
     return (to != nullptr) ? to : obj;
 }
 
 BaseObject* ArkCollector::TryForwardObject(BaseObject* obj)
 {
     return CopyObjectImpl(obj);
+    BaseObject *to = CopyObjectImpl(obj);
+    if (UNLIKELY(isHeapProfiler_)) {
+        HeapProfilerListener::GetInstance().OnMoveEvent(obj, to);
+    }
+    return to;
 }
 
 // ConcurrentGC

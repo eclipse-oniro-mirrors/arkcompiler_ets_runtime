@@ -112,7 +112,7 @@ void MarkingBarrier::WriteStaticRef(RefField<false>& field, BaseObject* ref) con
 void MarkingBarrier::WriteStruct(BaseObject* obj, HeapAddress dst, size_t dstLen, HeapAddress src, size_t srcLen) const
 {
     CHECK_CC(obj != nullptr);
-    if (obj != nullptr) { //LCOV_EXCL_BR_LINE
+    if (obj != nullptr) {
         ASSERT_LOGF(dst > reinterpret_cast<HeapAddress>(obj), "WriteStruct struct addr is less than obj!");
         Mutator* mutator = Mutator::GetMutator();
         if (mutator != nullptr) {

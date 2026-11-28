@@ -379,10 +379,10 @@ public:
         RECENT_FULL_REGION,
         FROM_REGION,
         EXEMPTED_FROM_REGION,
+        THREAD_LOCAL_OLD_REGION,
         LONE_FROM_REGION,
         TO_REGION,
         OLD_REGION,
-        THREAD_LOCAL_OLD_REGION,
 
         // non movable object will not be forwarded by concurrent copying gc.
         RECENT_POLYSIZE_NONMOVABLE_REGION,
@@ -413,15 +413,17 @@ public:
         return static_cast<uint8_t>(type) >= static_cast<uint8_t>(RegionType::ALIVE_REGION_FIRST);
     }
 
+    bool IsInYoungSpaceForWB() const
+    {
+        RegionType type = GetRegionType();
+        return type == RegionType::THREAD_LOCAL_REGION ||
+                type == RegionType::RECENT_FULL_REGION ||
+                type == RegionType::FROM_REGION;
+    }
+
     static bool IsInRecentSpace(RegionType type)
     {
         return type == RegionType::THREAD_LOCAL_REGION || type == RegionType::RECENT_FULL_REGION;
-    }
-
-    static bool IsInYoungSpaceForWB(RegionType type)
-    {
-        return type == RegionType::THREAD_LOCAL_REGION || type == RegionType::RECENT_FULL_REGION ||
-            type == RegionType::FROM_REGION;
     }
 
     static bool IsInYoungSpace(RegionType type)
@@ -452,10 +454,16 @@ public:
         UnitInfo::heapStartAddress = heapAddress;
     }
 
+    static uintptr_t GetHeapStartAddress()
+    {
+        return UnitInfo::heapStartAddress;
+    }
+
     static RegionDesc* GetRegionDesc(uint32_t idx)
     {
         UnitInfo* unit = RegionDesc::UnitInfo::GetUnitInfo(idx);
-        DCHECK_CC((reinterpret_cast<uintptr_t>(unit) % 8) == 0);  // 8: Align with 8
+        // 8: Verify 8-byte alignment
+        DCHECK_CC((reinterpret_cast<uintptr_t>(unit) % 8) == 0);
         DCHECK_CC(static_cast<UnitRole>(unit->GetMetadata().unitRole) != UnitRole::SUBORDINATE_UNIT);
         return reinterpret_cast<RegionDesc*>(unit);
     }
@@ -466,7 +474,8 @@ public:
         UnitInfo* unit = reinterpret_cast<UnitInfo*>(UnitInfo::heapStartAddress -
                                                      (((allocAddr - UnitInfo::heapStartAddress) / UNIT_SIZE) + 1) *
                                                          sizeof(RegionDesc));
-        DCHECK_CC((reinterpret_cast<uintptr_t>(unit) % 8) == 0);  // 8: Align with 8
+        // 8: Verify 8-byte alignment
+        DCHECK_CC((reinterpret_cast<uintptr_t>(unit) % 8) == 0);
         DCHECK_CC(static_cast<UnitRole>(unit->GetMetadata().unitRole) != UnitRole::SUBORDINATE_UNIT);
         return reinterpret_cast<RegionDesc*>(unit);
     }
@@ -488,6 +497,7 @@ public:
     static void InitFreeRegion(size_t unitIdx, size_t nUnit)
     {
         RegionDesc* region = reinterpret_cast<RegionDesc*>(RegionDesc::UnitInfo::GetUnitInfo(unitIdx));
+        region->metadata.regionRSet = nullptr;
         region->InitRegionDesc(nUnit, UnitRole::FREE_UNITS);
     }
 
@@ -836,7 +846,7 @@ public:
         return (GetRegionType()  == RegionType::MONOSIZE_NONMOVABLE_REGION) ||
             (GetRegionType()  == RegionType::FULL_MONOSIZE_NONMOVABLE_REGION);
     }
-    
+
     bool IsThreadLocalRegion() const
     {
         return GetRegionType() == RegionType::THREAD_LOCAL_REGION ||
@@ -1167,7 +1177,8 @@ private:
         static size_t GetUnitIdx(const UnitInfo* unit)
         {
             uintptr_t ptr = reinterpret_cast<uintptr_t>(unit);
-            DCHECK_CC(unitInfoStart <= ptr && ptr < heapStartAddress);
+            DCHECK_CC(unitInfoStart <= ptr);
+            DCHECK_CC(ptr < heapStartAddress);
             return ((heapStartAddress - ptr) / sizeof(UnitInfo)) - 1;
         }
 
@@ -1296,11 +1307,13 @@ public:
             RegionType type = GetRegionType();
             return type == RegionType::FROM_REGION;
         }
-
+ 
         bool IsInYoungSpaceForWB() const
         {
             RegionType type = GetRegionType();
-            return RegionDesc::IsInYoungSpaceForWB(type);
+            return type == RegionType::THREAD_LOCAL_REGION ||
+                    type == RegionType::RECENT_FULL_REGION ||
+                    type == RegionType::FROM_REGION;
         }
 
         inline HeapAddress GetRegionStart() const;
@@ -1362,9 +1375,9 @@ private:
         SetResurrectedRegionFlag(0);
         __atomic_store_n(&metadata.rawPointerObjectCount, 0, __ATOMIC_SEQ_CST);
 #ifdef USE_HWASAN
-        ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<const volatile void *>(metadata.regionBase),
+        ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<const volatile void *>(metadata.allocPtr),
             nUnit * RegionDesc::UNIT_SIZE);
-        uintptr_t pAddr = metadata.regionBase;
+        uintptr_t pAddr = metadata.allocPtr;
         uintptr_t pSize = nUnit * RegionDesc::UNIT_SIZE;
         LOG_COMMON(DEBUG) << std::hex << "set [" << pAddr <<
             std::hex << ", " << (pAddr + pSize) << ") unpoisoned\n";
@@ -1410,6 +1423,10 @@ private:
     UnitMetadata metadata;
 public:
     friend constexpr size_t GetMetaDataInRegionOffset();
+    static constexpr size_t METADATA_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitInfo, metadata_);
+    static constexpr size_t UNIT_BITS_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitMetadata, unitBits);
+    static constexpr size_t REGION_BITS_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitMetadata, regionBits);
+    static constexpr size_t REGION_DESC_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionDesc_);
     static constexpr size_t REGION_RSET_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionRSet_);
     static constexpr size_t REGION_TYPE_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionType_);
 };
@@ -1419,6 +1436,11 @@ HeapAddress RegionDesc::InlinedRegionMetaData::GetRegionStart() const
     HeapAddress addr = static_cast<HeapAddress>(reinterpret_cast<uintptr_t>(this) + RegionDesc::UNIT_HEADER_SIZE);
     DCHECK_CC(addr == regionDesc_->GetRegionStart());
     return addr;
+}
+
+constexpr size_t GetMetaDataInRegionOffset()
+{
+    return MEMBER_OFFSET(RegionDesc, metadata);
 }
 } // namespace common
 

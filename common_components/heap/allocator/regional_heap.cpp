@@ -119,7 +119,7 @@ bool RegionalHeap::ShouldRetryAllocation([[maybe_unused]] size_t& tryTimes) cons
             tryTimes--;
         }
         return true;
-    } else { //LCOV_EXCL_BR_LINE
+    } else {
         Heap::throwOOM();
         return false;
     }
@@ -191,7 +191,7 @@ HeapAddress RegionalHeap::AllocateNoGC(size_t size, AllocType allocType)
     } else if (LIKELY_CC(allocType == AllocType::MOVEABLE_OBJECT || allocType == AllocType::MOVEABLE_OLD_OBJECT)) {
         AllocationBuffer* allocBuffer = AllocationBuffer::GetOrCreateAllocBuffer();
         internalAddr = allocBuffer->Allocate(allocSize, allocType);
-    } else { //LCOV_EXCL_BR_LINE
+    } else {
         // Unreachable for serialization
         UNREACHABLE_CC();
     }
@@ -389,7 +389,7 @@ HeapAddress AllocationBuffer::Allocate(size_t totalSize, AllocType allocType)
 }
 
 // try an allocation but do not handle failure
-HeapAddress AllocationBuffer::AllocateImpl(size_t totalSize, AllocType allocType)
+HeapAddress AllocationBuffer::AllocateImpl(size_t totalSize, AllocType allocType, bool isCopy)
 {
     RegionalHeap& heapSpace = reinterpret_cast<RegionalHeap&>(Heap::GetHeap().GetAllocator());
 
@@ -420,7 +420,7 @@ HeapAddress AllocationBuffer::AllocateImpl(size_t totalSize, AllocType allocType
     UNREACHABLE();
 }
 
-HeapAddress AllocationBuffer::AllocateRawPointerObject([[maybe_unused]] size_t totalSize)
+HeapAddress AllocationBuffer::AllocateRawPointerObject([[maybe_unused]] size_t totalSize, bool isCopy)
 {
 #ifndef CMC_LCOV_EXCL
     RegionDesc* region = tlRawPointerRegions_.GetHeadRegion();
@@ -434,7 +434,7 @@ HeapAddress AllocationBuffer::AllocateRawPointerObject([[maybe_unused]] size_t t
     size_t needRegionNum = totalSize / RegionDesc::UNIT_SIZE + 1;
     // region should have at least 2 unit
     needRegionNum = (needRegionNum == 1) ? 2 : needRegionNum;
-    region = manager.TakeRegion(needRegionNum, RegionDesc::UnitRole::SMALL_SIZED_UNITS);
+    region = manager.TakeRegion(needRegionNum, RegionDesc::UnitRole::SMALL_SIZED_UNITS, isCopy);
     if (region == nullptr) {
         return 0;
     }

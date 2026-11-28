@@ -1373,7 +1373,7 @@ void SnapshotProcessor::DeserializeSpaceObject(uintptr_t beginAddr, Space* space
 
         if (space->GetSpaceType() != MemSpaceType::SNAPSHOT_SPACE) {
             auto sparseSpace = reinterpret_cast<SparseSpace *>(space);
-            sparseSpace->FreeLiveRange(region, region->GetHighWaterMark(), region->GetEnd(), true);
+            sparseSpace->FreeLiveRange<false>(region, region->GetHighWaterMark(), region->GetEnd(), true);
             sparseSpace->IncreaseLiveObjectSize(liveObjectSize);
             sparseSpace->IncreaseAllocatedSize(liveObjectSize);
             sparseSpace->AddRegion(region);
@@ -1868,7 +1868,6 @@ void SnapshotProcessor::DeserializeTaggedField(uint64_t *value, TaggedObject *ro
         *value = encodeBit.GetValue();
     }
 }
-
 void SnapshotProcessor::DeserializeCompressedTaggedField(CompressedJSTaggedType *value, TaggedObject *root)
 {
     CompressedEncodeBit encodeBit(*value);

@@ -39,8 +39,8 @@
  *
  * RB DFX:
  * Force to use STW GC. Force to use read barrier out of GC.
- * After GC is finished, set the lowerst bit(WEAK_TAG) of RefField which is not root or doesn't
- * point to non-movable objects.
+ * After GC is finished, set the lowerst bit(WEAK_TAG) of RefField that is not root or doesn't
+ * points to non-movable objects.
  * The read barrier is responsible to remove the WEAK_TAG for properly deferencing the object.
  * Disabled by defualt. Controlled by gn-option `ets_runtime_enable_rb_dfx`.
  *
@@ -50,7 +50,6 @@
  * openharmony:
  * ./build_system.sh --gn-args="ets_runtime_enable_heap_verify=true ets_runtime_enable_rb_dfx=true" ...
  */
-
 namespace common {
 void VisitRoots(const RefFieldVisitor& visitorFunc);
 void VisitWeakRoots(const WeakRefFieldVisitor& visitorFunc);
@@ -77,9 +76,10 @@ std::string HexDump(const void* address, size_t length)
         size_t bytesToRead = std::min(wordSize, length - i);
         auto ret = memcpy_s(&word, sizeof(uint64_t), ptr + i, bytesToRead);
         if (ret != EOK) {
-            LOG_COMMON(FATAL) << "memcpy_s failed: ret = " << ret;
+            LOG_COMMON(ERROR) << "memcpy_s failed: ret = " << ret;
             break;
         }
+
         oss << "0x" << std::setw(wordSize * hexDigitsPerByte) << word << std::endl;
     }
 
@@ -120,7 +120,7 @@ std::string GetObjectInfo(const BaseObject* obj)
 std::string GetRefInfo(const RefField<>& ref)
 {
     std::ostringstream s;
-    s << std::hex << std::endl << ">>> Ref value: 0x" << ref.GetFieldValue();
+    s << std::hex << std::endl << ">>> Ref value: 0x" << ref.GetFieldValue() << "]";
     if (Heap::IsTaggedObject(ref.GetFieldValue())) {
         s << GetObjectInfo(ref.GetTargetObject()) << std::endl;
     } else {

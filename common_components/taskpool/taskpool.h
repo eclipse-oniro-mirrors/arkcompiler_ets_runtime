@@ -67,7 +67,7 @@ public:
         return runner_->GetTotalThreadNum();
     }
 
-    bool IsInThreadPool(std::thread::id id) const
+    bool PUBLIC_API IsInThreadPool(std::thread::id id) const
     {
         return runner_->IsInThreadPool(id);
     }

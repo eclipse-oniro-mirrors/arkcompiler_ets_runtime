@@ -87,7 +87,7 @@ public:
 
 private:
     // supported collector set
-    ArkCollector* currentCollector_ = nullptr;
+    MarkingCollector* currentCollector_ = nullptr;
     ArkCollector arkCollector_;
 };
 } // namespace common

@@ -133,19 +133,16 @@ void SharedGCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot, Region 
         ASSERT(!value.IsWeakForHeapObject());
         TaggedObject *object = value.GetTaggedObject();
         MarkAndPush(object, objectRegion);
-        if (objectRegion->InSharedOldSpace() && (rootRegion != objectRegion)) {
-            rootRegion->AtomicInsertCrossRegionRSet<refType>(slot.SlotAddress());
-        }
     } else {
         if (!value.IsWeakForHeapObject()) {
             TaggedObject *object = value.GetTaggedObject();
             MarkAndPush(object, objectRegion);
-            if (objectRegion->InSharedOldSpace() && (rootRegion != objectRegion)) {
-                rootRegion->AtomicInsertCrossRegionRSet<refType>(slot.SlotAddress());
-            }
         } else {
             RecordWeakReference(reinterpret_cast<JSTaggedType*>(slot.SlotAddress()));
         }
+    }
+    if (objectRegion->InSCollectSet() && (rootRegion != objectRegion)) {
+        rootRegion->AtomicInsertCrossRegionRSet<refType>(slot.SlotAddress());
     }
 }
 
