@@ -72,11 +72,6 @@ host_unittest_action("Containers_003_Test") {
   sources = [
     # test file
     "containers_buffer_test.cpp",
-    "containers_fastbuffer_test.cpp",
-    "containers_stack_test.cpp",
-    "containers_treemap_test.cpp",
-    "containers_treeset_test.cpp",
-    "containers_vector_test.cpp",
   ]
 
   configs = [ "//arkcompiler/ets_runtime:ecma_test_config" ]
@@ -113,6 +108,71 @@ host_unittest_action("Containers_004_Test") {
   deps += hiviewdfx_deps
 }
 
+host_unittest_action("Containers_005_Test") {
+  module_out_path = module_output_path
+
+  sources = [
+    # test file
+    "containers_treemap_test.cpp",
+    "containers_treeset_test.cpp",
+  ]
+
+  configs = [ "//arkcompiler/ets_runtime:ecma_test_config" ]
+
+  deps = [ "$js_root:libark_jsruntime_test" ]
+
+  # hiviewdfx libraries
+  external_deps = hiviewdfx_ext_deps
+  external_deps += [
+    "icu:shared_icui18n",
+    "icu:shared_icuuc",
+  ]
+  deps += hiviewdfx_deps
+}
+
+host_unittest_action("Containers_006_Test") {
+  module_out_path = module_output_path
+
+  sources = [
+    # test file
+    "containers_fastbuffer_test.cpp",
+  ]
+
+  configs = [ "//arkcompiler/ets_runtime:ecma_test_config" ]
+
+  deps = [ "$js_root:libark_jsruntime_test" ]
+
+  # hiviewdfx libraries
+  external_deps = hiviewdfx_ext_deps
+  external_deps += [
+    "icu:shared_icui18n",
+    "icu:shared_icuuc",
+  ]
+  deps += hiviewdfx_deps
+}
+
+host_unittest_action("Containers_007_Test") {
+  module_out_path = module_output_path
+
+  sources = [
+    # test file
+    "containers_stack_test.cpp",
+    "containers_vector_test.cpp",
+  ]
+
+  configs = [ "//arkcompiler/ets_runtime:ecma_test_config" ]
+
+  deps = [ "$js_root:libark_jsruntime_test" ]
+
+  # hiviewdfx libraries
+  external_deps = hiviewdfx_ext_deps
+  external_deps += [
+    "icu:shared_icui18n",
+    "icu:shared_icuuc",
+  ]
+  deps += hiviewdfx_deps
+}
+
 group("unittest") {
   testonly = true
 
@@ -122,6 +182,9 @@ group("unittest") {
     ":Containers_002_Test",
     ":Containers_003_Test",
     ":Containers_004_Test",
+    ":Containers_005_Test",
+    ":Containers_006_Test",
+    ":Containers_007_Test",
   ]
 }
 
@@ -133,6 +196,9 @@ group("host_unittest") {
     ":Containers_001_TestAction",
     ":Containers_002_TestAction",
     ":Containers_003_TestAction",
+    ":Containers_005_TestAction",
+    ":Containers_006_TestAction",
+    ":Containers_007_TestAction",
   ]
 
   if (is_mac) {
@@ -140,6 +206,9 @@ group("host_unittest") {
       ":Containers_001_TestAction",
       ":Containers_002_TestAction",
       ":Containers_003_TestAction",
+      ":Containers_005_TestAction",
+      ":Containers_006_TestAction",
+      ":Containers_007_TestAction",
     ]
   }
 }
