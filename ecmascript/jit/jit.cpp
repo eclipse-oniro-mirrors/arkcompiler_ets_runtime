@@ -25,7 +25,45 @@
 #include "ecmascript/platform/os.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
 
+#if defined(ETS_RUNTIME_ENABLE_JIT_RUNTIME) && defined(JIT_ENABLE_CODE_SIGN)
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "accesstoken_kit.h"
+#include "token_setproc.h"
+#endif
+
 namespace panda::ecmascript {
+
+namespace {
+bool HasArkTSJitPermissions()
+{
+#if defined(ETS_RUNTIME_ENABLE_JIT_RUNTIME) && defined(JIT_ENABLE_CODE_SIGN)
+    namespace AccessToken = OHOS::Security::AccessToken;
+    const auto tokenId = static_cast<AccessToken::AccessTokenID>(::GetSelfTokenID());
+    if (tokenId == AccessToken::INVALID_TOKENID) {
+        return false;
+    }
+
+    const std::vector<std::string> permissions = {
+        "ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY",
+        "ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY_FOR_ARKTS",
+    };
+    std::vector<int32_t> states;
+    const int ret = AccessToken::AccessTokenKit::VerifyAccessToken(tokenId, permissions, states);
+    if (ret != AccessToken::RET_SUCCESS || states.size() != permissions.size()) {
+        return false;
+    }
+
+    return std::all_of(states.begin(), states.end(), [](int32_t state) {
+        return state == AccessToken::PERMISSION_GRANTED;
+    });
+#else
+    return false;
+#endif
+}
+}  // namespace
 
 Jit *Jit::GetInstance()
 {
@@ -61,7 +99,7 @@ void Jit::SetJitEnablePostFork(EcmaVM *vm, const std::string &bundleName)
 #endif
     JSRuntimeOptions &options = vm->GetJSOptions();
     bool jitEnable = ohos::JitTools::GetJitEscapeDisable() || !AotCrashInfo::IsJitEscape();
-    jitEnable &= ohos::EnableAotJitListHelper::GetInstance()->IsEnableJit(bundleName);
+    jitEnable &= ohos::EnableAotJitListHelper::GetInstance()->IsEnableJit(bundleName) || HasArkTSJitPermissions();
     jitEnable &= !vm->GetJSOptions().GetAOTHasException();
     jitEnable &= ohos::JitTools::IsSupportJitCodeSigner();
     jitEnable &= HasJitFortACL();
