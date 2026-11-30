@@ -49,7 +49,6 @@ bool HeapSnapshotJSONSerializer::SerializeExtraInfo(HeapSnapshot *snapshot, Stre
     LOG_ECMA(INFO) << "HeapSnapshotJSONSerializer::SerializeExtraInfo begin";
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
                       "HeapSnapshotJSONSerializer::SerializeExtraInfo", "");
-    ASSERT(!snapshot->GetNodeAddressIdMap().empty());
     auto writer = new IdMapWriter(stream);
 
     SerializeNodeAddressIdMap(snapshot, writer);
