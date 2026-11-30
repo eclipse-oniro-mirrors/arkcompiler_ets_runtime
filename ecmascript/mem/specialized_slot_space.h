@@ -95,6 +95,11 @@ public:
     uint32_t GetRegionCount() const override;
     void ReclaimRegions(size_t cachedSize = 0) override;
     void ReclaimFromRegions();
+    void DiscardAllocator()
+    {
+        allocator_.Discard();
+        regionChainManager_.DiscardUsableSlotFreeList();
+    }
 
 protected:
     virtual bool CheckExpandBudget(size_t expandSize) = 0;

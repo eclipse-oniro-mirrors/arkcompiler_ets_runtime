@@ -15,11 +15,15 @@
 
 #include "ecmascript/mem/shared_heap/global_parallel_cleaner.h"
 
+#include <algorithm>
+
 #include "common_components/taskpool/taskpool.h"
 #include "ecmascript/free_object.h"
+#include "ecmascript/mem/cms_mem/slot_free_segment.h"
 #include "ecmascript/mem/heap.h"
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/region-inl.h"
+#include "ecmascript/module/js_module_source_text.h"
 #include "ecmascript/runtime.h"
 
 namespace panda::ecmascript {
@@ -44,7 +48,11 @@ void GlobalParallelCleaner::CollectRegions()
     regionIdx_ = 0;
     Runtime::GetInstance()->GCIterateThreadList([&](JSThread *iteratedThread) {
         Heap *heap = iteratedThread->GetEcmaVM()->GetHeap();
+        heap->GetModuleSpace()->DiscardAllocator();
         heap->EnumerateNonNewSpaceRegions([&](Region *region) {
+            if (region->InNativePointerSpace()) {
+                return;
+            }
             oldRegions_.push_back(region);
         });
         SemiSpace *newSpace = heap->GetNewSpace();
@@ -101,21 +109,31 @@ void GlobalParallelCleaner::SequentialCleanRegions()
 void GlobalParallelCleaner::ClearDeadRSetForRegion(Region *region, uintptr_t endAddr)
 {
     uintptr_t freeStart = region->GetBegin();
-    region->IterateAllMarkedBits([&freeStart, region, this](void *mem) {
+    if (region->InModuleSpace()) {
+        uintptr_t allocatableEnd =
+            CMSRegion::GetAllocatableEnd(CMSRegion::FromRegion(region), SourceTextModule::SIZE);
+        endAddr = std::min(endAddr, allocatableEnd);
+    }
+    auto fillDeadRange = [this, region](uintptr_t start, uintptr_t end) {
+        region->ClearLocalToShareRSetInRange(start, end);
+        region->ClearOldToNewRSetInRange(start, end);
+        if (region->InModuleSpace()) {
+            SlotFreeSegment::FillFreeSegment(start, end - start);
+        } else {
+            FreeObject::FillFreeObject(sHeap_, start, end - start);
+        }
+    };
+    region->IterateAllMarkedBits([&freeStart, &fillDeadRange](void *mem) {
         auto header = reinterpret_cast<TaggedObject *>(mem);
         size_t size = header->GetSize();
         uintptr_t freeEnd = ToUintPtr(mem);
         if (freeStart != freeEnd) {
-            region->ClearLocalToShareRSetInRange(freeStart, freeEnd);
-            region->ClearOldToNewRSetInRange(freeStart, freeEnd);
-            FreeObject::FillFreeObject(sHeap_, freeStart, freeEnd - freeStart);
+            fillDeadRange(freeStart, freeEnd);
         }
         freeStart = freeEnd + size;
     });
     if (freeStart < endAddr) {
-        region->ClearLocalToShareRSetInRange(freeStart, endAddr);
-        region->ClearOldToNewRSetInRange(freeStart, endAddr);
-        FreeObject::FillFreeObject(sHeap_, freeStart, endAddr - freeStart);
+        fillDeadRange(freeStart, endAddr);
     }
 }
 

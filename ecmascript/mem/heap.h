@@ -2140,6 +2140,10 @@ public:
                                    size_t asyncBindingSize);
     void DeferCleanCallback();
     void HandleDeferredCleanCallback();
+    bool HasDeferredCleanCallback() const
+    {
+        return deferredCleanCallback_.load(std::memory_order_relaxed);
+    }
 
     size_t GetNativePointerListSize() const
     {

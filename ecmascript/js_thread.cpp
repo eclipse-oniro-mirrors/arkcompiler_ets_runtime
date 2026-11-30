@@ -1175,6 +1175,9 @@ void JSThread::RequestGlobalCCCallback()
 
 bool JSThread::HandleGlobalCCCallbacks()
 {
+    if (!globalCCCallbackPending_.load(std::memory_order_relaxed)) {
+        return false;
+    }
     // Consume before invoking callbacks so reentrant GC can publish another batch.
     if (!globalCCCallbackPending_.exchange(false, std::memory_order_acquire)) {
         return false;
@@ -1345,7 +1348,9 @@ bool JSThread::CheckSafepoint()
     }
 #endif
     auto heap = const_cast<Heap *>(vm_->GetHeap());
-    heap->HandleDeferredCleanCallback();
+    if (heap->HasDeferredCleanCallback()) {
+        heap->HandleDeferredCleanCallback();
+    }
     // Handle exit app senstive scene
     heap->HandleExitHighSensitiveEvent();
     // Callbacks may trigger GC, so report them to let the interpreter reload its accumulator.

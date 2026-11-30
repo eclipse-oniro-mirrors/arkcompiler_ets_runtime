@@ -200,6 +200,14 @@ void CMSRegionChainManager::FinishSweeping()
     sweepState_ = SweepingState::NO_SWEEP;
 }
 
+void CMSRegionChainManager::DiscardUsableSlotFreeList()
+{
+    ASSERT(sweepingRegionList_.empty());
+    ASSERT(sweptSlotFreeList_.empty());
+    ASSERT(sweptFullRegionList_.empty());
+    usableSlotFreeList_.clear();
+}
+
 void CMSRegionChainManager::PrepareCompact(std::vector<Region *> &pendingReclaimFromRegions)
 {
     ASSERT(TryTakeSweepingRegion() == nullptr);

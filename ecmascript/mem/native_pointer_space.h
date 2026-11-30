@@ -36,6 +36,8 @@ struct DeadNativePointer {
 
 class NativePointerSpace final : public SpecializedSlotSpace {
 public:
+    // NativePointer objects contain no tagged references. GlobalGC may skip
+    // their regions; local GC owns callback collection and compaction.
     NativePointerSpace(Heap *heap, size_t initialCapacity, size_t maximumCapacity);
     ~NativePointerSpace() override = default;
 
