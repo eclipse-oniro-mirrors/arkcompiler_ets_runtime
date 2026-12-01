@@ -36,21 +36,21 @@ Address AllocateOldInAllocBuffer(uintptr_t buffer, size_t size)
     return allocBuffer->FastAllocateInTlab<common::AllocBufferType::OLD>(size);
 }
 
-Address HeapAllocator::AllocateInYoungOrHuge(size_t size, LanguageType language)
+Address HeapAllocator::Allocate(size_t size, LanguageType language)
 {
     auto address = HeapManager::Allocate(size);
     BaseObject::Cast(address)->SetLanguageType(language);
     return address;
 }
 
-Address HeapAllocator::AllocateInNonmoveOrHuge(size_t size, LanguageType language)
+Address HeapAllocator::AllocateInNonmove(size_t size, LanguageType language)
 {
     auto address = HeapManager::Allocate(size, AllocType::NONMOVABLE_OBJECT);
     BaseObject::Cast(address)->SetLanguageType(language);
     return address;
 }
 
-Address HeapAllocator::AllocateInOldOrHuge(size_t size, LanguageType language)
+Address HeapAllocator::AllocateInOld(size_t size, LanguageType language)
 {
     auto address = HeapManager::Allocate(size, AllocType::MOVEABLE_OLD_OBJECT);
     BaseObject::Cast(address)->SetLanguageType(language);

@@ -29,7 +29,7 @@ enum class StartupStatus: uint8_t {
     COLD_STARTUP_FINISH,
 };
 
-enum AppSensitiveStatus : uint8_t {
+enum class AppSensitiveStatus : uint8_t {
     NORMAL_SCENE,
     ENTER_HIGH_SENSITIVE,
     EXIT_HIGH_SENSITIVE,

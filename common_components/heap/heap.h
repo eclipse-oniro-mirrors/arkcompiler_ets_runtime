@@ -35,6 +35,7 @@ class AllocationBuffer;
 class FinalizerProcessor;
 class CollectorResources;
 class HeuristicGCPolicy;
+
 using MemoryReduceDegree = common::MemoryReduceDegree;
 using AppSensitiveStatus = common::AppSensitiveStatus;
 using StartupStatus = common::StartupStatus;
@@ -69,10 +70,10 @@ public:
         UNREACHABLE_CC();
     }
     static Heap& GetHeap();
-    static Barrier& GetBarrier() { return *currentBarrierPtr_->load(std::memory_order_relaxed); }
+    static Barrier& GetBarrier() { return **currentBarrierPtr_; }
 
     // concurrent gc uses barrier to access heap.
-    static bool UseBarrier() { return currentBarrierPtr_->load(std::memory_order_relaxed) != stwBarrierPtr_; }
+    static bool UseBarrier() { return *currentBarrierPtr_ != stwBarrierPtr_; }
 
     // should be removed after HeapParam is supported
     virtual void Init(const RuntimeParam& param) = 0;
@@ -205,7 +206,7 @@ public:
     static void OnHeapExtended(HeapAddress newEnd) { heapCurrentEnd_ = newEnd; }
 
     virtual ~Heap() {}
-    static std::atomic<Barrier*>* currentBarrierPtr_; // record ptr for fast access
+    static Barrier** currentBarrierPtr_; // record ptr for fast access
     static Barrier* stwBarrierPtr_;      // record nonGC barrier
     static HeapAddress heapStartAddr_;
     static HeapAddress heapCurrentEnd_;

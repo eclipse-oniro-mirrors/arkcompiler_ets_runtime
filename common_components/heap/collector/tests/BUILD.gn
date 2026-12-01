@@ -183,12 +183,12 @@ group("unittest") {
 
   # deps file
   deps = [
+    ":Task_Queue_Test",
     ":Collector_Test",
     ":Finalizer_Processor_Test",
     ":Heuristic_Gc_Policy_Test",
     ":Collector_Proxy_Test",
     ":Marking_Collector_Test",
-    ":Task_Queue_Test",
     ":Gc_Request_Test",
   ]
 }
@@ -198,13 +198,12 @@ group("host_unittest") {
 
   # deps file
   deps = [
+    ":Task_Queue_TestAction",
     ":Collector_TestAction",
     ":Finalizer_Processor_TestAction",
     ":Heuristic_Gc_Policy_TestAction",
     ":Collector_Proxy_TestAction",
     ":Marking_Collector_TestAction",
-    ":Task_Queue_TestAction",
     ":Gc_Request_TestAction",
   ]
 }
-

@@ -59,7 +59,7 @@ public:
 
     size_t GetAllocatedSize() const
     {
-        return tlOldRegionList_.GetAllocatedSize(false) + recentFullOldRegionList_.GetAllocatedSize() +
+        return tlOldRegionList_.GetAllocatedSize() + recentFullOldRegionList_.GetAllocatedSize() +
                oldRegionList_.GetAllocatedSize();
     }
 
@@ -88,10 +88,10 @@ public:
 
     void ClearAllGCInfo()
     {
-        ClearGCInfo(oldRegionList_);
-        std::lock_guard<std::mutex> lock(lock_);
         ClearGCInfo(tlOldRegionList_);
+        std::lock_guard<std::mutex> lock(lock_);
         ClearGCInfo(recentFullOldRegionList_);
+        ClearGCInfo(oldRegionList_);
     }
 
     void MarkRememberSet(const std::function<void(BaseObject*)>& func)

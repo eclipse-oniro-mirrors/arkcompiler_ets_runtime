@@ -180,7 +180,7 @@ public:
 
     bool ShouldIgnoreRequest(GCRequest& request) override { return request.ShouldBeIgnored(); }
 
-    template<bool ProcessXRef>
+    template <bool ProcessXRef>
     void ProcessMarkStack(uint32_t threadIndex, ParallelLocalMarkStack &workStack);
     void ProcessWeakStack(WeakStack &weakStack);
 
@@ -220,6 +220,7 @@ public:
     };
     virtual MarkingRefFieldVisitor CreateMarkingObjectRefFieldsVisitor(ParallelLocalMarkStack &workStack,
                                                                        WeakStack &weakStack) = 0;
+    virtual void MarkingObjectRefFields(BaseObject *obj, MarkingRefFieldVisitor *data) = 0;
 #ifdef PANDA_JS_ETS_HYBRID_MODE
     virtual void MarkingObjectXRef(BaseObject *obj, ParallelLocalMarkStack &workStack)
     {
@@ -238,13 +239,13 @@ public:
 
     void SetGcStarted(bool val) { collectorResources_.SetGcStarted(val); }
 
+    void RunGarbageCollection(uint64_t, GCReason, GCType) override;
+
     void MarkGCStart() { collectorResources_.MarkGCStart(); }
     void MarkGCFinish(uint64_t gcIndex)
     {
         collectorResources_.MarkGCFinish(gcIndex);
     }
-
-    void RunGarbageCollection(uint64_t, GCReason, GCType) override;
 
     void ReclaimGarbageMemory(GCReason reason);
 
@@ -287,6 +288,9 @@ protected:
     WeakStack globalWeakStack_;
     std::mutex weakStackLock_;
 
+    // uint32 type for performance optimization
+    uint32_t isHeapProfiler_ {0};
+
     uint32_t snapshotFinalizerNum_ = 0;
 
     // reason for current GC.
@@ -319,6 +323,7 @@ protected:
     virtual void ProcessStringTable() {}
 
     virtual void ProcessFinalizers() {}
+
     virtual void RemarkAndPreforwardStaticRoots(GlobalMarkStack &globalMarkStack)
     {
         LOG_COMMON(FATAL) << "Unresolved fatal";
@@ -327,6 +332,7 @@ protected:
 
     bool PushRootToWorkStack(LocalCollectStack &markStack, BaseObject *obj);
     void PushRootsToWorkStack(LocalCollectStack &markStack, const CArrayList<BaseObject *> &collectedRoots);
+
     void MarkingRoots(const CArrayList<BaseObject *> &collectedRoots);
     void Remark();
 
@@ -334,7 +340,6 @@ protected:
 
     // concurrent marking.
     void TracingImpl(GlobalMarkStack &globalMarkStack, bool parallel, bool Remark);
-
 private:
     void MarkRememberSetImpl(BaseObject* object, LocalCollectStack &markStack);
     void ConcurrentRemark(GlobalMarkStack &globalMarkStack, bool parallel);

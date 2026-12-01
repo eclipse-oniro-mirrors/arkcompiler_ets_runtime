@@ -13,7 +13,6 @@
  * limitations under the License.
  */
 
-#include "common_components/log/log.h"
 #include "common_components/mutator/mutator_manager.h"
 #include "profiler/heap_profiler_listener.h"
 
@@ -37,14 +36,21 @@ void HeapProfilerListener::UnRegisterMoveEventCb(uint32_t key)
     moveEventCbs_.erase(key);
 }
 
-void HeapProfilerListener::OnMoveEvent([[maybe_unused]] uintptr_t fromObj, [[maybe_unused]] uintptr_t toObj,
-                                       [[maybe_unused]] size_t size)
+bool HeapProfilerListener::HasMoveEventCb()
+{
+    return !moveEventCbs_.empty();
+}
+
+void HeapProfilerListener::OnMoveEvent(BaseObject *fromObj, BaseObject *toObj)
 {
 #ifndef CMC_LCOV_EXCL
+    if (toObj == nullptr || toObj == fromObj) {
+        return;
+    }
     std::shared_lock<std::shared_mutex> lock(mutex_);
-    for (const auto &pair : moveEventCbs_) {
-        if (pair.second) {
-            pair.second(fromObj, toObj, size);
+    for (const auto &[id, cb] : moveEventCbs_) {
+        if (cb) {
+            cb(reinterpret_cast<uintptr_t>(fromObj), reinterpret_cast<uintptr_t>(toObj), toObj->GetSize());
         }
     }
 #endif

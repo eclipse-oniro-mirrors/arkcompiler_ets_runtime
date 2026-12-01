@@ -88,6 +88,7 @@ void SharedGCEvacuator::UpdateReference()
         ASSERT(thread->IsSuspended() || thread->HasLaunchedSuspendAll());
         auto heap = const_cast<Heap*>(thread->GetEcmaVM()->GetHeap());
         heap->GetSweeper()->EnsureAllTaskFinished();
+        thread->GetEcmaVM()->IterateGlobalEnvField(rootVisitor_);
         CollectLocalVMRSet(thread->GetEcmaVM());
     });
     runtime->IterateSharedRoot(rootVisitor_);

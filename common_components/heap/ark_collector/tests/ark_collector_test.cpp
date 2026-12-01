@@ -48,6 +48,8 @@ protected:
     {
         MutatorManager::Instance().DestroyRuntimeMutator(ThreadType::ARK_PROCESSOR);
     }
+
+    friend class ArkCollector;
 };
 
 std::unique_ptr<ArkCollector> GetArkCollector()
@@ -210,12 +212,6 @@ public:
     bool IsValidObject([[maybe_unused]] const BaseObject *object) const override { return true; }
     void ForEachRefField(const BaseObject *object, const common::RefFieldVisitor &visitor) const override {}
     size_t GetSize(const BaseObject *object) const override{ return size_; }
-    size_t ForEachRefFieldAndGetSize(
-        const BaseObject *object,
-        const common::RefFieldVisitor &visitor) const override
-    {
-        return 0;
-    }
     BaseObject *GetForwardingPointer(const BaseObject *object) const override
     {
         return fwdPtr_;
@@ -363,10 +359,7 @@ public:
     void AddRawPointerObject(BaseObject*) override {}
     void RemoveRawPointerObject(BaseObject*) override {}
     bool MarkObject(BaseObject* obj) const override { return false; }
-    BaseObject *CopyObjectAfterExclusive(BaseObject *obj) override
-    {
-        return nullptr;
-    }
+    BaseObject *CopyObjectAfterExclusive(BaseObject *obj) override { return nullptr; }
     void DoGarbageCollection() override {}
     bool IsCurrentPointer(RefField<>&) const override { return false; }
     MarkingRefFieldVisitor CreateMarkingObjectRefFieldsVisitor(ParallelLocalMarkStack &workStack,
@@ -517,12 +510,6 @@ public:
     size_t GetSize(const BaseObject *object) const override { return 0; }
     bool IsValidObject(const BaseObject *object) const override { return false; }
     void ForEachRefField(const BaseObject *object, const RefFieldVisitor &visitor) const override {}
-    size_t ForEachRefFieldAndGetSize(
-        const BaseObject *object,
-        const common::RefFieldVisitor &visitor) const override
-    {
-        return 0;
-    }
     void SetForwardingPointerAfterExclusive(BaseObject *object, BaseObject *fwdPtr) override {}
     BaseObject *GetForwardingPointer(const BaseObject *object) const override
     {

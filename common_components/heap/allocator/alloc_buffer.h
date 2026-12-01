@@ -155,8 +155,8 @@ public:
 private:
     // slow path
     HeapAddress TryAllocateOnce(size_t totalSize, AllocType allocType);
-    HeapAddress AllocateImpl(size_t totalSize, AllocType allocType);
-    HeapAddress AllocateRawPointerObject(size_t totalSize);
+    HeapAddress AllocateImpl(size_t totalSize, AllocType allocType, bool isCopy = false);
+    HeapAddress AllocateRawPointerObject(size_t totalSize, bool isCopy = false);
 
     // tlRegion in AllocBuffer is a shortcut for fast allocation.
     // we should handle failure in RegionManager

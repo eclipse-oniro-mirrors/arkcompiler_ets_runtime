@@ -15,6 +15,7 @@
 
 #include "common_components/common_runtime/base_runtime_param.h"
 #include "common_components/heap/allocator/allocator.h"
+#include "common_components/heap/allocator/aregional_heap.h"
 #include "common_components/heap/collector/collector_resources.h"
 #include "common_components/heap/allocator/regional_heap.h"
 #include "common_components/heap/collector/heuristic_gc_policy.h"
@@ -286,5 +287,21 @@ HWTEST_F_L0(HeuristicGCPolicyTest, CheckAndTriggerHintGCHigh) {
     heap.RecordAliveSizeAfterLastGC(1);
     bool result = heuristicGCPolicy.CheckAndTriggerHintGC(MemoryReduceDegree::HIGH);
     EXPECT_EQ(result, true);
+}
+
+HWTEST_F_L0(HeuristicGCPolicyTest, Notify_Warm_Start_GC) {
+    Heap::GetHeap().GetCollectorResources().SetGcStarted(true);
+    auto* runtime = BaseRuntime::GetInstance();
+    ASSERT_NE(runtime, nullptr);
+    runtime->NotifyWarmStart();
+    Heap::GetHeap().GetCollectorResources().SetGcStarted(false);
+}
+
+HWTEST_F_L0(HeuristicGCPolicyTest, Notify_Warm_Start_Start) {
+    StartupStatusManager::SetStartupStatus(StartupStatus::COLD_STARTUP);
+    auto* runtime = BaseRuntime::GetInstance();
+    ASSERT_NE(runtime, nullptr);
+    runtime->NotifyWarmStart();
+    StartupStatusManager::SetStartupStatus(StartupStatus::BEFORE_STARTUP);
 }
 } // namespace common::test

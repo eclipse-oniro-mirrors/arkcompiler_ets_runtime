@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef ECMASCRIPT_BASE_UTF_HELPER_H
-#define ECMASCRIPT_BASE_UTF_HELPER_H
+#ifndef COMMON_COMPONENTS_BASE_UTF_HELPER_H
+#define COMMON_COMPONENTS_BASE_UTF_HELPER_H
 
 #include <array>
 #include <cstdint>
@@ -158,11 +158,6 @@ constexpr size_t MASK_16BIT = 0xffff;
 
 static constexpr uint8_t UTF8_1B_MAX = 0x7f;
 
-static constexpr size_t UTF8_SINGLE_BYTE_LENGTH = 1;
-static constexpr size_t UTF8_DOUBLE_BYTE_LENGTH = 2;
-static constexpr size_t UTF8_TRIPLE_BYTE_LENGTH = 3;
-static constexpr size_t UTF8_QUAD_BYTE_LENGTH = 4;
-static constexpr uint8_t UTF8_NUL = 0x00U;
 static constexpr uint16_t UTF8_2B_MAX = 0x7ff;
 static constexpr uint8_t UTF8_2B_FIRST = 0xc0;
 static constexpr uint8_t UTF8_2B_SECOND = 0x80;
@@ -334,7 +329,6 @@ static inline uint8_t GetValueFromTwoHex(uint8_t front, uint8_t behind)
 }
 }  // namespace common::utf_helper
 
-
 namespace common::utf_helper_replacement {
 
 struct Utf8Decoder {
@@ -373,15 +367,15 @@ struct Utf8Decoder {
         };
         // This second table maps a state to a new state when adding a transition.
         static constexpr uint8_t states[] = {
-            0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // REJECT = 0
-            12, 0,  0,  0,  24, 36, 48, 60, 72, 0, 84, 96,  // ACCEPT = 12
-            0,  12, 12, 12, 0,  0,  0,  0,  0,  0, 0,  0,   // 2-byte = 24
-            0,  24, 24, 24, 0,  0,  0,  0,  0,  0, 0,  0,   // 3-byte = 36
-            0,  24, 24, 0,  0,  0,  0,  0,  0,  0, 0,  0,   // 3-byte low/mid = 48
-            0,  36, 36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 4-byte = 60
-            0,  36, 0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 4-byte low = 72
-            0,  0,  0,  24, 0,  0,  0,  0,  0,  0, 0,  0,   // 3-byte high = 84
-            0,  0,  36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 4-byte mid/high = 96
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 0 : REJECT
+            12, 0,  0,  0,  24, 36, 48, 60, 72, 0, 84, 96,  // 12: ACCEPT
+            0,  12, 12, 12, 0,  0,  0,  0,  0,  0, 0,  0,   // 24: 2-byte
+            0,  24, 24, 24, 0,  0,  0,  0,  0,  0, 0,  0,   // 36: 3-byte
+            0,  24, 24, 0,  0,  0,  0,  0,  0,  0, 0,  0,   // 48: 3-byte low/mid
+            0,  36, 36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 60: 4-byte
+            0,  36, 0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 72: 4-byte low
+            0,  0,  0,  24, 0,  0,  0,  0,  0,  0, 0,  0,   // 84: 3-byte high
+            0,  0,  36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 96: 4-byte mid/high
         };
         uint8_t type = transitions[byte];
         *state = static_cast<State>(states[*state + type]);
@@ -442,4 +436,4 @@ static inline size_t ConvertRegionUtf8ToUtf16(const uint8_t *utf8Data, size_t ut
 
 }
 
-#endif  // ECMASCRIPT_BASE_UTF_HELPER_H
+#endif  // COMMON_COMPONENTS_BASE_UTF_HELPER_H

@@ -54,17 +54,17 @@ public:
 
     void Terminated()
     {
-        terminate_ = true;
+        terminate_.store(true, std::memory_order_relaxed);
     }
 
     bool IsTerminate() const
     {
-        return terminate_;
+        return terminate_.load(std::memory_order_relaxed);
     }
 
 private:
     int32_t id_ {0};
-    volatile bool terminate_ {false};
+    std::atomic<bool> terminate_ {false};
 };
 
 class TaskPackMonitor {
