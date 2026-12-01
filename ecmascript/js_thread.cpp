@@ -1671,7 +1671,6 @@ void JSThread::LockJitMutex(JSThread *current)
     if (jitMutex_.TryLock()) {
         return;
     }
-    // Like V8's ParkedMutexGuard: a blocked mutex waiter must not hold up GC.
     CHECK_NO_GC;
     ThreadNativeScope parked(current);
     jitMutex_.Lock();

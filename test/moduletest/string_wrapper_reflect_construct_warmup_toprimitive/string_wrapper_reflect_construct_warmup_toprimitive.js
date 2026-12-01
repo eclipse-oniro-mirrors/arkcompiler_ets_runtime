@@ -38,7 +38,6 @@ print(isValid);
 
 let x = createStringWrapper(X);
 
-// The protector is also invalidated when we call Reflect.construct from Maglev code.
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
 print(isValid);
 

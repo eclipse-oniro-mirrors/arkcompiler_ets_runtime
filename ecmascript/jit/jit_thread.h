@@ -62,8 +62,6 @@ private:
     JitThread *nextHostJitThread_ {nullptr};
 };
 
-// Like Maglev's outer UnparkedScope: a compilation phase enters once and
-// explicitly polls HeapSafepoint only where no temporary heap addresses survive.
 class JitHeapAccessScope final {
 public:
     explicit JitHeapAccessScope(JSThread *thread) : thread_(static_cast<JitThread *>(thread))
