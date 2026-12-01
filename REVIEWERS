@@ -17,7 +17,7 @@ common_components/                @weng-changcheng @dmitriitr ^igelhaus ^Prof
 common_components/BUILD.gn        @weng-changcheng
 common_components/base            @weng-changcheng @dmitriitr
 common_components/common          @weng-changcheng @dmitriitr
-compiler_service/                 @zhangyukun8 @chernykhsergey ^Prof
+compiler_service/                 @zhangyukun8 @Prof
 common_components/base_runtime/   @weng-changcheng @igelhaus
 common_components/common_runtime/ @weng-changcheng @dmitriitr
 common_components/heap/           @weng-changcheng ^yingguofeng @dmitriitr ^udav ^ipetrov
