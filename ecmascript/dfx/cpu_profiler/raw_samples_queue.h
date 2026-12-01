@@ -41,7 +41,7 @@ constexpr size_t CACHE_LINE_SIZE = 64;
 // still touch it (see CpuProfilerSignalContext lifecycle rules).
 class RawSamplesQueue {
 public:
-    static constexpr size_t QUEUE_CAPACITY = 128; // 128 slots * ~3.3 KiB ≈ 424 KiB per profiler
+    static constexpr size_t QUEUE_CAPACITY = 128; // 128 slots * ~5.6 KiB ≈ 720 KiB per profiler
 
     RawSamplesQueue() = default;
     ~RawSamplesQueue() = default;

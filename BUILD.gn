@@ -1518,6 +1518,7 @@ if (!is_mingw && !is_mac && target_os != "ios") {
     ecma_profiler_source += [
       "ecmascript/dfx/cpu_profiler/cpu_profiler.cpp",
       "ecmascript/dfx/cpu_profiler/cpu_profiler_symbolizer.cpp",
+      "ecmascript/dfx/cpu_profiler/profiler_native_name_reader.cpp",
       "ecmascript/dfx/cpu_profiler/sampling_processor.cpp",
       "ecmascript/dfx/cpu_profiler/samples_record.cpp",
       "ecmascript/dfx/cpu_profiler/signal_safe_frame_iterator.cpp",

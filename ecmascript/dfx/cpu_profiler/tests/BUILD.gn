@@ -16,7 +16,7 @@ import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
 test_js_path = "//arkcompiler/ets_runtime/ecmascript/dfx/cpu_profiler/tests/js/"
 
-test_js_files = [ "cpuprofiler_1", "cpuprofiler_deep_recursion" ]
+test_js_files = [ "cpuprofiler_1", "cpuprofiler_deep_recursion", "cpuprofiler_native_name" ]
 
 foreach(file, test_js_files) {
   es2abc_gen_abc("gen_${file}_abc") {
@@ -42,6 +42,7 @@ host_unittest_action("CpuProfilerTest") {
 
   sources = [
     # test file
+    "cpu_profiler_native_name_reader_test.cpp",
     "cpu_profiler_symbolizer_test.cpp",
     "cpu_profiler_test.cpp",
     "profiler_metadata_registry_test.cpp",
