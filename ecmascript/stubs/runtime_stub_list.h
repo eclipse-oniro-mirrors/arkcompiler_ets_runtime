@@ -470,7 +470,16 @@ namespace panda::ecmascript {
 #if ECMASCRIPT_ENABLE_ARK_STEED
 #define ARKSTEED_RUNTIME_STUB_LIST(V)                          \
     V(ArkSteedCompile)                                        \
-    V(SuperCallSpreadWithNewTarget)
+    V(SuperCallSpreadWithNewTarget)                           \
+    V(ThrowWithoutLazyDeopt)                                  \
+    V(ThrowConstAssignmentWithoutLazyDeopt)                   \
+    V(ThrowThrowNotExistsWithoutLazyDeopt)                    \
+    V(ThrowPatternNonCoercibleWithoutLazyDeopt)               \
+    V(ThrowDeleteSuperPropertyWithoutLazyDeopt)               \
+    V(ThrowIfNotObjectWithoutLazyDeopt)                       \
+    V(ThrowUndefinedIfHoleWithoutLazyDeopt)                   \
+    V(ThrowIfSuperNotCorrectCallWithoutLazyDeopt)             \
+    V(ThrowNotCallableExceptionWithoutLazyDeopt)
 #else
 #define ARKSTEED_RUNTIME_STUB_LIST(V)
 #endif

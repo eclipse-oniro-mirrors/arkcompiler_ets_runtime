@@ -1686,51 +1686,75 @@ void RuntimeStubs::RuntimeThrow(JSThread *thread, JSTaggedValue value)
     thread->SetException(value);
 }
 
-void RuntimeStubs::RuntimeThrowThrowNotExists(JSThread *thread)
+void RuntimeStubs::RuntimeSetExceptionWithMode(JSThread *thread, JSTaggedValue value, bool needLazyDeopt)
 {
-    THROW_TYPE_ERROR(thread, "Throw method is not defined");
+    if (thread->HasPendingException()) {
+        return;
+    }
+    if (needLazyDeopt) {
+        thread->SetException(value);
+    } else {
+        thread->SetExceptionWithoutLazyDeopt(value);
+    }
 }
 
-void RuntimeStubs::RuntimeThrowPatternNonCoercible(JSThread *thread)
+void RuntimeStubs::RuntimeThrowThrowNotExists(JSThread *thread, bool needLazyDeopt)
+{
+    if (thread->HasPendingException()) {
+        return;
+    }
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSObject> error = factory->GetJSError(
+        base::ErrorType::TYPE_ERROR, "Throw method is not defined", StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
+}
+
+void RuntimeStubs::RuntimeThrowPatternNonCoercible(JSThread *thread, bool needLazyDeopt)
 {
     JSHandle<EcmaString> msg(thread->GlobalConstants()->GetHandledObjNotCoercibleString());
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    THROW_NEW_ERROR_AND_RETURN(thread,
-        factory->NewJSError(base::ErrorType::TYPE_ERROR, msg, StackCheck::NO).GetTaggedValue());
+    JSHandle<JSObject> error = factory->NewJSError(base::ErrorType::TYPE_ERROR, msg, StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
 }
 
-void RuntimeStubs::RuntimeThrowDeleteSuperProperty(JSThread *thread)
+void RuntimeStubs::RuntimeThrowDeleteSuperProperty(JSThread *thread, bool needLazyDeopt)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<EcmaString> info = factory->NewFromASCII("Can not delete super property");
-    JSHandle<JSObject> errorObj = factory->NewJSError(base::ErrorType::REFERENCE_ERROR, info,  StackCheck::NO);
-    THROW_NEW_ERROR_AND_RETURN(thread, errorObj.GetTaggedValue());
+    JSHandle<JSObject> errorObj = factory->NewJSError(base::ErrorType::REFERENCE_ERROR, info, StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, errorObj.GetTaggedValue(), needLazyDeopt);
 }
 
-void RuntimeStubs::RuntimeThrowUndefinedIfHole(JSThread *thread, const JSHandle<EcmaString> &obj)
+void RuntimeStubs::RuntimeThrowUndefinedIfHole(JSThread *thread, const JSHandle<EcmaString> &obj, bool needLazyDeopt)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<EcmaString> info(thread->GlobalConstants()->GetHandledNotInitializedString());
 
     JSHandle<EcmaString> msg = factory->ConcatFromString(obj, info);
-    THROW_NEW_ERROR_AND_RETURN(thread, factory->NewJSError(base::ErrorType::REFERENCE_ERROR,
-        msg, StackCheck::NO).GetTaggedValue());
+    JSHandle<JSObject> error = factory->NewJSError(base::ErrorType::REFERENCE_ERROR, msg, StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
 }
 
-void RuntimeStubs::RuntimeThrowIfNotObject(JSThread *thread)
+void RuntimeStubs::RuntimeThrowIfNotObject(JSThread *thread, bool needLazyDeopt)
 {
-    THROW_TYPE_ERROR(thread, "Inner return result is not object");
+    if (thread->HasPendingException()) {
+        return;
+    }
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSObject> error = factory->GetJSError(
+        base::ErrorType::TYPE_ERROR, "Inner return result is not object", StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
 }
 
-void RuntimeStubs::RuntimeThrowConstAssignment(JSThread *thread, const JSHandle<EcmaString> &value)
+void RuntimeStubs::RuntimeThrowConstAssignment(JSThread *thread, const JSHandle<EcmaString> &value, bool needLazyDeopt)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
 
     JSHandle<EcmaString> info = factory->NewFromASCII("Assignment to const variable ");
 
     JSHandle<EcmaString> msg = factory->ConcatFromString(info, value);
-    THROW_NEW_ERROR_AND_RETURN(thread, factory->NewJSError(base::ErrorType::TYPE_ERROR,
-                                                           msg, StackCheck::NO).GetTaggedValue());
+    JSHandle<JSObject> error = factory->NewJSError(base::ErrorType::TYPE_ERROR, msg, StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
 }
 
 JSTaggedValue RuntimeStubs::RuntimeLdGlobalRecord(JSThread *thread, JSTaggedValue key)
@@ -1776,16 +1800,19 @@ JSTaggedValue RuntimeStubs::RuntimeTryUpdateGlobalRecord(JSThread *thread, JSTag
 }
 
 JSTaggedValue RuntimeStubs::RuntimeThrowReferenceError(JSThread *thread, const JSHandle<JSTaggedValue> &prop,
-                                                       const char *desc)
+                                                       const char *desc, bool needLazyDeopt)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<EcmaString> propName = JSTaggedValue::ToString(thread, prop);
     ASSERT_NO_ABRUPT_COMPLETION(thread);
     JSHandle<EcmaString> info = factory->NewFromUtf8(desc);
     JSHandle<EcmaString> msg = factory->ConcatFromString(propName, info);
-    THROW_NEW_ERROR_AND_RETURN_VALUE(thread,
-        factory->NewJSError(base::ErrorType::REFERENCE_ERROR, msg, StackCheck::NO).GetTaggedValue(),
-        JSTaggedValue::Exception());
+    if (thread->HasPendingException()) {
+        return JSTaggedValue::Exception();
+    }
+    JSHandle<JSObject> error = factory->NewJSError(base::ErrorType::REFERENCE_ERROR, msg, StackCheck::NO);
+    RuntimeSetExceptionWithMode(thread, error.GetTaggedValue(), needLazyDeopt);
+    return JSTaggedValue::Exception();
 }
 
 JSTaggedValue RuntimeStubs::RuntimeLdGlobalVarFromProto(JSThread *thread, const JSHandle<JSTaggedValue> &globalObj,
@@ -2523,15 +2550,15 @@ JSTaggedValue RuntimeStubs::RuntimeCreateRegExpWithLiteral(JSThread *thread,
 }
 
 JSTaggedValue RuntimeStubs::RuntimeThrowIfSuperNotCorrectCall(JSThread *thread, uint16_t index,
-                                                              JSTaggedValue thisValue)
+                                                              JSTaggedValue thisValue, bool needLazyDeopt)
 {
     if (index == 0 && (thisValue.IsUndefined() || thisValue.IsHole())) {
         return RuntimeThrowReferenceError(thread, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
-                                       "sub-class must call super before use 'this'");
+                                          "sub-class must call super before use 'this'", needLazyDeopt);
     }
     if (index == 1 && !thisValue.IsUndefined() && !thisValue.IsHole()) {
         return RuntimeThrowReferenceError(thread, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()),
-                                       "super() forbidden re-bind 'this'");
+                                          "super() forbidden re-bind 'this'", needLazyDeopt);
     }
     return JSTaggedValue::True();
 }

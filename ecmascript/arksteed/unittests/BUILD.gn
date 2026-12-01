@@ -182,6 +182,13 @@ if (ets_runtime_enable_ark_steed) {
     ]
   }
 
+  host_unittest_action("ArkSteedThrowTest") {
+    module_out_path = module_output_path
+    sources = [ "throw_test.cpp" ]
+    configs = [ "$js_root:ecma_test_config" ]
+    deps = [ "$js_root:libark_jsruntime_test" ]
+  }
+
   host_unittest_action("ArkSteedPipelineStatisticsTest") {
     module_out_path = module_output_path
 
@@ -483,6 +490,7 @@ group("arksteed_host_unittest") {
       ":ArkSteedCompileInfoFactsTestAction",
       ":ArkSteedInitializationIntervalVerifierTestAction",
       ":ArkSteedObjectLiteralTemplateTestAction",
+      ":ArkSteedThrowTestAction",
       ":ArkSteedFeedbackReaderTestAction",
       ":ArkSteedDeferredCodeTestAction",
     ]
