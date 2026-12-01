@@ -793,16 +793,54 @@ HWTEST_F_L0(SourceMapTest, TranslateBySourceMap_EmptyStack_001)
 
 /**
  * @tc.name: TranslateStackTraceWithStatus_NotExecuted_001
- * @tc.desc: Test TranslateStackTraceWithStatus returns raw stack when InitStatus=NOT_EXECUTED
+ * @tc.desc: Test TranslateStackTraceWithStatus returns empty string when InitStatus=NOT_EXECUTED
  * @tc.type: FUNC
  */
 HWTEST_F_L0(SourceMapTest, TranslateStackTraceWithStatus_NotExecuted_001)
 {
     SourceMapFriend sourceMapFriend(sourceMapData4);
+    // Explicitly set the un-initialized state; the default switch branch must return empty
+    sourceMapFriend.SetInitStatus(InitStatus::NOT_EXECUTED);
 
     std::string stackStr = "at func (entry/src/main/ets/pages/Index.ts:10:5)";
     std::string result = sourceMapFriend.TranslateStackTraceWithStatus(stackStr);
-    EXPECT_EQ(result, stackStr);
+    EXPECT_TRUE(result.empty());
+    // Empty result must not carry any status prefix
+    EXPECT_EQ(result.find("SourceMap is not initialized yet"), std::string::npos);
+    EXPECT_EQ(result.find("Cannot get SourceMap info"), std::string::npos);
+}
+
+/**
+ * @tc.name: TranslateStackTraceWithStatus_NotExecuted_EmptyStack_001
+ * @tc.desc: Test TranslateStackTraceWithStatus returns empty string for empty input when NOT_EXECUTED
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SourceMapTest, TranslateStackTraceWithStatus_NotExecuted_EmptyStack_001)
+{
+    SourceMapFriend sourceMapFriend(sourceMapData4);
+    sourceMapFriend.SetInitStatus(InitStatus::NOT_EXECUTED);
+
+    std::string stackStr = "";
+    std::string result = sourceMapFriend.TranslateStackTraceWithStatus(stackStr);
+    EXPECT_TRUE(result.empty());
+}
+
+/**
+ * @tc.name: TranslateStackTraceWithStatus_NotExecuted_AfterOtherStates_001
+ * @tc.desc: Test TranslateStackTraceWithStatus returns empty again after transitioning from other states
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SourceMapTest, TranslateStackTraceWithStatus_NotExecuted_AfterOtherStates_001)
+{
+    SourceMapFriend sourceMapFriend(sourceMapData4);
+    sourceMapFriend.SetInitStatus(InitStatus::IN_EXECUTED);
+    sourceMapFriend.SetInitStatus(InitStatus::EXECUTED_SUCCESSFULLY);
+    sourceMapFriend.SetInitStatus(InitStatus::NO_SOURCEMAP);
+    sourceMapFriend.SetInitStatus(InitStatus::NOT_EXECUTED);
+
+    std::string stackStr = "at func (entry/src/main/ets/pages/Index.ts:10:5)";
+    std::string result = sourceMapFriend.TranslateStackTraceWithStatus(stackStr);
+    EXPECT_TRUE(result.empty());
 }
 
 /**

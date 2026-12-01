@@ -2414,18 +2414,63 @@ HWTEST_F_L0(DFXJSNApiTests, SourceMapTranslateBySourceMap_InExecuted_001)
 
 /**
  * @tc.name: SourceMapTranslateBySourceMap_NotExecuted_001
- * @tc.desc: Test SourceMapTranslateBySourceMap returns raw stack when InitStatus=NOT_EXECUTED
+ * @tc.desc: Test fallback to raw stack when TranslateStackTraceWithStatus returns empty (NOT_EXECUTED)
  * @tc.type: FUNC
  */
 HWTEST_F_L0(DFXJSNApiTests, SourceMapTranslateBySourceMap_NotExecuted_001)
 {
-    // InitStatus=NOT_EXECUTED, expect raw stack preserved
+    // InitStatus=NOT_EXECUTED: TranslateStackTraceWithStatus returns "" so the caller
+    // must fall back to the raw stack, i.e. no stack info is lost
     DFXJSNApi::SourceMapSetInitStatus(ecmascript::InitStatus::NOT_EXECUTED);
     std::string stackStr = "at foo (bar.js:1:1)";
     std::string result = DFXJSNApi::SourceMapTranslateBySourceMap(stackStr);
     EXPECT_EQ(result, stackStr);
+    EXPECT_FALSE(result.empty());
 
     // State isolation: NOT_EXECUTED is the default state, no extra restore needed
+}
+
+/**
+ * @tc.name: SourceMapTranslateBySourceMap_NotExecuted_UseStatusTrue_001
+ * @tc.desc: Test SourceMapTranslateBySourceMap fallback works when useInitStatus=true and NOT_EXECUTED
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DFXJSNApiTests, SourceMapTranslateBySourceMap_NotExecuted_UseStatusTrue_001)
+{
+    DFXJSNApi::SourceMapSetInitStatus(ecmascript::InitStatus::NOT_EXECUTED);
+    std::string stackStr = "at foo (bar.js:1:1)";
+    std::string result = DFXJSNApi::SourceMapTranslateBySourceMap(stackStr, true);
+    EXPECT_EQ(result, stackStr);
+    EXPECT_FALSE(result.empty());
+}
+
+/**
+ * @tc.name: SourceMapTranslateBySourceMap_NotExecuted_EmptyStack_001
+ * @tc.desc: Test SourceMapTranslateBySourceMap with empty stack keeps empty result when NOT_EXECUTED
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DFXJSNApiTests, SourceMapTranslateBySourceMap_NotExecuted_EmptyStack_001)
+{
+    DFXJSNApi::SourceMapSetInitStatus(ecmascript::InitStatus::NOT_EXECUTED);
+    std::string stackStr = "";
+    std::string result = DFXJSNApi::SourceMapTranslateBySourceMap(stackStr);
+    EXPECT_TRUE(result.empty());
+}
+
+/**
+ * @tc.name: SourceMapTranslateBySourceMap_NotExecuted_MultiLine_001
+ * @tc.desc: Test SourceMapTranslateBySourceMap preserves multi-line raw stack when NOT_EXECUTED
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DFXJSNApiTests, SourceMapTranslateBySourceMap_NotExecuted_MultiLine_001)
+{
+    DFXJSNApi::SourceMapSetInitStatus(ecmascript::InitStatus::NOT_EXECUTED);
+    std::string stackStr = "Error: boom\n    at a (a.js:1:1)\n    at b (b.js:2:2)";
+    std::string result = DFXJSNApi::SourceMapTranslateBySourceMap(stackStr);
+    EXPECT_EQ(result, stackStr);
+    // No status prefix must be injected on the fallback path
+    EXPECT_EQ(result.find("SourceMap is not initialized yet"), std::string::npos);
+    EXPECT_EQ(result.find("Cannot get SourceMap info"), std::string::npos);
 }
 
 /**

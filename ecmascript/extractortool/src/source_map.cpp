@@ -795,7 +795,7 @@ std::string SourceMap::TranslateStackTraceWithStatus(const std::string& stackStr
         case InitStatus::NO_SOURCEMAP:
             return NOT_FOUNDMAP + stackStr;
         default:
-            return stackStr;
+            return "";
     }
 }
 
