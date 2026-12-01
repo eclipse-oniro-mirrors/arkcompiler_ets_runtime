@@ -17,7 +17,6 @@
 
 #include "ecmascript/base/typed_array_helper-inl.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
-#include "ecmascript/containers/containers_errors.h"
 #include "ecmascript/mem/barriers-inl.h"
 #include "libpandabase/utils/time.h"
 
@@ -27,7 +26,6 @@ using NumberHelper = base::NumberHelper;
 using BuiltinsBase = base::BuiltinsBase;
 using BuiltinsArrayBuffer = builtins::BuiltinsArrayBuffer;
 using BuiltinsSendableArrayBuffer = builtins::BuiltinsSendableArrayBuffer;
-using ContainerError = containers::ContainerError;
 using WaitResult = builtins::WaitResult;
 
 namespace {
@@ -40,7 +38,8 @@ void ValidateAtomicBuffer(JSThread *thread, const JSHandle<JSTaggedValue> &array
         JSHandle<JSTypedArray>::Cast(array)->GetViewedArrayBufferOrByteArray(thread));
     if (backing->IsSendableArrayBuffer() &&
         BuiltinsSendableArrayBuffer::IsDetachedBuffer(thread, backing.GetTaggedValue())) {
-        auto error = ContainerError::ParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
+        auto error = CollectionsAtomicHelper::CreateParamError(thread,
+            "Parameter error. The SendableArrayBuffer is detached.");
         THROW_NEW_ERROR_AND_RETURN(thread, error);
     }
 }
@@ -254,7 +253,8 @@ JSTaggedValue CollectionsAtomics::Wait(EcmaRuntimeCallInfo *argv)
     double duration = ConvertTimeout(thread, timeout);
     RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
     if (!thread->GetEcmaVM()->GetAgentCanSuspend()) {
-        auto error = ContainerError::ParamError(thread, "Parameter error. vm does not allow wait to block.");
+        auto error = CollectionsAtomicHelper::CreateParamError(thread,
+            "Parameter error. vm does not allow wait to block.");
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
     }
     ValidateAtomicBuffer(thread, array);
