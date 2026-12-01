@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -86,6 +86,25 @@ HWTEST_F_L0(JSSetTest, DeleteAndGet)
     JSSet::Delete(thread, set, deleteKey);
     EXPECT_FALSE(set->Has(thread, deleteKey.GetTaggedValue()));
     EXPECT_EQ(set->GetSize(thread), 39);
+}
+
+HWTEST_F_L0(JSSetTest, GetValueAfterDelete)
+{
+    constexpr int ENTRY_COUNT = 4;
+    constexpr int DELETED_COUNT = 2;
+    JSHandle<JSSet> set(thread, CreateSet());
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        JSSet::Add(thread, set, key);
+    }
+    for (int i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        EXPECT_TRUE(JSSet::Delete(thread, set, key));
+    }
+    EXPECT_EQ(set->GetSize(thread), static_cast<uint32_t>(ENTRY_COUNT - DELETED_COUNT));
+    constexpr int LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(set->GetValue(thread, LAST_ENTRY), JSTaggedValue(LAST_ENTRY));
+    EXPECT_TRUE(set->GetValue(thread, 0).IsHole());
 }
 
 HWTEST_F_L0(JSSetTest, Iterator)

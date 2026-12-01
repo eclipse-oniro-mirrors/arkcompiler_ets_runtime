@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -193,6 +193,31 @@ HWTEST_F_L0(BuiltinsWeakMapTest, DeleteAndRemove)
     JSTaggedValue result4 = BuiltinsWeakMap::Has(ecmaRuntimeCallInfo1);
 
     EXPECT_EQ(result4.GetRawData(), JSTaggedValue::False().GetRawData());
+}
+
+HWTEST_F_L0(BuiltinsWeakMapTest, GetKeyAndValueAfterDelete)
+{
+    constexpr int ENTRY_COUNT = 4;
+    constexpr int DELETED_COUNT = 2;
+    constexpr int VALUE_OFFSET = 10;
+    JSHandle<JSWeakMap> weakMap(thread, CreateBuiltinsWeakMap(thread));
+    std::vector<JSHandle<JSObject>> keys;
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        keys.emplace_back(thread, JSObjectTestCreate(thread));
+        JSHandle<JSTaggedValue> key(keys[i]);
+        JSHandle<JSTaggedValue> value(thread, JSTaggedValue(i + VALUE_OFFSET));
+        JSWeakMap::Set(thread, weakMap, key, value);
+    }
+    for (int i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(keys[i]);
+        EXPECT_TRUE(JSWeakMap::Delete(thread, weakMap, key));
+    }
+    EXPECT_EQ(weakMap->GetSize(thread), ENTRY_COUNT - DELETED_COUNT);
+    constexpr int LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(weakMap->GetKey(thread, LAST_ENTRY).GetWeakRawValue(), keys[LAST_ENTRY].GetTaggedValue());
+    EXPECT_EQ(weakMap->GetValue(thread, LAST_ENTRY), JSTaggedValue(LAST_ENTRY + VALUE_OFFSET));
+    EXPECT_TRUE(weakMap->GetKey(thread, 0).IsHole());
+    EXPECT_TRUE(weakMap->GetValue(thread, 0).IsHole());
 }
 
 HWTEST_F_L0(BuiltinsWeakMapTest, SymbolKey)

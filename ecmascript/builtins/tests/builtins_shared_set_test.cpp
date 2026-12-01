@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -312,6 +312,25 @@ HWTEST_F_L0(BuiltinsSharedSetTest, DeleteAndRemove)
     JSTaggedValue result6 = BuiltinsSharedSet::Clear(ecmaRuntimeCallInfo1);
     EXPECT_EQ(result6.GetRawData(), JSTaggedValue::VALUE_UNDEFINED);
     EXPECT_EQ(set->JSSharedSet::GetSize(thread, set), 0);
+}
+
+HWTEST_F_L0(BuiltinsSharedSetTest, GetValueAfterDelete)
+{
+    constexpr int ENTRY_COUNT = 4;
+    constexpr int DELETED_COUNT = 2;
+    JSHandle<JSSharedSet> set(thread, CreateBuiltinsSharedSet(thread));
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        JSSharedSet::Add(thread, set, key);
+    }
+    for (int i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        EXPECT_TRUE(JSSharedSet::Delete(thread, set, key));
+    }
+    EXPECT_EQ(JSSharedSet::GetSize(thread, set), static_cast<uint32_t>(ENTRY_COUNT - DELETED_COUNT));
+    constexpr int LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(JSSharedSet::GetValue(thread, set, LAST_ENTRY), JSTaggedValue(LAST_ENTRY));
+    EXPECT_TRUE(JSSharedSet::GetValue(thread, set, 0).IsHole());
 }
 
 HWTEST_F_L0(BuiltinsSharedSetTest, Species)

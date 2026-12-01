@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -151,6 +151,29 @@ HWTEST_F_L0(BuiltinsSharedMapTest, GetValueTest001)
     }
     JSTaggedValue result = JSSharedMap::GetValue(thread, map, 0);
     EXPECT_NE(result.GetRawData(), JSTaggedValue::Exception().GetRawData());
+}
+
+HWTEST_F_L0(BuiltinsSharedMapTest, GetKeyAndValueAfterDelete)
+{
+    constexpr uint32_t ENTRY_COUNT = 4;
+    constexpr uint32_t DELETED_COUNT = 2;
+    constexpr int VALUE_OFFSET = 10;
+    JSHandle<JSSharedMap> map(thread, CreateSBuiltinsMap(thread));
+    for (uint32_t i = 0; i < ENTRY_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        JSHandle<JSTaggedValue> value(thread, JSTaggedValue(i + VALUE_OFFSET));
+        JSSharedMap::Set(thread, map, key, value);
+    }
+    for (uint32_t i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        EXPECT_TRUE(JSSharedMap::Delete(thread, map, key));
+    }
+    EXPECT_EQ(JSSharedMap::GetSize(thread, map), ENTRY_COUNT - DELETED_COUNT);
+    constexpr uint32_t LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(JSSharedMap::GetKey(thread, map, LAST_ENTRY), JSTaggedValue(LAST_ENTRY));
+    EXPECT_EQ(JSSharedMap::GetValue(thread, map, LAST_ENTRY), JSTaggedValue(LAST_ENTRY + VALUE_OFFSET));
+    EXPECT_TRUE(JSSharedMap::GetKey(thread, map, 0).IsHole());
+    EXPECT_TRUE(JSSharedMap::GetValue(thread, map, 0).IsHole());
 }
 
 HWTEST_F_L0(BuiltinsSharedMapTest, DeleteTest001)

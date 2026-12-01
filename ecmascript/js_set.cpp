@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -85,8 +85,9 @@ uint32_t JSSet::GetSize(const JSThread *thread) const
 
 JSTaggedValue JSSet::GetValue(const JSThread *thread, int entry) const
 {
-    ASSERT_PRINT(entry >= 0 && static_cast<uint32_t>(entry) < GetSize(thread),
-        "entry must be non-negative integer less than capacity");
-    return LinkedHashSet::Cast(GetLinkedSet(thread).GetTaggedObject())->GetValue(thread, entry);
+    LinkedHashSet *linkedSet = LinkedHashSet::Cast(GetLinkedSet(thread).GetTaggedObject());
+    ASSERT_PRINT(entry >= 0 && entry < linkedSet->NumberOfElements() + linkedSet->NumberOfDeletedElements(),
+                 "entry must be non-negative and less than the total number of entries including deleted ones");
+    return linkedSet->GetValue(thread, entry);
 }
 }  // namespace panda::ecmascript
