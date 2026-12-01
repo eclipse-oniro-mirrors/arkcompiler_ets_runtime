@@ -38,7 +38,7 @@ std::string GetFilePathByOffset(ZipFile& zipFile, uintptr_t offset)
             continue;  // only .abc entries carry a meaningful data offset
         }
         ZipPos dataOffset = 0;
-        uint32_t length = 0;
+        uint64_t length = 0;
         if (zipFile.GetDataOffsetRelative(entry.second, dataOffset, length) &&
             static_cast<uintptr_t>(dataOffset) == offset) {
             return entry.first;
