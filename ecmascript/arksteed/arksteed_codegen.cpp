@@ -2344,58 +2344,47 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<StoreArraySpreadFastVertex>(St
     ArkSteedRegister newElements = GetInputRegister(store, StoreArraySpreadFastVertex::ALLOCATION_INDEX);
     ArkSteedRegister length = GetInputRegister(store, StoreArraySpreadFastVertex::LENGTH_INDEX);
     ArkSteedRegister hclass = GetInputRegister(store, StoreArraySpreadFastVertex::HCLASS_INDEX);
-    ArkSteedRegister glue = ArkSteedAssembler::GLUE_ROOT_REGISTER;
     auto result = GetResultRegister(store);
 
     TemporaryRegisterScope scope(assembler_);
-    // temp0: the source elements. temp1: the copy index. temp2: the copy
-    // element, zero beforehand for the extra-length header store. arm64 only
-    // temp3: the StoreTaggedElement address scratch (x64 folds it into the
-    // addressing mode).
-#if defined(PANDA_TARGET_ARM64)
-    auto [temp0, temp1, temp2, temp3] = scope.Acquire<4>();
-#else
-    auto [temp0, temp1, temp2] = scope.Acquire<3>();
-#endif
+    auto index = scope.Acquire();
+    auto offset = scope.AcquireSpecific(ArkSteedAssembler::GetParameterRegister(2));
+    auto element = scope.AcquireSpecific(ArkSteedAssembler::GetParameterRegister(3));
     Label copyDone;
 
     // TaggedArray header on the freshly allocated backing: LENGTH from the
     // input, EXTRA_LENGTH zero, the canonical hclass from the input.
-    __ Move(temp2, 0);
-    __ StoreInt32Field(temp2, newElements, static_cast<int32_t>(TaggedArray::EXTRA_LENGTH_OFFSET));
+    __ Move(element, 0);
+    __ StoreInt32Field(element, newElements, static_cast<int32_t>(TaggedArray::EXTRA_LENGTH_OFFSET));
     __ StoreInt32Field(length, newElements, static_cast<int32_t>(TaggedArray::LENGTH_OFFSET));
     __ StoreHeaderRelease(hclass, newElements);
 
-    // Element copy loop. The admission's hole scan rejected every hole in this
-    // range, so the raw slot is stored as-is; the loop contains no safepoint,
-    // and every tagged slot is written before the backing is published.
-    __ LoadField(temp0, value, static_cast<int32_t>(JSObject::ELEMENTS_OFFSET));
-    __ Move(temp1, 0);
+    DeferredRegisterSnapshot snapshot = store->GetRegallocInfo()->GetDeferredRegisterSnapshot();
+    ArkSteedWriteBarrierEmitter barrier(assembler_, graph_->GetChunk(), &deferredCode_, snapshot);
+    const auto savedFP = snapshot.liveDoubleRegisters & GetASMFastWriteBarrierClobberedDoubleRegisters();
+    __ PushAll(savedFP);
+    const auto scratch = hclass; // The barrier overwrites parameter 0 with glue.
+    __ Move(index, 0);
     Label copyHead;
     __ Bind(&copyHead);
-    __ Compare(temp1, length);
+    __ Compare(index, length);
     __ JumpIf(Condition::ABOVE_OR_EQUAL, &copyDone);
-    __ LoadTaggedElement(temp2, temp0, temp1);
-#if defined(PANDA_TARGET_ARM64)
-    __ StoreTaggedElement(newElements, temp1, temp2, temp3);
-#else
-    __ StoreTaggedElement(newElements, temp1, temp2, temp1);
-#endif
-    __ Add(temp1, 1);
+    __ LoadField(scratch, value, static_cast<int32_t>(JSObject::ELEMENTS_OFFSET));
+    __ LoadTaggedElement(element, scratch, index);
+    __ Move(offset, index);
+    __ ShiftLeft(offset, TAGGED_TYPE_SIZE_LOG);
+    __ Add(offset, static_cast<int32_t>(TaggedArray::DATA_OFFSET));
+    barrier.StoreTaggedElement(newElements, offset, element, scratch, ArkSteedWriteBarrierValueKind::Unknown);
+    __ Add(index, 1);
     __ Jump(&copyHead);
     __ Bind(&copyDone);
+    __ PopAll(savedFP);
 
-    // Publish: the backing and the new length become visible together. The
-    // dead loop temporaries leave the pool so the barrier can take its region
-    // scratches from this vertex.
-    scope.Include({temp0, temp1, temp2});
-#if defined(PANDA_TARGET_ARM64)
-    scope.Include({temp3});
-#endif
+    // Reuse the dead element and offset registers for the publication barrier.
+    scope.Include({offset, element});
     // RA records liveness at the node boundary, where the length input dies in
     // this vertex; the publish below still reads the array and length inputs
     // after the deferred barrier call, so preserve those registers explicitly.
-    DeferredRegisterSnapshot snapshot = store->GetRegallocInfo()->GetDeferredRegisterSnapshot();
     for (ArkSteedRegister reg : {array, length}) {
         snapshot.liveRegisters.Set(reg);
     }

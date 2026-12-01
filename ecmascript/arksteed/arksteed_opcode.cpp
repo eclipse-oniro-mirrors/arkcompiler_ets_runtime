@@ -486,20 +486,20 @@ void InitializeUnmappedArgumentsElementsVertex::SetValueLocationConstraints()
 void StoreArraySpreadFastVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
-    // Phase concurrency: the copy loop holds the source elements plus the
-    // index/element pair; the publish barrier reuses the released loop
-    // temporaries for its region scratches. arm64 needs one more for the
-    // StoreTaggedElement address scratch.
-#if defined(PANDA_TARGET_ARM64)
-    SetTemporariesNeeded(4);
-#else
-    SetTemporariesNeeded(3);
-#endif
+    // The element barrier takes (glue, backing, byte offset, value). The header is
+    // already installed when its register is reused for the tag check and glue.
+    UseAndClobberFixed(Arg(HCLASS_INDEX), ArkSteedAssembler::GetParameterRegister(0));
+    UseFixed(Arg(ALLOCATION_INDEX), static_cast<uint32_t>(ArkSteedAssembler::GetParameterRegister(1).Code()));
+    RequireSpecificTemporary(this,
+                             ArkSteedAssembler::GetParameterRegister(2)); // 2: byte offset in the backing array
+    RequireSpecificTemporary(this, ArkSteedAssembler::GetParameterRegister(3)); // 3: element value to store
+    for (auto reg : GetASMFastWriteBarrierClobberedGeneralRegisters()) {
+        RequireSpecificTemporary(this, reg);
+    }
+    SetTemporariesNeeded(1); // Copy index, live across the barrier call.
     UseRegister(Arg(ARRAY_INDEX));
     UseRegister(Arg(VALUE_INDEX));
-    UseRegister(Arg(ALLOCATION_INDEX));
     UseRegister(Arg(LENGTH_INDEX));
-    UseRegister(Arg(HCLASS_INDEX));
 }
 
 void BranchIfStoreArraySpreadAdmittedVertex::SetValueLocationConstraints()
