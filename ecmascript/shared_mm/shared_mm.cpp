@@ -35,6 +35,7 @@ JSSharedMemoryManager::~JSSharedMemoryManager()
 
 bool JSSharedMemoryManager::CreateOrLoad(void **pointer, size_t size)
 {
+    LockHolder lock(jsSharedMemoryLock_);
     if (*pointer != nullptr) {
         if (loadedJSSharedMemory_.find((uint64_t)*pointer) != loadedJSSharedMemory_.end()) {
             IncreaseRefSharedMemory(*pointer);
