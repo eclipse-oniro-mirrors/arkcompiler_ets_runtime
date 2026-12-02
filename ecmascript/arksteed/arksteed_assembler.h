@@ -355,6 +355,7 @@ public:
     void AndSetZeroCondition(ArkSteedRegister dst, int32_t immediate);
     void AndSetZeroCondition(ArkSteedRegister dst, int64_t immediate);
     void Lsr(ArkSteedRegister dst, uint32_t shift);
+    void ExtractBitField(ArkSteedRegister dst, uint32_t startBit, uint32_t bitWidth);
     void ShiftRightLogical(ArkSteedRegister dst, uint32_t shift);
     void ShiftLeft(ArkSteedRegister dst, uint32_t shift);
     void ShiftRightLogical32(ArkSteedRegister dst, uint32_t shift);
@@ -431,12 +432,19 @@ public:
     void CheckTaggedNumber(ArkSteedRegister value, Label *deopt);
     // Checks a tagged receiver's HClass. Uses two node temporaries.
     void CheckHClass(ArkSteedRegister receiver, uint32_t expectedHandleIndex, Label *deopt);
+    // Checks that a tagged receiver's HClass matches at least one expected candidate. Uses two node temporaries.
+    void CheckHClassIn(ArkSteedRegister receiver, const uint32_t *expectedHandleIndices, uint32_t count,
+                       Label *deopt);
     // Checks the receiver's stable-elements bit. Uses one node temporary.
     void CheckStableElements(ArkSteedRegister receiver, Label *deopt);
     void JumpIfNotTaggedHeapObject(ArkSteedRegister value, Label *target);
+    // Caller-supplied scratch must not alias value; acquires no RA temporaries.
+    void JumpIfNotTaggedHeapObject(ArkSteedRegister value, ArkSteedRegister scratch, Label *target);
     void JumpIfNotStrongHeapObject(ArkSteedRegister value, Label *target);
     void JumpIfNotECMAObject(ArkSteedRegister value, Label *target);
     void JumpIfNotJSFunction(ArkSteedRegister value, Label *target);
+    // Rejects non-JSFunction objects and class constructors in one HClass bitfield load.
+    void JumpIfNotNonClassJSFunction(ArkSteedRegister value, Label *target);
     void JumpIfNotEcmaObject(ArkSteedRegister value, Label *target);
     void JumpIfNotJSConstructorFunction(ArkSteedRegister value, Label *target);
     void JumpIfNewTargetHClassNotReady(ArkSteedRegister value, Label *target);
@@ -481,9 +489,10 @@ public:
 
     // Work registers are supplied by the caller; these helpers acquire no RA temporaries.
     // Runtime-mode checks preserve glue and clobber temp.
-    inline void InitializeObjectHeader(ArkSteedRegister glue, ArkSteedRegister object, ArkSteedRegister temp);
-    inline void InitializeArrayFields(ArkSteedRegister glue, ArkSteedRegister object,
-                                      uint32_t objectSize, ArkSteedRegister value);
+    void FillTaggedFields(ArkSteedRegister object, uint32_t startOffset, uint32_t endOffset, ArkSteedRegister value);
+    void InitializeObjectHeader(ArkSteedRegister glue, ArkSteedRegister object, ArkSteedRegister temp);
+    void InitializeArrayFields(ArkSteedRegister glue, ArkSteedRegister object, uint32_t objectSize,
+                               ArkSteedRegister value);
     inline void JumpIfCMSGCEnabled(Label* target);
     inline void JumpIfCMCGCEnabled(ArkSteedRegister glue, ArkSteedRegister temp, Label* target);
     inline void JumpIfHeapSamplingActive(ArkSteedRegister glue, ArkSteedRegister temp, Label* target);
