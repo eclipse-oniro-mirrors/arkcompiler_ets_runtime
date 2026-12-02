@@ -19,6 +19,8 @@
 #include "ecmascript/mem/full_gc.h"
 #include "ecmascript/object_factory-inl.h"
 #include "ecmascript/mem/concurrent_marker.h"
+#include "ecmascript/mem/heap_region_allocator.h"
+#include "ecmascript/mem/mem_map_allocator.h"
 #include "ecmascript/mem/partial_gc.h"
 #include "ecmascript/serializer/serialize_chunk.h"
 #include "ecmascript/tests/ecma_test_common.h"
@@ -324,5 +326,35 @@ HWTEST_F_L0(GCTest, Destroy)
     delete heap;
     heap = nullptr;
 };
+
+HWTEST_F_L0(GCTest, LocalGCRunsAfterTransientRegionAllocationFailure)
+{
+    auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
+    auto allocator = MemMapAllocator::GetInstance();
+
+    heap->CollectGarbage(TriggerGCType::FULL_GC, GCReason::OTHER);
+    size_t gcCountBefore = heap->GetEcmaGCStats()->GetGCCount();
+    size_t totalSizeBefore = allocator->GetTotalSize();
+    ASSERT_LE(totalSizeBefore, allocator->GetCapacity());
+    allocator->IncreaseMemMapTotalSize(allocator->GetCapacity() - totalSizeBefore);
+    heap->SetGCState(true);
+
+    Region *region = heap->GetHeapRegionAllocator()->AllocateAlignedRegion(
+        heap->GetOldSpace(), DEFAULT_REGION_SIZE, thread, heap);
+    ASSERT_NE(region, nullptr);
+    heap->GetHeapRegionAllocator()->FreeRegion(region, 0, true);
+
+    heap->SetGCState(false);
+    size_t totalSizeAfter = allocator->GetTotalSize();
+    if (totalSizeAfter > totalSizeBefore) {
+        allocator->DecreaseMemMapTotalSize(totalSizeAfter - totalSizeBefore);
+    } else {
+        allocator->IncreaseMemMapTotalSize(totalSizeBefore - totalSizeAfter);
+    }
+    EXPECT_EQ(allocator->GetTotalSize(), totalSizeBefore);
+
+    heap->CollectGarbage(TriggerGCType::FULL_GC, GCReason::OTHER);
+    EXPECT_GT(heap->GetEcmaGCStats()->GetGCCount(), gcCountBefore);
+}
 
 }  // namespace panda::test
