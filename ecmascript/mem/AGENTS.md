@@ -130,6 +130,8 @@ The mem module is built as part of the ecmascript module in the GN build system:
 ## Test Suite
 Choose the test action for the affected collector or heap path. For device runs, check the executable target and its output in [the runtime test definitions](../tests/BUILD.gn). See [GC test selection](../../docs/knowledge/ArkTS-GC.md#测试与验证) for current host actions.
 
+For regressions that cover GC phase transitions or thread handoffs, drive a complete collection through the production entry and wait for completion before checking the outcome. Do not force phase flags or use test hooks to bypass thread or phase preconditions. Verify ordering with synchronization events or observable state. Use elapsed time only as a timeout in correctness tests.
+
 Test coverage includes:
 - **gc_first_test.cpp**: Basic GC functionality tests
 - **gc_second_test.cpp**: Secondary GC tests
@@ -193,6 +195,9 @@ Test coverage includes:
 - **ReadOnly Space**: For immutable objects
 
 ## Boundaries
+
+Dispatch GC callbacks that can execute managed code to the VM's owner thread in managed context, with a wake-up path for an idle owner. Before tearing down its event loop, stop posting and define who drains or takes ownership of queued work. Ensure each eligible callback runs once. Before releasing VM state, continue draining VM-dependent callbacks and reentrant GC work until both are quiescent.
+
 ### Allowed Operations
 - ✅ Add new GC algorithms by extending `GarbageCollector` base class
 - ✅ Implement new memory space types by extending `Space` classes
