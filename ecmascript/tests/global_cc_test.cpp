@@ -253,6 +253,17 @@ HWTEST_F_L0(GlobalCCTest, GlobalCCPendingWeakAggregateClosureTest)
     EXPECT_EQ(TaggedArray::Cast(target.GetTaggedObject())->Get(thread, 0), JSTaggedValue(42));
 }
 
+HWTEST_F_L0(GlobalCCTest, AllocationFailedGlobalCCWaitsForTasks)
+{
+    auto *sHeap = SharedHeap::GetInstance();
+    sHeap->CollectGarbage<TriggerGCType::GLOBAL_CC, GCReason::ALLOCATION_FAILED>(thread);
+    thread->GetEcmaVM()->GetHeap()->WaitAllTasksFinished();
+    sHeap->WaitAllTasksFinished(thread);
+    EXPECT_FALSE(sHeap->GetGlobalCC()->IsRunning());
+    EXPECT_EQ(sHeap->GetEcmaGCStats()->GetGCReason(), GCReason::ALLOCATION_FAILED);
+    EXPECT_FALSE(thread->HasPendingException());
+}
+
 HWTEST_F_L0(GlobalCCTest, GlobalCCWeakClosureTest)
 {
     constexpr size_t arrayLen = 10;

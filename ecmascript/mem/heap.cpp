@@ -319,6 +319,7 @@ void SharedHeap::CollectGarbageNearOOM(JSThread *thread)
         CollectGarbage<TriggerGCType::SHARED_GC, GCReason::ALLOCATION_FAILED>(thread);
     }
 }
+
 // Shared gc trigger
 void SharedHeap::AdjustGlobalSpaceAllocLimit()
 {

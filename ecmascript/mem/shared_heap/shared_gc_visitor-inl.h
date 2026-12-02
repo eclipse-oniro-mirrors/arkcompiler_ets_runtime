@@ -78,12 +78,13 @@ void SharedGCMarkObjectVisitor::VisitObjectRangeImpl(BaseObject *root, ObjectSlo
         JSHClass *hclass = TaggedObject::Cast(root)->SynchronizedGetClass();
         ASSERT(!hclass->IsAllTaggedProp());
         int index = 0;
-        LayoutInfo *layout = LayoutInfo::UncheckCast(hclass->GetLayout(THREAD_ARG_PLACEHOLDER).GetTaggedObject());
+        LayoutInfo *layout = LayoutInfo::UncheckCast(
+            hclass->GetLayout<RBMode::FAST_NO_RB>(THREAD_ARG_PLACEHOLDER).GetTaggedObject());
         ObjectSlot realEnd = start;
         realEnd += layout->GetPropertiesCapacity();
         end = end > realEnd ? realEnd : end;
         for (ObjectSlot slot = start; slot < end; slot++) {
-            PropertyAttributes attr = layout->GetAttr(THREAD_ARG_PLACEHOLDER, index++);
+            PropertyAttributes attr = layout->GetAttr<RBMode::FAST_NO_RB>(THREAD_ARG_PLACEHOLDER, index++);
             if (attr.IsTaggedRep()) {
                 HandleSlot(slot, rootRegion);
             }
