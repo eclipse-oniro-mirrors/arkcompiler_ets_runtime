@@ -15,9 +15,8 @@
 
 #include "common_components/common_runtime/base_runtime_param.h"
 #include "common_components/heap/allocator/allocator.h"
-#include "common_components/heap/allocator/aregional_heap.h"
-#include "common_components/heap/collector/collector_resources.h"
 #include "common_components/heap/allocator/regional_heap.h"
+#include "common_components/heap/collector/collector_resources.h"
 #include "common_components/heap/collector/heuristic_gc_policy.h"
 #include "common_components/heap/heap.h"
 #include "common_components/heap/heap_manager.h"

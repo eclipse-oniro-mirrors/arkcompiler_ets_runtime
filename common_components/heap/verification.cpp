@@ -39,7 +39,7 @@
  *
  * RB DFX:
  * Force to use STW GC. Force to use read barrier out of GC.
- * After GC is finished, set the lowerst bit(WEAK_TAG) of RefField that is not root or doesn't
+ * After GC is finished, set the lowerst bit(WEAK_TAG) of RefField that is not root or
  * points to non-movable objects.
  * The read barrier is responsible to remove the WEAK_TAG for properly deferencing the object.
  * Disabled by defualt. Controlled by gn-option `ets_runtime_enable_rb_dfx`.

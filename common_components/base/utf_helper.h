@@ -367,15 +367,15 @@ struct Utf8Decoder {
         };
         // This second table maps a state to a new state when adding a transition.
         static constexpr uint8_t states[] = {
-            0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 0 : REJECT
-            12, 0,  0,  0,  24, 36, 48, 60, 72, 0, 84, 96,  // 12: ACCEPT
-            0,  12, 12, 12, 0,  0,  0,  0,  0,  0, 0,  0,   // 24: 2-byte
-            0,  24, 24, 24, 0,  0,  0,  0,  0,  0, 0,  0,   // 36: 3-byte
-            0,  24, 24, 0,  0,  0,  0,  0,  0,  0, 0,  0,   // 48: 3-byte low/mid
-            0,  36, 36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 60: 4-byte
-            0,  36, 0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 72: 4-byte low
-            0,  0,  0,  24, 0,  0,  0,  0,  0,  0, 0,  0,   // 84: 3-byte high
-            0,  0,  36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 96: 4-byte mid/high
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 0 ：REJECT
+            12, 0,  0,  0,  24, 36, 48, 60, 72, 0, 84, 96,  // 12：ACCEPT
+            0,  12, 12, 12, 0,  0,  0,  0,  0,  0, 0,  0,   // 24：TWO_BYTE
+            0,  24, 24, 24, 0,  0,  0,  0,  0,  0, 0,  0,   // 36：THREE_BYTE
+            0,  24, 24, 0,  0,  0,  0,  0,  0,  0, 0,  0,   // 48：THREE_BYTE_LOW_MID
+            0,  36, 36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 60：FOUR_BYTE
+            0,  36, 0,  0,  0,  0,  0,  0,  0,  0, 0,  0,   // 72：FOUR_BYTE_LOW
+            0,  0,  0,  24, 0,  0,  0,  0,  0,  0, 0,  0,   // 84：THREE_BYTE_HIGH
+            0,  0,  36, 36, 0,  0,  0,  0,  0,  0, 0,  0,   // 96：FOUR_BYTE_MID_HIGH
         };
         uint8_t type = transitions[byte];
         *state = static_cast<State>(states[*state + type]);
