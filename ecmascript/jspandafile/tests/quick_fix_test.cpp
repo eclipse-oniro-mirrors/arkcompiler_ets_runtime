@@ -52,6 +52,49 @@ public:
         TestHelper::DestroyEcmaVMWithScope(instance, scope, false);
     }
 
+    JSTaggedValue FindCachedMethod(const JSPandaFile *file, const CString &name)
+    {
+        auto pools = instance->FindConstpools(file);
+        if (!pools.has_value()) {
+            return JSTaggedValue::Hole();
+        }
+        for (const auto &entry : pools.value().get()) {
+            if (entry.second.IsHole()) {
+                continue;
+            }
+            auto pool = ConstantPool::Cast(entry.second.GetTaggedObject());
+            for (uint32_t index = 0; index < pool->GetNumOfCacheElement(); index++) {
+                JSTaggedValue cached = pool->GetObjectFromCache(thread, index);
+                if (cached.IsMethod() &&
+                    MethodLiteral::ParseFunctionNameToCString(file, Method::Cast(cached)->GetMethodId()) == name) {
+                    return cached;
+                }
+            }
+        }
+        return JSTaggedValue::Hole();
+    }
+
+    void SetSavedJitState(const JSHandle<Method> &method, TieringDecision decision)
+    {
+        constexpr int32_t savedHotness = 1000000000;
+        method->SetTieringDecision(decision);
+        method->SetDeoptCount(Method::MAX_DEOPT_COUNT);
+        method->SetHotnessCounter(savedHotness);
+    }
+
+    void CheckResetJitState(const JSHandle<Method> &method, const JSPandaFile *file)
+    {
+        ASSERT_EQ(method->GetJSPandaFile(thread), file);
+        MethodLiteral *literal = file->FindMethodLiteral(method->GetMethodId().GetOffset());
+        ASSERT_NE(literal, nullptr);
+        EXPECT_EQ(MethodLiteral::ParseFunctionNameToCString(file, literal->GetMethodId()), CString("foo"));
+        auto fresh = instance->GetFactory()->NewSMethod(literal, SHARED_OLD_SPACE, file);
+        EXPECT_EQ(method->GetHotnessCounter(), fresh->GetHotnessCounter());
+        EXPECT_EQ(method->GetTieringDecision(), TieringDecision::PENDING);
+        EXPECT_EQ(method->GetDeoptCount(), 0);
+        EXPECT_EQ(method->GetFunctionKind(), ecmascript::FunctionKind::ARROW_FUNCTION);
+    }
+
     EcmaVM *instance {nullptr};
     EcmaHandleScope *scope {nullptr};
     JSThread *thread {nullptr};
@@ -345,5 +388,36 @@ HWTEST_F_L0(QuickFixTest, PatchLoaderUpdateJSFunctionTest)
 
     JSHandle<SourceTextModule> moduleAfterPatch(thread, oriFunction->GetModule(thread));
     EXPECT_EQ(moduleAfterPatch->GetEcmaModuleRecordNameString(), "patchModule");
+}
+
+HWTEST_F_L0(QuickFixTest, HotReloadResetsJitState)
+{
+    std::string baseFileName = QUICKFIX_ABC_PATH "single_file/base/index.abc";
+    std::string patchFileName = QUICKFIX_ABC_PATH "single_file/patch/index.abc";
+    JSNApi::EnableUserUncaughtErrorHandler(instance);
+    JSNApi::SetBundle(instance, false);
+    ASSERT_TRUE(JSNApi::Execute(instance, baseFileName, "index"));
+
+    ThreadManagedScope managedScope(thread);
+    auto pfManager = JSPandaFileManager::GetInstance();
+    auto baseFile = pfManager->FindJSPandaFile(baseFileName.c_str());
+    ASSERT_NE(baseFile, nullptr);
+    JSTaggedValue cached = FindCachedMethod(baseFile.get(), "foo");
+    ASSERT_TRUE(cached.IsMethod());
+    JSHandle<Method> method(thread, cached);
+    EntityId baseMethodId = method->GetMethodId();
+    // Use a non-default kind supported when unload executes the base definition again.
+    method->SetFunctionKind(ecmascript::FunctionKind::ARROW_FUNCTION);
+    SetSavedJitState(method, TieringDecision::ARKSTEED_SUBMITTED);
+
+    ASSERT_EQ(JSNApi::LoadPatch(instance, patchFileName, baseFileName), PatchErrorCode::SUCCESS);
+    auto patchFile = pfManager->FindJSPandaFile(patchFileName.c_str());
+    ASSERT_NE(patchFile, nullptr);
+    CheckResetJitState(method, patchFile.get());
+
+    SetSavedJitState(method, TieringDecision::DISABLED);
+    ASSERT_EQ(JSNApi::UnloadPatch(instance, patchFileName), PatchErrorCode::SUCCESS);
+    CheckResetJitState(method, baseFile.get());
+    EXPECT_EQ(method->GetMethodId(), baseMethodId);
 }
 }  // namespace panda::test

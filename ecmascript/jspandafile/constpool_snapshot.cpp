@@ -16,6 +16,8 @@
 #include "constpool_snapshot.h"
 
 #include "ecmascript/base/config.h"
+#include "ecmascript/interpreter/interpreter.h"
+#include "ecmascript/jit/tiering_manager.h"
 #include "ecmascript/log_wrapper.h"
 #include "ecmascript/module/module_path_helper.h"
 #include "ecmascript/platform/file.h"
@@ -120,6 +122,15 @@ void ReAnchorMethodsBeforePublish(JSThread* thread, const JSPandaFile* pandafile
         method->SetExpectedPropertyCount(methodLiteral->GetExpectedPropertyCount());
         method->SetCodeEntryOrLiteral(reinterpret_cast<uintptr_t>(methodLiteral));
         method->SetFpDelta(0);
+        // Restart tiering with a fresh budget instead of carrying state from the saved process.
+        method->SetTieringDecision(TieringDecision::PENDING);
+        method->SetDeoptCount(0);
+        uint32_t codeSize = MethodLiteral::GetCodeSize(pandafile, methodLiteral->GetMethodId());
+        if (thread->GetEcmaVM()->IsEnableFastJit()) {
+            method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, method, codeSize));
+        } else {
+            method->SetHotnessCounter(EcmaInterpreter::GetHotnessCounter(codeSize));
+        }
         // If the literal itself carries AOT bits, downgrade to the interpreter stub entry and
         // clear the AOT flags, matching NewMethod(needSetAotFlag=false). Deliberate trade-off:
         // a snapshot written by a JIT process and restored in an AOT-loaded process gets
