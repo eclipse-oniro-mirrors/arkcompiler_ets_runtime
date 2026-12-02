@@ -1047,7 +1047,6 @@ BaseObject* ArkCollector::ForwardObject(BaseObject* obj)
 
 BaseObject* ArkCollector::TryForwardObject(BaseObject* obj)
 {
-    return CopyObjectImpl(obj);
     BaseObject *to = CopyObjectImpl(obj);
     if (UNLIKELY(isHeapProfiler_)) {
         HeapProfilerListener::GetInstance().OnMoveEvent(obj, to);

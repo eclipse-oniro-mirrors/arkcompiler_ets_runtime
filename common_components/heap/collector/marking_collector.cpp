@@ -94,9 +94,8 @@ static void ClearWeakRef([[maybe_unused]] WeakStack::value_type *begin, [[maybe_
         RefField<> oldField(field);
 
         BaseObject* targetObj = oldField.GetTargetObject();
-
         if (!Heap::IsHeapAddress(targetObj) || RegionalHeap::IsMarkedObject(targetObj) ||
-            targetRegion->IsNewObjectSinceMarking(targetObj)) {
+            RegionalHeap::IsNewObjectSinceMarking(targetObj)) {
             continue;
         }
 

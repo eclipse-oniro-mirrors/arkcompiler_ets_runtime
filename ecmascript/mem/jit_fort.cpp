@@ -517,11 +517,15 @@ bool JitFort::InitJitFort()
     }
     FdsanExchangeOwnerTag(reinterpret_cast<fd_t>(fd));
     int rc = ioctl(fd, XPM_SET_JITFORT_ENABLE, 0);
-    if (rc < 0 && errno != EEXIST) {
-        isResourceAvailable_ = false;
-        LOG_JIT(ERROR) << "Failed to init jitfort resource, enable xpm failed: " << strerror(errno);
-        Close(reinterpret_cast<fd_t>(fd));
-        return false;
+    if (rc < 0) {
+        int enableError = errno;
+        if (enableError != EEXIST) {
+            isResourceAvailable_ = false;
+            LOG_JIT(ERROR) << "Failed to init jitfort resource, enable xpm failed: "
+                           << strerror(enableError);
+            Close(reinterpret_cast<fd_t>(fd));
+            return false;
+        }
     }
     Close(reinterpret_cast<fd_t>(fd));
 #endif

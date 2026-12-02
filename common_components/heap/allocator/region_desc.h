@@ -1424,8 +1424,8 @@ private:
 public:
     friend constexpr size_t GetMetaDataInRegionOffset();
     static constexpr size_t METADATA_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitInfo, metadata_);
-    static constexpr size_t UNIT_BITS_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitMetadata, unitBits);
-    static constexpr size_t REGION_BITS_IN_UNIT_OFFSET = MEMBER_OFFSET(UnitMetadata, regionBits);
+    static constexpr size_t UNIT_BITS_IN_METADATA_OFFSET = MEMBER_OFFSET(UnitMetadata, unitBits);
+    static constexpr size_t REGION_BITS_IN_METADATA_OFFSET = MEMBER_OFFSET(UnitMetadata, regionBits);
     static constexpr size_t REGION_DESC_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionDesc_);
     static constexpr size_t REGION_RSET_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionRSet_);
     static constexpr size_t REGION_TYPE_IN_INLINED_METADATA_OFFSET = MEMBER_OFFSET(InlinedRegionMetaData, regionType_);

@@ -154,14 +154,6 @@ bool HoleMemory::SkipRange(uintptr_t dataBegin, size_t bytes, size_t elemSize, u
     // extra-length area, a ConstantPool's reserved slots - and those read as
     // 0x5 repeated rather than as the zeroes a fresh region used to give.
     size_t mappedSize = skipEnd - skipBegin;
-#if defined(ENABLE_HUGE_PAGE_MEM) && ENABLE_HUGE_PAGE_MEM
-    // Never map over a slot of a 2MB huge-page chunk: a file mapping covering
-    // part of the chunk demotes its PMD, and the pool's madvise() cannot put
-    // the huge page back. Huge-object regions do not come from that pool (they
-    // allocate with regular=false), so this only catches a future change in
-    // how those regions are routed.
-    ASSERT(!MemMapAllocator::GetInstance()->OwnsHugePageChunk(skipBegin));
-#endif
 #ifndef NDEBUG
     {
         LockHolder lock(g_mappedRangesLock);

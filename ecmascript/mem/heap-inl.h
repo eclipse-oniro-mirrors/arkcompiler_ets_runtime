@@ -563,7 +563,12 @@ TaggedObject *Heap::AllocateOldOrHugeObject(size_t size)
     TaggedObject *object = nullptr;
 
     if (UNLIKELY(g_isEnableCMCGC)) {
-        object = AllocateOldForCMC(thread_, size);
+        if (size > g_maxRegularHeapObjectSize) {
+            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInHuge(
+                size, common::LanguageType::DYNAMIC));
+        } else {
+            object = AllocateOldForCMC(thread_, size);
+        }
     } else {
         size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
         if (size > g_maxRegularHeapObjectSize) {
@@ -710,13 +715,13 @@ TaggedObject *Heap::AllocateNonMovableOrHugeObject(JSHandle<JSHClass> hclass, si
 {
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
-            size, common::LanguageType::DYNAMIC));
-        object->SetClass(thread_, *hclass);
+    if (size > g_maxRegularHeapObjectSize) {
+        object = AllocateHugeObject(hclass, size);
     } else {
-        if (size > g_maxRegularHeapObjectSize) {
-            object = AllocateHugeObject(hclass, size);
+        if (UNLIKELY(g_isEnableCMCGC)) {
+            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
+                size, common::LanguageType::DYNAMIC));
+            object->SetClass(thread_, *hclass);
         } else {
             object = reinterpret_cast<TaggedObject *>(nonMovableSpace_->CheckAndAllocate(size));
             CHECK_OBJ_AND_THROW_OOM_ERROR(object, size, nonMovableSpace_,
