@@ -115,6 +115,37 @@ bool ValueSerializer::WriteValue(JSThread *thread,
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ValueSerializer::WriteValue", "");
     ASSERT(!value->IsWeak());
+    [[maybe_unused]] EcmaHandleScope scope(thread_);
+    deferredErrors_.clear();
+    if (!PrepareTransferAndCloneList(thread, transfer, cloneList)) {
+        return false;
+    }
+    SerializeJSTaggedValue(value.GetTaggedValue());
+    // ThreadNativeScope may trigger moving gc, so PushSerializationRoot must do before native state.
+    // Push share root object to runtime map
+    uint32_t index = data_->GetDataIndex();
+    bool chunkEmpty = sharedObjChunk_->Empty();
+    if (!chunkEmpty) {
+        index = Runtime::GetInstance()->PushSerializationRoot(thread_, std::move(sharedObjChunk_));
+    }
+    if (!ProcessDeferredJSErrors(index, chunkEmpty)) {
+        return false;
+    }
+    ExecuteDetachCallbacks();
+    if (notSupport_) {
+        LOG_ECMA(ERROR) << "ValueSerialize: serialize data is incomplete";
+        SetIncompleteDataAndRemoveRoot(index, chunkEmpty);
+        return false;
+    }
+    if (!chunkEmpty && !PublishTreeStringsInChunk(index)) {
+        return false;
+    }
+    return CheckSerializeDataSize();
+}
+
+bool ValueSerializer::PrepareTransferAndCloneList(JSThread *thread, const JSHandle<JSTaggedValue> &transfer,
+                                                  const JSHandle<JSTaggedValue> &cloneList)
+{
     if (!defaultTransfer_ && !PrepareTransfer(thread, transfer)) {
         std::string errorMessage = "Serialize PrepareTransfer fail";
         PrintAndRecordErrorMessage(errorMessage);
@@ -127,56 +158,80 @@ bool ValueSerializer::WriteValue(JSThread *thread,
         data_->SetIncompleteData(true);
         return false;
     }
-    SerializeJSTaggedValue(value.GetTaggedValue());
-    // ThreadNativeScope may trigger moving gc, so PushSerializationRoot must do before native state.
-    // Push share root object to runtime map
-    uint32_t index = data_->GetDataIndex();
-    bool chunkEmpty = sharedObjChunk_->Empty();
-    if (!chunkEmpty) {
-        index = Runtime::GetInstance()->PushSerializationRoot(thread_, std::move(sharedObjChunk_));
+    return true;
+}
+
+bool ValueSerializer::ProcessDeferredJSErrors(uint32_t serializationRootIndex, bool chunkEmpty)
+{
+    if (notSupport_ || deferredErrors_.empty()) {
+        return true;
     }
-    {
-        ThreadNativeScope nativeScope(thread);
-        for (auto &entry : detachCallbackInfo_) {
-            auto info = entry.second;
-            DetachFunc detachNative = reinterpret_cast<DetachFunc>(info->detachFunc);
-            if (detachNative == nullptr || entry.first < 0) {
-                std::string errorMessage = "Serialize don't support NativeBindingObject detachNative is nullptr";
-                PrintAndRecordErrorMessage(errorMessage);
-                notSupport_ = true;
-                break;
-            }
-            void *buffer = detachNative(info->env, info->nativeValue, info->hint, info->detachData);
-            if (info->detachedFinalizer != nullptr) {
-                data_->AddNativeBindingDetachInfo(info, buffer);
-            }
-            data_->EmitU64(reinterpret_cast<uint64_t>(buffer), static_cast<size_t>(entry.first));
+    // The traversal is over, so reading message/stack accessors is safe now. The shared object
+    // chunk has been registered as a root, thus GC triggered by user getters updates it in place.
+    if (ResolveDeferredJSErrors(serializationRootIndex)) {
+        return true;
+    }
+    LOG_ECMA(ERROR) << "ValueSerialize: resolve deferred js error failed";
+    SetIncompleteDataAndRemoveRoot(serializationRootIndex, chunkEmpty);
+    return false;
+}
+
+void ValueSerializer::SetIncompleteDataAndRemoveRoot(uint32_t serializationRootIndex, bool chunkEmpty)
+{
+    data_->SetIncompleteData(true);
+    if (!chunkEmpty &&
+        Runtime::GetInstance()->GetSerializeRootMapValue(thread_, serializationRootIndex) != nullptr) {
+        // A user accessor may have removed the serialization root during the deferred resolve,
+        // so check the root still exists before removing it to avoid a double remove.
+        Runtime::GetInstance()->RemoveSerializationRoot(thread_, serializationRootIndex);
+    }
+}
+
+void ValueSerializer::ExecuteDetachCallbacks()
+{
+    ThreadNativeScope nativeScope(thread_);
+    for (auto &entry : detachCallbackInfo_) {
+        auto info = entry.second;
+        DetachFunc detachNative = reinterpret_cast<DetachFunc>(info->detachFunc);
+        if (detachNative == nullptr || entry.first < 0) {
+            std::string errorMessage = "Serialize don't support NativeBindingObject detachNative is nullptr";
+            PrintAndRecordErrorMessage(errorMessage);
+            notSupport_ = true;
+            break;
         }
+        void *buffer = detachNative(info->env, info->nativeValue, info->hint, info->detachData);
+        if (info->detachedFinalizer != nullptr) {
+            data_->AddNativeBindingDetachInfo(info, buffer);
+        }
+        data_->EmitU64(reinterpret_cast<uint64_t>(buffer), static_cast<size_t>(entry.first));
     }
-    if (notSupport_) {
-        LOG_ECMA(ERROR) << "ValueSerialize: serialize data is incomplete";
+}
+
+bool ValueSerializer::PublishTreeStringsInChunk(uint32_t serializationRootIndex)
+{
+    [[maybe_unused]] EcmaHandleScope scope(thread_);
+    JSMutableHandle<JSTaggedValue> strHandle(thread_, JSTaggedValue::Undefined());
+    SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread_, serializationRootIndex);
+    if (UNLIKELY(chunk == nullptr)) {
+        LOG_ECMA(ERROR) << "ValueSerializer: serialize root chunk not found, index:" << serializationRootIndex;
         data_->SetIncompleteData(true);
-        if (!chunkEmpty) {
-            // If notSupport, serializeRoot should be removed.
-            Runtime::GetInstance()->RemoveSerializationRoot(thread_, index);
-        }
         return false;
     }
-    if (!chunkEmpty) {
-        [[maybe_unused]] EcmaHandleScope scope(thread_);
-        JSMutableHandle<JSTaggedValue> strHandle(thread_, JSTaggedValue::Undefined());
-        SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread_, index);
-        size_t size = chunk->Size();
-        for (size_t i = 0; i < size; ++i) {
-            JSTaggedValue val(chunk->Get(i));
-            if (UNLIKELY(val.IsTreeString())) {
-                strHandle.Update(val);
-                JSHandle<JSTaggedValue> flattenStr(JSTaggedValue::PublishSharedValue(thread, strHandle));
-                chunk->Set(i, flattenStr.GetTaggedType());
-            }
+    size_t size = chunk->Size();
+    for (size_t i = 0; i < size; ++i) {
+        JSTaggedValue val(chunk->Get(i));
+        if (UNLIKELY(val.IsTreeString())) {
+            strHandle.Update(val);
+            JSHandle<JSTaggedValue> flattenStr(JSTaggedValue::PublishSharedValue(thread_, strHandle));
+            chunk->Set(i, flattenStr.GetTaggedType());
         }
-        data_->SetDataIndex(index);
     }
+    data_->SetDataIndex(serializationRootIndex);
+    return true;
+}
+
+bool ValueSerializer::CheckSerializeDataSize()
+{
     size_t maxSerializerSize = GetMaxJSSerializerSize(vm_);
     if (data_->Size() > maxSerializerSize) {
         std::ostringstream errorMessage;
@@ -375,30 +430,63 @@ void ValueSerializer::SerializeObjectImpl(TaggedObject *object, bool isWeak, boo
  
 void ValueSerializer::SerializeJSError(TaggedObject *object)
 {
-    [[maybe_unused]] EcmaHandleScope scope(thread_);
     data_->WriteEncodeFlag(EncodeFlag::JS_ERROR);
     JSType type = object->GetClass()->GetObjectType();
     ASSERT(type >= JSType::JS_ERROR_FIRST && type <= JSType::JS_ERROR_LAST);
     data_->WriteUint8(static_cast<uint8_t>(type));
+    // message/stack may be provided by prototype accessors. Reading them runs user JS, which can
+    // trigger a moving GC and invalidate the raw pointers held by the ongoing traversal. So only
+    // reserve empty chunk slots here (SerializeSharedObject with isErrorInfoSlot) and defer the
+    // property read until the traversal is finished. A reserved slot keeps the undefined
+    // placeholder when the read value is not a string, so the deserialized error gets no
+    // message/stack, which is the same result as the old conditional encoding.
+    if (needSerializeStack_) {
+        data_->WriteUint8(static_cast<uint8_t>(SerializeErrorInfo::MSG_AND_STACK));
+    } else {
+        data_->WriteUint8(static_cast<uint8_t>(SerializeErrorInfo::ONLY_MSG));
+    }
+    JSHandle<JSObject> errorHandle(thread_, JSObject::Cast(object));
+    DeferredJSErrorInfo info {errorHandle, 0, 0};
+    info.msgChunkIndex_ = SerializeSharedObject(nullptr, true);
+    if (needSerializeStack_) {
+        info.stackChunkIndex_ = SerializeSharedObject(nullptr, true);
+    }
+    deferredErrors_.push_back(info);
+}
+
+bool ValueSerializer::ResolveDeferredJSErrors(uint32_t serializationRootIndex)
+{
     auto globalConst = thread_->GlobalConstants();
     JSHandle<JSTaggedValue> handleMsg = globalConst->GetHandledMessageString();
-    JSHandle<JSTaggedValue> msg =
-        JSObject::GetProperty(thread_, JSHandle<JSTaggedValue>(thread_, object), handleMsg).GetValue();
     JSHandle<JSTaggedValue> handleStack = globalConst->GetHandledStackString();
-    JSHandle<JSTaggedValue> stack =
-        JSObject::GetProperty(thread_, JSHandle<JSTaggedValue>(thread_, object), handleStack).GetValue();
-    if (msg->IsString()) {
-        if (needSerializeStack_ && stack->IsString()) {
-            data_->WriteUint8(static_cast<uint8_t>(SerializeErrorInfo::MSG_AND_STACK));
-            SerializeSharedObject(msg->GetTaggedObject());
-            SerializeSharedObject(stack->GetTaggedObject());
-        } else {
-            data_->WriteUint8(static_cast<uint8_t>(SerializeErrorInfo::ONLY_MSG));
-            SerializeSharedObject(msg->GetTaggedObject());
+    for (auto &info : deferredErrors_) {
+        JSHandle<JSTaggedValue> msg = JSObject::GetProperty(thread_, info.error_, handleMsg).GetValue();
+        if (thread_->HasPendingException()) {
+            return false;
         }
-    } else {
-        data_->WriteUint8(0);
+        JSHandle<JSTaggedValue> stack = JSObject::GetProperty(thread_, info.error_, handleStack).GetValue();
+        if (thread_->HasPendingException()) {
+            return false;
+        }
+        // User accessors may remove the serialization root, so the chunk must not be cached
+        // across property reads: the removed chunk would be freed and leave a dangling pointer.
+        SerializationChunk *chunk = Runtime::GetInstance()->GetSerializeRootMapValue(thread_,
+                                                                                     serializationRootIndex);
+        if (chunk == nullptr) {
+            return false;
+        }
+        if (UNLIKELY(chunk->Size() <= info.msgChunkIndex_ ||
+            (needSerializeStack_ && chunk->Size() <= info.stackChunkIndex_))) {
+            return false;
+        }
+        if (msg->IsString()) {
+            chunk->Set(info.msgChunkIndex_, msg.GetTaggedType());
+            if (needSerializeStack_ && stack->IsString()) {
+                chunk->Set(info.stackChunkIndex_, stack.GetTaggedType());
+            }
+        }
     }
+    return true;
 }
 
 void ValueSerializer::SerializeNativeBindingObject(TaggedObject *object)
