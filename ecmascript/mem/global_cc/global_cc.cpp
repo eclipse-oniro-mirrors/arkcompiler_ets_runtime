@@ -38,6 +38,7 @@
 #include "ecmascript/mem/shared_heap/shared_cc.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator-inl.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/mem/tlab_allocator-inl.h"
 #include "ecmascript/mem/tlab_allocator.h"
@@ -283,8 +284,18 @@ void GlobalCC::InitializeEvacuationPhase()
     std::sort(localCopyWorkloads_.begin(), localCopyWorkloads_.end(),
         [](const auto &lhs, const auto &rhs) { return lhs->RegionCount() > rhs->RegionCount(); });
     BuildNonEvacuatedUpdateWorkloads();
+    //compact only when the previous round left the table fragmented; a sweep round keeps
+    // the regions in place and the pass marks the survivors instead. The slot mode is
+    // independent of the object evacuation this collector always performs.
+    slotGCCompact_ = sHeap_->GetStringTableSpace()->ShouldCompact();
+    if (slotGCCompact_) {
+        sHeap_->GetStringTableSpace()->PrepareForCompaction();
+    }
+    Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->SetSlotGCPassMode(
+        slotGCCompact_ ? SlotGCPassMode::Compact : SlotGCPassMode::Sweep);
     if (concurrentProcessStringTable_) {
-        Runtime::GetInstance()->GetEcmaStringTable()->GetChainedHashMap()->StartSweeping();
+        Runtime::GetInstance()->GetEcmaStringTable()->StartUpdatingWeakRef(
+            GetSharedStringTableMarkVisitor(), !slotGCCompact_);
     }
     InstallGlobalCCEvacuators();
 }
@@ -1180,10 +1191,11 @@ const WeakRootVisitor &GetGlobalCCStringTableWeakVisitor()
 void GlobalCC::PostStringTableSweepTask()
 {
     auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
     if (concurrentProcessStringTable_) {
-        stringTableCleaner->PostConcurrentSweepWeakRefTask(GetGlobalCCStringTableWeakVisitor());
+        stringTableCleaner->PostConcurrentUpdateWeakRefTask(GetGlobalCCStringTableWeakVisitor(), markVisitor);
     } else {
-        stringTableCleaner->PostSweepWeakRefTask(GetGlobalCCStringTableWeakVisitor());
+        stringTableCleaner->PostUpdateWeakRefTask(GetGlobalCCStringTableWeakVisitor(), markVisitor);
     }
 }
 
@@ -1191,10 +1203,13 @@ void GlobalCC::WaitStringTableSweep()
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "GlobalCC::WaitStringTableSweep", "");
     auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
     if (concurrentProcessStringTable_) {
-        stringTableCleaner->WaitConcurrentSweepWeakRefTaskFinished();
+        stringTableCleaner->WaitConcurrentUpdateWeakRefTaskFinished();
     } else {
-        stringTableCleaner->JoinAndWaitSweepWeakRefTask(GetGlobalCCStringTableWeakVisitor());
+        // The join runs the pass and, for sweep rounds, triggers the region sweep itself;
+        // compact rounds skip the sweep - FinalizeSharedHeapForReclaim merges the to-regions.
+        stringTableCleaner->JoinAndWaitUpdateWeakRefTask(GetGlobalCCStringTableWeakVisitor(), markVisitor);
     }
 }
 
@@ -1287,7 +1302,14 @@ void GlobalCC::FinalizeSharedHeapForReclaim()
     TRACE_GC(GCStats::Scope::ScopeId::Finalize, sHeap_->GetEcmaGCStats());
     FinalizeSharedEvacuationResources();
     FinishConcurrentStringTableSweep();
-    sHeap_->GetSweeper()->TryFillSweptRegion();
+    // The fused weak pass relocated the live entries into the compaction to-regions: they join
+    // the main chain here, under the pause, so a sweep round's slot sweep started above never
+    // waits on them and the async reclaim task only frees the parked from-regions.
+    if (slotGCCompact_) {
+        ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+        sHeap_->GetStringTableSpace()->MergeToGCRegions();
+    }
+    sHeap_->TryFillSweptRegions();
     MovedObjectScanner::ScanSharedCC(sHeap_);
     sHeap_->PrepareReclaimForGlobalCC();
 }

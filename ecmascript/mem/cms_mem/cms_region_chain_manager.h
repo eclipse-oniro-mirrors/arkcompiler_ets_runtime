@@ -102,6 +102,19 @@ public:
         recordRegion_ = nullptr;
     }
 
+    // Drops everything cached for sweeping. Only a space that is about to free all of its
+    // regions may call this: the cached free lists point into them.
+    void DiscardSlotFreeLists()
+    {
+        LockHolder holder(mutex_);
+        usableSlotFreeList_.clear();
+        sweptSlotFreeList_.clear();
+        sweptFullRegionList_.clear();
+        sweepingRegionList_.clear();
+        numPendingSweepingRegions_.store(0, std::memory_order_relaxed);
+        sweepState_ = SweepingState::NO_SWEEP;
+    }
+
 private:
     inline SlotFreeListMetaInfo TryTakeUsableSlotFreeList();
 

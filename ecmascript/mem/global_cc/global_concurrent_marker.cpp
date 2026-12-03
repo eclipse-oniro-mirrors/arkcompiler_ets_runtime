@@ -251,6 +251,12 @@ void GlobalCCMarker::InitializeMarking()
     CHECK_DAEMON_THREAD();
     auto *workManager = globalCC_->GetWorkManager();
     sHeap_->Prepare(true);
+    // The previous round's slot mark bits must be gone: AtomicMark() is a no-op on a set bit, so
+    // a stale bit would leave AliveObject() at zero and the sweep would reclaim live slots.
+    sHeap_->GetStringTableSpace()->EnumerateRegions([](Region *current) {
+        current->ClearMarkGCBitset();
+        current->ResetAliveObject();
+    });
     // Piggyback on the existing shared mark state: SetSharedMarkStatus broadcasts to all
     // JSThreads (via GCIterateThreadList) and new VM copy from dThread at creation. This
     // makes the stubs' existing shared-mark branch fire for shared values — no new stub branch.

@@ -37,4 +37,5 @@ uint32_t GetConfiguredMapBit()
 #endif
     return std::clamp(mapBit, ChainedHashMapConfig::MIN_MAP_BIT, ChainedHashMapConfig::MAX_MAP_BIT);
 }
+
 } // namespace panda::ecmascript

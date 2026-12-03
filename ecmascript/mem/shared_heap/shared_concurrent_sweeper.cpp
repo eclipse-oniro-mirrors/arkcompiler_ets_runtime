@@ -152,14 +152,15 @@ bool SharedConcurrentSweeper::SweeperTask::Run([[maybe_unused]] uint32_t threadI
         if (!isFullGC_) {
             sweeper_->AsyncSweepSpace(SHARED_OLD_SPACE, false);
         }
-    } else {
-        ASSERT(type_ == SHARED_OLD_SPACE);
+    } else if (type_ == SHARED_OLD_SPACE) {
         if (!isFullGC_) {
             sweeper_->AsyncSweepSpace(SHARED_OLD_SPACE, false);
         }
         sweeper_->AsyncSweepSpace(SHARED_NON_MOVABLE, false);
+    } else {
+        sweeper_->AsyncSweepSpace(type_, false);
     }
-    
+
     return true;
 }
 

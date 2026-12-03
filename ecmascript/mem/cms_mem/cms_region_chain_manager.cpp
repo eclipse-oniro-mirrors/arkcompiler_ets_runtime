@@ -21,7 +21,8 @@ namespace panda::ecmascript {
 
 void CMSRegionChainManager::Initialize(Heap *localHeap, size_t slotSize, Space *ownerSpace)
 {
-    ASSERT(localHeap_ == nullptr && localHeap != nullptr && ownerSpace != nullptr);
+    // A shared space has no local heap: it belongs to SharedHeap and is used by every VM.
+    ASSERT(localHeap_ == nullptr && ownerSpace != nullptr);
     ASSERT(slotSize_ == 0);
     localHeap_ = localHeap;
     ownerSpace_ = ownerSpace;
@@ -165,7 +166,10 @@ void CMSRegionChainManager::FreeLiveRange(Region *region, uintptr_t freeStart, u
     size_t freeSize = freeEnd - freeStart;
     ASSERT(freeSize % slotSize_ == 0);
     SlotFreeSegment::FillFreeSegment(freeStart, freeSize);
-    localHeap_->GetSweeper()->ClearRSetInRange(region, freeStart, freeEnd);
+    // A shared region has no local heap and no local RSet to clear.
+    if (localHeap_ != nullptr) {
+        localHeap_->GetSweeper()->ClearRSetInRange(region, freeStart, freeEnd);
+    }
 }
 
 bool CMSRegionChainManager::SaveSweptRegion(Region *region, SlotFreeListMetaInfo maybeFreeList)
@@ -213,4 +217,5 @@ void CMSRegionChainManager::PrepareCompact(std::vector<Region *> &pendingReclaim
     recordRegion_ = nullptr;
     usableSlotFreeList_.clear();
 }
+
 }  // namespace panda::ecmascript

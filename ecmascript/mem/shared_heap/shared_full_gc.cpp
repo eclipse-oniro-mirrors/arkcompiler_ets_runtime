@@ -18,9 +18,14 @@
 #include "ecmascript/dfx/hprof/moved_object_scanner.h"
 
 #include "common_components/taskpool/taskpool.h"
+#include "ecmascript/ecma_string_table.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/mem/shared_heap/shared_gc_marker-inl.h"
+#include "ecmascript/mem/shared_heap/string_table_space-inl.h"
+#include "ecmascript/string/base_string-inl.h"
+#include "ecmascript/string/chained_hash_map-inl.h"
 
 namespace panda::ecmascript {
 void SharedFullGC::RunPhases()
@@ -60,6 +65,11 @@ void SharedFullGC::Initialize()
     });
     sHeap_->EnumerateOldSpaceRegions([](Region *current) {
         ASSERT(current->InSharedSweepableSpace());
+        current->ResetAliveObject();
+    });
+    // Same reason as in SharedGC::Initialize(): the slot marks of the previous round must be gone.
+    sHeap_->GetStringTableSpace()->EnumerateRegions([](Region *current) {
+        current->ClearMarkGCBitset();
         current->ResetAliveObject();
     });
     sWorkManager_->Initialize(TriggerGCType::SHARED_FULL_GC, SharedParallelMarkPhase::SHARED_COMPRESS_TASK, 0);
@@ -104,6 +114,17 @@ void SharedFullGC::Sweep()
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SharedFullGC::Sweep", "");
     TRACE_GC(GCStats::Scope::ScopeId::Sweep, sHeap_->GetEcmaGCStats());
+    auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
+    //FullGC forces the compact mode - the whole heap is being rebuilt anyway - except
+    // the appspawn round, which must not move regions that child processes share: it sweeps.
+    const bool slotGCCompact = !isAppspawn_;
+    if (slotGCCompact) {
+        // Park the slot regions before the weak pass: its fused walk relocates every live entry
+        // out of them, so the table compacts with no separate copy or chain-rebuild phase.
+        sHeap_->GetStringTableSpace()->PrepareForCompaction();
+    }
+    stringTableCleaner->SetSlotGCPassMode(
+        slotGCCompact ? SlotGCPassMode::Compact : SlotGCPassMode::Sweep);
     UpdateRecordWeakReference();
     WeakRootVisitor gcUpdateWeak = [](TaggedObject *header) {
         Region *objectRegion = Region::ObjectAddressToRange(header);
@@ -124,8 +145,7 @@ void SharedFullGC::Sweep()
         }
         return reinterpret_cast<TaggedObject *>(ToUintPtr(nullptr));
     };
-    auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
-    stringTableCleaner->PostSweepWeakRefTask(gcUpdateWeak);
+    stringTableCleaner->PostUpdateWeakRefTask(gcUpdateWeak, GetSharedStringTableMarkVisitor());
     Runtime::GetInstance()->ProcessSharedDelete(gcUpdateWeak);
     Runtime::GetInstance()->GCIterateThreadList([&](JSThread *thread) {
         ASSERT(thread->IsSuspended() || thread->HasLaunchedSuspendAll());
@@ -136,7 +156,10 @@ void SharedFullGC::Sweep()
         thread->ClearVMCachedConstantPool();
     });
 
-    stringTableCleaner->JoinAndWaitSweepWeakRefTask(gcUpdateWeak);
+    // The join runs the pass and, for the appspawn sweep round, triggers the region sweep
+    // itself; the compact round skips the sweep and Finish merges the to-regions.
+    stringTableCleaner->JoinAndWaitUpdateWeakRefTask(gcUpdateWeak,
+                                                     GetSharedStringTableMarkVisitor());
     sHeap_->GetSweeper()->Sweep(true);
     sHeap_->GetSweeper()->PostTask(true);
 }
@@ -149,12 +172,16 @@ void SharedFullGC::Finish()
     sHeap_->SwapOldSpace();
     sWorkManager_->Finish();
     if (!isAppspawn_) {
+        //the compact round's to-regions rejoin the main chain at the collector's own STW
+        // finish, before the reclaim below frees the parked from-regions.
+        ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+        sHeap_->GetStringTableSpace()->MergeToGCRegions();
         sHeap_->Reclaim(TriggerGCType::SHARED_FULL_GC);
     } else {
         sHeap_->ReclaimForAppSpawn();
     }
 
-    sHeap_->GetSweeper()->TryFillSweptRegion();
+    sHeap_->TryFillSweptRegions();
 }
 
 void SharedFullGC::UpdateRecordWeakReference()

@@ -50,6 +50,7 @@ enum MemSpaceType {
     SHARED_LOCAL_SPACE,
     SHARED_COMPRESS_SPACE,
     SHARED_APPSPAWN_SPACE,
+    SHARED_STRING_TABLE_SPACE,
     SPACE_TYPE_LAST,  // Count of different types
 
     SHARED_BEGIN = SHARED_OLD_SPACE,
@@ -119,6 +120,8 @@ static inline std::string ToSpaceTypeName(MemSpaceType type)
             return "shared appspawn space";
         case NATIVE_POINTER_SPACE:
             return "native pointer space";
+        case SHARED_STRING_TABLE_SPACE:
+            return "shared string table space";
         default:
             return "unknown space";
     }

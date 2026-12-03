@@ -23,8 +23,10 @@
 #include "common_components/heap/heap.h"
 #include "common_components/log/log.h"
 #include "ecmascript/ecma_macros.h"
+#include "ecmascript/mem/visitor.h"
 #include "ecmascript/string/base_string-inl.h"
 #include "ecmascript/string/base_string.h"
+#include "ecmascript/string/entry_allocator.h"
 #include "objects/readonly_handle.h"
 
 namespace panda::ecmascript {
@@ -43,6 +45,7 @@ public:
     static constexpr uint32_t MIN_MAP_BIT = SWEEP_PARTITION_BIT;
     static constexpr uint32_t MAX_MAP_BIT = 24U;
     enum SlotBarrier { NeedSlotBarrier, NoSlotBarrier };
+    enum LivePolicy { MarkLive, RelocateLive };
 };
 
 // Defined in chained_hash_map.cpp to keep the OHOS parameter dependency out of
@@ -80,15 +83,24 @@ public:
         }
     }
 
+    ChainedHashMapEntry(uint64_t copiedWord, ChainedHashMapEntry* copiedNext)
+        : bitField_(copiedWord), overflow_(copiedNext) {}
+
     template<ChainedHashMapConfig::SlotBarrier SlotBarrier>
-    BaseString* Value() const
+    static BaseString* ValueFromWord(uint64_t word)
     {
-        uint64_t value = Pointer::Decode(bitField_);
+        uint64_t value = Pointer::Decode(word);
         if constexpr (SlotBarrier == ChainedHashMapConfig::NoSlotBarrier) {
             return reinterpret_cast<BaseString*>(static_cast<uintptr_t>(value));
         }
         return reinterpret_cast<BaseString*>(
             static_cast<uintptr_t>(Barriers::ReadBarrierForStringTableSlot(value, JSThread::GetCurrent())));
+    }
+
+    template<ChainedHashMapConfig::SlotBarrier SlotBarrier>
+    BaseString* Value() const
+    {
+        return ValueFromWord<SlotBarrier>(bitField_);
     }
 
     void SetValue(BaseString* v)
@@ -117,10 +129,70 @@ public:
         return ToSpaceBit::Decode(bitField_);
     }
 
+    static constexpr uint64_t FORWARDING_TAG = 1ULL;
+
+    static bool TryGetForwarded(uint64_t word, uintptr_t& out)
+    {
+        if ((word & FORWARDING_TAG) == 0) {
+            return false;
+        }
+        out = static_cast<uintptr_t>(word & ~FORWARDING_TAG);
+        return true;
+    }
+
+    bool TryGetForwarded(uintptr_t& out) const
+    {
+        return TryGetForwarded(bitField_, out);
+    }
+
+    bool IsForwarding() const
+    {
+        uintptr_t forwarded = 0;
+        return TryGetForwarded(forwarded);
+    }
+
+    void SetForwarding(uintptr_t newAddress)
+    {
+        ASSERT((newAddress & FORWARDING_TAG) == 0);
+        bitField_ = static_cast<uint64_t>(newAddress) | FORWARDING_TAG;
+    }
+
+    uintptr_t GetForwardingAddress() const
+    {
+        uintptr_t forwarded = 0;
+        [[maybe_unused]] bool isForwarding = TryGetForwarded(forwarded);
+        ASSERT(isForwarding);
+        return forwarded;
+    }
+
+    uint64_t LoadWord() const
+    {
+        return bitField_;
+    }
+
+    void StoreWord(uint64_t word)
+    {
+        bitField_ = word;
+    }
+
+    static ChainedHashMapEntry* ResolveForwarded(ChainedHashMapEntry* entry)
+    {
+        uintptr_t forwarded = 0;
+        if (entry != nullptr && entry->TryGetForwarded(forwarded)) {
+            entry = reinterpret_cast<ChainedHashMapEntry*>(forwarded);
+            ASSERT(!entry->IsForwarding());
+        }
+        return entry;
+    }
+
 private:
-    uint64_t bitField_;
+    uint64_t bitField_ {0};
     std::atomic<ChainedHashMapEntry*> overflow_;
 };
+
+constexpr size_t CHAINED_HASH_MAP_ENTRY_BYTES = 16;
+static_assert(sizeof(ChainedHashMapEntry) == CHAINED_HASH_MAP_ENTRY_BYTES,
+              "ChainedHashMapEntry must fit the shared string table's 16-byte slot");
 
 class ChainedHashMap {
 public:
@@ -170,8 +242,7 @@ public:
     {
         for (uint32_t i = 0; i < mapSize_; i++) {
             // Atomically replace the bucket head with nullptr and obtain the old head.
-            ChainedHashMapEntry* oldBucketHead = buckets_[i].exchange(nullptr, std::memory_order_relaxed);
-            DeleteEntryList(oldBucketHead);
+            buckets_[i].exchange(nullptr, std::memory_order_relaxed);
         }
     }
 
@@ -218,12 +289,45 @@ public:
         return mu_;
     }
 
-    void CheckAndFreeHeadEntries(uint32_t partitionId)
+    // STW chain finalize for one partition. Sweep rounds (healForwarding=false) unlink the dead
+    // nodes a lost insert race can leave behind; compact rounds (healForwarding=true)
+    // additionally relink the heads and overflow links that still point at forwarded slots, or
+    // the reclaim of the parked regions would dangle them.
+    void CheckAndFreeHeadEntries(uint32_t partitionId, bool healForwarding)
     {
-        ForEachBucketHeadInPartition(partitionId, [this](ChainedHashMapEntry* bucketHead, uint32_t index) {
-            if (bucketHead->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
-                StoreBucket(index, bucketHead->Overflow().load(std::memory_order_relaxed));
-                delete bucketHead;
+        ForEachBucketHeadInPartition(partitionId, [this, healForwarding](ChainedHashMapEntry* bucketHead,
+                                                                        uint32_t index) {
+            ChainedHashMapEntry* head = bucketHead;
+            if (healForwarding) {
+                head = ChainedHashMapEntry::ResolveForwarded(bucketHead);
+            }
+            while (head != nullptr &&
+                   head->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
+                head->ClearToSpaceTag();
+                head = healForwarding
+                    ? ChainedHashMapEntry::ResolveForwarded(head->Overflow().load(std::memory_order_relaxed))
+                    : head->Overflow().load(std::memory_order_relaxed);
+            }
+            if (head != bucketHead) {
+                StoreBucket(index, head);
+            }
+            for (ChainedHashMapEntry* prev = head; prev != nullptr;) {
+                ChainedHashMapEntry* raw = prev->Overflow().load(std::memory_order_relaxed);
+                if (raw == nullptr) {
+                    break;
+                }
+                ChainedHashMapEntry* current = healForwarding
+                    ? ChainedHashMapEntry::ResolveForwarded(raw) : raw;
+                if (current != raw) {
+                    prev->Overflow().store(current, std::memory_order_relaxed);
+                }
+                if (current->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
+                    current->ClearToSpaceTag();
+                    prev->Overflow().store(current->Overflow().load(std::memory_order_relaxed),
+                                           std::memory_order_release);
+                } else {
+                    prev = current;
+                }
             }
         });
     }
@@ -243,19 +347,42 @@ public:
         waitClearToSpaceTagEntries_.clear();
     }
 
-    bool IsSweeping() const
+    bool IsUpdatingWeakRef() const
     {
-        return isSweeping_;
+        return updatingWeakRef_;
     }
 
-    void StartSweeping()
+    const MarkVisitor& GetMarkVisitor() const
     {
-        isSweeping_ = true;
+        return markVisitor_;
     }
 
-    void FinishSweeping()
+    void StartUpdatingWeakRef(const MarkVisitor &visitor, bool markFreshEntries = true)
     {
-        isSweeping_ = false;
+        markVisitor_ = visitor;
+        markFreshEntries_ = markFreshEntries;
+        updatingWeakRef_ = true;
+    }
+
+    bool ShouldMarkFreshEntriesOnInsert() const
+    {
+        return markFreshEntries_;
+    }
+
+    void FinishUpdatingWeakRef()
+    {
+        updatingWeakRef_ = false;
+        markFreshEntries_ = false;
+    }
+
+    void SetEntryAllocator(EntryAllocator *entryAllocator)
+    {
+        entryAllocator_ = entryAllocator;
+    }
+
+    EntryAllocator *GetEntryAllocator() const
+    {
+        return entryAllocator_;
     }
 
 private:
@@ -267,19 +394,14 @@ private:
     const uint32_t mapBitMask_;
     const uint32_t sweepPartitionToMapShift_;
     std::unique_ptr<std::atomic<ChainedHashMapEntry*>[]> buckets_;
-    static void DeleteEntryList(Entry* entry)
-    {
-        while (entry != nullptr) {
-            Entry* next = entry->Overflow().exchange(nullptr, std::memory_order_relaxed);
-            delete entry;
-            entry = next;
-        }
-    }
 
     Mutex mu_;
     std::vector<Entry*> waitClearToSpaceTagEntries_ {};
     std::atomic<uint32_t> inuseCount_ {0};
-    bool isSweeping_ {false};
+    bool updatingWeakRef_ {false};
+    bool markFreshEntries_ {false};
+    MarkVisitor markVisitor_ {};
+    EntryAllocator *entryAllocator_ {nullptr};
 };
 
 template<ChainedHashMapConfig::SlotBarrier SlotBarrier>
@@ -369,7 +491,7 @@ public:
     BaseString* Load(ReadBarrier&& readBarrier, uint32_t key, BaseString* value);
 
     template <bool threadState = true, typename ReadBarrier, typename HandleType>
-    BaseString* StoreOrLoad(JSThread* holder, ReadBarrier&& readBarrier, uint32_t key, HandleType str);
+    BaseString* StoreOrLoad(JSThread* thread, ReadBarrier&& readBarrier, uint32_t key, HandleType str);
 
     template<typename ReadBarrier>
     BaseString* Load(ReadBarrier&& readBarrier,
@@ -379,18 +501,18 @@ public:
                      uint32_t utf8Len);
 
     template <typename LoaderCallback, typename EqualsCallback>
-    BaseString* StoreOrLoad(JSThread* holder, uint32_t key, LoaderCallback loaderCallback,
+    BaseString* StoreOrLoad(JSThread* thread, uint32_t key, LoaderCallback loaderCallback,
                             EqualsCallback equalsCallback);
 
     template<bool IsCheck, typename ReadBarrier>
     BaseString* Load(ReadBarrier&& readBarrier, uint32_t key, BaseString* value);
 
     template <bool IsLock, typename LoaderCallback, typename EqualsCallback>
-    BaseString* LoadOrStore(JSThread* holder, uint32_t key, LoaderCallback loaderCallback,
+    BaseString* LoadOrStore(JSThread* thread, uint32_t key, LoaderCallback loaderCallback,
                             EqualsCallback equalsCallback);
 
     template <typename LoaderCallback, typename EqualsCallback>
-    BaseString* LoadOrStoreForJit(JSThread* holder, uint32_t key, LoaderCallback loaderCallback,
+    BaseString* LoadOrStoreForJit(JSThread* thread, uint32_t key, LoaderCallback loaderCallback,
                                   EqualsCallback equalsCallback);
 
     static constexpr uint32_t ID_SHIFT_RIGHT = 11;
@@ -408,21 +530,24 @@ public:
         return chainedHashMap_->GetBucket(mapIndex).load(std::memory_order_acquire);
     }
 
-    template <ChainedHashMapConfig::SlotBarrier Barrier = SlotBarrier,
-              std::enable_if_t<Barrier == ChainedHashMapConfig::NeedSlotBarrier, int> = 0>
-    bool ClearNodeFromGC(Entry* parent, uint32_t index, const WeakRootVisitor& visitor,
-                         std::vector<Entry*>& waitDeleteEntries);
+    template <ChainedHashMapConfig::LivePolicy Policy>
+    bool WeakWalk(Entry* parent, uint32_t index, const WeakRootVisitor& visitor,
+                  const MarkVisitor& markVisitor);
 
-    template <ChainedHashMapConfig::SlotBarrier Barrier = SlotBarrier,
-              std::enable_if_t<Barrier == ChainedHashMapConfig::NoSlotBarrier, int> = 0>
-    bool ClearNodeFromGC(Entry* parent, uint32_t index, const WeakRootVisitor& visitor);
+    template <ChainedHashMapConfig::LivePolicy Policy, typename Allocator>
+    bool WeakWalk(Entry* parent, uint32_t index, const WeakRootVisitor& visitor,
+                  const MarkVisitor& markVisitor, Allocator&& toSlotAllocator);
+
+    template <typename Allocator>
+    Entry* EvacuateOrKeep(Entry* prev, Entry* current, Entry* next, uint32_t index,
+                          Allocator&& toSlotAllocator);
 
     // Iterator
     template<typename ReadBarrier>
     void Range(ReadBarrier&& readBarrier, bool& isValid)
     {
         // Range has no safepoint, so the phase snapshot remains valid for the traversal.
-        bool sweeping = chainedHashMap_->IsSweeping();
+        bool sweeping = chainedHashMap_->IsUpdatingWeakRef();
         std::function<bool(Entry*)> iter = [readBarrier, &isValid, this, sweeping](Entry* node) {
             BaseString* value = GetValue(node, sweeping);
             if (!IsNull(value) && !this->CheckValidity(readBarrier, value, isValid)) {
@@ -455,7 +580,7 @@ private:
     // Caller must hold the map mutex; the bucket head is re-read here, and no
     // code on this path can reach a GC safepoint, so the Insert() freshness
     // precondition holds by construction.
-    void InsertWithLockHeld(uint32_t mapIndex, BaseString* value);
+    void InsertWithLockHeld(JSThread* thread, uint32_t mapIndex, BaseString* value);
 
     bool Iter(Entry* node, std::function<bool(Entry*)>& iter);
 
@@ -467,25 +592,34 @@ private:
 
     BaseString* GetValue(Entry* entry, bool sweeping) const
     {
+        uint64_t word = entry->LoadWord();
         if (!sweeping) {
-            return entry->Value<ChainedHashMapConfig::NoSlotBarrier>();
+            return Entry::ValueFromWord<ChainedHashMapConfig::NoSlotBarrier>(word);
         }
-        // Fresh entries inserted during concurrent sweep are already to-space tagged.
-        // Read them without a slot barrier until sweep finalization clears the tag.
-        if (entry->IsToSpaceObject()) {
-            return entry->Value<ChainedHashMapConfig::NoSlotBarrier>();
+        uintptr_t forwarded = 0;
+        if (Entry::TryGetForwarded(word, forwarded)) {
+            entry = reinterpret_cast<Entry*>(forwarded);
+            word = entry->LoadWord();
+            ASSERT(!Entry::TryGetForwarded(word, forwarded));
         }
-        return entry->Value<ChainedHashMapConfig::NeedSlotBarrier>();
+        if ((word & Entry::TO_SPACE_TAG_MASK) != 0) {
+            return Entry::ValueFromWord<ChainedHashMapConfig::NoSlotBarrier>(word);
+        }
+        return Entry::ValueFromWord<ChainedHashMapConfig::NeedSlotBarrier>(word);
     }
 
-    Entry* NewEntry(BaseString* value)
+    Entry* NewEntry(JSThread* thread, BaseString* value)
     {
-        if (!chainedHashMap_->IsSweeping()) {
-            return new Entry(value);
+        EntryAllocator *entryAllocator = chainedHashMap_->GetEntryAllocator();
+        ASSERT(entryAllocator != nullptr);
+        void *mem = reinterpret_cast<void *>(entryAllocator->AllocateEntry(thread));
+        if (!chainedHashMap_->IsUpdatingWeakRef()) {
+            return new (mem) Entry(value);
         }
-        // Fresh entries inserted during concurrent sweep carry the to-space tag
-        // until sweep finalization.
-        Entry* newEntry = new Entry(value, true);
+        if (chainedHashMap_->ShouldMarkFreshEntriesOnInsert()) {
+            chainedHashMap_->GetMarkVisitor()(reinterpret_cast<uintptr_t>(mem));
+        }
+        Entry* newEntry = new (mem) Entry(value, true);
         chainedHashMap_->AddWaitClearToSpaceTagEntry(newEntry);
         return newEntry;
     }

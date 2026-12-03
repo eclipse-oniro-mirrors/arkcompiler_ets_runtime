@@ -42,6 +42,7 @@
 #include "ecmascript/mem/shared_heap/global_gc.h"
 #include "ecmascript/mem/shared_heap/global_gc_marker.h"
 #include "ecmascript/mem/shared_heap/shared_gc.h"
+#include "ecmascript/mem/shared_heap/string_table_space.h"
 #include "ecmascript/mem/shared_heap/shared_partial_gc.h"
 #include "ecmascript/mem/shared_heap/shared_cc.h"
 #include "ecmascript/mem/verification.h"
@@ -211,7 +212,7 @@ void SharedHeap::ForceCollectGarbageWithoutDaemonThread(TriggerGCType gcType, GC
     }
     if (gcType != TriggerGCType::SHARED_FULL_GC && gcType != TriggerGCType::GLOBAL_GC &&
         sharedGC_->IsConcurrentProcessStringTable()) {
-        Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->WaitConcurrentSweepWeakRefTaskAndSuspend(thread);
+        Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->WaitConcurrentUpdateWeakRefTaskAndSuspend(thread);
         SetGCThreadQosPriority(common::PriorityMode::FOREGROUND);
     }
 }
@@ -365,6 +366,16 @@ void SharedHeap::Initialize(NativeAreaAllocator *nativeAreaAllocator, HeapRegion
     sharedMemController_ = new SharedMemController(this);
     externalStringTable_ = new ExternalStringTable();
     sAppSpawnSpace_ = new SharedAppSpawnSpace(this, oldSpaceCapacity);
+    // String table entries move here at runtime, so the space starts small and grows on
+    // demand; the maximum capacity only documents the upper bound for the future.
+    size_t slotSpaceCapacity = config_.GetMinSlotSpaceSize();
+    sStringTableSpace_ = new StringTableSpace(this, slotSpaceCapacity, oldSpaceCapacity);
+    // The table allocates every entry from this space, so wire its allocator before the first
+    // intern can run: Runtime::PreInitialization creates the string table first, so the map
+    // already exists here. The space owns its dedicated sweep driver; keep the heap's pointer
+    // to it in sync as well.
+    Runtime::GetInstance()->GetEcmaStringTable()->GetChainedHashMap()->SetEntryAllocator(sStringTableSpace_);
+    sStringTableSweeper_ = sStringTableSpace_->GetStringTableSweeper();
     growingFactor_ = config_.GetSharedHeapLimitGrowingFactor();
     growingStep_ = config_.GetSharedHeapLimitGrowingStep();
     incNativeSizeTriggerSharedCM_= config_.GetStepNativeSizeInc();
@@ -409,6 +420,17 @@ void SharedHeap::Destroy()
         sAppSpawnSpace_->Reset();
         delete sAppSpawnSpace_;
         sAppSpawnSpace_ = nullptr;
+    }
+    if (sStringTableSpace_ != nullptr) {
+        // The string table outlives the shared heap (Runtime destroys it after
+        // SharedHeap::DestroyInstance), so its entry allocator must be detached before the
+        // space it points at goes away.
+        Runtime::GetInstance()->GetEcmaStringTable()->GetChainedHashMap()->SetEntryAllocator(nullptr);
+        sStringTableSweeper_ = nullptr;
+        // Destroy() frees every region, including the free list that still points at them.
+        sStringTableSpace_->Destroy();
+        delete sStringTableSpace_;
+        sStringTableSpace_ = nullptr;
     }
     if (sharedGC_ != nullptr) {
         delete sharedGC_;
@@ -735,7 +757,7 @@ void SharedHeap::DaemonCollectGarbageWithFlip([[maybe_unused]]TriggerGCType gcTy
     // Don't process weak node nativeFinalizeCallback here. These callbacks would be called after localGC.
     if (sharedPartialGC_->IsConcurrentProcessStringTable()) {
         Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->
-            WaitConcurrentSweepWeakRefTaskAndSuspendByDaemonThread(dThread_);
+            WaitConcurrentUpdateWeakRefTaskAndSuspendByDaemonThread(dThread_);
         SetGCThreadQosPriority(common::PriorityMode::FOREGROUND);
     }
     RuntimeUnLock(suspensionRequestMutex);
@@ -815,7 +837,7 @@ void SharedHeap::DaemonCollectGarbage([[maybe_unused]]TriggerGCType gcType, [[ma
     if (gcType != TriggerGCType::SHARED_FULL_GC && gcType != TriggerGCType::GLOBAL_GC &&
         sharedGC_->IsConcurrentProcessStringTable()) {
         Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->
-            WaitConcurrentSweepWeakRefTaskAndSuspendByDaemonThread(dThread_);
+            WaitConcurrentUpdateWeakRefTaskAndSuspendByDaemonThread(dThread_);
     }
     SetGCThreadQosPriority(common::PriorityMode::FOREGROUND);
     RuntimeUnLock(suspensionRequestMutex);
@@ -826,8 +848,8 @@ void SharedHeap::WaitAllTasksFinished(JSThread *thread)
     WaitGCFinished(thread);
     // This path does not drain SharedCC; its callers do not trigger SharedCC.
     sharedPartialGC_->WaitConcurrentUpdateFinished(thread);
-    sSweeper_->WaitAllTaskFinished();
-    Runtime::GetInstance()->GetEcmaStringTable()->TransferToNativeAndWaitSweepWeakRefTaskFinished(thread);
+    WaitAllSweepersFinished();
+    Runtime::GetInstance()->GetEcmaStringTable()->TransferToNativeAndWaitUpdateWeakRefTaskFinished(thread);
     WaitClearTaskFinished();
 }
 
@@ -835,9 +857,29 @@ void SharedHeap::WaitAllTasksFinishedAfterAllJSThreadEliminated()
 {
     sharedPartialGC_->WaitConcurrentUpdateFinished();
     WaitGCFinishedAfterAllJSThreadEliminated();
-    sSweeper_->WaitAllTaskFinished();
-    Runtime::GetInstance()->GetEcmaStringTable()->WaitSweepWeakRefTaskFinished();
+    WaitAllSweepersFinished();
+    Runtime::GetInstance()->GetEcmaStringTable()->WaitUpdateWeakRefTaskFinished();
     WaitClearTaskFinished();
+}
+
+void SharedHeap::WaitAllSweepersFinished()
+{
+    sSweeper_->WaitAllTaskFinished();
+    sStringTableSweeper_->WaitAllTaskFinished();
+}
+
+void SharedHeap::EnsureAllSweepersFinished()
+{
+    // The string table sweep is ensured first: the object sweeper flips its disable state at
+    // the end of its own ensure, and that decision must see the string table sweep settled.
+    sStringTableSweeper_->EnsureTaskFinished();
+    sSweeper_->EnsureAllTaskFinished();
+}
+
+void SharedHeap::TryFillSweptRegions()
+{
+    sSweeper_->TryFillSweptRegion();
+    sStringTableSweeper_->TryFillSweptRegion();
 }
 
 bool SharedHeap::CheckOngoingConcurrentMarking()
@@ -869,12 +911,12 @@ void SharedHeap::Prepare(bool inTriggerGCThread)
 {
     WaitAllMarkTaskFinished();
     if (inTriggerGCThread) {
-        sSweeper_->EnsureAllTaskFinished();
+        EnsureAllSweepersFinished();
     } else {
-        sSweeper_->WaitAllTaskFinished();
+        WaitAllSweepersFinished();
     }
     sharedPartialGC_->WaitConcurrentUpdateFinished();
-    Runtime::GetInstance()->GetEcmaStringTable()->WaitSweepWeakRefTaskFinished();
+    Runtime::GetInstance()->GetEcmaStringTable()->WaitUpdateWeakRefTaskFinished();
     WaitClearTaskFinished();
 }
 
@@ -882,12 +924,12 @@ void SharedHeap::PrepareByJSThread(JSThread *thread, bool inTriggerGCThread)
 {
     WaitAllMarkTaskFinished();
     if (inTriggerGCThread) {
-        sSweeper_->EnsureAllTaskFinished();
+        EnsureAllSweepersFinished();
     } else {
-        sSweeper_->WaitAllTaskFinished();
+        WaitAllSweepersFinished();
     }
     sharedPartialGC_->WaitConcurrentUpdateFinished(thread);
-    Runtime::GetInstance()->GetEcmaStringTable()->TransferToNativeAndWaitSweepWeakRefTaskFinished(thread);
+    Runtime::GetInstance()->GetEcmaStringTable()->TransferToNativeAndWaitUpdateWeakRefTaskFinished(thread);
     WaitClearTaskFinished();
 }
 
@@ -942,6 +984,10 @@ void SharedHeap::PrepareReclaimForGlobalCC()
 
 void SharedHeap::Reclaim(TriggerGCType gcType)
 {
+    // Every caller reaches here inside SuspendAll (SharedGC/SharedPartialGC/SharedFullGC Finish,
+    // SharedCC FinalizeAndReclaimInSTW). The compacting collectors merge the string table's
+    // to-regions at their own STW finish before they get here, so this routine stays
+    // GC-type agnostic.
     PrepareRecordRegionsForReclaim();
 
     if (parallelGC_) {
@@ -967,9 +1013,9 @@ void SharedHeap::ReclaimRegions(TriggerGCType gcType, bool gcThread)
         sCompressSpace_->Reset();
     }
     if (gcThread) {
-        Runtime::GetInstance()->GetEcmaStringTable()->WaitSweepWeakRefTaskFinished();
+        Runtime::GetInstance()->GetEcmaStringTable()->WaitUpdateWeakRefTaskFinished();
     } else {
-        ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsSweeping());
+        ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
     }
     sHugeObjectSpace_->ReclaimHugeRegion();
     sOldSpace_->ReclaimCSets();
@@ -980,7 +1026,11 @@ void SharedHeap::ReclaimRegions(TriggerGCType gcType, bool gcThread)
         MemMapAllocator::GetInstance()->NotifyGCReclaimFinished(gcType);
     }
 #endif
-    sSweeper_->WaitAllTaskFinished();
+    WaitAllSweepersFinished();
+    // The slot sweep finished above, so every region it emptied is already queued: hand the memory
+    // back here, together with the regions the old spaces gave up. Compaction to-regions were
+    // already merged in STW (SharedHeap::Reclaim / GlobalCC::FinalizeSharedHeapForReclaim).
+    sStringTableSpace_->ReclaimFromRegions();
     EnumerateOldSpaceRegionsWithRecord([] (Region *region) {
         region->ClearMarkGCBitset();
         region->ClearCrossRegionRSet();
@@ -1253,8 +1303,9 @@ void SharedHeap::MoveOldSpaceToAppspawn()
 
 void SharedHeap::ReclaimForAppSpawn()
 {
-    sSweeper_->WaitAllTaskFinished();
-    ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsSweeping());
+    WaitAllSweepersFinished();
+    ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+    sStringTableSpace_->ReclaimFromRegions();
     sHugeObjectSpace_->ReclaimHugeRegion();
     sCompressSpace_->Reset();
     MoveOldSpaceToAppspawn();

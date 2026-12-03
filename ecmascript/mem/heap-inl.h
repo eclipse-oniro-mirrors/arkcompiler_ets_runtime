@@ -34,6 +34,7 @@
 #include "ecmascript/mem/allocator-inl.h"
 #include "ecmascript/mem/concurrent_sweeper.h"
 #include "ecmascript/mem/linear_space.h"
+#include "ecmascript/mem/shared_heap/string_table_space-inl.h"
 #include "ecmascript/mem/local_cmc/concurrent_copy_gc.h"
 #include "ecmascript/mem/mem.h"
 #include "ecmascript/mem/mem_controller.h"
@@ -2037,6 +2038,13 @@ void Heap::ClearNativePointerList()
         reinterpret_cast<JSNativePointer *>(iter.GetTaggedObject())->Destroy(thread_);
     }
     nativePointerList_.clear();
+}
+
+template <size_t SIZE>
+ARK_INLINE uintptr_t SharedHeap::AllocateInStringTableSpace(JSThread *thread)
+{
+    ASSERT(!g_isEnableCMCGC);
+    return sStringTableSpace_->Allocate<SIZE>(thread);
 }
 
 }  // namespace panda::ecmascript

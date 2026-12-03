@@ -78,6 +78,9 @@ RegionSpaceFlag Space::GetRegionFlag() const
         case MemSpaceType::SHARED_HUGE_OBJECT_SPACE:
             flags = RegionSpaceFlag::IN_SHARED_HUGE_OBJECT_SPACE;
             break;
+        case MemSpaceType::SHARED_STRING_TABLE_SPACE:
+            flags = RegionSpaceFlag::IN_SHARED_STRING_TABLE_SPACE;
+            break;
         default:
             LOG_ECMA(FATAL) << "this branch is unreachable";
             UNREACHABLE();
