@@ -40,6 +40,31 @@
 namespace panda::ecmascript::arksteed {
 
 namespace {
+bool HasDefineFuncSlot(JSThread *thread, ProfileTypeInfo *profile, uint32_t slotId)
+{
+    if (slotId >= profile->GetICSlotLength()) {
+        return false;
+    }
+    auto slot = profile->GetICSlot(thread, slotId);
+    return slot.IsUndefined() || (!slot.IsWeak() && slot.IsProfileTypeInfoCell());
+}
+
+bool HasLiveDefineFuncSlot(JSThread *thread, JSHandle<JSFunction> owner, uint32_t slotId)
+{
+    auto cell = owner->GetRawProfileTypeInfo(thread);
+    if (cell.IsWeak() || !cell.IsProfileTypeInfoCell()) {
+        return false;
+    }
+    auto profile = ProfileTypeInfoCell::Cast(cell.GetTaggedObject())->GetValue(thread);
+    return !profile.IsWeak() && profile.IsProfileTypeInfo() &&
+           HasDefineFuncSlot(thread, ProfileTypeInfo::Cast(profile.GetTaggedObject()), slotId);
+}
+
+bool IsSupportedDefineFuncMethod(Method *method)
+{
+    return !method->IsSendableMethod() && !method->IsNativeWithCallField() && !method->IsAotWithCallField();
+}
+
 using ParsedStoreHandler = ArkSteedHeapBroker::StoreHandlerData;
 using ParsedLoadHandler = ArkSteedHeapBroker::LoadHandlerData;
 
@@ -753,6 +778,66 @@ bool ArkSteedHeapBroker::DependOnArrayDetector() const
     NoGCScope scope(this);
     auto *dependencies = env_->GetDependencies();
     return dependencies != nullptr && dependencies->DependOnArrayDetector(env_->GetGlobalEnv().GetObject<GlobalEnv>());
+}
+
+bool ArkSteedHeapBroker::TryGetDefineFuncInfo(uint16_t cpIdx, uint32_t slotId, DefineFuncInfo *info) const
+{
+    ASSERT(info != nullptr);
+    if (!ECMASCRIPT_ENABLE_IC || env_ == nullptr || !env_->SupportHeapConstant() ||
+        slotId == ProfileTypeInfo::INVALID_SLOT_INDEX) {
+        return false;
+    }
+    NoGCScope scope(this);
+    ProfileTypeInfo *snapshotProfile = nullptr;
+    // The task can synthesize feedback for compilation; the stub reads the executing closure's live feedback.
+    if (!TryGetProfileTypeInfo(&snapshotProfile) || !HasDefineFuncSlot(compilerThread_, snapshotProfile, slotId)) {
+        return false;
+    }
+    auto owner = env_->GetJsFunctionByMethodOffset(methodOffset_);
+    if (owner.IsEmpty() || !HasLiveDefineFuncSlot(compilerThread_, owner, slotId)) {
+        return false;
+    }
+    JSTaggedValue constpool = env_->GetConstantPoolByMethodOffset(methodOffset_);
+    if (!constpool.IsConstantPool()) {
+        return false;
+    }
+    auto *pool = ConstantPool::Cast(constpool.GetTaggedObject());
+    // AOT literals can select an initial HClass other than the global function class.
+    auto *jsPandaFile = pool->GetJSPandaFile();
+    if (jsPandaFile == nullptr || jsPandaFile->IsLoadedAOT() || cpIdx >= pool->GetNumOfCacheElement()) {
+        return false;
+    }
+    JSTaggedValue methodValue = env_->GetMethodFromCache(constpool, cpIdx);
+    if (!methodValue.IsMethod()) {
+        return false;
+    }
+    auto *method = Method::Cast(methodValue.GetTaggedObject());
+    if (!IsSupportedDefineFuncMethod(method)) {
+        return false;
+    }
+    JSTaggedValue hclass;
+    auto globalEnv = env_->GetGlobalEnv();
+    DefineFuncInfo snapshot;
+    snapshot.kind = method->GetFunctionKind();
+    switch (snapshot.kind) {
+        case FunctionKind::ARROW_FUNCTION:
+            hclass = globalEnv->GetFunctionClassWithoutProtoWithBarrier().GetTaggedValue();
+            break;
+        case FunctionKind::NORMAL_FUNCTION:
+        case FunctionKind::BASE_CONSTRUCTOR:
+            // Match the generic DefineFunc and ObjectFactory class selection.
+            hclass = globalEnv->GetFunctionClassWithProtoWithBarrier().GetTaggedValue();
+            break;
+        default:
+            return false;
+    }
+    snapshot.method = MakeObjectRef(methodValue);
+    snapshot.hclass = MakeHClassRef(hclass);
+    if (!snapshot.method.IsSafeForCompile() || !snapshot.hclass.IsSafeForCompile()) {
+        return false;
+    }
+    *info = snapshot;
+    return true;
 }
 
 bool ArkSteedHeapBroker::TryGetEmptyArrayLayout(ArkSteedObjectRef* globalEnv, uint32_t* objectSize) const

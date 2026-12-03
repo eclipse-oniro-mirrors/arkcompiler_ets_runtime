@@ -16,8 +16,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "ecmascript/arksteed/arksteed_heap_broker.h"
 #include "ecmascript/arksteed/arksteed_compile_info_facts.h"
@@ -25,9 +27,13 @@
 #include "ecmascript/arksteed/arksteed_opcode.h"
 #include "ecmascript/ic/ic_handler.h"
 #include "ecmascript/jit/jit_task.h"
+#include "ecmascript/jspandafile/js_pandafile.h"
+#include "ecmascript/jspandafile/program_object.h"
 #include "ecmascript/mem/chunk.h"
 #include "ecmascript/mem/native_area_allocator.h"
 #include "ecmascript/tests/test_helper.h"
+#include "libpandafile/file.h"
+#include "libpandafile/file_item_container.h"
 
 namespace panda::ecmascript::arksteed
 {
@@ -131,6 +137,17 @@ class ArkSteedHeapRefTest : public testing::Test
         complete.get();
     }
 
+    template <class Callback>
+    void OnDefineFuncCompiler(JSHandle<ProfileTypeInfo> profile, Callback callback)
+    {
+        OnCompiler([&] {
+            JitCompilationEnv env(env_->GetEcmaVM(), vm_, function_, env_->GetDependencies());
+            ArkSteedHeapBroker broker(env.GetJSThread(), &env, env.GetMethodLiteral()->GetMethodId().GetOffset(),
+                                      profile);
+            callback(broker);
+        });
+    }
+
     EcmaVM *vm_{nullptr};
     JSThread *thread_{nullptr};
     EcmaHandleScope *scope_{nullptr};
@@ -195,6 +212,249 @@ TEST(ArkSteedHeapRefImmediateTest, SharedRecordsSurviveGrowthAndCompareByValue) 
     EXPECT_TRUE(original.Equals(broker.MakeImmediateRef(JSTaggedValue(42))));
     EXPECT_TRUE(original.Equals(otherBroker.MakeImmediateRef(JSTaggedValue(42))));
     EXPECT_FALSE(original.Equals(otherBroker.MakeImmediateRef(JSTaggedValue(43))));
+}
+
+namespace {
+
+struct TestJSPandaFile {
+    std::vector<uint8_t> data;
+    std::unique_ptr<JSPandaFile> file;
+    std::unique_ptr<MethodLiteral> literal;
+};
+
+TestJSPandaFile MakeTestJSPandaFile()
+{
+    panda::panda_file::ItemContainer container;
+    auto *classItem = container.GetOrCreateClassItem("A");
+    classItem->SetAccessFlags(panda::ACC_PUBLIC);
+    auto *methodName = container.GetOrCreateStringItem("foo");
+    auto *retType = container.GetOrCreatePrimitiveTypeItem(panda::panda_file::Type::TypeId::VOID);
+    std::vector<panda::panda_file::MethodParamItem> params;
+    auto *protoItem = container.GetOrCreateProtoItem(retType, params);
+    auto *methodItem =
+        classItem->AddMethod(methodName, protoItem, panda::ACC_PUBLIC | panda::ACC_STATIC, params);
+    std::vector<uint8_t> instructions {static_cast<uint8_t>(EcmaOpcode::RETURNUNDEFINED)};
+    auto *codeItem = container.CreateItem<panda::panda_file::CodeItem>(0, 3, instructions);
+    methodItem->SetCode(codeItem);
+
+    panda::panda_file::MemoryWriter writer;
+    container.Write(&writer);
+
+    TestJSPandaFile result;
+    result.data = writer.GetData();
+    os::mem::ConstBytePtr ptr(reinterpret_cast<std::byte *>(result.data.data()), result.data.size(),
+                              [](std::byte *, size_t) noexcept {});
+    auto pf = panda::panda_file::File::OpenFromMemory(std::move(ptr));
+    if (!pf) {
+        return result;
+    }
+    result.file = std::make_unique<JSPandaFile>(pf.release(), CString("definefunc-test.abc"));
+    result.literal = std::make_unique<MethodLiteral>(EntityId(methodItem->GetOffset()));
+    result.literal->Initialize(result.file.get());
+    return result;
+}
+
+JSHandle<Method> MakeTestDefineFuncMethod(ObjectFactory *factory, FunctionKind kind)
+{
+    auto method = factory->NewSMethod(nullptr);
+    method->SetFunctionKind(kind);
+    return method;
+}
+
+}  // namespace
+
+TEST(ArkSteedHeapRefImmediateTest, DefineFuncInfoRequiresCompilationEnvironment)
+{
+    ArkSteedHeapBroker broker(nullptr, nullptr);
+    ArkSteedHeapBroker::DefineFuncInfo info;
+    EXPECT_FALSE(broker.TryGetDefineFuncInfo(0, 0, &info));
+    EXPECT_FALSE(info.method.IsSafeForCompile());
+    EXPECT_FALSE(info.hclass.IsSafeForCompile());
+}
+
+HWTEST_F_L0(ArkSteedHeapRefTest, DefineFuncInfoSnapshotsSupportedKinds)
+{
+    auto *factory = vm_->GetFactory();
+    auto testPf = MakeTestJSPandaFile();
+    ASSERT_NE(testPf.file, nullptr);
+
+    auto constpool = factory->NewSConstantPool(4);
+    constpool->SetJSPandaFile(testPf.file.get());
+    auto arrowMethod = MakeTestDefineFuncMethod(factory, FunctionKind::ARROW_FUNCTION);
+    auto ctorMethod = MakeTestDefineFuncMethod(factory, FunctionKind::BASE_CONSTRUCTOR);
+    auto normalMethod = MakeTestDefineFuncMethod(factory, FunctionKind::NORMAL_FUNCTION);
+    constpool->SetObjectToCache(thread_, 0, arrowMethod.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 1, ctorMethod.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 2, normalMethod.GetTaggedValue());
+
+    JSHandle<Method> originalMethod(thread_, function_->GetMethod(thread_));
+    auto ownerMethod = factory->NewSMethod(testPf.literal.get());
+    ownerMethod->SetConstantPool(thread_, constpool.GetTaggedValue());
+    function_->SetMethod(thread_, ownerMethod.GetTaggedValue());
+
+    auto profileTypeInfo = factory->NewProfileTypeInfo(4);
+    auto undefined = JSHandle<JSTaggedValue>(thread_, JSTaggedValue::Undefined());
+    auto ctorCell = factory->NewProfileTypeInfoCell(undefined);
+    auto normalCell = factory->NewProfileTypeInfoCell(undefined);
+    // Uninitialized Undefined live slots are supported directly by NewJSFunctionForJit.
+    profileTypeInfo->SetICSlot(thread_, 0, JSTaggedValue::Undefined());
+    profileTypeInfo->SetICSlot(thread_, 1, ctorCell.GetTaggedValue());
+    profileTypeInfo->SetICSlot(thread_, 2, normalCell.GetTaggedValue());
+    auto compileProfile = factory->NewProfileTypeInfo(4);
+    compileProfile->SetICSlot(thread_, 0, JSTaggedValue::Undefined());
+    compileProfile->SetICSlot(thread_, 1, ctorCell.GetTaggedValue());
+    compileProfile->SetICSlot(thread_, 2, normalCell.GetTaggedValue());
+
+    compileProfile->SetICSlot(thread_, 3, normalCell.GetTaggedValue().CreateAndGetWeakRef());
+    profileTypeInfo->SetICSlot(thread_, 3, normalCell.GetTaggedValue());
+    JSFunction::SetProfileTypeInfo(thread_, function_, JSHandle<JSTaggedValue>::Cast(profileTypeInfo));
+    auto arrowHClass = vm_->GetGlobalEnv()->GetFunctionClassWithoutProtoWithBarrier();
+    auto ctorHClass = vm_->GetGlobalEnv()->GetFunctionClassWithProtoWithBarrier();
+
+    OnDefineFuncCompiler(compileProfile, [&](ArkSteedHeapBroker &defineFuncBroker) {
+
+        auto expectSameObject = [&defineFuncBroker](const ArkSteedHeapRef &ref, const auto &object) {
+            bool same = false;
+            EXPECT_TRUE(defineFuncBroker.TryIsSameObject(ref, object, &same));
+            EXPECT_TRUE(same);
+        };
+
+        ArkSteedHeapBroker::DefineFuncInfo weakSnapshot;
+        EXPECT_FALSE(defineFuncBroker.TryGetDefineFuncInfo(0, 3, &weakSnapshot));
+
+        ArkSteedHeapBroker::DefineFuncInfo arrowInfo;
+        ASSERT_TRUE(defineFuncBroker.TryGetDefineFuncInfo(0, 0, &arrowInfo));
+        EXPECT_EQ(arrowInfo.kind, FunctionKind::ARROW_FUNCTION);
+        EXPECT_TRUE(arrowInfo.method.IsSafeForCompile());
+        EXPECT_TRUE(arrowInfo.hclass.IsSafeForCompile());
+        expectSameObject(arrowInfo.method, arrowMethod);
+        expectSameObject(arrowInfo.hclass, arrowHClass);
+
+        ArkSteedHeapBroker::DefineFuncInfo arrowCellInfo;
+        ASSERT_TRUE(defineFuncBroker.TryGetDefineFuncInfo(0, 1, &arrowCellInfo));
+        EXPECT_EQ(arrowCellInfo.kind, FunctionKind::ARROW_FUNCTION);
+        EXPECT_TRUE(arrowCellInfo.method.Equals(arrowInfo.method));
+        EXPECT_TRUE(arrowCellInfo.hclass.Equals(arrowInfo.hclass));
+
+        ArkSteedHeapBroker::DefineFuncInfo ctorInfo;
+        ASSERT_TRUE(defineFuncBroker.TryGetDefineFuncInfo(1, 1, &ctorInfo));
+        EXPECT_EQ(ctorInfo.kind, FunctionKind::BASE_CONSTRUCTOR);
+        expectSameObject(ctorInfo.method, ctorMethod);
+        expectSameObject(ctorInfo.hclass, ctorHClass);
+
+        ArkSteedHeapBroker::DefineFuncInfo normalInfo;
+        ASSERT_TRUE(defineFuncBroker.TryGetDefineFuncInfo(2, 2, &normalInfo));
+        EXPECT_EQ(normalInfo.kind, FunctionKind::NORMAL_FUNCTION);
+        expectSameObject(normalInfo.method, normalMethod);
+        expectSameObject(normalInfo.hclass, ctorHClass);
+    });
+
+    constpool->SetJSPandaFile(nullptr);
+    function_->SetMethod(thread_, originalMethod.GetTaggedValue());
+}
+
+HWTEST_F_L0(ArkSteedHeapRefTest, DefineFuncInfoRejectsUnsupportedStates)
+{
+    auto *factory = vm_->GetFactory();
+    auto testPf = MakeTestJSPandaFile();
+    ASSERT_NE(testPf.file, nullptr);
+
+    auto constpool = factory->NewSConstantPool(10);
+    constpool->SetJSPandaFile(testPf.file.get());
+    auto validArrow = MakeTestDefineFuncMethod(factory, FunctionKind::ARROW_FUNCTION);
+    auto sendableArrow = MakeTestDefineFuncMethod(factory, FunctionKind::ARROW_FUNCTION);
+    sendableArrow->SetIsSendable(true);
+    auto nativeArrow = MakeTestDefineFuncMethod(factory, FunctionKind::ARROW_FUNCTION);
+    nativeArrow->SetNativeBit(true);
+    auto aotArrow = MakeTestDefineFuncMethod(factory, FunctionKind::ARROW_FUNCTION);
+    aotArrow->SetAotCodeBit(true);
+    auto getterFunc = MakeTestDefineFuncMethod(factory, FunctionKind::GETTER_FUNCTION);
+    auto asyncFunc = MakeTestDefineFuncMethod(factory, FunctionKind::ASYNC_FUNCTION);
+    auto generatorFunc = MakeTestDefineFuncMethod(factory, FunctionKind::GENERATOR_FUNCTION);
+
+    constpool->SetObjectToCache(thread_, 0, validArrow.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 1, sendableArrow.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 2, nativeArrow.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 3, aotArrow.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 4, getterFunc.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 5, asyncFunc.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 6, generatorFunc.GetTaggedValue());
+    constpool->SetObjectToCache(thread_, 7, thread_->GlobalConstants()->GetEmptyArray());
+    // Index 8 stays Hole (uncached).
+
+    JSHandle<Method> originalMethod(thread_, function_->GetMethod(thread_));
+    auto ownerMethod = factory->NewSMethod(testPf.literal.get());
+    ownerMethod->SetConstantPool(thread_, constpool.GetTaggedValue());
+    function_->SetMethod(thread_, ownerMethod.GetTaggedValue());
+
+    auto profileTypeInfo = factory->NewProfileTypeInfo(4);
+    auto cell = factory->NewProfileTypeInfoCell(JSHandle<JSTaggedValue>(thread_, JSTaggedValue::Undefined()));
+    profileTypeInfo->SetICSlot(thread_, 0, cell.GetTaggedValue());
+    profileTypeInfo->SetICSlot(thread_, 1, JSTaggedValue(1));  // Non-cell, non-undefined feedback.
+
+    uint32_t outOfBoundsSlot = profileTypeInfo->GetICSlotLength();
+    uint16_t outOfBoundsCpIdx = static_cast<uint16_t>(constpool->GetNumOfCacheElement());
+
+    // A valid compilation snapshot is insufficient when the living function
+    // has not yet allocated its own ProfileTypeInfo.
+    ASSERT_TRUE(function_->GetProfileTypeInfo(thread_).IsUndefined());
+    OnDefineFuncCompiler(profileTypeInfo, [&](ArkSteedHeapBroker &defineFuncBroker) {
+        ArkSteedHeapBroker::DefineFuncInfo info;
+        EXPECT_FALSE(defineFuncBroker.TryGetDefineFuncInfo(0, 0, &info));
+        EXPECT_FALSE(info.method.IsSafeForCompile());
+        EXPECT_FALSE(info.hclass.IsSafeForCompile());
+    });
+    JSFunction::SetProfileTypeInfo(thread_, function_, JSHandle<JSTaggedValue>::Cast(profileTypeInfo));
+
+    OnDefineFuncCompiler(profileTypeInfo, [&](ArkSteedHeapBroker &defineFuncBroker) {
+
+        // Confirm the baseline slot/entry succeeds so every rejection below isolates one guard.
+        ArkSteedHeapBroker::DefineFuncInfo baseline;
+        ASSERT_TRUE(defineFuncBroker.TryGetDefineFuncInfo(0, 0, &baseline));
+
+        auto expectRejectedPreservingInfo = [&defineFuncBroker, &baseline](uint16_t cpIdx, uint32_t slotId) {
+            ArkSteedHeapBroker::DefineFuncInfo preserved = baseline;
+            EXPECT_FALSE(defineFuncBroker.TryGetDefineFuncInfo(cpIdx, slotId, &preserved));
+            EXPECT_EQ(preserved.kind, baseline.kind);
+            EXPECT_TRUE(preserved.method.Equals(baseline.method));
+            EXPECT_TRUE(preserved.hclass.Equals(baseline.hclass));
+        };
+
+        expectRejectedPreservingInfo(0, ProfileTypeInfo::INVALID_SLOT_INDEX);
+        expectRejectedPreservingInfo(0, outOfBoundsSlot);
+        expectRejectedPreservingInfo(0, 1);  // Unexpected slot payload.
+        expectRejectedPreservingInfo(outOfBoundsCpIdx, 0);
+        expectRejectedPreservingInfo(1, 0);  // Sendable method.
+        expectRejectedPreservingInfo(2, 0);  // Native method.
+        expectRejectedPreservingInfo(3, 0);  // AOT-compiled method.
+        expectRejectedPreservingInfo(4, 0);  // GETTER_FUNCTION.
+        expectRejectedPreservingInfo(5, 0);  // ASYNC_FUNCTION.
+        expectRejectedPreservingInfo(6, 0);  // GENERATOR_FUNCTION.
+        expectRejectedPreservingInfo(7, 0);  // Non-Method cache entry.
+        expectRejectedPreservingInfo(8, 0);  // Uncached Hole entry.
+    });
+
+    // Null JSPandaFile on the constant pool must be rejected.
+    constpool->SetJSPandaFile(nullptr);
+    OnDefineFuncCompiler(profileTypeInfo, [&](ArkSteedHeapBroker &defineFuncBroker) {
+        ArkSteedHeapBroker::DefineFuncInfo info;
+        EXPECT_FALSE(defineFuncBroker.TryGetDefineFuncInfo(0, 0, &info));
+        EXPECT_FALSE(info.method.IsSafeForCompile());
+        EXPECT_FALSE(info.hclass.IsSafeForCompile());
+    });
+
+    // AOT-loaded JSPandaFile must be rejected.
+    testPf.file->SetAOTFileInfoIndex(0);
+    constpool->SetJSPandaFile(testPf.file.get());
+    OnDefineFuncCompiler(profileTypeInfo, [&](ArkSteedHeapBroker &defineFuncBroker) {
+        ArkSteedHeapBroker::DefineFuncInfo info;
+        EXPECT_FALSE(defineFuncBroker.TryGetDefineFuncInfo(0, 0, &info));
+        EXPECT_FALSE(info.method.IsSafeForCompile());
+        EXPECT_FALSE(info.hclass.IsSafeForCompile());
+    });
+
+    constpool->SetJSPandaFile(nullptr);
+    function_->SetMethod(thread_, originalMethod.GetTaggedValue());
 }
 
 HWTEST_F_L0(ArkSteedHeapRefTest, CanonicalIdentityAndAutomaticScope)

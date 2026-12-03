@@ -13,25 +13,38 @@
  * limitations under the License.
  */
 
+//! METHOD main
+//! HAS CallCommonStub DefineArrowFuncForJit
+//! HAS CallCommonStub DefineBaseConstructorForJit
+//! HAS CallCommonStub Definefunc
+//! EXEC_COUNT_GE *main 1
 function main() {
   let g;
   g = function () {
   }
-  g = () => { }
+  let captured = 40;
+  const arrow = (value: number) => captured + value;
+  captured = 41;
+  let arrowOk = typeof arrow === "function" && arrow(1) === 42 &&
+      arrow.length === 1 && arrow.name === "arrow";
   g = function () {
     "use sendable"
   }
   g = async function () {
   }
-  g = function P() {
-    this.var = 1;
+  g = function P(value: number) {
+    this.var = value;
   }
+  let instance = new g(1);
+  let constructorOk = instance.var === 1 && g.length === 1 && g.name === "P" &&
+      Object.getPrototypeOf(instance) === g.prototype;
   g = function* () {
   }
+  return arrowOk && constructorOk;
 }
 
-main();
+for (let i = 0; i < 20; i++) {
+  main();
+}
 ArkTools.arkSteedCompileSync(main);
-let res = true;
-print(res)
-main();
+print(main());

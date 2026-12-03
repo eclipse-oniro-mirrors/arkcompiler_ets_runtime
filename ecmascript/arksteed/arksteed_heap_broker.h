@@ -30,6 +30,7 @@
 #include "ecmascript/ic/profile_type_info.h"
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/js_array.h"
+#include "ecmascript/js_function_kind.h"
 #include "ecmascript/js_thread.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
 
@@ -88,6 +89,12 @@ class ArkSteedHeapBroker {
         ArkSteedHClassRef initialHClass{};
         uint32_t objectSize{0};
         bool canAllocateDirectly{false};
+    };
+
+    struct DefineFuncInfo {
+        ArkSteedObjectRef method{};
+        ArkSteedHClassRef hclass{};
+        FunctionKind kind{FunctionKind::LAST_FUNCTION_KIND};
     };
 
     struct StoreHandlerData {
@@ -332,6 +339,8 @@ class ArkSteedHeapBroker {
         *method = MakeObjectRef(methodValue);
         return method->IsSafeForCompile();
     }
+
+    bool TryGetDefineFuncInfo(uint16_t cpIdx, uint32_t slotId, DefineFuncInfo *info) const;
 
     bool TryGetEmptyArrayLayout(ArkSteedObjectRef* globalEnv, uint32_t* objectSize) const;
     bool TryGetEmptyObjectLayout(ArkSteedHClassRef* hclass, uint32_t* objectSize) const;
