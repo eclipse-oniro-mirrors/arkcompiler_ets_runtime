@@ -21,6 +21,22 @@
  */
 
 {
+  const input = "#id=42";
+  const matches = [];
+  const match = /id=(?<id>\d+)/.exec(input);
+  const groups = [];
+  matches.push(match);
+  groups.push(match.groups);
+
+  // Check that the stored match result and its named capture remain readable after GC.
+  ArkTools.forceFullGC();
+  assert_equal(matches[0], ["id=42", "42"]);
+  assert_equal(groups[0].id, "42");
+  assert_equal(match.index, 1);
+  assert_equal(match.input, input);
+}
+
+{
   let name = "x".repeat(1000)
   let reg = new RegExp("(?<"+name+">asas)","d")
   let res = reg.exec("asas");

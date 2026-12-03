@@ -58,6 +58,49 @@ bool JSArray::LengthSetter(JSThread *thread, const JSHandle<JSObject> &self, con
     return true;
 }
 
+namespace {
+bool ValidateArrayCreateLength(JSThread *thread, JSTaggedNumber length, uint32_t *normalArrayLength)
+{
+    // Assert: length is an integer Number ≥ 0.
+    ASSERT_PRINT(length.IsInteger() && length.GetNumber() >= 0, "length must be positive integer");
+    // 2. If length is −0, let length  be +0.
+    double arrayLength = length.GetNumber();
+    if (arrayLength > JSArray::MAX_ARRAY_INDEX) {
+        THROW_RANGE_ERROR_AND_RETURN(thread, "array length must equal or less than 2^32.", false);
+    }
+    *normalArrayLength = length.ToUint32();
+    return true;
+}
+
+JSHandle<JSTaggedValue> FinalizeArrayCreate(JSThread *thread, uint32_t normalArrayLength,
+                                            const JSHandle<JSObject> &obj,
+                                            bool shouldTransitElementsKind, ArrayMode mode)
+{
+    // 9. Set the [[Extensible]] internal slot of A to true.
+    obj->GetJSHClass()->SetExtensible(true);
+
+    // 10. Perform OrdinaryDefineOwnProperty(A, "length", PropertyDescriptor{[[Value]]: length, [[Writable]]:
+    // true, [[Enumerable]]: false, [[Configurable]]: false}).
+    if (mode == ArrayMode::LITERAL) {
+        JSArray::Cast(*obj)->SetArrayLength(thread, normalArrayLength);
+    } else {
+        JSArray::SetCapacity(thread, obj, 0, normalArrayLength, true);
+    }
+
+    // For new Array(Len), the elementsKind should be Hole
+    if (shouldTransitElementsKind && thread->GetEcmaVM()->IsEnableElementsKind() && normalArrayLength != 0) {
+        JSHandle<JSArray> newArray(obj);
+        #if ECMASCRIPT_ENABLE_ELEMENTSKIND_ALWAY_GENERIC
+        JSHClass::TransitToElementsKind(thread, newArray, ElementsKind::GENERIC);
+        #else
+        JSHClass::TransitToElementsKind(thread, newArray, ElementsKind::HOLE);
+        #endif
+    }
+    JSArray::CheckAndSetPrototypeModified(thread, obj);
+    return JSHandle<JSTaggedValue>(obj);
+}
+}  // namespace
+
 JSHandle<JSTaggedValue> JSArray::ArrayCreate(JSThread *thread, JSTaggedNumber length, ArrayMode mode)
 {
     JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
@@ -78,44 +121,34 @@ JSHandle<JSTaggedValue> JSArray::ArrayCreate(JSThread *thread, JSTaggedNumber le
                                              const JSHandle<JSTaggedValue> &newTarget, ArrayMode mode)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    // Assert: length is an integer Number ≥ 0.
-    ASSERT_PRINT(length.IsInteger() && length.GetNumber() >= 0, "length must be positive integer");
-    // 2. If length is −0, let length  be +0.
-    double arrayLength = length.GetNumber();
-    if (arrayLength > MAX_ARRAY_INDEX) {
-        JSHandle<JSTaggedValue> exception(thread, JSTaggedValue::Exception());
-        THROW_RANGE_ERROR_AND_RETURN(thread, "array length must equal or less than 2^32.", exception);
+    uint32_t normalArrayLength = 0;
+    if (!ValidateArrayCreateLength(thread, length, &normalArrayLength)) {
+        return JSHandle<JSTaggedValue>(thread, JSTaggedValue::Exception());
     }
-    uint32_t normalArrayLength = length.ToUint32();
 
     // 8. Set the [[Prototype]] internal slot of A to proto.
     JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
     JSHandle<JSFunction> arrayFunc(env->GetArrayFunction());
     JSHandle<JSObject> obj = factory->NewJSObjectByConstructor(arrayFunc, newTarget);
     RETURN_HANDLE_IF_ABRUPT_COMPLETION(JSTaggedValue, thread);
-    // 9. Set the [[Extensible]] internal slot of A to true.
-    obj->GetJSHClass()->SetExtensible(true);
+    bool isBuiltinArray = (newTarget.GetTaggedValue() == arrayFunc.GetTaggedValue());
+    return FinalizeArrayCreate(thread, normalArrayLength, obj, isBuiltinArray, mode);
+}
 
-    // 10. Perform OrdinaryDefineOwnProperty(A, "length", PropertyDescriptor{[[Value]]: length, [[Writable]]:
-    // true, [[Enumerable]]: false, [[Configurable]]: false}).
-    if (mode == ArrayMode::LITERAL) {
-        JSArray::Cast(*obj)->SetArrayLength(thread, normalArrayLength);
-    } else {
-        JSArray::SetCapacity(thread, obj, 0, normalArrayLength, true);
+JSHandle<JSTaggedValue> JSArray::ArrayCreate(JSThread *thread, JSTaggedNumber length,
+                                             ArrayMode mode, const JSHandle<JSHClass> &hclass)
+{
+    ASSERT(hclass->IsJSArray() && !hclass->IsJSShared());
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    uint32_t normalArrayLength = 0;
+    if (!ValidateArrayCreateLength(thread, length, &normalArrayLength)) {
+        return JSHandle<JSTaggedValue>(thread, JSTaggedValue::Exception());
     }
 
-    // For new Array(Len), the elementsKind should be Hole
-    if (thread->GetEcmaVM()->IsEnableElementsKind() && (newTarget.GetTaggedValue() == arrayFunc.GetTaggedValue()) &&
-        normalArrayLength != 0) {
-        JSHandle<JSArray> newArray(obj);
-        #if ECMASCRIPT_ENABLE_ELEMENTSKIND_ALWAY_GENERIC
-        JSHClass::TransitToElementsKind(thread, newArray, ElementsKind::GENERIC);
-        #else
-        JSHClass::TransitToElementsKind(thread, newArray, ElementsKind::HOLE);
-        #endif
-    }
-    CheckAndSetPrototypeModified(thread, obj);
-    return JSHandle<JSTaggedValue>(obj);
+    // 8. Set the [[Prototype]] internal slot of A to proto.
+    JSHandle<JSObject> obj = factory->NewJSObjectWithInit(hclass);
+    RETURN_HANDLE_IF_ABRUPT_COMPLETION(JSTaggedValue, thread);
+    return FinalizeArrayCreate(thread, normalArrayLength, obj, true, mode);
 }
 
 JSTaggedValue JSArray::GetConstructorOrSpeciesInlinedProp(JSThread *thread, JSTaggedValue object,
