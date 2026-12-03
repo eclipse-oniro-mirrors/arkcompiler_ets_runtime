@@ -19,6 +19,9 @@
 #include "ecmascript/mem/shared_heap/global_gc_visitor.h"
 
 #include "ecmascript/js_hclass-inl.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/region-inl.h"
 
 namespace panda::ecmascript {
@@ -90,6 +93,13 @@ void GlobalMarkObjectVisitor::VisitObjectHClassImpl([[maybe_unused]] BaseObject 
     auto hclass = reinterpret_cast<TaggedObject *>(hclassObject);
     HandleObject(hclass, Region::ObjectAddressToRange(hclass));
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void GlobalMarkObjectVisitor::VisitMachineCodeTargetsImpl(MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerLocalTargets(owner, [this](ObjectSlot slot) { MarkLocalRefFromSlot(slot); });
+}
+#endif
 
 void GlobalMarkObjectVisitor::HandleObject(TaggedObject *object, Region *objectRegion)
 {

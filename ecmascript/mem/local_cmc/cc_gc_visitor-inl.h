@@ -17,6 +17,9 @@
 #define ECMASCRIPT_MEM_LOCAL_CMC_CC_GC_VISITOR_INL_H
 
 #include "ecmascript/mem/local_cmc/cc_gc_visitor.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/mem/work_manager-inl.h"
 
@@ -89,6 +92,15 @@ void CCMarkObjectVisitor::VisitCompressedObjectRangeImpl(BaseObject *rootObject,
         HandleSlot(slot);
     }
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void CCMarkObjectVisitor::VisitMachineCodeTargetsImpl(MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerLocalTargets(owner, [this](ObjectSlot slot) {
+        HandleObject(slot.GetTaggedValue().GetTaggedObject());
+    });
+}
+#endif
 
 void CCMarkObjectVisitor::VisitWeakLinkedHashMapImpl(BaseObject *rootObject)
 {

@@ -243,7 +243,6 @@ void ArkSteedTask::InstallCode()
     MachineCode *machineCode = machineCodeObj.GetObject<MachineCode>();
     FillDeoptLiteralTable(machineCodeObj, deoptLiteralHandles_);
     auto abortEmbeddedRefInstall = [&]() {
-        heap->GetEmbeddedCodeRefSet()->RemoveOwner(machineCode);
         if (Jit::GetInstance()->IsEnableJitFort()) {
             auto *jitFort = heap->GetOrCreateJitFort();
             ASSERT(jitFort != nullptr);
@@ -268,7 +267,7 @@ void ArkSteedTask::InstallCode()
         }
         embeddedRefEntries.push_back({relocation.codeOffset, relocation.kind, relocation.width, target.GetRawData()});
     }
-    if (!heap->GetEmbeddedCodeRefSet()->InstallOwner(machineCode, std::move(embeddedRefEntries))) {
+    if (!heap->GetEmbeddedCodeRefSet()->InstallOwner(hostThread, machineCode, std::move(embeddedRefEntries))) {
         LOG_JIT(ERROR) << "ArkSteed failed to install embedded heap references";
         abortEmbeddedRefInstall();
         return;

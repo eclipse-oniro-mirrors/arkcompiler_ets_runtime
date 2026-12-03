@@ -57,6 +57,9 @@ public:
     inline void HandleObject(TaggedObject *object);
 
 private:
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void VisitMachineCodeTargetsImpl(MachineCode *owner) override;
+#endif
     template <ReferenceType refType>
     inline void HandleSlot(ObjectSlotBase<refType> slot);
     inline bool IsAlive(TaggedObject *obj);

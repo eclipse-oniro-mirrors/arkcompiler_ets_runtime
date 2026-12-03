@@ -108,6 +108,8 @@ void GlobalGC::RebuildFreeList()
         Heap *heap = iteratedThread->GetEcmaVM()->GetHeap();
         heap->GetOldSpace()->RebuildFreeList();
         heap->GetNonMovableSpace()->RebuildFreeList();
+        // The cleaner can merge a dead code object with the allocator's current free range.
+        heap->GetMachineCodeSpace()->RebuildFreeList();
     });
 }
 

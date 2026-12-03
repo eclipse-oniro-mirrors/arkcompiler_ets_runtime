@@ -67,7 +67,8 @@ void SharedGCMarkerBase::MarkLocalVMRoots(RootVisitor &visitor, EcmaVM *localVm,
     ObjectXRay::VisitVMRoots(localVm, visitor);
 #if ECMASCRIPT_ENABLE_ARK_STEED
     auto *refs = heap->GetEmbeddedCodeRefSet();
-    if (!refs->IsEmpty()) {
+    // InstallOwner marks shared references added after this VM's initial root scan.
+    if (markType != SharedMarkType::CONCURRENT_MARK_REMARK && !refs->IsEmpty()) {
         if (markType == SharedMarkType::NOT_CONCURRENT_MARK) {
             hasEmbeddedRefs_ = true;
         }

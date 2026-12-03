@@ -19,6 +19,9 @@
 #include "ecmascript/mem/old_gc_visitor.h"
 
 #include "ecmascript/js_hclass-inl.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/mem/region-inl.h"
 #include "ecmascript/mem/work_manager-inl.h"
@@ -130,6 +133,18 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMar
         HandleSlot(slot, rootRegion, rootNeedEvacuate);
     }
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitMachineCodeTargetsImpl(
+    MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerLocalTargets(owner, [this](ObjectSlot slot) {
+        auto *target = slot.GetTaggedValue().GetTaggedObject();
+        HandleObject(target, Region::ObjectAddressToRange(target));
+    });
+}
+#endif
 
 template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
 void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::VisitWeakLinkedHashMapImpl(

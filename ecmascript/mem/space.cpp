@@ -132,6 +132,9 @@ uintptr_t HugeMachineCodeSpace::GetMachineCodeObject(uintptr_t pc) const
             return;
         }
         uintptr_t curPtr = region->GetBegin();
+        if (FreeObject::Cast(curPtr)->IsFreeObject()) {
+            return;
+        }
         auto obj = MachineCode::Cast(reinterpret_cast<TaggedObject*>(curPtr));
         if (obj->IsInText(pc)) {
             machineCode = curPtr;
@@ -288,16 +291,6 @@ uintptr_t HugeObjectSpace::Allocate(size_t objectSize, JSThread *thread, Allocat
 void HugeMachineCodeSpace::Sweep()
 {
     ASSERT(!g_isEnableCMCGC);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    EnumerateRegions([this](Region *region) {
-        bool isMarked = false;
-        region->IterateAllMarkedBits([&isMarked]([[maybe_unused]] void *mem) { isMarked = true; });
-        if (!isMarked) {
-            localHeap_->GetEmbeddedCodeRefSet()->RemoveOwner(
-                MachineCode::Cast(reinterpret_cast<TaggedObject *>(region->GetBegin())));
-        }
-    });
-#endif
     HugeObjectSpace::Sweep();
     if (jitFort_) {
         jitFort_->Sweep(true);

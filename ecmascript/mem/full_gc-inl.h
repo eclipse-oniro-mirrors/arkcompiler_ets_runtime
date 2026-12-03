@@ -20,6 +20,9 @@
 
 #include "ecmascript/js_hclass-inl.h"
 #include "ecmascript/linked_hash_table.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/mark_word.h"
@@ -409,6 +412,15 @@ void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::Vi
     ObjectSlot slot(ToUintPtr(root));
     runner_->HandleMarkingSlotObject(slot, reinterpret_cast<TaggedObject *>(hclass));
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitMachineCodeTargetsImpl(
+    MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerLocalTargets(owner, [this](ObjectSlot slot) { runner_->HandleMarkingSlot(slot); });
+}
+#endif
 
 template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
 void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitWeakLinkedHashMapImpl(

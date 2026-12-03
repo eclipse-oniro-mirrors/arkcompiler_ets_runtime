@@ -32,6 +32,9 @@
 #include "ecmascript/mem/c_containers.h"
 #include "ecmascript/dfx/hprof/file_stream.h"
 #include "ecmascript/interpreter/frame_handler.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/object_fast_operator.h"
 
@@ -739,6 +742,13 @@ private:
         }
 
     private:
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        void VisitMachineCodeTargetsImpl(MachineCode *owner) override
+        {
+            EmbeddedCodeRefSet::VisitOwnerGlobalTargets(owner,
+                [this](ObjectSlot slot) { TryMark(slot.GetTaggedValue()); });
+        }
+#endif
         void TryMark(JSTaggedValue value)
         {
             if (value.GetRawData() == 0 || !value.IsHeapObject() || value.IsWeak()) {

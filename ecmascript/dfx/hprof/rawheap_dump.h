@@ -135,6 +135,9 @@ public:
     }
 
 private:
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    void VisitMachineCodeTargetsImpl(MachineCode *owner) override;
+#endif
 
     const EcmaVM *vm_ {nullptr};
     const DumpSnapShotOption *option_ {nullptr};

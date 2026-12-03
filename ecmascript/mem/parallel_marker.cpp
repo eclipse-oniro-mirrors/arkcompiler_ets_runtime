@@ -132,20 +132,6 @@ void NonMovableMarker::MarkJitCodeMap(uint32_t threadId)
     heap_->WaitRunningMarkTaskFinished();
 }
 
-#if ECMASCRIPT_ENABLE_ARK_STEED
-void NonMovableMarker::MarkEmbeddedCodeRefs(uint32_t threadId)
-{
-    WorkNodeHolder *holder = workManager_->GetWorkNodeHolder(threadId);
-    if (heap_->IsYoungMark()) {
-        YoungGCMarkRootVisitor visitor(holder);
-        heap_->GetEmbeddedCodeRefSet()->VisitYoungTargets(visitor);
-        return;
-    }
-    OldGCMarkRootVisitor visitor(holder);
-    heap_->GetEmbeddedCodeRefSet()->VisitMarkedLocalTargets(visitor);
-}
-#endif
-
 void NonMovableMarker::ProcessMarkStack(uint32_t threadId)
 {
     // fixme: refactor?
@@ -341,22 +327,6 @@ void CompressGCMarker::MarkJitCodeMap(uint32_t threadId)
         MarkJitCodeMapImpl<false>(threadId);
     }
 }
-
-#if ECMASCRIPT_ENABLE_ARK_STEED
-void CompressGCMarker::MarkEmbeddedCodeRefs(uint32_t threadId)
-{
-    WorkNodeHolder *holder = workManager_->GetWorkNodeHolder(threadId);
-    if (heap_->GetEvacuateNonMovableSpace()) {
-        FullGCRunner<true> runner(heap_, holder, isAppSpawn_);
-        FullGCMarkRootVisitor<true> &visitor = runner.GetMarkRootVisitor();
-        heap_->GetEmbeddedCodeRefSet()->VisitMarkedLocalTargets(visitor);
-    } else {
-        FullGCRunner<false> runner(heap_, holder, isAppSpawn_);
-        FullGCMarkRootVisitor<false> &visitor = runner.GetMarkRootVisitor();
-        heap_->GetEmbeddedCodeRefSet()->VisitMarkedLocalTargets(visitor);
-    }
-}
-#endif
 
 template <bool evacuateNonMovableSpace>
 void CompressGCMarker::MarkJitCodeMapImpl(uint32_t threadId)

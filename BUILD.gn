@@ -2346,7 +2346,6 @@ js_type_metadata_sources = [
   "ecmascript/js_type_metadata/line_string.json",
   "ecmascript/js_type_metadata/linked_node.json",
   "ecmascript/js_type_metadata/local_exportentry_record.json",
-  "ecmascript/js_type_metadata/machine_code_object.json",
   "ecmascript/js_type_metadata/marker_cell.json",
   "ecmascript/js_type_metadata/method.json",
   "ecmascript/js_type_metadata/micro_job_queue.json",
@@ -2394,6 +2393,7 @@ js_type_metadata_sources = [
   "ecmascript/js_type_metadata/type_range.json",
   "ecmascript/js_type_metadata/vtable.json",
   "ecmascript/js_type_metadata/weak_linked_hash_map.json",
+  machine_code_metadata,
 ]
 
 action("gen_js_type_metadata") {
@@ -2415,6 +2415,8 @@ action("gen_js_type_metadata") {
     rebase_path("$js_root/ecmascript/js_type_metadata/type_enums.json"),
     "--metadata",
     rebase_path("$js_root/ecmascript/js_type_metadata"),
+    "--metadata-override",
+    rebase_path(machine_code_metadata),
     "--output",
     rebase_path("$metadata_file_gen_dir/metadata.json"),
     "--version",

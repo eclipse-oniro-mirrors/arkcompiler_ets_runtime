@@ -78,6 +78,9 @@ struct MachineCodeDesc {
 };
 
 class MachineCode;
+#if ECMASCRIPT_ENABLE_ARK_STEED
+struct EmbeddedCodeRefEntries;
+#endif
 using JitCodeVector = std::vector<std::tuple<MachineCode*, std::string, uintptr_t>>;
 using JitCodeMapVisitor = std::function<void(std::map<JSTaggedType, JitCodeVector*>&)>;
 
@@ -224,7 +227,18 @@ public:
     ACCESSORS_PRIMITIVE_FIELD(CalleeRegisterNum, uint32_t, CALLEE_REGISTERNUM_OFFSET, CALLEE_R2O_OFFSET);
     static constexpr size_t BIT_FIELD_OFFSET = CALLEE_R2O_OFFSET + INT32_SIZE * CalleeReg2OffsetArraySize;
     ACCESSORS_BIT_FIELD(BitField, BIT_FIELD_OFFSET, AGE_OFFSET);
-    ACCESSORS_PRIMITIVE_FIELD(Age, uint32_t, AGE_OFFSET, LAST_OFFSET);
+    ACCESSORS_PRIMITIVE_FIELD(Age, uint32_t, AGE_OFFSET, AGE_END_OFFSET);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    // Native metadata, not a tagged heap reference. The release/acquire
+    // accessors publish a fully initialized record to concurrent markers.
+    static constexpr size_t EMBEDDED_CODE_REFS_OFFSET =
+        (AGE_END_OFFSET + sizeof(JSTaggedType) - 1U) & ~(sizeof(JSTaggedType) - 1U);
+    ACCESSORS_SYNCHRONIZED_PRIMITIVE_FIELD(EmbeddedCodeRefs, EmbeddedCodeRefEntries *, EMBEDDED_CODE_REFS_OFFSET,
+                                           LAST_OFFSET);
+    static_assert(EMBEDDED_CODE_REFS_OFFSET % alignof(std::atomic<EmbeddedCodeRefEntries *>) == 0);
+#else
+    static constexpr size_t LAST_OFFSET = AGE_END_OFFSET;
+#endif
     DEFINE_ALIGN_SIZE(LAST_OFFSET);
 
     uint32_t LoadAge() const
@@ -309,15 +323,18 @@ public:
     template <VisitType visitType, class DerivedVisitor>
     void VisitRangeSlot(BaseObjectVisitor<DerivedVisitor> &visitor)
     {
-        ASSERT(visitType == VisitType::ALL_VISIT || visitType == VisitType::OLD_GC_VISIT);
+        ASSERT(visitType == VisitType::ALL_VISIT || visitType == VisitType::OLD_GC_VISIT ||
+               visitType == VisitType::HEAP_DUMP_VISIT);
         if constexpr (visitType == VisitType::ALL_VISIT) {
             visitor(this, ObjectSlot(ToUintPtr(this)),
                 ObjectSlot(ToUintPtr(this) + GetMachineCodeObjectSize()), VisitObjectArea::RAW_DATA);
         }
-        if constexpr (visitType == VisitType::OLD_GC_VISIT) {
+        if constexpr (visitType == VisitType::OLD_GC_VISIT || visitType == VisitType::HEAP_DUMP_VISIT) {
             uintptr_t start = static_cast<uintptr_t>(GetHeapConstantTableAddr());
             uintptr_t end = static_cast<uintptr_t>(GetHeapConstantTableAddr()) + GetHeapConstantTableSize();
             visitor(this, ObjectSlot(start), ObjectSlot(end), VisitObjectArea::NORMAL);
+        }
+        if constexpr (visitType == VisitType::OLD_GC_VISIT) {
             this->ProcessMarkObject();
         }
     }

@@ -674,9 +674,14 @@ public:
             case JSType::JS_LIST_FORMAT:
                 JSListFormat::Cast(object)->VisitRangeSlot<visitType>(visitor);
                 break;
-            case JSType::MACHINE_CODE_OBJECT:
-                MachineCode::Cast(object)->VisitRangeSlot<visitType>(visitor);
+            case JSType::MACHINE_CODE_OBJECT: {
+                auto *code = MachineCode::Cast(object);
+                code->VisitRangeSlot<visitType>(visitor);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+                visitor.VisitMachineCodeTargets(code);
+#endif
                 break;
+            }
             case JSType::CLASS_INFO_EXTRACTOR: {
                 auto classInfoExtractor = ClassInfoExtractor::Cast(object);
                 classInfoExtractor->VisitRangeSlot<visitType>(visitor);

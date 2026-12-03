@@ -849,6 +849,9 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
         CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, machineCodeSpace_,
             "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
                 " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
+#endif
         object->SetClass(thread_, *hclass);
         MachineCode::Cast(object)->SetLocalHeapAddress(0);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
@@ -883,6 +886,9 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
     CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR_FORT(object, size, machineCodeSpace_, desc,
         "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
                 " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
+#endif
     object->SetClass(thread_, *hclass);
     MachineCode::Cast(object)->SetLocalHeapAddress(0);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)

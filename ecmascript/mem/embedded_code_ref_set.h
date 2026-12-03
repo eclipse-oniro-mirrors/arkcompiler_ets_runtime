@@ -16,6 +16,7 @@
 #ifndef ECMASCRIPT_MEM_EMBEDDED_CODE_REF_SET_H
 #define ECMASCRIPT_MEM_EMBEDDED_CODE_REF_SET_H
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -35,6 +36,14 @@ struct EmbeddedCodeRefEntry {
 };
 static_assert(sizeof(EmbeddedCodeRefEntry) == sizeof(uint64_t) * 2U);
 
+// Owned by the ref set and published through MachineCode. Insertion/rehash
+// keeps this record's address stable. Partitions change only at GC pauses.
+struct EmbeddedCodeRefEntries {
+    std::vector<EmbeddedCodeRefEntry> entries;
+    uint32_t youngEnd {0};
+    uint32_t localEnd {0};
+};
+
 class EmbeddedCodeRefSet {
 public:
     EmbeddedCodeRefSet() = default;
@@ -43,8 +52,9 @@ public:
     NO_COPY_SEMANTIC(EmbeddedCodeRefSet);
     NO_MOVE_SEMANTIC(EmbeddedCodeRefSet);
 
-    bool InstallOwner(MachineCode *owner, std::vector<EmbeddedCodeRefEntry> entries);
+    bool InstallOwner(JSThread *thread, MachineCode *owner, std::vector<EmbeddedCodeRefEntry> entries);
     void RemoveOwner(MachineCode *owner);
+    void RemoveUnmarkedOwners();
     void Clear();
 
     bool IsEmpty() const
@@ -54,6 +64,10 @@ public:
 
     void VisitYoungTargets(RootVisitor &visitor);
     void VisitMarkedLocalTargets(RootVisitor &visitor);
+    // Trace the off-heap strong fields when the owner is popped from the mark
+    // stack.
+    static void VisitOwnerLocalTargets(MachineCode *owner, const std::function<void(ObjectSlot)> &visitor);
+    static void VisitOwnerGlobalTargets(const MachineCode *owner, const std::function<void(ObjectSlot)> &visitor);
     void VisitSharedTargets(RootVisitor &visitor);
     void VisitMarkedGlobalTargets(RootVisitor &visitor);
 
@@ -63,11 +77,7 @@ public:
 
 private:
     // Entries are partitioned as [young local][old local][shared].
-    struct OwnerEntries {
-        std::vector<EmbeddedCodeRefEntry> entries;
-        uint32_t youngEnd {0};
-        uint32_t localEnd {0};
-    };
+    using OwnerEntries = EmbeddedCodeRefEntries;
 
     struct EntryRange {
         uint32_t begin {0};
@@ -88,12 +98,16 @@ private:
     static bool PatchRecord(MachineCode *owner, const EmbeddedCodeRefEntry &entry);
     static EntryRange GetRange(const OwnerEntries &ownerEntries, TargetDomain domain);
     static void VisitTargets(OwnerEntries &ownerEntries, EntryRange range, RootVisitor &visitor);
+    static void VisitOwnerTargets(const MachineCode *owner, TargetDomain domain,
+                                  const std::function<void(ObjectSlot)> &visitor);
+    static void MarkInstalledTargets(JSThread *thread, const OwnerEntries &ownerEntries);
     bool UpdateTargets(TargetDomain domain, bool markedOwnersOnly);
     void CompactYoungEntries();
 
-    // Access is serialized by the host thread's JIT/GC lock for installation
-    // and local GC, or by SuspendAll for shared GC. Owner removal only occurs
-    // during GC sweep preparation or heap teardown.
+    // Only the owning JS thread installs records. Concurrent markers read the
+    // published MachineCode pointer, never this map. Whole-table traversal,
+    // removal and relocation retain their existing GC synchronization; no
+    // record may be freed while a marker is scanning it.
     std::unordered_map<MachineCode *, OwnerEntries> refsByOwner_;
 };
 

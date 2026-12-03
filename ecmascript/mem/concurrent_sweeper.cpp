@@ -71,6 +71,11 @@ void ConcurrentSweeper::PostTask(TriggerGCType gcType)
 
 void ConcurrentSweeper::Sweep(TriggerGCType gcType)
 {
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (gcType != TriggerGCType::YOUNG_GC) {
+        heap_->GetEmbeddedCodeRefSet()->RemoveUnmarkedOwners();
+    }
+#endif
     // If not cms, young space will be swaped in `Evacuate`.
     // In cms, in fact do not need to swap young space, but the following process, like `Resume`
     // based on young space swapped, so swap young space here.

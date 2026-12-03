@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "ecmascript/tests/test_helper.h"
+#include "ecmascript/tests/local_cc_test.h"
 
 #include <vector>
 
@@ -39,56 +39,46 @@
 using namespace panda::ecmascript;
 
 namespace panda::test {
-class LocalCCTest : public BaseTestWithScope<false> {
-public:
-    void SetUp() override
-    {
-        JSRuntimeOptions options;
-        instance = JSNApi::CreateEcmaVM(options);
-        ASSERT_TRUE(instance != nullptr) << "Cannot create EcmaVM";
-        thread = instance->GetJSThread();
-        instance->GetJSOptions().SetEnableForceGC(false);
-        instance->GetJSOptions().SetOpenArkTools(true);
-        thread->ManagedCodeBegin();
-        scope = new EcmaHandleScope(thread);
-        instance->SetEnableForceGC(false);
-        heap_ = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
-        heap_->GetConcurrentMarker()->EnableConcurrentMarking(EnableConcurrentMarkType::ENABLE);
-        heap_->Prepare();
-        if (heap_->CheckOngoingConcurrentMarking()) {
-            heap_->GetConcurrentMarker()->Reset();
-        }
+void LocalCCTest::SetUp()
+{
+    JSRuntimeOptions options;
+    instance = JSNApi::CreateEcmaVM(options);
+    ASSERT_TRUE(instance != nullptr) << "Cannot create EcmaVM";
+    thread = instance->GetJSThread();
+    instance->GetJSOptions().SetEnableForceGC(false);
+    instance->GetJSOptions().SetOpenArkTools(true);
+    thread->ManagedCodeBegin();
+    scope = new EcmaHandleScope(thread);
+    instance->SetEnableForceGC(false);
+    heap_ = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
+    heap_->GetConcurrentMarker()->EnableConcurrentMarking(EnableConcurrentMarkType::ENABLE);
+    heap_->Prepare();
+    if (heap_->CheckOngoingConcurrentMarking()) {
+        heap_->GetConcurrentMarker()->Reset();
     }
+}
 
-    class IgnoreGCScope {
-    public:
-        explicit IgnoreGCScope(Heap *heap) : heap_(heap)
-        {
-            heap_->SetSensitiveStatus(AppSensitiveStatus::ENTER_HIGH_SENSITIVE);
-            heap_->SetOnSerializeEvent(true);
-        }
+LocalCCTest::IgnoreGCScope::IgnoreGCScope(Heap *heap) : heap_(heap)
+{
+    heap_->SetSensitiveStatus(AppSensitiveStatus::ENTER_HIGH_SENSITIVE);
+    heap_->SetOnSerializeEvent(true);
+}
 
-        ~IgnoreGCScope()
-        {
-            heap_->SetOnSerializeEvent(false);
-            heap_->SetSensitiveStatus(AppSensitiveStatus::NORMAL_SCENE);
-        }
-    private:
-        Heap *heap_ {nullptr};
-    };
+LocalCCTest::IgnoreGCScope::~IgnoreGCScope()
+{
+    heap_->SetOnSerializeEvent(false);
+    heap_->SetSensitiveStatus(AppSensitiveStatus::NORMAL_SCENE);
+}
 
-    JSHandle<TaggedArray> AllocateWithoutGC(size_t size)
-    {
-        ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-        // Disallow garbage collection
-        IgnoreGCScope scope(heap_);
-        size_t arrayLength = size / sizeof(JSTaggedType);
-        auto ret = factory->NewTaggedArray(arrayLength, JSTaggedValue::Hole());
-        return ret;
-    }
-
-    Heap *heap_ {nullptr};
-};
+JSHandle<TaggedArray> LocalCCTest::AllocateWithoutGC(size_t size)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    // Disallow garbage collection
+    IgnoreGCScope scope(heap_);
+    size_t arrayLength = size / sizeof(JSTaggedType);
+    auto ret = factory->NewTaggedArray(arrayLength, JSTaggedValue::Hole());
+    return ret;
+}
 
 class TestSpecializedSlotSpace : public SpecializedSlotSpace {
 public:
@@ -1563,6 +1553,8 @@ HWTEST_F_L0(LocalCCTest, ModuleSpaceIterateObjectsTest)
         }
     }
     heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::OTHER);
+    // Reclaimed slots become visible to the object walker after concurrent sweeping finishes.
+    heap_->GetSweeper()->EnsureAllTaskFinished();
 
     size_t directCount = 0;
     moduleSpace->IterateOverObjects([&directCount](TaggedObject *object) {

@@ -226,6 +226,9 @@ bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &d
     size_t instrSizeAlign = desc.codeSizeAlign;
     SetInstructionsSize(instrSizeAlign);
 
+    // Baseline code has no heap constant table. Its header may reuse a previous JIT allocation.
+    SetHeapConstantTableSize(0);
+    SetHeapConstantTableAddr(0);
     SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
     if (IsJitFortEnabled()) {
         ASSERT(desc.instructionsAddr != 0);

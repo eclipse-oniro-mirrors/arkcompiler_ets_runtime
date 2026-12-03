@@ -154,11 +154,6 @@ void FullGC::Mark()
     heap_->WaitRunningMarkTaskFinished();
 
     marker->MarkJitCodeMap(MAIN_THREAD_INDEX);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    if (!heap_->GetEmbeddedCodeRefSet()->IsEmpty()) {
-        marker->MarkEmbeddedCodeRefs(MAIN_THREAD_INDEX);
-    }
-#endif
     marker->ProcessMarkStack(MAIN_THREAD_INDEX);
     heap_->WaitRunningMarkTaskFinished();
 
@@ -211,11 +206,6 @@ void FullGC::MarkUntilFixPointImpl()
         }
         marker->ProcessMarkStack(MAIN_THREAD_INDEX);
         marker->MarkJitCodeMap(MAIN_THREAD_INDEX);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-        if (!heap_->GetEmbeddedCodeRefSet()->IsEmpty()) {
-            marker->MarkEmbeddedCodeRefs(MAIN_THREAD_INDEX);
-        }
-#endif
 
         while (holder->PopFreshWeakAggregate(&weakAggregate)) {
             if (!runner.HandleWeakAggregate(weakAggregate)) {

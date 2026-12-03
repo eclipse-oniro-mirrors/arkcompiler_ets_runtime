@@ -96,6 +96,27 @@
 - **deopt 常量表**由 `MachineCode::VisitRangeSlot` 扫描。安装写入表槽时，指向年轻代对象的引用须登记 old-to-new 记忆集，指向共享堆对象的引用须登记 local-to-share 记忆集，否则对象移动后表槽可能留下旧地址。
 - 嵌入引用表的安装、更新和移除必须在已有 JIT/GC 锁或共享 GC 的 `SuspendAll` 边界内，不能新增无同步的访问。
 
+MachineCode 在分配时将原生 `EmbeddedCodeRefs` 指针初始化为空。安装先完成文本补丁，按本地堆和共享堆各自的并发标记状态补标，
+再将引用记录放入 `EmbeddedCodeRefSet`，通过 release store 发布记录指针；GC 使用 acquire load 读取。
+Old GC、Local CC 和 Full GC 扫描 MachineCode 时直接沿该指针访问本地 targets，不查哈希表、不获取表锁。
+本地 Young GC 在初始扫根时扫描已有的年轻代 targets；初扫后安装的年轻代引用由安装线程补标。
+本地 GC 若在发布前已经扫描过 owner，由安装补标覆盖新增的本地 targets。Shared GC 初始扫根时遍历各 VM
+已有的共享 targets。随后安装的共享 target 由未标记状态变为存活状态时进入宿主线程的共享标记缓冲区，
+remark 汇总缓冲区并处理剩余标记队列。
+Global GC 在本地标记阶段扫描存活 MachineCode 的本地 targets。并行清理线程覆盖死亡对象头之前，每个 VM 先移除未标记 owner 的记录。
+随后的 Shared Full GC 扫描剩余记录中的共享 targets。
+Global CC 扫描 MachineCode 时沿同一个指针标记本地和共享 targets，两类新安装的 targets 也进入 Global CC 自己的标记队列。
+
+记录由 refset 持有，哈希表插入和 rehash 不改变已有记录的地址。记录的分区整理、目标地址修补仍在
+原有 GC 同步边界执行；移除 owner 或清空表时先清除 owner 指针，再释放记录，并保证没有标记线程
+仍在访问记录。Young/Shared GC 保留整表扫描相应 targets 的策略，搬迁后仍由 refset 修补机器码。
+启用 ArkSteed 时，MachineCode 头部增加一个按 tagged slot 对齐的原生指针槽；这是内部运行时布局，
+不改变 `.abc` 格式，runtime 与生成的 stub 必须使用一致布局。
+在 x64 和 ARM64 上，堆快照元数据的 `end_offset` 从父类头部结束处开始计算。启用 ArkSteed 时取 344 字节，关闭时取 332 字节。
+
+Raw heap dump 和 heap tracking 扫到可达的 MachineCode 时，沿 owner 的引用记录访问本地和共享 targets，
+再继续访问 target 的子对象。VM 模式的 JSON 快照用内部边展示 `JSFunction → MachineCode → target`。
+
 ### 4.4 Deopt 的索引、计数和布局必须一致
 
 - `handleIndex` 是编译环境常量表的索引，`literalIndex` 是当前代码对象 deopt 常量表的索引，**两者不可混用**；通过 `DeoptLiteralTableBuilder` 建立映射。

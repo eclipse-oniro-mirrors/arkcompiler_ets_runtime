@@ -84,6 +84,7 @@ Tests are organized into multiple test suites in `tests/BUILD.gn`:
 ### Notes
 
 - `JSMetadataTest`: Some metadata JSON offsets are computed for 64-bit targets. When changing metadata records, object layouts, or expected offsets, verify 32-bit and 64-bit compatibility; if they diverge, update or gate the test expectations by architecture.
+- Heap dump metadata and `JSMetadataTest` select the same `machine_code_object.json` for the build. The ArkSteed variant is in `ecmascript/js_type_metadata/arksteed/`.
 
 ### Running Tests
 

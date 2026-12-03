@@ -21,6 +21,9 @@
 #include "ecmascript/dfx/hprof/rawheap_dump.h"
 #include "ecmascript/dfx/hprof/rawheap_translate/common.h"
 #include "ecmascript/jspandafile/program_object.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/object_fast_operator-inl.h"
 
 #ifdef ENABLE_HISYSEVENT
@@ -175,6 +178,13 @@ void ObjectMarker::VisitObjectRangeImpl([[maybe_unused]]BaseObject *root, Object
     }
 }
 
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void ObjectMarker::VisitMachineCodeTargetsImpl(MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerGlobalTargets(owner, [this](ObjectSlot slot) { MarkObject(slot.GetTaggedType()); });
+}
+#endif
+
 void ObjectMarker::VisitCompressedObjectRangeImpl([[maybe_unused]]BaseObject *root, CompressedObjectSlot start,
                                                   CompressedObjectSlot end)
 {
@@ -224,7 +234,7 @@ void ObjectMarker::ProcessMarkObjectsFromRoot()
         if (value.IsJSWrappedNapiObject()) {
             ProcessJSWrappedNapiObject(vm_, value, nativePointerAddrs_);
         }
-        ObjectXRay::VisitObjectBody<VisitType::OLD_GC_VISIT>(object, hclass, *this);
+        ObjectXRay::VisitObjectBody<VisitType::HEAP_DUMP_VISIT>(object, hclass, *this);
     }
 }
 

@@ -20,6 +20,8 @@ import argparse
 import os
 from shutil import copyfile
 
+from metadata_generate import metadata_files
+
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -31,18 +33,18 @@ def parse_args():
                         type=str,
                         required=True,
                         help='copy destination')
+    parser.add_argument('--metadata-override', help='use this layout in place of the file with the same name')
     args = parser.parse_args()
     return args
 
 
-def copy_metadata(input_path, output_path):
+def copy_metadata(input_path, output_path, override=None):
     if not os.path.exists(output_path):
         os.makedirs(output_path, 0o777, True)
-    for file_name in os.listdir(input_path):
-        if os.path.isfile(os.path.join(input_path, file_name)) and file_name.endswith('.json'):
-            copyfile(os.path.join(input_path, file_name), os.path.join(output_path, file_name))
+    for file_name, path in metadata_files(input_path, override):
+        copyfile(path, os.path.join(output_path, file_name))
 
 
 if __name__ == '__main__':
     arguments = parse_args()
-    copy_metadata(arguments.metadata, arguments.outputs)
+    copy_metadata(arguments.metadata, arguments.outputs, arguments.metadata_override)
