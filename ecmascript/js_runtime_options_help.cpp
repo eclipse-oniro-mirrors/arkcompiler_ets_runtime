@@ -261,6 +261,11 @@ const std::string PUBLIC_API HELP_OPTION_MSG =
     "                                      Default: 'method_compiled_by_jit.cfg'\n"
     "--compiler-enable-merge-poly:         Enable poly-merge optimization for ldobjbyname. Default: 'true'\n"
     "--enable-pgo-napi:                    Enable pgo napi. Default: 'false'\n"
+#ifdef LLDB_DEBUGGER
+    "--lldb-merge-ts-abc:                  LLDB debug Merge ts abc file for lldb debug. Default: 'false'\n"
+    "--lldb-opt-level:                     LLDB debug Optimization level configuration of compiler. Default: '2'\n"
+    "--lldb-debug:                         LLDB debug Enable debug mode. Default: 'false'\n"
+#endif
     // Please add new options above this line line after help message.
     "\n";
 

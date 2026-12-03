@@ -72,6 +72,10 @@ JitCompilationOptions::JitCompilationOptions(JSRuntimeOptions runtimeOptions)
     isEnableNativeInline_ = false;
     isEnableLoweringBuiltin_ = runtimeOptions.IsEnableLoweringBuiltin();
     isEnableLazyDeopt_ = runtimeOptions.IsEnableJitLazyDeopt();
+#ifdef LLDB_DEBUGGER
+    isLLDBMergeTsAbc_ = runtimeOptions.IsLLDBMergeTsAbc();
+    isLLDBDebug_ = runtimeOptions.IsLLDBDebug();
+#endif
 }
 
 void JitCompiler::Init(JSRuntimeOptions runtimeOptions)
@@ -104,6 +108,9 @@ void JitCompiler::Init(JSRuntimeOptions runtimeOptions)
             .EnableInlineNative(jitOptions_.isEnableNativeInline_)
             .EnableLoweringBuiltin(jitOptions_.isEnableLoweringBuiltin_)
             .EnableLazyDeopt(jitOptions_.isEnableLazyDeopt_)
+#ifdef LLDB_DEBUGGER
+            .EnableIsLLDBDebug(jitOptions_.isLLDBDebug_)
+#endif
             .Build();
 }
 
@@ -145,7 +152,8 @@ bool JitCompilerTask::Compile()
     passManager_.reset(jitPassManager);
     auto aotFileGenerator = new (std::nothrow) AOTFileGenerator(&jitCompiler->GetCompilerLog(),
         &jitCompiler->GetLogList(), jitCompilationEnv_.get(),
-        jitCompiler->GetJitOptions().triple_, IsLiteCGEnabled(jitCompilationEnv_.get()));
+        jitCompiler->GetJitOptions().triple_, IsLiteCGEnabled(jitCompilationEnv_.get()), 0,
+        jitCompiler->GetJitOptions().isLLDBMergeTsAbc_);
     if (aotFileGenerator == nullptr) {
         return false;
     }

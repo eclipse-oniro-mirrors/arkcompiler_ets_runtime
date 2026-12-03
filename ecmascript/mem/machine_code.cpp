@@ -19,6 +19,7 @@
 
 #include "ecmascript/base/config.h"
 #include "ecmascript/compiler/aot_file/func_entry_des.h"
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/compiler/jit_compilation_env.h"
 #if ECMASCRIPT_ENABLE_CAST_CHECK
@@ -212,11 +213,16 @@ bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc &desc, JSHandl
     }
 
     uint8_t *textStart = reinterpret_cast<uint8_t*>(GetText());
-
     if (!SetPageProtect(textStart, dataSize)) {
         LOG_JIT(ERROR) << "MachineCode::SetData SetPageProtect failed";
         return false;
     }
+#ifdef LLDB_DEBUGGER
+    if (!desc.debugObject.empty()) {
+        auto codeAddr = reinterpret_cast<uint64_t>(textStart + desc.rodataSizeBeforeTextAlign);
+        jit_debug::UpdateAndRegisterJitELF(codeAddr, desc.debugObject.data(), desc.debugObject.size());
+    }
+#endif
     return true;
 }
 

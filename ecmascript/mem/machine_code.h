@@ -15,6 +15,7 @@
 #ifndef ECMASCRIPT_MEM_MACHINE_CODE_H
 #define ECMASCRIPT_MEM_MACHINE_CODE_H
 
+#include <string>
 #include "ecmascript/ecma_macros.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
 #include "ecmascript/mem/barriers.h"
@@ -37,6 +38,9 @@ enum class MachineCodeType : uint8_t {
 };
 
 struct MachineCodeDesc {
+#ifdef LLDB_DEBUGGER
+    std::string debugObject;
+#endif
     uintptr_t rodataAddrBeforeText {0};
     size_t rodataSizeBeforeText {0};
     uintptr_t rodataAddrAfterText {0};

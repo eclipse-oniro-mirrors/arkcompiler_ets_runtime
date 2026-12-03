@@ -199,8 +199,8 @@ public:
 
     virtual void GenerateCode(Circuit *circuit, const ControlFlowGraph &graph, const CompilationConfig *cfg,
                               const MethodLiteral *methodLiteral, const JSPandaFile *jsPandaFile,
-                              const std::string &methodName, const FrameType frameType,
-                              bool enableOptInlining, bool enableBranchProfiling) = 0;
+                              const std::string &methodName, const FrameType frameType, bool enableOptInlining,
+                              bool enableBranchProfiling, bool isLLDBDebug = false) = 0;
 };
 
 class CodeGenerator {
@@ -224,10 +224,15 @@ public:
 
     void Run(Circuit *circuit, const ControlFlowGraph &graph, const CompilationConfig *cfg,
              const MethodLiteral *methodLiteral, const JSPandaFile *jsPandaFile, const FrameType frameType,
-             bool enableOptInlining, bool enableOptBranchProfiling)
+             bool enableOptInlining, bool enableOptBranchProfiling, bool isLLDBDebug = false)
     {
-        impl_->GenerateCode(circuit, graph, cfg, methodLiteral, jsPandaFile, methodName_, frameType,
-            enableOptInlining, enableOptBranchProfiling);
+#ifdef LLDB_DEBUGGER
+        impl_->GenerateCode(circuit, graph, cfg, methodLiteral, jsPandaFile, methodName_, frameType, enableOptInlining,
+                            enableOptBranchProfiling, isLLDBDebug);
+#else
+        impl_->GenerateCode(circuit, graph, cfg, methodLiteral, jsPandaFile, methodName_, frameType, enableOptInlining,
+                            enableOptBranchProfiling);
+#endif
     }
 
 private:

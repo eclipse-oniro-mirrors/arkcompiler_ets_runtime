@@ -21,6 +21,9 @@
 #include "ecmascript/compiler/pgo_bc_info.h"
 #include "ecmascript/jspandafile/js_pandafile.h"
 #include "ecmascript/jspandafile/method_literal.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/jspandafile/debug_info_extractor.h"
+#endif
 #include "ecmascript/pgo_profiler/pgo_profiler_decoder.h"
 #include "ecmascript/compiler/compilation_env.h"
 #include "bytecode_instruction-inl.h"
@@ -32,6 +35,9 @@ using PGOProfilerDecoder = pgo::PGOProfilerDecoder;
 // methods with the same instructions share one common MethodPcInfo
 struct MethodPcInfo {
     std::vector<const uint8_t*> pcOffsets {};
+#ifdef LLDB_DEBUGGER
+    std::vector<std::pair<uint32_t, uint32_t>> srcLineColumn {};
+#endif
     uint32_t methodsSize {0};
 };
 
@@ -287,10 +293,18 @@ class BytecodeInfoCollector {
 public:
     BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile, PGOProfilerDecoder &pfDecoder,
                           size_t maxAotMethodSize);
+#ifdef LLDB_DEBUGGER
+    BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile, PGOProfilerDecoder &pfDecoder,
+                          DebugInfoExtractor *debugInfoExtractor, size_t maxAotMethodSize);
+#endif
 
     BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile,
                           PGOProfilerDecoder &pfDecoder);
 
+#ifdef LLDB_DEBUGGER
+    BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile, PGOProfilerDecoder &pfDecoder,
+                          DebugInfoExtractor *debugInfoExtractor);
+#endif
     ~BytecodeInfoCollector() = default;
     NO_COPY_SEMANTIC(BytecodeInfoCollector);
     NO_MOVE_SEMANTIC(BytecodeInfoCollector);
@@ -314,6 +328,18 @@ public:
     {
         return &pgoBCInfo_;
     }
+
+#ifdef LLDB_DEBUGGER
+    DebugInfoExtractor* GetDebugInfoExtractor() const
+    {
+        return debugInfoExtractor_;
+    }
+
+    void SetDebugInfoExtractor(DebugInfoExtractor *debugInfoExtractor)
+    {
+        debugInfoExtractor_ = debugInfoExtractor;
+    }
+#endif
 
     void StoreDataToGlobalData(SnapshotGlobalData &snapshotData)
     {
@@ -369,6 +395,9 @@ private:
         return methodInfoCounts_++;
     }
 
+#ifdef LLDB_DEBUGGER
+    void ProcessDebugInfo(EntityId methodId, std::vector<MethodPcInfo> &methodPcInfos, const uint8_t *insns);
+#endif
     void ProcessClasses();
     void ProcessCurrMethod();
     static bool OpcodeSupprotFastCall(BytecodeInstruction::Opcode opcode);
@@ -393,6 +422,9 @@ private:
     JSPandaFile *jsPandaFile_ {nullptr};
     BCInfo bytecodeInfo_;
     PGOProfilerDecoder &pfDecoder_;
+#ifdef LLDB_DEBUGGER
+    DebugInfoExtractor *debugInfoExtractor_{nullptr};
+#endif
     PGOBCInfo pgoBCInfo_ {};
     std::unique_ptr<SnapshotConstantPoolData> snapshotCPData_;
     size_t methodInfoCounts_ {0};

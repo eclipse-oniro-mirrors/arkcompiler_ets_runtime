@@ -17,6 +17,9 @@
 
 #include "common_components/heap/heap.h"
 #include "heap/heap_allocator.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
+#endif
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/mem/heap.h"
 #include "ecmascript/mem/mem_controller.h"
@@ -68,6 +71,12 @@ void Space::ClearAndFreeRegion(Region *region, size_t cachedSize)
     JIT_WRITE_SCOPE(jitWriteScope, region->InMachineCodeSpace() || region->InHugeMachineCodeSpace());
     LOG_ECMA_MEM(DEBUG) << "Clear region from:" << region << " to " << ToSpaceTypeName(spaceType_)
                         << ", region begin: " << reinterpret_cast<void *>(region->GetBegin());
+#ifdef LLDB_DEBUGGER
+    if (spaceType_ == MemSpaceType::MACHINE_CODE_SPACE ||
+        spaceType_ == MemSpaceType::HUGE_MACHINE_CODE_SPACE) {
+        jit_debug::UnregisterELFsInRange(region->GetBegin(), region->GetEnd());
+    }
+#endif
     region->DeleteCrossRegionRSet();
     region->DeleteOldToNewRSet();
     region->DeleteLocalToShareRSet();
@@ -288,13 +297,18 @@ uintptr_t HugeObjectSpace::Allocate(size_t objectSize, JSThread *thread, Allocat
 void HugeMachineCodeSpace::Sweep()
 {
     ASSERT(!g_isEnableCMCGC);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    EnumerateRegions([this](Region *region) {
+#if ECMASCRIPT_ENABLE_ARK_STEED || defined(LLDB_DEBUGGER)
+    EnumerateRegions([&](Region *region) {
         bool isMarked = false;
         region->IterateAllMarkedBits([&isMarked]([[maybe_unused]] void *mem) { isMarked = true; });
         if (!isMarked) {
+#if ECMASCRIPT_ENABLE_ARK_STEED
             localHeap_->GetEmbeddedCodeRefSet()->RemoveOwner(
                 MachineCode::Cast(reinterpret_cast<TaggedObject *>(region->GetBegin())));
+#endif
+#ifdef LLDB_DEBUGGER
+            jit_debug::UnregisterELFsInRange(region->GetBegin(), region->GetEnd());
+#endif
         }
     });
 #endif

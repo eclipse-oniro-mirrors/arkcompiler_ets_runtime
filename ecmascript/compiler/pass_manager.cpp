@@ -18,6 +18,7 @@
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/log_wrapper.h"
 #include "ecmascript/ohos/jit_tools.h"
+#include "ecmascript/jspandafile/debug_info_extractor.h"
 
 namespace panda::ecmascript::kungfu {
 using PGOProfilerManager = pgo::PGOProfilerManager;
@@ -163,8 +164,17 @@ bool JitPassManager::Compile(JSHandle<ProfileTypeInfo> &profileTypeInfo,
     ApEntityId abcId = compilationEnv_->GetMethodAbcId();
     std::string fileName(jsPandaFile->GetJSPandaFileDesc());
 
-    collector_ = new BytecodeInfoCollector(compilationEnv_, const_cast<JSPandaFile*>(jsPandaFile),
-        profilerDecoder_);
+#ifdef LLDB_DEBUGGER
+    if (compilationEnv_->GetJSOptions().IsLLDBDebug()) {
+        collector_ = new BytecodeInfoCollector(compilationEnv_, const_cast<JSPandaFile *>(jsPandaFile),
+            profilerDecoder_, JSPandaFileManager::GetInstance()->GetJSPtExtractorAndExtract(jsPandaFile));
+    } else {
+        collector_ = new BytecodeInfoCollector(compilationEnv_, const_cast<JSPandaFile *>(jsPandaFile),
+            profilerDecoder_);
+    }
+#else
+    collector_ = new BytecodeInfoCollector(compilationEnv_, const_cast<JSPandaFile *>(jsPandaFile), profilerDecoder_);
+#endif
 
     gen.SetCurrentCompileFileName(jsPandaFile->GetNormalizedFileDesc());
     lOptions_ = new LOptions(optLevel_, FPFlag::RESERVE_FP, relocMode_);

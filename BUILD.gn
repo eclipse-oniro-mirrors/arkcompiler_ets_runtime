@@ -709,6 +709,10 @@ config("ark_jsruntime_gc_config") {
     defines += [ "ENABLE_MODULE_SPACE=0" ]
   }
 
+  if (enable_lldb_debugger) {
+    defines += [ "LLDB_DEBUGGER" ]
+  }
+
   print("############ ets_runtime enable compressed pointer = ${ets_runtime_enable_compressed_pointer} #############")
   if (ets_runtime_enable_compressed_pointer) {
     defines += [ "USE_COMPRESSED_POINTER" ]

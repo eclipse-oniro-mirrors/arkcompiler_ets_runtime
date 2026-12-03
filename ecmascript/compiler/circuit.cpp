@@ -595,6 +595,25 @@ GateRef Circuit::GetReturnRoot() const
     const GateAccessor acc(const_cast<Circuit*>(this));
     return acc.GetReturnRoot();
 }
+
+#ifdef LLDB_DEBUGGER
+std::pair<uint32_t, uint32_t> Circuit::GetLineColumn(GateRef gate)
+{
+    if (gate == Circuit::NullGate()) {
+        return {-1, -1};
+    }
+    return LoadGatePtrConst(gate)->GetDebugSrcLineColumn();
+}
+
+void Circuit::SetLineColumn(GateRef gate, std::pair<uint32_t, uint32_t> lineColumn)
+{
+    if (gate == Circuit::NullGate()) {
+        return;
+    }
+    LoadGatePtr(gate)->SetDebugSrcLineColumn(lineColumn);
+}
+#endif
+
 // Use GetArgumentAccessor in pass after inline when need to use argacc,
 // instead of creating new directly by circuit
 ArgumentAccessor *Circuit::GetArgumentAccessor()

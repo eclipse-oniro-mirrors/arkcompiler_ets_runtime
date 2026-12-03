@@ -18,6 +18,7 @@
 
 #include "ecmascript/compiler/binary_section.h"
 #include "ecmascript/compiler/code_generator.h"
+#include "llvm_ir_builder.h"
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -34,6 +35,10 @@
 #include "llvm-c/Core.h"
 #include "llvm-c/ExecutionEngine.h"
 #include "llvm/ExecutionEngine/JITEventListener.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
+#include <system_error>
 
 #if defined(__clang__)
 #pragma clang diagnostic pop
@@ -97,6 +102,44 @@ private:
                                 [[maybe_unused]] const llvm::RuntimeDyld::LoadedObjectInfo &objInfo)
         {
             as_->SetObjFile(&objFile);
+#ifdef LLDB_DEBUGGER
+            if (!as_->llvmModule_->IsLLDBDebug()) {
+                return;
+            }
+            LOG_ECMA(DEBUG) << "Object file loaded, start to save debug object.";
+            llvm::object::OwningBinary<llvm::object::ObjectFile> DebugObj = objInfo.getObjectForDebug(objFile);
+            if (!DebugObj.getBinary()) {
+                LOG_ECMA(DEBUG) << "Debug objects aren't supported.";
+                return;
+            }
+            if (as_->llvmModule_->IsJit()) {
+                as_->llvmModule_->SetDebugObject(DebugObj.getBinary()->getMemoryBufferRef().getBuffer().str());
+                return;
+            }
+            {
+                std::error_code EC;
+                const std::string &fileName = as_->llvmModule_->GetDebugObjectFileName();
+                LOG_ECMA(DEBUG) << "Saving debug object to: " << fileName;
+                auto parent = llvm::sys::path::parent_path(fileName);
+                if (!parent.empty()) {
+                    llvm::sys::fs::create_directories(parent);
+                }
+                llvm::raw_fd_ostream OS(fileName, EC, llvm::sys::fs::OF_None);
+                if (EC) {
+                    LOG_ECMA(ERROR) << "save error: " << EC.message() << "\n";
+                    return;
+                }
+
+                OS << DebugObj.getBinary()->getMemoryBufferRef().getBuffer();
+                OS.flush();
+                if (OS.has_error()) {
+                    LOG_ECMA(ERROR) << "save error after write: " << OS.error().message();
+                    return;
+                }
+                OS.close();
+            }
+            LOG_ECMA(DEBUG) << "Debug object saved.";
+#endif
         }
       private:
         LLVMAssembler* GetAssembler() const
@@ -135,7 +178,8 @@ public:
                              const CompilationConfig *cfg) override;
     void GenerateCode(Circuit *circuit, const ControlFlowGraph &graph, const CompilationConfig *cfg,
         const MethodLiteral *methodLiteral, const JSPandaFile *jsPandaFile, const std::string &methodName,
-        const FrameType frameType, bool enableOptInlining, bool enableBranchProfiling) override;
+        const FrameType frameType, bool enableOptInlining, bool enableBranchProfiling,
+        bool isLLDBDebug = false) override;
 
     bool IsLogEnabled() const
     {

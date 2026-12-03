@@ -25,9 +25,13 @@
 #include "ecmascript/compiler/compiler_log.h"
 #include "ecmascript/compiler/ir_module.h"
 #include "ecmascript/compiler/jit_compilation_env.h"
+#include "ecmascript/log_wrapper.h"
 #include "ecmascript/stackmap/cg_stackmap.h"
 #include "ecmascript/mem/machine_code.h"
 
+#include <vector>
+#include <tuple>
+#include <string>
 namespace panda::ecmascript::kungfu {
 class Module {
 public:
@@ -185,12 +189,14 @@ protected:
 class AOTFileGenerator : public FileGenerator {
 public:
     AOTFileGenerator(const CompilerLog *log, const MethodLogList *logList, CompilationEnv *env,
-                     const std::string &triple, bool useLiteCG = true, size_t anFileMaxByteSize = 0)
+                     const std::string &triple, bool useLiteCG = true,
+                     size_t anFileMaxByteSize = 0, bool isLLDBMergeTsAbc = false)
         : FileGenerator(log, logList),
           cfg_(triple),
           compilationEnv_(env),
           useLiteCG_(useLiteCG),
-          anFileMaxByteSize_(anFileMaxByteSize)
+          anFileMaxByteSize_(anFileMaxByteSize),
+          isLLDBMergeTsAbc_(isLLDBMergeTsAbc)
     {
     }
 
@@ -254,6 +260,9 @@ protected:
     CompilationConfig cfg_;
 
 private:
+#ifdef LLDB_DEBUGGER
+    std::string debugObject_;
+#endif
     // collect aot component info
     void CollectCodeInfo(Module *module, uint32_t moduleIdx);
 
@@ -270,6 +279,7 @@ private:
     CodeInfo::CodeSpaceOnDemand jitCodeSpace_ {};
     std::string aotCodeCommentFile_ = "";
     size_t anFileMaxByteSize_ {0_MB};
+    bool isLLDBMergeTsAbc_ {false};
 };
 
 enum class StubFileKind {

@@ -38,12 +38,16 @@
 #pragma GCC diagnostic pop
 #endif
 
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/compiler/codegen/llvm/lldb_source_merger.h"
+#endif
+
 
 namespace panda::ecmascript::kungfu {
 LLVMIRBuilder::LLVMIRBuilder(const std::vector<std::vector<GateRef>> *schedule, Circuit *circuit, LLVMModule *module,
                              LLVMValueRef function, const CompilationConfig *cfg, CallSignature::CallConv callConv,
                              bool enableLog, bool isFastCallAot, const std::string &funcName, bool enableOptDirectCall,
-                             bool enableOptInlining, bool enableBranchProfiling, bool isStwCopyStub)
+                             bool enableOptInlining, bool enableBranchProfiling, bool isStwCopyStub, bool lldbDebug)
     : compCfg_(cfg),
       scheduledGates_(schedule),
       circuit_(circuit),
@@ -58,7 +62,8 @@ LLVMIRBuilder::LLVMIRBuilder(const std::vector<std::vector<GateRef>> *schedule, 
       enableOptDirectCall_(enableOptDirectCall),
       enableOptInlining_(enableOptInlining),
       enableOptBranchProfiling_(enableBranchProfiling),
-      isStwCopyStub_(isStwCopyStub)
+      isStwCopyStub_(isStwCopyStub),
+      lldbDebug_(lldbDebug)
 {
     ASSERT(compCfg_->Is64Bit());
     context_ = module->GetContext();
@@ -75,8 +80,9 @@ LLVMIRBuilder::LLVMIRBuilder(const std::vector<std::vector<GateRef>> *schedule, 
     size_t funcOffset = 0;
     if (IsLogEnabled()) {
         dFuncMD_ = LLVMDIBuilderCreateFunction(GetDIBuilder(), dFile, funcName.c_str(), funcName.size(),
-                                               funcName.c_str(), funcName.size(), dFile, funcOffset,
-                                               funcTyMD, true, true, 0, LLVMDIFlags::LLVMDIFlagZero, false);
+                                               funcName.c_str(), funcName.size(), dFile, funcOffset, funcTyMD, true,
+                                               true, lldbDebug_ ? funcOffset + 1 : 0, LLVMDIFlags::LLVMDIFlagZero,
+                                               false);
         LLVMSetSubprogram(function_, dFuncMD_);
     }
     std::string triple = LLVMGetTarget(module->GetModule());
@@ -759,19 +765,27 @@ void LLVMIRBuilder::VisitRuntimeCall(GateRef gate, const std::vector<GateRef> &i
 
 bool LLVMIRBuilder::SetDebugInfo(GateRef g, LLVMValueRef r)
 {
-    if (r != nullptr) {
-        LLVMValueKind k = LLVMGetValueKind(r);
-        if (k == LLVMInstructionValueKind) {
-            std::string comment = acc_.ToString(g);
-            circuit_->AddComment(g, std::move(comment));
-            size_t index = 0;
-            circuit_->GetDebugInfo(g, index);
-            LLVMMetadataRef loc = LLVMDIBuilderCreateDebugLocation(context_, index + 1, 0, dFuncMD_, NULL);
-            LLVMInstructionSetDebugLoc(r, loc);
-            return true;
-        }
+    if (r == nullptr || LLVMGetValueKind(r) != LLVMInstructionValueKind) {
+        return false;
     }
-    return false;
+    if (enableLog_) {
+        circuit_->AddComment(g, acc_.ToString(g));
+    }
+#ifdef LLDB_DEBUGGER
+    if (lldbDebug_) {
+        auto [line, column] = circuit_->GetLineColumn(g);
+        if (line != static_cast<uint32_t>(-1) && column != static_cast<uint32_t>(-1)) {
+            LLVMMetadataRef loc = LLVMDIBuilderCreateDebugLocation(context_, line + 1, column, dFuncMD_, NULL);
+            LLVMInstructionSetDebugLoc(r, loc);
+        }
+        return true;
+    }
+#endif
+    size_t index = 0;
+    circuit_->GetDebugInfo(g, index);
+    LLVMMetadataRef loc = LLVMDIBuilderCreateDebugLocation(context_, index + 1, 0, dFuncMD_, NULL);
+    LLVMInstructionSetDebugLoc(r, loc);
+    return true;
 }
 
 void LLVMIRBuilder::HandleRuntimeCallWithArgv(GateRef gate)
@@ -3183,14 +3197,23 @@ void LLVMIRBuilder::VisitDeoptCheck(GateRef gate)
     Bind(gate, runtimeCall);
 }
 
-LLVMModule::LLVMModule(NativeAreaAllocator* allocator, const std::string &name, bool logDbg, const std::string &triple)
-    : IRModule(allocator, logDbg, triple)
+
+LLVMModule::LLVMModule(NativeAreaAllocator *allocator, const std::string &name, bool logDbg, const std::string &triple,
+                       bool isLLDBMergeTsAbc, bool lldbDebug, const std::string &debugObjectFileName)
+    : IRModule(allocator, logDbg, triple), name_(name), debugObjectFileName_(debugObjectFileName), lldbDebug_(lldbDebug)
 {
     context_ = LLVMContextCreate();
-    module_ = LLVMModuleCreateWithNameInContext(name.c_str(), context_);
+#ifdef LLDB_DEBUGGER
+    name_ = GetMergedTsNameForLLDB(name, isLLDBMergeTsAbc);
+#endif
+    if (debugObjectFileName_.empty()) {
+        debugObjectFileName_ = name;
+    }
+    module_ = LLVMModuleCreateWithNameInContext(name_.c_str(), context_);
     LLVMSetTarget(module_, triple.c_str());
     dBuilder_ = LLVMCreateDIBuilder(module_);
-    dFileMD_ = LLVMDIBuilderCreateFile(dBuilder_, name.c_str(), name.size(), ".", 1);
+    LOG_ECMA(DEBUG) << "LLVMDIBuilder: file name = " << name_;
+    dFileMD_ = LLVMDIBuilderCreateFile(dBuilder_, name_.c_str(), name_.size(), ".", 1);
     dUnitMD_ = LLVMDIBuilderCreateCompileUnit(dBuilder_, LLVMDWARFSourceLanguageC_plus_plus, dFileMD_, "ArkCompiler",
                                               0, 0, NULL, 0, 0, NULL, 0, LLVMDWARFEmissionFull,
                                               0, 0, 0, "/", 1, "", 0);

@@ -60,6 +60,24 @@ config("arksteed_coverage_link") {
   ldflags = [ "--coverage" ]
 }
 
+if (enable_lldb_debugger) {
+  ohos_source_set("lldb_source_merger") {
+    sources = [ "codegen/llvm/lldb_source_merger.cpp" ]
+    configs = [
+      "$js_root:ark_jsruntime_common_config",
+      "$js_root:ark_jsruntime_public_config",
+    ]
+    include_dirs = [ "$root_gen_dir/arkcompiler/runtime_core/assembler" ]
+    external_deps = [
+      "runtime_core:arkabc2program_public_headers",
+      "runtime_core:arkassembler_public_headers",
+      "runtime_core:abc2program_frontend_static",
+    ]
+    part_name = "ets_runtime"
+    subsystem_name = "arkcompiler"
+  }
+}
+
 libark_jsoptimizer_sources = [
   "access_object_stub_builder.cpp",
   "aot_compilation_env.cpp",
@@ -344,6 +362,9 @@ ohos_source_set("libark_jsoptimizer_set") {
   external_deps = [ "zlib:libz" ]
   deps = []
   if (!is_arkui_x) {
+    if (enable_lldb_debugger) {
+      deps += [ ":lldb_source_merger" ]
+    }
     external_deps += [ "runtime_core:arkfile_header_deps" ]
   } else {
     deps += [ "$ark_root/libpandafile:arkfile_header_deps" ]
@@ -460,6 +481,9 @@ ohos_source_set("libark_jsoptimizer_set_with_maple") {
     }
   }
   if (!is_arkui_x) {
+    if (enable_lldb_debugger) {
+      deps += [ ":lldb_source_merger" ]
+    }
     external_deps += [ "runtime_core:arkfile_header_deps" ]
   } else {
     deps += [ "$ark_root/libpandafile:arkfile_header_deps" ]
@@ -537,7 +561,11 @@ ohos_shared_library("libark_jsoptimizer") {
 
   external_deps = [ "bounds_checking_function:libsec_shared" ]
   if (!is_arkui_x) {
-    external_deps += [ "runtime_core:libarkfile_static" ]
+    if (enable_lldb_debugger) {
+      external_deps += [ "runtime_core:libarkfile_frontend_static" ]
+    } else {
+      external_deps += [ "runtime_core:libarkfile_static" ]
+    }
   } else {
     deps += [ "$ark_root/libpandafile:libarkfile_static" ]
   }

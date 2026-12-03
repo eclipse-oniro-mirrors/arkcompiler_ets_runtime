@@ -177,6 +177,9 @@ int Main(const int argc, const char **argv)
                 .EnableOptBranchProfiling(cOptions.isEnableOptBranchProfiling_)
                 .EnableEscapeAnalysis(cOptions.isEnableEscapeAnalysis_)
                 .EnableInductionVariableAnalysis(cOptions.isEnableInductionVariableAnalysis_)
+#ifdef LLDB_DEBUGGER
+                .EnableIsLLDBDebug(cOptions.isLLDBDebug_)
+#endif
                 .EnableVerifierPass(cOptions.isEnableVerifierPass_)
                 .EnableMergePoly(cOptions.isEnableMergePoly_)
 #ifdef ENABLE_BRANCH_ELIMINATION
@@ -208,8 +211,14 @@ int Main(const int argc, const char **argv)
         bool isEnableLiteCG = IsLiteCGEnabled(&aotCompilationEnv);
         compilerStats.SetIsLiteCg(isEnableLiteCG);
 
+#ifdef LLDB_DEBUGGER
+        bool isLLDBMergeTsAbc = runtimeOptions.IsLLDBMergeTsAbc();
+        AOTFileGenerator generator(&log, &logList, &aotCompilationEnv, cOptions.triple_, isEnableLiteCG,
+                                   cOptions.anFileMaxByteSize_, isLLDBMergeTsAbc);
+#else
         AOTFileGenerator generator(&log, &logList, &aotCompilationEnv, cOptions.triple_, isEnableLiteCG,
                                    cOptions.anFileMaxByteSize_);
+#endif
         if (runtimeOptions.IsTargetCompilerMode() && runtimeOptions.IsEnableAotCodeComment()) {
             if (!generator.CreateAOTCodeCommentFile(cOptions.outputFileName_ + AOTFileManager::FILE_EXTENSION_AN)) {
                 LOG_COMPILER(ERROR) << "Generate aot code comment file failed.";

@@ -153,6 +153,8 @@ declare_args() {
   # the standalone pool unit test explicitly overrides the feature macro.
   ets_runtime_enable_huge_page =
       is_ohos && is_standard_system && target_cpu == "arm64"
+
+  enable_lldb_debugger = false
 }
 
 enable_c_interpreter_arm64 = enable_c_interpreter && (current_cpu == "arm64")

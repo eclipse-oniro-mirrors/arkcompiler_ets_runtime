@@ -106,7 +106,9 @@ struct CallSiteAttribute {
 
 class LLVMModule : public IRModule {
 public:
-    LLVMModule(NativeAreaAllocator* allocator, const std::string &name, bool logDbg, const std::string &triple);
+    LLVMModule(NativeAreaAllocator *allocator, const std::string &name, bool logDbg, const std::string &triple,
+               bool isLLDBMergeTsAbc = false, bool lldbDebug = false,
+               const std::string &debugObjectFileName = "");
     ~LLVMModule();
     void SetUpForCommonStubs();
     void SetUpForBytecodeHandlerStubs();
@@ -193,6 +195,21 @@ public:
 
     static constexpr int kDeoptEntryOffset = 0;
 
+    const std::string &GetDebugObjectFileName() const
+    {
+        return debugObjectFileName_;
+    }
+
+    void SetIsJit(bool isJit) { isJit_ = isJit; }
+    bool IsJit() const { return isJit_; }
+    void SetDebugObject(std::string data) { debugObject_ = std::move(data); }
+    const std::string &GetDebugObject() const { return debugObject_; }
+
+    bool IsLLDBDebug() const
+    {
+        return lldbDebug_;
+    }
+
     LLVMTypeRef GetVoidT() const
     {
         return voidT_;
@@ -264,6 +281,12 @@ private:
     LLVMMetadataRef dUnitMD_ {nullptr};
     LLVMDIBuilderRef dBuilder_ {nullptr};
 
+    std::string name_;
+    std::string debugObjectFileName_;
+    std::string debugObject_;
+    bool isJit_ {false};
+    bool lldbDebug_ {false};
+
     LLVMTypeRef voidT_ {nullptr};
     LLVMTypeRef int1T_ {nullptr};
     LLVMTypeRef int8T_ {nullptr};
@@ -293,7 +316,7 @@ public:
                   LLVMModule *module, LLVMValueRef function, const CompilationConfig *cfg,
                   CallSignature::CallConv callConv, bool enableLog, bool isFastCallAot, const std::string &funcName,
                   bool enableOptDirectCall, bool enableOptInlining = false, bool enableOptBranchProfiling = true,
-                  bool isStwCopyStub = false);
+                  bool isStwCopyStub = false, bool lldbDebug = false);
     ~LLVMIRBuilder();
     void Build();
 
@@ -345,9 +368,10 @@ private:
     template<typename... Ts>
     void VisitIntrinsic(GateRef gate, unsigned llvmId, Ts... inputs);
 
+    // Compiler logs and LLDB both need instruction metadata.
     bool IsLogEnabled() const
     {
-        return enableLog_;
+        return enableLog_ || lldbDebug_;
     }
     LLVMValueRef GetFunction(LLVMValueRef glue, const CallSignature *signature, LLVMValueRef rtbaseoffset,
                              const std::string &realName = "") const;
@@ -512,6 +536,7 @@ private:
     bool enableOptInlining_ {false};
     bool enableOptBranchProfiling_ {true};
     bool isStwCopyStub_ {false};
+    bool lldbDebug_ {false};
     LLVMValueRef ASMBarrierCall_ {nullptr};
     LLVMTargetBuilder* targetBuilder_ {nullptr};
     static constexpr std::string_view COLD_ATTR = "cold";

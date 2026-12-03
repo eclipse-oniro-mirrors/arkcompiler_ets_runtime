@@ -79,10 +79,13 @@ void AOTFileManager::LoadStubFile(const std::string &fileName)
 #endif
 }
 
-bool AOTFileManager::LoadAnFile(const std::string &fileName)
+bool AOTFileManager::LoadAnFile(const std::string &fileName, bool lldbDebug)
 {
     DISALLOW_GARBAGE_COLLECTION;
     AnFileDataManager *anFileDataManager = AnFileDataManager::GetInstance();
+#ifdef LLDB_DEBUGGER
+    anFileDataManager->SetLLDBDebug(lldbDebug);
+#endif
     return anFileDataManager->SafeLoad(fileName, AnFileDataManager::Type::AOT);
 }
 

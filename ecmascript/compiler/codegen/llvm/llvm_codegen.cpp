@@ -69,7 +69,8 @@ void LLVMIRGeneratorImpl::GenerateCodeForStub(Circuit *circuit, const ControlFlo
 void LLVMIRGeneratorImpl::GenerateCode(Circuit *circuit, const ControlFlowGraph &graph, const CompilationConfig *cfg,
                                        const panda::ecmascript::MethodLiteral *methodLiteral,
                                        const JSPandaFile *jsPandaFile, const std::string &methodName,
-                                       const FrameType frameType, bool enableOptInlining, bool enableOptBranchProfiling)
+                                       const FrameType frameType, bool enableOptInlining, bool enableOptBranchProfiling,
+                                       bool isLLDBDebug)
 {
     auto function = module_->AddFunc(methodLiteral, jsPandaFile);
     circuit->SetFrameType(frameType);
@@ -79,9 +80,15 @@ void LLVMIRGeneratorImpl::GenerateCode(Circuit *circuit, const ControlFlowGraph 
     } else {
         conv = CallSignature::CallConv::WebKitJSCallConv;
     }
+#ifdef LLDB_DEBUGGER
     LLVMIRBuilder builder(&graph, circuit, module_, function, cfg, conv,
                           enableLog_, methodLiteral->IsFastCall(), methodName,
-                          false, enableOptInlining, enableOptBranchProfiling);
+                          false, enableOptInlining, enableOptBranchProfiling, false, isLLDBDebug);
+#else
+    LLVMIRBuilder builder(&graph, circuit, module_, function, cfg, conv,
+                          enableLog_, methodLiteral->IsFastCall(), methodName,
+                          false, enableOptInlining, enableOptBranchProfiling, false);
+#endif
     builder.Build();
 }
 

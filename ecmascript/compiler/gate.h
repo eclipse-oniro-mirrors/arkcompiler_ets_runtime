@@ -203,6 +203,44 @@ public:
     void Verify(bool isArch64, const std::string& methodName) const;
     [[nodiscard]] MarkCode GetMark(TimeStamp stamp) const;
     void SetMark(MarkCode mark, TimeStamp stamp);
+#ifdef LLDB_DEBUGGER
+    uint32_t GetDebugSrcLine() const
+    {
+        return debug_src_line;
+    }
+
+    uint32_t GetDebugSrcColumn() const
+    {
+        return debug_src_column;
+    }
+
+    std::pair<uint32_t, uint32_t> GetDebugSrcLineColumn() const
+    {
+        return {debug_src_line, debug_src_column};
+    }
+
+    void SetDebugSrcLine(uint32_t line)
+    {
+        debug_src_line = line;
+    }
+
+    void SetDebugSrcColumn(uint32_t column)
+    {
+        debug_src_column = column;
+    }
+
+    void SetDebugSrcLineColumn(uint32_t line, uint32_t column)
+    {
+        debug_src_line = line;
+        debug_src_column = column;
+    }
+
+    void SetDebugSrcLineColumn(std::pair<uint32_t, uint32_t> lineColumn)
+    {
+        debug_src_line = lineColumn.first;
+        debug_src_column = lineColumn.second;
+    }
+#endif
     MachineType GetMachineType() const
     {
         return machineType_;
@@ -298,6 +336,10 @@ private:
     MarkCode mark_ { MarkCode::NO_MARK }; // uint8_t
     uint8_t bitField_ { 0 };
     GateRef firstOut_ { 0 }; // int32_t
+#ifdef LLDB_DEBUGGER
+    uint32_t debug_src_line { -1 };
+    uint32_t debug_src_column { -1 };
+#endif
     // in(0)
     // in(1)
     // in(2)

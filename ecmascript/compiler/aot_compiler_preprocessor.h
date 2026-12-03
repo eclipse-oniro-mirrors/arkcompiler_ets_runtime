@@ -109,6 +109,9 @@ struct CompilationOptions {
     std::map<std::string, std::vector<std::string>> optionSelectMethods_;
     std::map<std::string, std::vector<std::string>> optionSkipMethods_;
     size_t anFileMaxByteSize_ {0_MB};
+#ifdef LLDB_DEBUGGER
+    bool isLLDBDebug_ {false};
+#endif
 };
 
 class AotCompilerPreprocessor {

@@ -99,10 +99,24 @@ public:
     void Dump() const;
     static const std::vector<ElfSecName> &GetDumpSectionNames();
 
+#ifdef LLDB_DEBUGGER
+    bool IsLLDBDebug() const
+    {
+        return lldbDebug_;
+    }
+
+    void SetLLDBDebug(bool enable)
+    {
+        lldbDebug_ = enable;
+    }
+#endif
 private:
     using EntryKey = std::pair<uint32_t, uint32_t>;
-    bool LoadInternal(const std::string &filename);
+    bool LoadInternal(const std::string &filename, const std::string &realPath);
     bool Load(const std::string &filename);
+#ifdef LLDB_DEBUGGER
+    void UnregisterFromDebugger();
+#endif
     void ParseFunctionEntrySection(ModuleSectionDes &moduleDes);
     bool ParseChecksumInfo(ModuleSectionDes &moduleDes);
     void UpdateFuncEntries();
@@ -114,6 +128,10 @@ private:
     // Future work: add main entry mapping to ai file
     std::map<EntryKey, MainFuncEntry> mainEntryMap_ {};
     bool isLoad_ {false};
+#ifdef LLDB_DEBUGGER
+    bool lldbDebug_ {false};
+    const char *debuggerCodeAddr_ {nullptr};
+#endif
     CUnorderedMap<uint32_t, std::string> entryIdxToFileNameMap_ {};
     CMap<FuncEntryIndexKey, uint32_t> methodToEntryIndexMap_ {};
 

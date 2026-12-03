@@ -44,7 +44,8 @@ public:
                              const CompilationConfig *cfg) override;
     void GenerateCode(Circuit *circuit, const ControlFlowGraph &graph, const CompilationConfig *cfg,
                       const MethodLiteral *methodLiteral, const JSPandaFile *jsPandaFile, const std::string &methodName,
-                      const FrameType frameType, bool enableOptInlining, bool enableBranchProfiling) override;
+                      const FrameType frameType, bool enableOptInlining, bool enableBranchProfiling,
+                      bool isLLDBDebug = false) override;
 
     bool IsLogEnabled() const
     {
