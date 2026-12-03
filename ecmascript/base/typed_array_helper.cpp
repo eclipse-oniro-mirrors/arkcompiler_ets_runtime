@@ -953,7 +953,7 @@ JSHandle<JSObject> TypedArrayHelper::TypedArraySpeciesCreate(JSThread *thread, c
         TypedArrayHelper::GetConstructor(thread, JSHandle<JSTaggedValue>(obj));
     JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
     JSHandle<JSObject> result;
-    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetPrototype(thread));
+    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetCanonicalPrototype(thread));
     bool isCtrUnchanged = !env->GetTypedArraySpeciesProtectDetector() &&
         !TypedArrayHelper::IsAccessorHasChanged(thread, proto) &&
         !obj->GetJSHClass()->HasConstructor();

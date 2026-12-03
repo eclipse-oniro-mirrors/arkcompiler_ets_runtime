@@ -34,6 +34,7 @@
 #include "ecmascript/js_hclass.h"
 #include "ecmascript/js_native_pointer.h"
 #include "ecmascript/js_thread.h"
+#include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
 #include "ecmascript/js_typed_array.h"
 #include "ecmascript/mem/mem.h"
@@ -189,6 +190,76 @@ void ArkSteedAssembler::LoadField(ArkSteedRegister dst, ArkSteedRegister base, i
 {
     aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
     LoadRegisterWithOperand(dst, operand);
+}
+
+TemporaryTaggedRegister ArkSteedAssembler::LoadFromCompressedField(ArkSteedRegister dst,
+                                                                   ArkSteedRegister base, int32_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    auto imm = aarch64::LogicalImmediate::Create(
+        static_cast<uint64_t>(CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK), aarch64::X_REG_SIZE);
+    ASSERT(imm.IsValid());
+    assembler_.And(scratch, base, imm);
+    assembler_.Ldr(dst.W(), aarch64::MemoryOperand(base, offset, aarch64::AddrMode::OFFSET));
+    Or(dst, scratch);
+#else
+    LoadField(dst, base, offset);
+#endif
+    return TemporaryTaggedRegister(dst, this);
+}
+
+// arm64: COMPRESSED_HIGH_BIT_MASK is a valid logical immediate, so the heap-base capture is a
+// single AND (x64 must materialize the mask first: no AND with imm64 exists there).
+ArkSteedRegister ArkSteedAssembler::LoadCanonicalFromCompressedField(ArkSteedRegister dst,
+                                                                     ArkSteedRegister base, int32_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    // Zero-extended 4-byte load: a special value's canonical form is the zero-extended
+    // compressed constant (ConvertSpecialToJSTaggedValue is a plain zero-extension), so
+    // the load already yields it; a heap object still needs the heap high bits. Select
+    // the high bits by tag, like the IR lowering (PostSchedule::SelectCanonicalRawForCompressed),
+    // instead of building the fake pointer and clearing its high bits afterwards:
+    // (low32 & TAG_COMPRESSED_HEAPOBJECT_MASK) - 1 is negative (all one bits) exactly for
+    // heap objects and a small positive value (high bits clear) for special values, so
+    // ANDing it with the heap high bits yields the heap high bits for heap objects and
+    // zero for special values.
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister heapHigh = scope.AcquireScratch();
+    ArkSteedRegister highBits = scope.Acquire();
+    // Take the heap high bits from `base` before the load: callers may pass base == dst
+    // (the prototype vertex loads the hclass into the result register first), and after
+    // the zero-extended load the overwritten register has zero high bits.
+    aarch64::LogicalImmediate highBitMask = aarch64::LogicalImmediate::Create(
+        static_cast<uint64_t>(CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK), aarch64::X_REG_SIZE);
+    ASSERT(highBitMask.IsValid());
+    assembler_.And(heapHigh, base, highBitMask);
+    LoadInt32Field(dst, base, offset);
+    And(highBits, dst, static_cast<int64_t>(CompressedJSTaggedValueInternals::TAG_COMPRESSED_HEAPOBJECT_MASK));
+    Sub(highBits, 1);
+    And(highBits, heapHigh);
+    Or(dst, highBits);
+    return dst;
+#else
+    // Without compression the full-width load already yields a canonical tagged value.
+    LoadField(dst, base, offset);
+    return dst;
+#endif
+}
+
+void ArkSteedAssembler::TestTagBits(ArkSteedRegister value, uint64_t mask)
+{
+    auto imm = aarch64::LogicalImmediate::Create(mask,
+                                                 value.IsW() ? aarch64::W_REG_SIZE : aarch64::X_REG_SIZE);
+    if (imm.IsValid()) {
+        assembler_.Tst(value, imm);
+        return;
+    }
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    Move(scratch, mask);
+    assembler_.Tst(value, aarch64::Operand(scratch));
 }
 
 void ArkSteedAssembler::LoadUint8Field(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset)

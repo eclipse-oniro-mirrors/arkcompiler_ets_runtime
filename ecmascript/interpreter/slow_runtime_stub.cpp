@@ -853,7 +853,7 @@ JSTaggedValue SlowRuntimeStub::TryLdGlobalByNameFromGlobalProto(JSThread *thread
     INTERPRETER_TRACE(thread, Trygetobjprop);
     [[maybe_unused]] EcmaHandleScope handleScope(thread);
 
-    JSHandle<JSTaggedValue> obj(thread, global.GetTaggedObject()->GetClass()->GetPrototype(thread));
+    JSHandle<JSTaggedValue> obj(thread, global.GetTaggedObject()->GetClass()->GetCanonicalPrototype(thread));
     JSHandle<JSTaggedValue> propHandle(thread, prop);
     return RuntimeStubs::RuntimeTryLdGlobalByName(thread, obj, propHandle);
 }

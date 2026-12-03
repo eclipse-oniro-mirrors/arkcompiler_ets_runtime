@@ -986,7 +986,7 @@ bool JSArray::IsProtoNotChangeJSArray(JSThread *thread, const JSHandle<JSObject>
         JSTaggedValue arrayProtoValue = JSObject::GetPrototype(thread, obj);
         JSTaggedValue genericArrayHClass = thread->GetGlobalEnv()->GetTaggedElementHOLE_TAGGEDClass();
         JSTaggedValue genericArrayProtoValue = \
-            JSHClass::Cast(genericArrayHClass.GetTaggedObject())->GetProto(thread);
+            JSHClass::Cast(genericArrayHClass.GetTaggedObject())->GetCanonicalProto(thread);
         return genericArrayProtoValue == arrayProtoValue;
     }
     return false;

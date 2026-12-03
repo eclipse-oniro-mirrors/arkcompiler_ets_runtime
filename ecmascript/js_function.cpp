@@ -337,7 +337,7 @@ void JSFunction::SetFunctionPrototypeOrInstanceHClass(const JSThread *thread, co
     fun->SetProtoOrHClass(thread, protoOrHClass);
     if (protoHandle->IsJSHClass()) {
         protoHandle = JSHandle<JSTaggedValue>(thread,
-                                              JSHClass::Cast(protoHandle->GetTaggedObject())->GetPrototype(thread));
+            JSHClass::Cast(protoHandle->GetTaggedObject())->GetCanonicalPrototype(thread));
     }
     if (protoHandle->IsECMAObject()) {
         JSHClass::OptimizePrototypeForIC(thread, thread->GetGlobalEnv(), protoHandle);
@@ -486,7 +486,8 @@ bool JSFunction::OrdinaryHasInstance(JSThread *thread, const JSHandle<JSTaggedVa
             if (!ctorProtoOrHclass->IsJSHClass()) {
                 constructorPrototype.Update(ctorProtoOrHclass);
             } else {
-                JSTaggedValue ctorProto = JSHClass::Cast(ctorProtoOrHclass->GetTaggedObject())->GetProto(thread);
+                JSTaggedValue ctorProto = JSHClass::Cast(ctorProtoOrHclass->GetTaggedObject())
+                    ->GetCanonicalProto(thread);
                 constructorPrototype.Update(ctorProto);
             }
         } else {
@@ -1349,7 +1350,7 @@ void JSFunction::InitializeForConcurrentFunction(JSThread *thread, JSHandle<JSFu
     JSHandle<Method> method(thread, func->GetMethod(thread));
     JSMutableHandle<JSTaggedValue> sendableEnv(thread, JSTaggedValue::Undefined());
     if (func->IsSharedFunction() && !func->GetModule(thread).IsUndefined()) {
-        sendableEnv.Update(SourceTextModule::Cast(func->GetModule(thread))->GetSendableEnv(thread));
+        sendableEnv.Update(SourceTextModule::Cast(func->GetModule(thread))->GetCanonicalSendableEnv(thread));
     }
     const JSPandaFile *jsPandaFile = method->GetJSPandaFile(thread);
     if (jsPandaFile == nullptr) {

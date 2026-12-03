@@ -324,8 +324,11 @@ TemporaryJSTaggedValue ReadBarrierForCompressedImpl(const JSThread *thread, uint
                 toObject = thread->GetLocalCCEvacuator()->Copy(object, markWord);
             }
         }
-        ASSERT(!temporaryValue.IsWeakForHeapObject());
-        slot.CASUpdate(temporaryValue.GetRawHeapObject(), toObject);
+        if (temporaryValue.IsWeakForHeapObject()) {
+            slot.CASUpdateWeak(temporaryValue.GetRawHeapObject(), toObject);
+        } else {
+            slot.CASUpdate(temporaryValue.GetRawHeapObject(), toObject);
+        }
         return slot.GetTaggedValue();
     }
     return slot.GetTaggedValue();

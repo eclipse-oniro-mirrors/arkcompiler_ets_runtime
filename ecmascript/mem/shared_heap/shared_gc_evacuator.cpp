@@ -176,15 +176,10 @@ bool SharedGCEvacuator::UpdateObjectSlot(ObjectSlotBase<refType> slot)
     MarkWord markWord(object, RELAXED_LOAD);
     ASSERT(markWord.IsForwardingAddress());
     TaggedObject *dst = markWord.ToForwardingAddress();
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-        slot.CASUpdate(value.GetRawHeapObject(), dst);
+    if (value.IsWeakForHeapObject()) {
+        slot.CASUpdateWeak(value.GetRawHeapObject(), dst);
     } else {
-        if (value.IsWeakForHeapObject()) {
-            slot.CASUpdateWeak(value.GetRawHeapObject(), dst);
-        } else {
-            slot.CASUpdate(value.GetRawHeapObject(), dst);
-        }
+        slot.CASUpdate(value.GetRawHeapObject(), dst);
     }
     return true;
 }

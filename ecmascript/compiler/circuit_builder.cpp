@@ -645,15 +645,27 @@ GateRef CircuitBuilder::GetModuleFromFunction(GateRef glue, GateRef function)
     return Load(VariableType::JS_POINTER(), glue, function, offset);
 }
 
-GateRef CircuitBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
+TemporaryGate CircuitBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
 {
-    return Load(VariableType::JS_POINTER(), glue, module, IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
+    return LoadFromCompressed(VariableType::JS_POINTER(), glue, module, IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
+}
+
+GateRef CircuitBuilder::GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module)
+{
+    return LoadCanonicalFromCompressed(VariableType::JS_POINTER(), glue, module,
+                                       IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
 }
 
 void CircuitBuilder::SetSendableEnvToModule(GateRef glue, GateRef module, GateRef value)
 {
     GateRef offset = IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET);
-    Store(VariableType::JS_POINTER(), glue, module, offset, value);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, module, offset, value);
+}
+
+void CircuitBuilder::SetSendableEnvToModule(GateRef glue, GateRef module, const TemporaryGate &value)
+{
+    GateRef offset = IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, module, offset, value);
 }
 
 GateRef CircuitBuilder::GetHomeObjectFromFunction(GateRef glue, GateRef function)
@@ -777,25 +789,122 @@ void CircuitBuilder::CheckHClassAddrInvalid([[maybe_unused]]GateRef glue, [[mayb
 #endif
 }
 
-GateRef CircuitBuilder::GetPrototypeFromHClass(GateRef glue, GateRef hClass)
+TemporaryGate CircuitBuilder::WrapAsTemporary(GateRef raw, GateRef glue)
+{
+    return TemporaryGate(raw, this, glue);
+}
+
+GateRef TemporaryGate::IsHeapObject() const
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef raw = builder_->ChangeTaggedPointerToInt64(temporaryTagged_);
+    GateRef mask = builder_->ZExtInt32ToInt64(
+        builder_->Int32(CompressedJSTaggedValueInternals::TAG_COMPRESSED_HEAPOBJECT_MASK));
+    return builder_->Equal(builder_->Int64And(raw, mask), builder_->Int64(0));
+#else
+    return builder_->TaggedIsHeapObject(temporaryTagged_);
+#endif
+}
+
+GateRef TemporaryGate::IsNull() const
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef low = builder_->Int64And(builder_->ChangeTaggedPointerToInt64(temporaryTagged_),
+        builder_->Int64(CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK));
+    return builder_->Equal(low,
+        builder_->Int64(CompressedJSTaggedValueInternals::COMPRESSED_VALUE_NULL));
+#else
+    return builder_->Equal(temporaryTagged_, builder_->NullConstant());
+#endif
+}
+
+GateRef TemporaryGate::IsUndefined() const
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef low = builder_->Int64And(builder_->ChangeTaggedPointerToInt64(temporaryTagged_),
+        builder_->Int64(CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK));
+    return builder_->Equal(low,
+        builder_->Int64(CompressedJSTaggedValueInternals::COMPRESSED_VALUE_UNDEFINED));
+#else
+    return builder_->Equal(temporaryTagged_, builder_->UndefineConstant());
+#endif
+}
+
+GateRef TemporaryGate::IsHole() const
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef low = builder_->Int64And(builder_->ChangeTaggedPointerToInt64(temporaryTagged_),
+        builder_->Int64(CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK));
+    return builder_->Equal(low,
+        builder_->Int64(CompressedJSTaggedValueInternals::COMPRESSED_VALUE_HOLE));
+#else
+    return builder_->Equal(temporaryTagged_, builder_->HoleConstant());
+#endif
+}
+
+GateRef TemporaryGate::IsNullPtr() const
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef low = builder_->Int64And(builder_->ChangeTaggedPointerToInt64(temporaryTagged_),
+        builder_->Int64(CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK));
+    return builder_->Equal(low, builder_->TaggedPointerToInt64(builder_->NullPtrConstant()));
+#else
+    return builder_->TaggedIsNullPtr(temporaryTagged_);
+#endif
+}
+
+GateRef TemporaryGate::IsInt() const
+{
+#ifndef USE_COMPRESSED_POINTER
+    return builder_->TaggedIsInt(temporaryTagged_);
+#else
+    // No compressed int encoding exists; conservatively report false (an I1 constant).
+    return builder_->False();
+#endif
+}
+
+GateRef TemporaryGate::ConvertAsHeapObject() const
+{
+#if defined(USE_COMPRESSED_POINTER) && !defined(NDEBUG)
+    builder_->Assert(GET_MESSAGE_STRING_ID(ConvertNonTemporaryHeapObjectAsHeapObject),
+                     __LINE__, glue_, IsHeapObject());
+#endif
+    return temporaryTagged_;
+}
+
+// See the DANGER comment on the declaration in circuit_builder_helper.h: raw
+// intermediate-state bits, local (non-propagating) use only.
+GateRef TemporaryGate::ConvertRawUnsafe() const
+{
+    return temporaryTagged_;
+}
+
+TemporaryGate CircuitBuilder::GetPrototypeFromHClass(GateRef glue, GateRef hClass)
 {
     CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef protoOffset = IntPtr(JSHClass::PROTOTYPE_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, hClass, protoOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, protoOffset);
 }
 
-GateRef CircuitBuilder::GetEnumCacheFromHClass(GateRef glue, GateRef hClass)
+GateRef CircuitBuilder::GetCanonicalPrototypeFromHClass(GateRef glue, GateRef hClass)
+{
+    CheckHClassFieldInvalidAccess(glue, hClass);
+    GateRef protoOffset = IntPtr(JSHClass::PROTOTYPE_OFFSET);
+    return LoadCanonicalFromCompressed(VariableType::JS_ANY(), glue, hClass, protoOffset);
+}
+
+TemporaryGate CircuitBuilder::GetEnumCacheFromHClass(GateRef glue, GateRef hClass)
 {
     CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::ENUM_CACHE_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, hClass, offset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, offset);
 }
 
-GateRef CircuitBuilder::GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass)
+TemporaryGate CircuitBuilder::GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass)
 {
     CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::PROTO_CHANGE_MARKER_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, hClass, offset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, offset);
 }
 
 GateRef CircuitBuilder::GetCacheKindFromForInIterator(GateRef iter)
@@ -1026,16 +1135,14 @@ GateRef CircuitBuilder::OffsetOfConstPoolValid(GateRef constpool, GateRef offset
     return IntPtrLessThan(offset, ZExtInt32ToPtr(maxOffset));
 }
 
-// may return a fake JSTaggedValue, which consists of the high bit of heap address and the
-// low bit of `JSTaggedValue::Hole`. Thus `IsHeapObject()` and `IsHole()` will both return false,
-// and need to do some conversion before use
-GateRef CircuitBuilder::GetFromCompressedTaggedValueFromConstPoolUnsafe(GateRef glue, GateRef constpool, GateRef index)
+TemporaryGate CircuitBuilder::GetFromCompressedTaggedValueFromConstPool(GateRef glue,
+    GateRef constpool, GateRef index)
 {
     GateRef offset = PtrMul(ZExtInt32ToPtr(index), IntPtr(CompressedJSTaggedValue::CompressedTaggedTypeSize()));
     ASSERT_ASM(GET_MESSAGE_STRING_ID(GetObjectFromConstPoolCacheOutOfBounds),
                OffsetOfConstPoolValid(constpool, offset), glue);
     GateRef dataOffset = PtrAdd(offset, IntPtr(TaggedArray::DATA_OFFSET));
-    return LoadFromCompressedTaggedValue(VariableType::JS_ANY(), glue, constpool, dataOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, constpool, dataOffset);
 }
 
 GateRef CircuitBuilder::IndexOfConstPoolCacheElementValid(GateRef constpool, GateRef index)
@@ -1044,15 +1151,12 @@ GateRef CircuitBuilder::IndexOfConstPoolCacheElementValid(GateRef constpool, Gat
     return Int32LessThan(TruncInt64ToInt32(ZExtInt32ToInt64(index)), numOfCacheElement);
 }
 
-// may return a fake JSTaggedValue, which consists of the high bit of heap address and the
-// low bit of `JSTaggedValue::Hole`. Thus `IsHeapObject()` and `IsHole()` will both return false,
-// and need to do some conversion before use
-GateRef CircuitBuilder::GetObjectFromConstPoolCacheUnsafe([[maybe_unused]] GateRef glue, GateRef constpool,
-                                                          GateRef index)
+TemporaryGate CircuitBuilder::GetObjectFromConstPoolCache([[maybe_unused]] GateRef glue,
+                                                          GateRef constpool, GateRef index)
 {
     ASSERT_ASM(GET_MESSAGE_STRING_ID(GetObjectFromConstPoolCacheOutOfBounds),
                IndexOfConstPoolCacheElementValid(constpool, index), glue);
-    return GetFromCompressedTaggedValueFromConstPoolUnsafe(glue, constpool, index);
+    return GetFromCompressedTaggedValueFromConstPool(glue, constpool, index);
 }
 
 GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, GateRef sharedConstPool,
@@ -1074,24 +1178,24 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
     // Call runtime to create unshared constpool when current context's cache is hole in multi-thread.
     // `temporaryCacheValue` may be a fake JSTaggedValue, see `TemporaryJSTaggedValue`,
     // DO NOT direct use `temporaryCacheValue` further more without convertion
-    DEFVALUE(temporaryCacheValue, env_, VariableType::JS_ANY(), TemporaryHole());
+    DEFVALUE_TEMPORARY(temporaryCacheValue, this, glue, VariableType::JS_ANY(), TemporaryHole());
     if (type == ConstPoolType::ARRAY_LITERAL || type == ConstPoolType::OBJECT_LITERAL) {
         BRANCH(TaggedIsNotHole(unsharedConstPool), &unshareCpHit, &unshareCpMiss);
         Bind(&unshareCpHit);
         {
-            temporaryCacheValue = GetObjectFromConstPoolCacheUnsafe(glue, unsharedConstPool, index);
+            temporaryCacheValue = GetObjectFromConstPoolCache(glue, unsharedConstPool, index);
             Jump(&unshareCpMiss);
         }
     } else {
-        temporaryCacheValue = GetObjectFromConstPoolCacheUnsafe(glue, sharedConstPool, index);
+        temporaryCacheValue = GetObjectFromConstPoolCache(glue, sharedConstPool, index);
         Jump(&unshareCpMiss);
     }
     Bind(&unshareCpMiss);
     // `temporaryResult` may be a fake JSTaggedValue, see `TemporaryJSTaggedValue`,
     // DO NOT direct use `temporaryResult` further more without convertion
-    DEFVALUE(temporaryResult, env_, VariableType::JS_ANY(), *temporaryCacheValue);
+    DEFVALUE_TEMPORARY(temporaryResult, this, glue, VariableType::JS_ANY(), *temporaryCacheValue);
     DEFVALUE(result, env_, VariableType::JS_ANY(), Hole());
-    BRANCH(BitOr(BoolNot(TemporaryTaggedIsHeapObject(*temporaryResult)), TemporaryTaggedIsNullPtr(*temporaryResult)),
+    BRANCH(BitOr(BoolNot((*temporaryResult).IsHeapObject()), (*temporaryResult).IsNullPtr()),
         &cacheMiss, &cache);
     Bind(&cacheMiss);
     {
@@ -1118,10 +1222,10 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
             Label checkCalleeUnsharedConstpool(env_);
             Label checkCalleeUnsharedConstpoolNotHole(env_);
             Label initCalleeUnsharedConstpool(env_);
-            BRANCH(TemporaryTaggedIsHeapObject(*temporaryResult), &isHeapObj, &checkInteger);
+            BRANCH((*temporaryResult).IsHeapObject(), &isHeapObj, &checkInteger);
             Bind(&isHeapObj);
             {
-                result = ConvertTemporaryTaggedObjectToTaggedValue(glue, *temporaryResult);
+                result = (*temporaryResult).ConvertAsHeapObject();
                 Label isAOTLiteralInfo(env_);
                 BRANCH(IsAOTLiteralInfo(glue, *result), &isAOTLiteralInfo, &checkCalleeUnsharedConstpool);
                 Bind(&isAOTLiteralInfo);
@@ -1151,7 +1255,7 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
             Bind(&checkInteger);
             {
                 Label isInteger(env_);
-                BRANCH(TemporaryTaggedIsInt(*temporaryResult), &isInteger, &exit);
+                BRANCH((*temporaryResult).IsInt(), &isInteger, &exit);
                 Bind(&isInteger);
                 {
                     result = CallRuntime(glue, RTSTUB_ID(GetMethodFromCache), Gate::InvalidGateRef,
@@ -1161,10 +1265,10 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
             }
         } else if (type == ConstPoolType::ARRAY_LITERAL) {
             Label isHeapObj(env_);
-            BRANCH(TemporaryTaggedIsHeapObject(*temporaryResult), &isHeapObj, &exit);
+            BRANCH((*temporaryResult).IsHeapObject(), &isHeapObj, &exit);
             Bind(&isHeapObj);
             {
-                result = ConvertTemporaryTaggedObjectToTaggedValue(glue, *temporaryResult);
+                result = (*temporaryResult).ConvertAsHeapObject();
                 Label isAOTLiteralInfo(env_);
                 BRANCH(IsAOTLiteralInfo(glue, *result), &isAOTLiteralInfo, &exit);
                 Bind(&isAOTLiteralInfo);
@@ -1176,10 +1280,10 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
             }
         } else if (type == ConstPoolType::OBJECT_LITERAL) {
             Label isHeapObj(env_);
-            BRANCH(TemporaryTaggedIsHeapObject(*temporaryResult), &isHeapObj, &exit);
+            BRANCH((*temporaryResult).IsHeapObject(), &isHeapObj, &exit);
             Bind(&isHeapObj);
             {
-                result = ConvertTemporaryTaggedObjectToTaggedValue(glue, *temporaryResult);
+                result = (*temporaryResult).ConvertAsHeapObject();
                 Label isAOTLiteralInfo(env_);
                 BRANCH(IsAOTLiteralInfo(glue, *result), &isAOTLiteralInfo, &exit);
                 Bind(&isAOTLiteralInfo);
@@ -1190,7 +1294,7 @@ GateRef CircuitBuilder::GetObjectFromConstPool(GateRef glue, GateRef hirGate, Ga
                 }
             }
         } else {
-            result = ConvertTemporaryTaggedObjectToTaggedValue(glue, *temporaryResult);
+            result = (*temporaryResult).ConvertAsHeapObject();
             Jump(&exit);
         }
     }
@@ -1591,7 +1695,7 @@ GateRef CircuitBuilder::GetPrototype(GateRef glue, GateRef object)
         }
         Bind(&objectNotIsJsProxy);
         {
-            result = GetPrototypeFromHClass(glue, LoadHClass(glue, object));
+            result = GetCanonicalPrototypeFromHClass(glue, LoadHClass(glue, object));
             Jump(&exit);
         }
     }
@@ -1861,7 +1965,7 @@ GateRef CircuitBuilder::IsStableArrayLengthWriteable(GateRef glue, GateRef array
     GateRef hClass = LoadHClassByConstOffset(glue, array);
     CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef attrOffset = IntPtr(JSHClass::LAYOUT_OFFSET);
-    GateRef layout = Load(VariableType::JS_POINTER(), glue, hClass, attrOffset);
+    GateRef layout = LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, attrOffset).ConvertAsHeapObject();
     GateRef entryHandler = Int32(JSArray::LENGTH_INLINE_PROPERTY_INDEX);
     GateRef index =
         Int32Add(Int32LSL(entryHandler, Int32(LayoutInfo::ELEMENTS_INDEX_LOG2)), Int32(LayoutInfo::ATTR_INDEX_OFFSET));

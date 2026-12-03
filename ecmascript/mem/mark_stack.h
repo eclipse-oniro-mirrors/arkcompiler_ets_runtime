@@ -168,6 +168,7 @@ private:
 };
 
 using ProcessQueue = ContinuousStack<JSTaggedType>;
+using CompressedProcessQueue = ContinuousStack<CompressedJSTaggedType>;
 using WeakLinkedHashMapProcessQueue = ContinuousStack<TaggedObject>;
 }  // namespace ecmascript
 }  // namespace panda

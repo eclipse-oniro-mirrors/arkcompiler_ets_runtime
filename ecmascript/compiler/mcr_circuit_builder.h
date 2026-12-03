@@ -35,15 +35,6 @@ GateRef CircuitBuilder::TaggedIsInt(GateRef x)
                  Int64(JSTaggedValue::TAG_INT));
 }
 
-GateRef CircuitBuilder::TemporaryTaggedIsInt(GateRef temporaryTagged)
-{
-#ifdef USE_COMPRESSED_POINTER
-    // fixme: compressed pointer : support int for compressed value
-    return False();
-#else
-    return TaggedIsInt(temporaryTagged);
-#endif
-}
 
 GateRef CircuitBuilder::TaggedIsDouble(GateRef x)
 {
@@ -122,6 +113,18 @@ GateRef CircuitBuilder::TaggedObjectIsByteArray(GateRef glue, GateRef obj)
 {
     GateRef objectType = GetObjectType(LoadHClass(glue, obj));
     return Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::BYTE_ARRAY)));
+}
+
+GateRef CircuitBuilder::TaggedObjectIsEnumCache(GateRef glue, GateRef obj)
+{
+    GateRef objectType = GetObjectType(LoadHClass(glue, obj));
+    return Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::ENUM_CACHE)));
+}
+
+GateRef CircuitBuilder::TaggedObjectIsProtoChangeMarker(GateRef glue, GateRef obj)
+{
+    GateRef objectType = GetObjectType(LoadHClass(glue, obj));
+    return Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::PROTO_CHANGE_MARKER)));
 }
 
 GateRef CircuitBuilder::TaggedObjectIsMap(GateRef glue, GateRef obj)
@@ -338,46 +341,6 @@ GateRef CircuitBuilder::TaggedIsStringOrSymbol(GateRef glue, GateRef obj)
     return ret;
 }
 
-GateRef CircuitBuilder::TaggedIsEnumCache(GateRef glue, GateRef obj)
-{
-    Label entry(env_);
-    SubCfgEntry(&entry);
-    Label exit(env_);
-    DEFVALUE(result, env_, VariableType::BOOL(), False());
-    Label isHeapObject(env_);
-    BRANCH(TaggedIsHeapObject(obj), &isHeapObject, &exit);
-    Bind(&isHeapObject);
-    {
-        GateRef objType = GetObjectType(LoadHClass(glue, obj));
-        result = Equal(objType, Int32(static_cast<int32_t>(JSType::ENUM_CACHE)));
-        Jump(&exit);
-    }
-    Bind(&exit);
-    auto ret = *result;
-    SubCfgExit();
-    return ret;
-}
-
-GateRef CircuitBuilder::TaggedIsProtoChangeMarker(GateRef glue, GateRef obj)
-{
-    Label entry(env_);
-    SubCfgEntry(&entry);
-    Label exit(env_);
-    DEFVALUE(result, env_, VariableType::BOOL(), False());
-    Label isHeapObject(env_);
-    BRANCH(TaggedIsHeapObject(obj), &isHeapObject, &exit);
-    Bind(&isHeapObject);
-    {
-        GateRef objType = GetObjectType(LoadHClass(glue, obj));
-        result = Equal(objType, Int32(static_cast<int32_t>(JSType::PROTO_CHANGE_MARKER)));
-        Jump(&exit);
-    }
-    Bind(&exit);
-    auto ret = *result;
-    SubCfgExit();
-    return ret;
-}
-
 GateRef CircuitBuilder::TaggedObjectIsJSMap(GateRef glue, GateRef obj)
 {
     GateRef objType = GetObjectType(LoadHClass(glue, obj));
@@ -462,26 +425,6 @@ GateRef CircuitBuilder::TaggedIsNullPtr(GateRef x)
     return Equal(x, NullPtrConstant());
 }
 
-GateRef CircuitBuilder::WipeHighBitOfTemporaryTagged(GateRef temporaryTagged)
-{
-#ifdef USE_COMPRESSED_POINTER
-    GateRef raw = ChangeTaggedPointerToInt64(temporaryTagged);
-    return Int64And(raw, Int64(CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK));
-#else
-    LOG_ECMA(FATAL) << "only support in compressed pointer";
-    UNREACHABLE();
-#endif
-}
-
-GateRef CircuitBuilder::TemporaryTaggedIsNullPtr(GateRef temporaryTagged)
-{
-#ifdef USE_COMPRESSED_POINTER
-    return Equal(WipeHighBitOfTemporaryTagged(temporaryTagged), TaggedPointerToInt64(NullPtrConstant()));
-#else
-    return TaggedIsNullPtr(temporaryTagged);
-#endif
-}
-
 GateRef CircuitBuilder::IsSpecialHole(GateRef x)
 {
     return Equal(x, SpecialHoleConstant());
@@ -523,26 +466,6 @@ GateRef CircuitBuilder::TaggedIsHeapObject(GateRef x)
     return Equal(t, Int64(0), "checkHeapObject");
 }
 
-GateRef CircuitBuilder::TemporaryTaggedIsHeapObject(GateRef temporaryTagged)
-{
-#ifdef USE_COMPRESSED_POINTER
-    GateRef raw = ChangeTaggedPointerToInt64(temporaryTagged);
-    GateRef temporaryTaggedObjectMask = ZExtInt32ToInt64(
-        Int32(CompressedJSTaggedValue::TAG_COMPRESSED_HEAPOBJECT_MASK));
-    GateRef t = Int64And(raw, temporaryTaggedObjectMask, GateType::Empty(), "checkHeapObject");
-    return Equal(t, Int64(0), "checkHeapObject");
-#else
-    return TaggedIsHeapObject(temporaryTagged);
-#endif
-}
-
-GateRef CircuitBuilder::ConvertTemporaryTaggedObjectToTaggedValue([[maybe_unused]] GateRef glue,
-                                                                  GateRef temporaryTagged)
-{
-    ASSERT_ASM(GET_MESSAGE_STRING_ID(ConvertNonTemporaryHeapObjectAsHeapObject),
-               TemporaryTaggedIsHeapObject(temporaryTagged), glue);
-    return temporaryTagged;
-}
 
 GateRef CircuitBuilder::TaggedIsHeapObject(GateRef x, const CompilationEnv *compilationEnv)
 {

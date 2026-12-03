@@ -38,11 +38,11 @@ bool JSForInIterator::IsEnumCacheValid(const JSThread *thread, JSTaggedValue rec
         return false;
     }
     ASSERT(kind == EnumCacheKind::PROTOCHAIN);
-    JSTaggedValue proto = hclass->GetPrototype(thread);
+    TemporaryJSTaggedValue proto = hclass->GetPrototype(thread);
     if (!proto.IsHeapObject()) {
         return true;
     }
-    JSTaggedValue enumCache = proto.GetTaggedObject()->GetClass()->GetEnumCache(thread);
+    TemporaryJSTaggedValue enumCache = proto.GetTaggedObject()->GetClass()->GetEnumCache(thread);
     if (enumCache.IsEnumCache()) {
         JSTaggedValue enumCacheAll = EnumCache::Cast(enumCache.GetTaggedObject())->GetEnumCacheAll(thread);
         if (enumCacheAll != JSTaggedValue::Null()) {

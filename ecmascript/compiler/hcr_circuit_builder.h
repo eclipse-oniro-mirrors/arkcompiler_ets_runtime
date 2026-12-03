@@ -208,31 +208,26 @@ GateRef CircuitBuilder::LoadHClassByConstOffset([[maybe_unused]] GateRef glue, G
     return LoadHClassByConstOffset(VariableType::JS_POINTER(), object);
 }
 
-GateRef CircuitBuilder::LoadPrototype(GateRef glue, GateRef hclass)
+GateRef CircuitBuilder::GetCanonicalProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass)
 {
-    CheckHClassFieldInvalidAccess(glue, hclass);
-    return LoadConstOffset(VariableType::JS_POINTER(), hclass, JSHClass::PROTOTYPE_OFFSET);
-}
-
-GateRef CircuitBuilder::LoadProtoChangeMarker(GateRef glue, GateRef hclass)
-{
-    CheckHClassFieldInvalidAccess(glue, hclass);
-    return LoadConstOffset(VariableType::JS_POINTER(), hclass, JSHClass::PROTO_CHANGE_MARKER_OFFSET);
+    CheckHClassFieldInvalidAccess(glue, hClass);
+    return LoadCanonicalFromCompressed(VariableType::JS_ANY(), glue, hClass,
+                                       IntPtr(JSHClass::PROTO_CHANGE_MARKER_OFFSET));
 }
 
 GateRef CircuitBuilder::LoadPrototypeHClass(GateRef glue, GateRef object)
 {
     GateRef objectHClass = LoadHClassByConstOffset(glue, object);
-    GateRef objectPrototype = LoadPrototype(glue, objectHClass);
+    GateRef objectPrototype = GetCanonicalPrototypeFromHClass(glue, objectHClass);
     return LoadHClass(glue, objectPrototype);
 }
 
 GateRef CircuitBuilder::LoadPrototypeOfPrototypeHClass(GateRef glue, GateRef object)
 {
     GateRef objectHClass = LoadHClassByConstOffset(glue, object);
-    GateRef objectPrototype = LoadPrototype(glue, objectHClass);
+    GateRef objectPrototype = GetCanonicalPrototypeFromHClass(glue, objectHClass);
     GateRef objectPrototypeHClass = LoadHClassByConstOffset(glue, objectPrototype);
-    GateRef objectPrototypeOfPrototype = LoadPrototype(glue, objectPrototypeHClass);
+    GateRef objectPrototypeOfPrototype = GetCanonicalPrototypeFromHClass(glue, objectPrototypeHClass);
     return LoadHClass(glue, objectPrototypeOfPrototype);
 }
 
@@ -306,7 +301,13 @@ void CircuitBuilder::TransitionHClassByConstOffset(GateRef glue, GateRef object,
 void CircuitBuilder::StorePrototype(GateRef glue, GateRef hclass, GateRef prototype)
 {
     CheckHClassFieldInvalidAccess(glue, hclass);
-    Store(VariableType::JS_POINTER(), glue, hclass, IntPtr(JSHClass::PROTOTYPE_OFFSET), prototype);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, hclass, IntPtr(JSHClass::PROTOTYPE_OFFSET), prototype);
+}
+
+void CircuitBuilder::StorePrototype(GateRef glue, GateRef hclass, const TemporaryGate &prototype)
+{
+    CheckHClassFieldInvalidAccess(glue, hclass);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, hclass, IntPtr(JSHClass::PROTOTYPE_OFFSET), prototype);
 }
 
 GateRef CircuitBuilder::GetObjectType(GateRef hClass)

@@ -61,7 +61,7 @@ public:
     bool CheckSendableProps(JSThread *thread, JSTaggedValue value, TaggedObject *obj) const
     {
         auto *jsHClass = obj->GetClass();
-        auto layoutValue = jsHClass->GetLayout(thread);
+        TemporaryJSTaggedValue layoutValue = jsHClass->GetLayout(thread);
         if (layoutValue.IsNull()) {
             return true;
         }

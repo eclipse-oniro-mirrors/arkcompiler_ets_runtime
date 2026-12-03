@@ -127,7 +127,7 @@ void GlobalCCMarkObjectVisitor::VisitWeakLinkedHashMapImpl(BaseObject *rootObjec
             continue;
         }
         ASSERT(keyValue.IsWeak());
-        holder_->PushWeakReference(reinterpret_cast<JSTaggedType *>(keySlot.SlotAddress()));
+        RecordWeakReference(keySlot);
         int valueIdx = map->GetValueIndex(i);
         ObjectSlot valueSlot(ToUintPtr(&data[valueIdx]));
         JSTaggedValue valueVal(valueSlot.GetTaggedType());
@@ -151,15 +151,10 @@ void GlobalCCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot)
     if (!value.IsHeapObject()) {
         return;
     }
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         HandleObject(value.GetTaggedObject());
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            HandleObject(value.GetTaggedObject());
-        } else {
-            RecordWeakReference(reinterpret_cast<JSTaggedType *>(slot.SlotAddress()));
-        }
+        RecordWeakReference(slot);
     }
 }
 
@@ -183,9 +178,10 @@ void GlobalCCMarkObjectVisitor::HandleObject(TaggedObject *object)
     }
 }
 
-void GlobalCCMarkObjectVisitor::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void GlobalCCMarkObjectVisitor::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    holder_->PushWeakReference(weak);
+    holder_->PushWeakReference(slot);
 }
 
 }  // namespace panda::ecmascript

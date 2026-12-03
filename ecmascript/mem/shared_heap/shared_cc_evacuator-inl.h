@@ -82,9 +82,10 @@ inline bool SharedCCEvacuator::SetForwardingAddress(TaggedObject *object, const 
     return result == oldValue;
 }
 
-inline void ProcessSharedCCWeakReferenceSlot(ObjectSlot &slot)
+template <ReferenceType refType>
+inline void ProcessSharedCCWeakReferenceSlot(ObjectSlotBase<refType> &slot)
 {
-    JSTaggedValue value(slot.GetTaggedType());
+    TaggedValueType<refType> value = slot.GetTaggedValue();
     if (!value.IsWeak()) {
         return;
     }
@@ -96,12 +97,13 @@ inline void ProcessSharedCCWeakReferenceSlot(ObjectSlot &slot)
     slot.Clear();
 }
 
-inline void UpdateSharedCCWeakReferences(ProcessQueue *queue)
+template <ReferenceType refType>
+inline void DrainSharedCCWeakReferenceQueue(ContinuousStack<RawDataType<refType>> *queue)
 {
     auto *obj = queue->PopBack();
     while (obj != nullptr) {
-        ObjectSlot slot(ToUintPtr(obj));
-        ProcessSharedCCWeakReferenceSlot(slot);
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        ProcessSharedCCWeakReferenceSlot<refType>(slot);
         obj = queue->PopBack();
     }
 }

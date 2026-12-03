@@ -87,7 +87,7 @@ bool UpdateSendableRecordBindingToNativeRecord(JSThread *thread, JSHandle<Source
                                                JSHandle<ResolvedRecordBinding> binding,
                                                int32_t index, int32_t slot)
 {
-    JSHandle<JSTaggedValue> moduleEnvironment(thread, module->GetEnvironment(thread));
+    JSHandle<JSTaggedValue> moduleEnvironment(thread, module->GetCanonicalEnvironment(thread));
     if (UNLIKELY(!moduleEnvironment->IsTaggedArray())) {
         return false;
     }
@@ -281,7 +281,7 @@ JSTaggedValue ModuleValueAccessor::GetModuleValueOuterInternal(JSThread *thread,
         UNREACHABLE();
     }
     JSHandle<SourceTextModule> currentModuleHdl(thread, curModule);
-    JSTaggedValue moduleEnvironment = currentModuleHdl->GetEnvironment(thread);
+    TemporaryJSTaggedValue moduleEnvironment = currentModuleHdl->GetEnvironment(thread);
     if (moduleEnvironment.IsUndefined()) {
         return thread->GlobalConstants()->GetUndefined();
     }
@@ -319,7 +319,7 @@ JSTaggedValue ModuleValueAccessor::GetSendableModuleValueOuterInternal(JSThread 
         UNREACHABLE();
     }
     JSHandle<SourceTextModule> module(thread, curModule.GetTaggedObject());
-    JSTaggedValue moduleEnvironment = module->GetEnvironment(thread);
+    TemporaryJSTaggedValue moduleEnvironment = module->GetEnvironment(thread);
     if (moduleEnvironment.IsUndefined()) {
         return thread->GlobalConstants()->GetUndefined();
     }
@@ -353,7 +353,7 @@ JSTaggedValue ModuleValueAccessor::GetModuleNamespaceInternal(JSThread *thread, 
         UNREACHABLE();
     }
     JSHandle<SourceTextModule> module(thread, SourceTextModule::Cast(curModule));
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     JSMutableHandle<SourceTextModule> requiredModule(thread,
         SourceTextModule::GetModuleFromCacheOrResolveNewOne(thread, module, requestedModules, index));
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Exception());
@@ -508,7 +508,7 @@ JSTaggedValue ModuleValueAccessor::UpdateBindingAndGetModuleValue(JSThread *thre
                                                                   int32_t index, JSHandle<JSTaggedValue> bindingName)
 {
     // Get esm environment
-    JSHandle<JSTaggedValue> moduleEnvironment(thread, module->GetEnvironment(thread));
+    JSHandle<JSTaggedValue> moduleEnvironment(thread, module->GetCanonicalEnvironment(thread));
     ASSERT(!moduleEnvironment->IsUndefined());
     JSHandle<TaggedArray> environment = JSHandle<TaggedArray>::Cast(moduleEnvironment);
     // rebinding here
@@ -716,7 +716,8 @@ JSTaggedValue DeprecatedModuleValueAccessor::GetModuleValueOuterInternal(JSThrea
         LOG_FULL(FATAL) << "GetModuleValueOutter currentModule failed";
         UNREACHABLE();
     }
-    JSTaggedValue moduleEnvironment = SourceTextModule::Cast(curModule.GetTaggedObject())->GetEnvironment(thread);
+    TemporaryJSTaggedValue moduleEnvironment = SourceTextModule::Cast(curModule.GetTaggedObject())
+        ->GetEnvironment(thread);
     if (moduleEnvironment.IsUndefined()) {
         return thread->GlobalConstants()->GetUndefined();
     }
@@ -744,7 +745,8 @@ JSTaggedValue DeprecatedModuleValueAccessor::GetModuleNamespaceInternal(JSThread
         LOG_FULL(FATAL) << "GetModuleNamespace currentModule failed";
         UNREACHABLE();
     }
-    JSTaggedValue moduleEnvironment = SourceTextModule::Cast(curModule.GetTaggedObject())->GetEnvironment(thread);
+    TemporaryJSTaggedValue moduleEnvironment = SourceTextModule::Cast(curModule.GetTaggedObject())
+        ->GetEnvironment(thread);
     if (moduleEnvironment.IsUndefined()) {
         return thread->GlobalConstants()->GetUndefined();
     }

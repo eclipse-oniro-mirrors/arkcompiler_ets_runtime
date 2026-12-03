@@ -124,9 +124,7 @@ void YoungGCMarkObjectVisitor<cmsGC>::HandleSlot(ObjectSlotBase<refType> slot)
     if (!value.IsHeapObject()) {
         return;
     }
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-    } else if constexpr (!cmsGC) {
+    if constexpr (!cmsGC) {
         if (value.IsWeakForHeapObject()) {
             return;
         }
@@ -179,9 +177,7 @@ bool YoungGCMarkOldToNewRSetVisitor<cmsGC>::HandleSlot(ObjectSlotBase<refType> s
     // In initial mark, all regions are non-fresh.
     ASSERT(!region->IsFreshRegion());
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-    } else if constexpr (!cmsGC) {
+    if constexpr (!cmsGC) {
         if (value.IsWeakForHeapObject()) {
             // Keep OldToNew to update weak reference.
             return true;

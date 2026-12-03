@@ -737,8 +737,6 @@ public:
 
     static JSTaggedValue PUBLIC_API GetStringFromCache(JSThread *thread, JSTaggedValue constpool, uint32_t index);
 
-    // may return a fake JSTaggedValue, which consists of the high bit of heap address and the
-    // low bit of `JSTaggedValue::Hole`.
     inline TemporaryJSTaggedValue GetObjectFromCacheUnsafe(const JSThread *thread, uint32_t index) const
     {
         ASSERT(index < GetNumOfCacheElement());
@@ -747,8 +745,8 @@ public:
 
     inline JSTaggedValue GetObjectFromCache(const JSThread *thread, uint32_t index) const
     {
-        TemporaryJSTaggedValue res = GetObjectFromCacheUnsafe(thread, index);
-        return res.ConvertToJSTaggedValue();
+        ASSERT(index < GetNumOfCacheElement());
+        return GetCanonicalFromCompressed(thread, index);
     }
 
     DECL_VISIT_CONST_POOL(DATA_OFFSET, GetLengthOfCacheElement(), GetLengthOfConstPoolElement(), GetLength());
@@ -772,6 +770,14 @@ private:
         // NOLINTNEXTLINE(readability-braces-around-statements, bugprone-suspicious-semicolon)
         return TemporaryJSTaggedValue(Barriers::GetFromCompressedTaggedValue<mode>(
             thread, JSTaggedValue(this), DATA_OFFSET + offset));
+    }
+
+    inline JSTaggedValue GetCanonicalFromCompressed(const JSThread *thread, uint32_t idx) const
+    {
+        ASSERT(JSTaggedValue(this).IsConstantPool());
+        size_t offset = CompressedJSTaggedValue::CompressedTaggedTypeSize() * idx;
+        ASSERT(offset < GetLength() * JSTaggedValue::TaggedTypeSize());
+        return Barriers::GetCanonicalFromCompressedTaggedValue(thread, JSTaggedValue(this), DATA_OFFSET + offset);
     }
 
     template<bool needBarrier = true, typename T = JSTaggedValue>

@@ -46,6 +46,7 @@ class Graph;
 class ArkSteedAssembler;
 class TemporaryRegisterScope;
 enum class IntBitwiseKind : uint8_t;
+class TemporaryTaggedRegister;
 
 #if defined(PANDA_TARGET_AMD64)
 constexpr x64::Register X64_SCRATCH_REGISTER = ARKSTEED_EAGER_DEOPT_ENTRY_TARGET_REGISTER;
@@ -193,6 +194,20 @@ public:
     // =========================================================================
 
     void LoadField(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset);
+    TemporaryTaggedRegister LoadFromCompressedField(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset);
+    // One-step canonical form of LoadFromCompressedField: loads the 4-byte value zero
+    // extended (a special value is already the canonical constant) and ORs in the heap
+    // high bits only when the compressed tag says heap object, so the result is a plain
+    // register usable as a general tagged value. Use this when the consumer cannot prove
+    // the slot holds a heap object (vertex contracts requiring canonical tagged output);
+    // do not load and convert in two steps. The lowering is per-arch: arm64 encodes
+    // COMPRESSED_HIGH_BIT_MASK as a logical immediate (single-instruction heap-base
+    // capture); x64 has no AND imm64 and materializes the mask (Movabs + AND).
+    ArkSteedRegister LoadCanonicalFromCompressedField(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset);
+    // One-step form of LoadFromCompressedField for slots statically known to hold a heap
+    // object: the raw decompressed value already is the canonical tagged pointer, so no
+    // special-value normalization is emitted. Use only when the slot cannot hold a special value.
+    ArkSteedRegister LoadAsObjectFromCompressedField(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset);
     void LoadHClassFromObject(ArkSteedRegister dst, ArkSteedRegister object);
     void LoadObjectType(ArkSteedRegister dst, ArkSteedRegister object);
     void LoadInt32Field(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset);
@@ -356,6 +371,7 @@ public:
     void Or(ArkSteedRegister dst, int32_t immediate);
     void Or(ArkSteedRegister dst, int64_t immediate);
     void Or(ArkSteedRegister dst, ArkSteedRegister src);
+    void TestTagBits(ArkSteedRegister value, uint64_t mask);
     void And(ArkSteedRegister dst, int32_t immediate);
     void And(ArkSteedRegister dst, int64_t immediate);
     void And(ArkSteedRegister dst, ArkSteedRegister src);
@@ -835,6 +851,25 @@ private:
     ArkDoubleRegList requiredSpecificFPRs_;
     ArkSteedRegList availableScratchGPRs_;
     ArkDoubleRegList availableScratchFPRs_;
+};
+
+// A Wrapper to hold temporary tagged value for compressed pointer
+class TemporaryTaggedRegister {
+public:
+    TemporaryTaggedRegister() = delete;
+
+    void JumpIfNotHeapObject(Label *target);
+    void JumpIfNull(Label *target);
+
+    ArkSteedRegister ConvertAsHeapObject();
+
+private:
+    TemporaryTaggedRegister(ArkSteedRegister reg, ArkSteedAssembler *assembler)
+        : reg_(reg), assembler_(assembler) {}
+    friend class ArkSteedAssembler;
+
+    ArkSteedRegister reg_;
+    ArkSteedAssembler *assembler_;
 };
 
 }  // namespace panda::ecmascript::arksteed

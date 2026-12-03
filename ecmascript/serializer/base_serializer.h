@@ -16,6 +16,7 @@
 #ifndef ECMASCRIPT_SERIALIZER_BASE_SERIALIZER_H
 #define ECMASCRIPT_SERIALIZER_BASE_SERIALIZER_H
 
+#include "ecmascript/js_tagged_value_wrapper.h"
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/serializer/serialize_chunk.h"
 #include "ecmascript/serializer/serialize_data.h"
@@ -39,8 +40,14 @@ public:
     NO_MOVE_SEMANTIC(BaseSerializer);
 
     void SerializeJSTaggedValue(JSTaggedValue value);
-    // only support for compressed tagged object
+    // Serialize a strong heap-object reference destined for a compressed slot
     void SerializeCompressedTaggedObject(TaggedObject *object);
+    // only support for special value (Null/Undefined/Hole) in a compressed slot
+    void SerializeCompressedSpecialValue(TemporaryJSTaggedValue value);
+    // Serialize any tagged value (heap object, weak reference or special) destined for a
+    // compressed slot. Takes the temporary form: the heap/special/weak judgment happens here,
+    // not at the load site.
+    void SerializeCompressedTaggedValue(TemporaryJSTaggedValue value);
     std::unique_ptr<SerializeData> Release()
     {
         return std::move(data_);
@@ -76,18 +83,22 @@ protected:
     uint32_t SerializeSharedObject(TaggedObject *object, bool isErrorInfoSlot = false);
     inline void SerializeObjectField(TaggedObject *object);
     bool SerializeSpecialObjIndividually(JSType objectType, TaggedObject *root, ObjectSlot start, ObjectSlot end);
-    void SerializeHClassFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
+    template <ReferenceType refType>
+    void SerializeHClassFieldIndividually(TaggedObject *root,
+                                          ObjectSlotBase<refType> start, ObjectSlotBase<refType> end);
     void SerializeSFunctionFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeSFunctionModule(JSFunction *func);
     void SerializeLexicalEnvFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeSFunctionEnvFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeSendableEnvFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeAsyncFunctionFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
-    void SerializeSourceTextModuleFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end);
+    template <ReferenceType refType>
+    void SerializeSourceTextModuleFieldIndividually(TaggedObject *root,
+                                                    ObjectSlotBase<refType> start, ObjectSlotBase<refType> end);
     template <ReferenceType refType>
     void SerializeConstantPoolFieldIndividually(TaggedObject *root,
                                                 ObjectSlotBase<refType> start, ObjectSlotBase<refType> end);
-    void SerializeObjectProto(JSHClass *kclass, JSTaggedValue proto);
+    void SerializeCompressedObjectProto(JSHClass *kclass, TemporaryJSTaggedValue proto);
     void SerializeTaggedObjField(TaggedObject *root, ObjectSlot start, ObjectSlot end);
     void SerializeInObjField(TaggedObject *object, ObjectSlot start, ObjectSlot end);
     SerializedObjectSpace GetSerializedObjectSpace(TaggedObject *object) const;

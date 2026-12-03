@@ -200,22 +200,16 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMar
         // Region is correct no matter value is weak or not.
         Region *objectRegion = Region::ObjectAddressToRange(value.GetRawHeapObject());
 
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-            TaggedObject *object = value.GetHeapObject();
+        if (!value.IsWeakForHeapObject()) {
+            TaggedObject *object = value.GetTaggedObject();
             HandleObject(object, objectRegion);
         } else {
-            if (!value.IsWeakForHeapObject()) {
-                TaggedObject *object = value.GetTaggedObject();
-                HandleObject(object, objectRegion);
-            } else {
-                bool objectNeedEvacuate = objectRegion->InYoungSpaceOrCSet();
-                if (!rootNeedEvacuate && !objectNeedEvacuate) {
-                    // If `rootNeedEvacuate`, every slot will be updated when/after it has been evacuated.
-                    // Otherwise if `objectNeedEvacuate`, weak reference will be updated in UpdateReference
-                    // by visiting RSet.
-                    RecordWeakReference(reinterpret_cast<JSTaggedType*>(slot.SlotAddress()));
-                }
+            bool objectNeedEvacuate = objectRegion->InYoungSpaceOrCSet();
+            if (!rootNeedEvacuate && !objectNeedEvacuate) {
+                // If `rootNeedEvacuate`, every slot will be updated when/after it has been evacuated.
+                // Otherwise if `objectNeedEvacuate`, weak reference will be updated in UpdateReference
+                // by visiting RSet.
+                RecordWeakReference(slot);
             }
         }
 
@@ -245,10 +239,11 @@ void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMar
 }
 
 template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+template <ReferenceType refType>
 void OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>::RecordWeakReference(
-    JSTaggedType *weak)
+    ObjectSlotBase<refType> slot)
 {
-    workNodeHolder_->PushWeakReference(weak);
+    workNodeHolder_->PushWeakReference(slot);
 }
 
 }  // namespace panda::ecmascript

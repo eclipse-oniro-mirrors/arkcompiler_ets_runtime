@@ -78,6 +78,7 @@ static constexpr VertexId INVALID_VERTEX_ID = static_cast<VertexId>(-1);
     V(LoadI64FromAddress)                       \
     V(LoadF64FromAddress)                       \
     V(LoadTaggedField)                          \
+    V(LoadAsObjectFromCompressedField)          \
     V(LoadInt32Field)                           \
     V(LoadTaggedElement)                        \
     V(LoadSingleCharTableElement)               \

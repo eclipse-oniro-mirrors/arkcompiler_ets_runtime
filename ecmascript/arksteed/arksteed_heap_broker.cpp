@@ -251,17 +251,18 @@ bool ArkSteedHeapBroker::IsTypedArrayLengthAccessor(const ArkSteedHClassRef &rec
         return false;
     }
     // IC snapshots can predate a shadowing property added to an intermediate prototype.
-    JSTaggedValue current = JSHClass::Cast(receiverValue.GetTaggedObject())->GetPrototype(thread);
+    JSTaggedValue current = JSHClass::Cast(receiverValue.GetTaggedObject())->GetCanonicalPrototype(thread);
     while (current != holderValue) {
         if (!current.IsJSObject() || current.IsJSProxy()) {
             return false;
         }
         auto *currentHClass = current.GetTaggedObject()->GetClass();
-        if (currentHClass->IsDictionaryMode() || !currentHClass->GetLayout(thread).IsTaggedArray() ||
+        if (currentHClass->IsDictionaryMode()
+            || !currentHClass->GetLayout(thread).IsTaggedArray() ||
             JSHClass::FindPropertyEntry(thread, currentHClass, nameValue) >= 0) {
             return false;
         }
-        current = currentHClass->GetPrototype(thread);
+        current = currentHClass->GetCanonicalPrototype(thread);
     }
     auto *holder = JSObject::Cast(holderValue.GetTaggedObject());
     auto *hclass = holder->GetClass();
@@ -635,7 +636,7 @@ bool ArkSteedHeapBroker::TryGetPrototypeHClasses(const ArkSteedHClassRef &receiv
         return false;
     }
     std::vector<ArkSteedHClassRef> result;
-    auto current = receiverHClass->GetPrototype(compilerThread_);
+    TemporaryJSTaggedValue current = receiverHClass->GetPrototype(compilerThread_);
     while (current.IsHeapObject()) {
         auto *hclass = current.GetTaggedObject()->GetClass();
         auto ref = MakeHClassRef(JSTaggedValue(hclass));
@@ -933,7 +934,8 @@ bool ArkSteedHeapBroker::TryGetObjectLiteralFromConstantPool(uint16_t cpIdx,
     snapshot.fieldCount = hclass->NumberOfProps();
     // Cached ordinary literals are private templates. Clone writes target the new instance;
     // representation transitions copy the layout and detach the new transition ancestry.
-    auto layout = JSHandle<LayoutInfo>::Cast(env_->NewJSHandle(hclass->GetLayout(compilerThread_)));
+    auto layout = JSHandle<LayoutInfo>::Cast(
+        env_->NewJSHandle(hclass->GetLayout(compilerThread_).ConvertHeapObjectToJSTaggedValue()));
     auto* fieldValues = snapshot.fieldCount == 0 ? nullptr : chunk->NewArray<uint64_t>(snapshot.fieldCount);
     for (uint32_t i = 0; i < snapshot.fieldCount; ++i) {
         PropertyAttributes attr = layout->GetAttr(compilerThread_, i);
@@ -1065,7 +1067,7 @@ JSTaggedValue FindHasInstanceHClassInPrototypeChain(const JSThread *thread, JSHC
         if (JSHClass::FindPropertyEntry(thread, currHC, key) != -1) {
             return JSTaggedValue(currHC);
         }
-        JSTaggedValue proto = currHC->GetProto(thread);
+        TemporaryJSTaggedValue proto = currHC->GetProto(thread);
         if (!proto.IsHeapObject()) {
             return JSTaggedValue::Undefined();
         }
@@ -1118,7 +1120,7 @@ bool ArkSteedHeapBroker::TryGetInstanceofCtorProto(ArkSteedFunctionRef ctorFunc,
     }
     JSTaggedValue ctorProtoValue = protoOrDyn;
     if (protoOrDyn.IsJSHClass()) {
-        ctorProtoValue = JSHClass::Cast(protoOrDyn.GetTaggedObject())->GetPrototype(compilerThread_);
+        ctorProtoValue = JSHClass::Cast(protoOrDyn.GetTaggedObject())->GetCanonicalPrototype(compilerThread_);
     }
     if (!ctorProtoValue.IsECMAObject()) {
         return false;
@@ -1148,8 +1150,7 @@ bool ArkSteedHeapBroker::WalkInstanceofProtoChain(JSHClass *lhsHClass, ArkSteedH
     }
     JSHClass *current = lhsHClass;
     while (walk->count < InstanceofProtoChainWalk::MAX_CHAIN_LENGTH) {
-        JSTaggedValue proto = JSTaggedValue(Barriers::GetTaggedValue(
-            compilerThread_, current, static_cast<size_t>(JSHClass::PROTOTYPE_OFFSET)));
+        TemporaryJSTaggedValue proto = current->GetPrototype(compilerThread_);
         if (proto.IsNull()) {
             return true;
         }
@@ -1160,7 +1161,7 @@ bool ArkSteedHeapBroker::WalkInstanceofProtoChain(JSHClass *lhsHClass, ArkSteedH
         if (!protoHClass->IsECMAObject() || protoHClass->IsJSProxy()) {
             return false;
         }
-        ArkSteedObjectRef member = MakeObjectRef(proto);
+        ArkSteedObjectRef member = MakeObjectRef(proto.ConvertHeapObjectToJSTaggedValue());
         ArkSteedHClassRef protoHClassRef = MakeHClassRef(JSTaggedValue(protoHClass));
         if (!member.IsSafeForCompile() || !protoHClassRef.IsSafeForCompile()) {
             return false;

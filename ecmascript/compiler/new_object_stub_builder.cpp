@@ -466,7 +466,7 @@ GateRef NewObjectStubBuilder::CloneObjectLiteral(GateRef glue, GateRef literal, 
         BRANCH(Int32UnsignedLessThan(*i, *length), &body, &exit);
         Bind(&body);
         {
-            GateRef layout = GetLayoutFromHClass(glue, hclass);
+            GateRef layout = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             value = GetPropertyInlinedProps(glue, literal, hclass, *i);
             GateRef attr = GetPropAttrFromLayoutInfo(glue, layout, *i);
             BRANCH(BoolNot(IsTaggedRepInPropAttr(attr)), &notTaggedRep, &middleCondition);
@@ -1630,7 +1630,7 @@ GateRef NewObjectStubBuilder::EnumerateObjectProperties(GateRef glue, GateRef ob
     Bind(&cacheHit);
     {
         GateRef hclass = LoadHClass(glue, *object);
-        GateRef enumCache = GetEnumCacheFromHClass(glue, hclass);
+        GateRef enumCache = GetEnumCacheFromHClass(glue, hclass).ConvertAsHeapObject();
         result = NewJSForinIterator(glue, *object, enumCacheAll, hclass,
             GetEnumCacheKindFromEnumCache(enumCache));
         Jump(&exit);
@@ -2336,8 +2336,10 @@ GateRef NewObjectStubBuilder::FastNewThisObject(GateRef glue, GateRef ctor)
     BRANCH(Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::JS_OBJECT))), &isJSObject, &isNotJSObject);
     Bind(&isJSObject);
     {
-        auto funcProto = GetPrototypeFromHClass(glue, protoOrHClass);
-        BRANCH(IsEcmaObject(glue, funcProto), &newObject, &callRuntime);
+        TemporaryGate funcProto = GetPrototypeFromHClass(glue, protoOrHClass);
+        BRANCH(LogicAndBuilder(env).And(funcProto.IsHeapObject())
+            .And(TaggedObjectIsEcmaObject(glue, funcProto.ConvertAsHeapObject())).Done(),
+            &newObject, &callRuntime);
     }
     Bind(&newObject);
     {
@@ -2384,8 +2386,10 @@ GateRef NewObjectStubBuilder::FastNewThisObject(GateRef glue, GateRef ctor)
         }
         Bind(&fastPath);
         {
-            auto funcProto = GetPrototypeFromHClass(glue, protoOrHClass);
-            BRANCH(IsEcmaObject(glue, funcProto), &newSObject, &callRuntime);
+            TemporaryGate funcProto = GetPrototypeFromHClass(glue, protoOrHClass);
+            BRANCH(LogicAndBuilder(env).And(funcProto.IsHeapObject())
+                .And(TaggedObjectIsEcmaObject(glue, funcProto.ConvertAsHeapObject())).Done(),
+                &newSObject, &callRuntime);
         }
         Bind(&newSObject);
         {
@@ -2929,8 +2933,8 @@ GateRef NewObjectStubBuilder::NewTaggedSubArray(GateRef glue, GateRef srcTypedAr
 
     Bind(&comparePrototype);
     {
-        GateRef newPrototype = GetPrototypeFromHClass(glue, *newArrayHClass);
-        GateRef srcPrototype = GetPrototypeFromHClass(glue, arrayCls);
+        GateRef newPrototype = GetCanonicalPrototypeFromHClass(glue, *newArrayHClass);
+        GateRef srcPrototype = GetCanonicalPrototypeFromHClass(glue, arrayCls);
         BRANCH_LIKELY(Equal(newPrototype, srcPrototype), &createNewArray, &protoChanged);
         Bind(&protoChanged);
         {
@@ -2977,10 +2981,14 @@ GateRef NewObjectStubBuilder::NewTypedArray(GateRef glue, GateRef srcTypedArray,
     GateRef detector = GetTypedArraySpeciesProtectDetector(globalEnv);
     BRANCH(BoolNot(detector), &markerCellValid, &slowPath);
     Bind(&markerCellValid);
-    GateRef marker = GetProtoChangeMarkerFromHClass(glue, LoadHClass(glue, srcTypedArray));
-    BRANCH(TaggedIsProtoChangeMarker(glue, marker), &isProtoChangeMarker, &accessorNotChanged);
+    TemporaryGate marker = GetProtoChangeMarkerFromHClass(glue, LoadHClass(glue, srcTypedArray));
+    Label markerIsHeapObj(env);
+    BRANCH(marker.IsHeapObject(), &markerIsHeapObj, &accessorNotChanged);
+    Bind(&markerIsHeapObj);
+    GateRef markerObj = marker.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsProtoChangeMarker(glue, markerObj), &isProtoChangeMarker, &accessorNotChanged);
     Bind(&isProtoChangeMarker);
-    BRANCH(GetAccessorHasChanged(marker), &slowPath, &accessorNotChanged);
+    BRANCH(GetAccessorHasChanged(markerObj), &slowPath, &accessorNotChanged);
 
     Bind(&accessorNotChanged);
     {

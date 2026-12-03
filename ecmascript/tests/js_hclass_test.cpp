@@ -51,15 +51,15 @@ HWTEST_F_L0(JSHClassTest, InitializeClass)
     JSHandle<JSHClass> objectClass =
         factory->NewEcmaHClass(TaggedArray::SIZE, JSType::TAGGED_ARRAY, nullHandle);
     // Get object properties
-    EXPECT_EQ(objectClass->GetLayout(thread), JSTaggedValue::Null());
-    EXPECT_EQ(objectClass->GetPrototype(thread), JSTaggedValue::Null());
+    EXPECT_EQ(objectClass->GetCanonicalLayout(thread), JSTaggedValue::Null());
+    EXPECT_EQ(objectClass->GetCanonicalPrototype(thread), JSTaggedValue::Null());
     EXPECT_EQ(objectClass->GetObjectType(), JSType::TAGGED_ARRAY);
     EXPECT_TRUE(objectClass->IsExtensible());
     EXPECT_TRUE(!objectClass->IsPrototype());
-    EXPECT_EQ(objectClass->GetTransitions(thread), JSTaggedValue::Undefined());
-    EXPECT_EQ(objectClass->GetProtoChangeMarker(thread), JSTaggedValue::Null());
-    EXPECT_EQ(objectClass->GetProtoChangeDetails(thread), JSTaggedValue::Null());
-    EXPECT_EQ(objectClass->GetEnumCache(thread), JSTaggedValue::Null());
+    EXPECT_EQ(objectClass->GetCanonicalTransitions(thread), JSTaggedValue::Undefined());
+    EXPECT_EQ(objectClass->GetCanonicalProtoChangeMarker(thread), JSTaggedValue::Null());
+    EXPECT_EQ(objectClass->GetCanonicalProtoChangeDetails(thread), JSTaggedValue::Null());
+    EXPECT_EQ(objectClass->GetCanonicalEnumCache(thread), JSTaggedValue::Null());
 }
 
 HWTEST_F_L0(JSHClassTest, SizeFromJSHClass)
@@ -149,8 +149,8 @@ HWTEST_F_L0(JSHClassTest, Clone)
     EXPECT_TRUE(objectClass->GetObjectSize() == cloneClass->GetObjectSize());
     EXPECT_EQ(cloneClass->GetObjectSize(), 64U); // 64 : 64 not missing the size of inlinedproperties
     EXPECT_TRUE(objectClass->GetLayout(thread) == cloneClass->GetLayout(thread));
-    EXPECT_EQ(JSTaggedValue::SameValue(thread, objectClass->GetPrototype(thread), cloneClass->GetPrototype(thread)),
-              true);
+    EXPECT_EQ(JSTaggedValue::SameValue(thread,
+        objectClass->GetCanonicalPrototype(thread), cloneClass->GetCanonicalPrototype(thread)), true);
     EXPECT_TRUE(objectClass->GetBitField() == cloneClass->GetBitField());
     EXPECT_TRUE(objectClass->GetBitField1() == cloneClass->GetBitField1());
     EXPECT_TRUE(objectClass->NumberOfProps() == cloneClass->NumberOfProps());
@@ -160,9 +160,10 @@ HWTEST_F_L0(JSHClassTest, Clone)
     EXPECT_TRUE(*cloneClass != nullptr);
     EXPECT_TRUE(objectClass->GetObjectSize() > cloneClass->GetObjectSize());
     EXPECT_EQ(cloneClass->GetObjectSize(), 32U); // 32 : 32 missing the size of inlinedproperties
-    EXPECT_TRUE(objectClass->GetLayout(thread) == cloneClass->GetLayout(thread));
-    EXPECT_EQ(JSTaggedValue::SameValue(thread, objectClass->GetPrototype(thread), cloneClass->GetPrototype(thread)),
-              true);
+    EXPECT_TRUE(objectClass->GetCanonicalLayout(thread)
+        == cloneClass->GetCanonicalLayout(thread));
+    EXPECT_EQ(JSTaggedValue::SameValue(thread,
+        objectClass->GetCanonicalPrototype(thread), cloneClass->GetCanonicalPrototype(thread)), true);
     EXPECT_TRUE(objectClass->GetBitField() == cloneClass->GetBitField());
     EXPECT_TRUE(objectClass->GetBitField1() > cloneClass->GetBitField1());
     EXPECT_TRUE(objectClass->NumberOfProps() == cloneClass->NumberOfProps());
@@ -339,7 +340,7 @@ HWTEST_F_L0(JSHClassTest, TransitionExtension)
     // obj has no key "PreventExtensions"
     JSHandle<JSHClass> newClass2 = JSHClass::TransitionExtension(thread, obj2Class);
     EXPECT_FALSE(newClass2->IsExtensible());
-    JSHandle<TransitionsDictionary> dictionary(thread, obj2Class->GetTransitions(thread));
+    JSHandle<TransitionsDictionary> dictionary(thread, obj2Class->GetCanonicalTransitions(thread));
     // find key
     std::vector<JSTaggedValue> keyVector;
     dictionary->GetAllKeysIntoVector(thread, keyVector);
@@ -372,8 +373,9 @@ HWTEST_F_L0(JSHClassTest, TransitionProto)
     JSHClass::AddProperty(thread, Obj, obj3Key, attr);
     JSObject::TryMigrateToGenericKindForJSObject(thread, Obj, oldKind);
     JSHandle<JSHClass> newClass = JSHClass::TransitionProto(thread, objClass, funcPrototype);
-    EXPECT_EQ(newClass->GetPrototype(thread), funcPrototype.GetTaggedValue());
-    JSHandle<TransitionsDictionary> transitionDictionary(thread, objClass->GetTransitions(thread));
+    EXPECT_EQ(newClass->GetCanonicalPrototype(thread), funcPrototype.GetTaggedValue());
+    JSHandle<TransitionsDictionary> transitionDictionary(thread,
+        objClass->GetCanonicalTransitions(thread));
     // find key
     std::vector<JSTaggedValue> keyVector;
     transitionDictionary->GetAllKeysIntoVector(thread, keyVector);
@@ -414,7 +416,7 @@ HWTEST_F_L0(JSHClassTest, TransitionToDictionary)
     JSObject::TransitionToDictionary(thread, Obj2);
     // refresh users
     JSHandle<JSHClass> obj1Class(thread, Obj1->GetJSHClass());
-    JSTaggedValue protoDetails = obj1Class->GetProtoChangeDetails(thread);
+    JSTaggedValue protoDetails = obj1Class->GetCanonicalProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails.IsProtoChangeDetails());
     JSTaggedValue listenersValue = ProtoChangeDetails::Cast(protoDetails.GetTaggedObject())->GetChangeListener(thread);
     JSHandle<ChangeListener> listeners(thread, listenersValue.GetTaggedObject());
@@ -458,9 +460,9 @@ HWTEST_F_L0(JSHClassTest, SetPrototype)
     JSHandle<JSTaggedValue> objectFuncPrototype = env->GetObjectFunctionPrototype();
 
     JSHandle<JSHClass> objectClass = factory->NewEcmaHClass(JSObject::SIZE, JSType::JS_OBJECT, nullHandle);
-    EXPECT_EQ(objectClass->GetPrototype(thread), nullHandle.GetTaggedValue());
+    EXPECT_EQ(objectClass->GetCanonicalPrototype(thread), nullHandle.GetTaggedValue());
     JSHClass::SetPrototype(thread, objectClass, objectFuncPrototype);
-    EXPECT_EQ(objectClass->GetPrototype(thread), objectFuncPrototype.GetTaggedValue());
+    EXPECT_EQ(objectClass->GetCanonicalPrototype(thread), objectFuncPrototype.GetTaggedValue());
 }
 
 HWTEST_F_L0(JSHClassTest, ProxyHClassClone)

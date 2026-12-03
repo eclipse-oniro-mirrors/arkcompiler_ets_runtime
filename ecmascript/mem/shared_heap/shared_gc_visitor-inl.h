@@ -129,17 +129,11 @@ void SharedGCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot, Region 
         return;
     }
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         TaggedObject *object = value.GetTaggedObject();
         MarkAndPush(object, objectRegion);
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            TaggedObject *object = value.GetTaggedObject();
-            MarkAndPush(object, objectRegion);
-        } else {
-            RecordWeakReference(reinterpret_cast<JSTaggedType*>(slot.SlotAddress()));
-        }
+        RecordWeakReference(slot);
     }
     if (objectRegion->InSCollectSet() && (rootRegion != objectRegion)) {
         rootRegion->AtomicInsertCrossRegionRSet<refType>(slot.SlotAddress());
@@ -153,9 +147,10 @@ void SharedGCMarkObjectVisitor::MarkAndPush(TaggedObject *object, Region *object
     }
 }
 
-void SharedGCMarkObjectVisitor::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void SharedGCMarkObjectVisitor::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    sWorkNodeHolder_->PushWeakReference(weak);
+    sWorkNodeHolder_->PushWeakReference(slot);
 }
 
 template <SharedMarkType markType>
@@ -186,15 +181,10 @@ bool SharedGCMarkLocalToShareRSetVisitor<markType>::operator()(void *mem, Refere
         MarkObject(value.GetHeapObject());
     } else {
         static_assert(markType == SharedMarkType::NOT_CONCURRENT_MARK);
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-            MarkObject(value.GetTaggedObject());
+        if (value.IsWeakForHeapObject()) {
+            RecordWeakReference(slot);
         } else {
-            if (value.IsWeakForHeapObject()) {
-                RecordWeakReference(reinterpret_cast<JSTaggedType *>(mem));
-            } else {
-                MarkObject(value.GetTaggedObject());
-            }
+            MarkObject(value.GetTaggedObject());
         }
     }
     return true;
@@ -211,9 +201,10 @@ void SharedGCMarkLocalToShareRSetVisitor<markType>::MarkObject(TaggedObject *obj
     }
 }
 template <SharedMarkType markType>
-void SharedGCMarkLocalToShareRSetVisitor<markType>::RecordWeakReference(JSTaggedType *weak) const
+template <ReferenceType refType>
+void SharedGCMarkLocalToShareRSetVisitor<markType>::RecordWeakReference(ObjectSlotBase<refType> slot) const
 {
-    sWorkNodeHolder_->PushWeakReference(weak);
+    sWorkNodeHolder_->PushWeakReference(slot);
 }
 }  // namespace panda::ecmascript
 #endif  // ECMASCRIPT_MEM_SHARED_HEAP_SHARED_GC_VISITOR_INL_H

@@ -50,7 +50,8 @@ void IsModuleNamespaceObjectFuzztest(const uint8_t *data, size_t size)
         SourceTextModule::AddLocalExportEntry(vm->GetJSThread(), module, localExportEntry1, 0, ERROR_TYPE_LEN);
         JSHandle<LocalExportEntry> localExportEntry2 = objectFactory->NewLocalExportEntry();
         SourceTextModule::AddLocalExportEntry(vm->GetJSThread(), module, localExportEntry2, 1, ERROR_TYPE_LEN);
-        JSHandle<TaggedArray> localExportEntries(vm->GetJSThread(), module->GetLocalExportEntries(vm->GetJSThread()));
+        JSHandle<TaggedArray> localExportEntries(vm->GetJSThread(),
+            module->GetLocalExportEntries(vm->GetJSThread()).ConvertHeapObjectToJSTaggedValue());
         CString baseFileName = "a.abc";
         module->SetEcmaModuleFilenameString(vm->GetJSThread(), baseFileName);
         ModuleManager *moduleManager = vm->GetJSThread()->GetModuleManager();

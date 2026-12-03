@@ -1030,6 +1030,14 @@ void AssemblerX64::Movw(Register src, const Operand &dst)
     EmitOperand(src.LowBits(), dst);
 }
 
+void AssemblerX64::Testq(Register src, Register dst)
+{
+    EmitRexPrefix(src, dst);
+    // 85: Test r/m64, r64
+    EmitU8(0x85);
+    EmitModrm(src, dst);
+}
+
 void AssemblerX64::Testq(Immediate src, Register dst)
 {
     if (InRange8(src.Value())) {

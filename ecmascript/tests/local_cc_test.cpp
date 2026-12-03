@@ -1289,7 +1289,7 @@ HWTEST_F_L0(LocalCCTest, ModuleBornAbandonedInCCWindowTest)
     ms->IterateOverObjects([&](TaggedObject *obj) {
         SourceTextModule *m = SourceTextModule::Cast(obj);
         if (m->GetEcmaModuleRecordNameString() == "cc_abandoned_") {
-            fieldAfter = m->GetRequestedModules(thread).GetRawData();
+            fieldAfter = m->GetCanonicalRequestedModules(thread).GetRawData();
         }
     });
     EXPECT_NE(fieldAfter, youngAddr) << "abandoned module field not updated — dangling into FROM";
@@ -1389,7 +1389,7 @@ HWTEST_F_L0(LocalCCTest, ModuleToYoungReferenceSurvivesYoungGC)
     EXPECT_EQ(module.GetTaggedValue().GetRawData(), moduleAddrBefore);
     // The RSet channel relocated the referent; ASSERT keeps a broken run from
     // reading through the stale slot below.
-    JSTaggedValue field = module->GetRequestedModules(thread);
+    JSTaggedValue field = module->GetCanonicalRequestedModules(thread);
     ASSERT_TRUE(field.IsHeapObject());
     ASSERT_NE(field.GetRawData(), youngAddrBefore);
     JSHandle<TaggedArray> survivor(thread, field);

@@ -388,6 +388,13 @@ size_t BaseDeserializer::ReadSingleEncodeData(uint8_t encodeFlag, uintptr_t objA
             slot.Update(value);
             break;
         }
+        case (uint8_t)EncodeFlag::COMPRESSED_PRIMITIVE: {
+            JSTaggedValue value(data_->ReadJSTaggedType(position_));
+            CompressedObjectSlot(objAddr + fieldOffset).Update(
+                CompressedJSTaggedValue::Compress(value).GetCompressedRawData());
+            handledFieldSize = sizeof(CompressedJSTaggedType);
+            break;
+        }
         case (uint8_t)EncodeFlag::MULTI_RAW_DATA: {
             uint32_t size = data_->ReadUint32(position_);
             data_->ReadRawData(objAddr + fieldOffset, size, position_);
@@ -398,8 +405,7 @@ size_t BaseDeserializer::ReadSingleEncodeData(uint8_t encodeFlag, uintptr_t objA
             uint32_t index = data_->ReadUint32(position_);
             uintptr_t valueAddr = thread_->GetEcmaVM()->GetSnapshotEnv()->RelocateRootObjectAddr(index);
             if (valueAddr > JSTaggedValue::INVALID_VALUE_LIMIT) {
-                WriteBarrier(thread_, reinterpret_cast<void *>(objAddr), fieldOffset,
-                             static_cast<JSTaggedType>(valueAddr));
+                WriteBarrierMaybeCompressed(objAddr, fieldOffset, static_cast<JSTaggedType>(valueAddr));
             }
             UpdateMaybeWeakOrCompressedNoBarrier(objAddr, fieldOffset, static_cast<JSTaggedType>(valueAddr),
                                                  GetAndResetWeakOrCompressed());
@@ -409,8 +415,7 @@ size_t BaseDeserializer::ReadSingleEncodeData(uint8_t encodeFlag, uintptr_t objA
             uint8_t type = data_->ReadUint8(position_);
             uintptr_t protoAddr = RelocateObjectProtoAddr(type);
             if (protoAddr > JSTaggedValue::INVALID_VALUE_LIMIT) {
-                WriteBarrier(thread_, reinterpret_cast<void *>(objAddr), fieldOffset,
-                             static_cast<JSTaggedType>(protoAddr));
+                WriteBarrierMaybeCompressed(objAddr, fieldOffset, static_cast<JSTaggedType>(protoAddr));
             }
             UpdateMaybeWeakOrCompressedNoBarrier(objAddr, fieldOffset, static_cast<JSTaggedType>(protoAddr),
                                                  GetAndResetWeakOrCompressed());

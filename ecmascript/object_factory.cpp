@@ -1159,9 +1159,9 @@ JSHandle<JSObject> ObjectFactory::NewJSObjectByConstructor(const JSHandle<Global
         if (jshclass->IsJSShared()) {
             obj = NewSharedOldSpaceJSObject(jshclass);
             if (jshclass->IsDictionaryMode()) {
-                auto fieldLayout = jshclass->GetLayout(thread_);
+                TemporaryJSTaggedValue fieldLayout = jshclass->GetLayout(thread_);
                 ASSERT(fieldLayout.IsDictionary());
-                auto dict = JSHandle<TaggedArray>(thread_, fieldLayout);
+                auto dict = JSHandle<TaggedArray>(thread_, fieldLayout.ConvertHeapObjectToJSTaggedValue());
                 auto properties = NewAndCopySNameDictionary(dict, dict->GetLength());
                 obj->SetProperties(thread_, properties);
             }
@@ -1219,9 +1219,9 @@ JSHandle<JSObject> ObjectFactory::NewJSObjectByConstructor(const JSHandle<JSFunc
     if (jshclass->IsJSShared()) {
         obj = NewSharedOldSpaceJSObject(jshclass);
         if (jshclass->IsDictionaryMode()) {
-            auto fieldLayout = jshclass->GetLayout(thread_);
+            TemporaryJSTaggedValue fieldLayout = jshclass->GetLayout(thread_);
             ASSERT(fieldLayout.IsDictionary());
-            auto dict = JSHandle<TaggedArray>(thread_, fieldLayout);
+            auto dict = JSHandle<TaggedArray>(thread_, fieldLayout.ConvertHeapObjectToJSTaggedValue());
             auto properties = NewAndCopySNameDictionary(dict, dict->GetLength());
             obj->SetProperties(thread_, properties);
         }

@@ -82,7 +82,8 @@ LLVMIRBuilder::LLVMIRBuilder(const std::vector<std::vector<GateRef>> *schedule, 
     std::string triple = LLVMGetTarget(module->GetModule());
     ASSERT(GlobalTargetBuilders().count(triple) && "unsupported target");
     targetBuilder_ = GlobalTargetBuilders()[triple]();
-    ASMBarrierCall_ = targetBuilder_->GetASMBarrierCall(module, enableOptDirectCall_);
+    ASMBarrierCall_ = targetBuilder_->GetASMBarrierCall(module, enableOptDirectCall_, false);
+    ASMBarrierForCompressedCall_ = targetBuilder_->GetASMBarrierCall(module, enableOptDirectCall_, true);
     const char* attrName = "no-builtin-memset";
     const char* attrValue = "";
     LLVMAddAttributeAtIndex(
@@ -1197,7 +1198,11 @@ void LLVMIRBuilder::VisitCall(GateRef gate, const std::vector<GateRef> &inList, 
             callee = LLVMBuildPointerCast(builder_, callee, llvmModule_->GetRawPtrT(), "");
             params.insert(params.begin(), callee);
         }
-        call = LLVMBuildCall(builder_, ASMBarrierCall_, params.data(), params.size(), "");
+        const size_t barrierStubIndex = acc_.GetConstantValue(inList[targetIndex]);
+        LLVMValueRef barrierAsm =
+            (barrierStubIndex == static_cast<size_t>(RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed))
+                ? ASMBarrierForCompressedCall_ : ASMBarrierCall_;
+        call = LLVMBuildCall(builder_, barrierAsm, params.data(), params.size(), "");
     } else {
         LLVMTypeRef funcType = llvmModule_->GenerateFuncType(params, calleeDescriptor);
         callee = LLVMBuildPointerCast(builder_, callee, LLVMPointerType(funcType, 0), "");

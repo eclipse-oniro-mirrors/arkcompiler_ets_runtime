@@ -38,7 +38,8 @@ void ResetRegisterCountsForDeregisterInner(JSThread *thread, JSHandle<SourceText
     if (module->GetRequestedModules(thread).IsUndefined()) {
         return;
     }
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread,
+                                           module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
     for (size_t idx = 0; idx < requestedModules->GetLength(); idx++) {
         JSHandle<SourceTextModule> requiredModule =
             SourceTextModule::GetModuleFromCacheOrResolveNewOne(thread, module, requestedModules, idx);
@@ -127,7 +128,8 @@ void ModuleDeregister::DecreaseRegisterCounts(JSThread *thread, JSHandle<SourceT
     std::set<CString> &decreaseModule)
 {
     if (!module->GetRequestedModules(thread).IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread,
+                                               module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
         size_t requestedModulesLen = requestedModules->GetLength();
         for (size_t idx = 0; idx < requestedModulesLen; idx++) {
             JSHandle<SourceTextModule> requiredModule =
@@ -197,7 +199,8 @@ void ModuleDeregister::SetModuleLoadingTypeToStable(JSThread *thread, JSHandle<S
     }
     module->SetLoadingTypes(LoadingTypes::STABLE_MODULE);
     if (!module->GetRequestedModules(thread).IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread,
+                                               module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
         size_t requestedModulesLen = requestedModules->GetLength();
         for (size_t idx = 0; idx < requestedModulesLen; idx++) {
             JSHandle<SourceTextModule> requiredModule =

@@ -304,6 +304,8 @@ private:
 
     void CollectRootAddrByType(const CSet<JSTaggedType>& rootSet) override;
     void DumpNonCMGCObject(JSTaggedType addr, size_t size, const CUnorderedSet<JSTaggedType> &nativePointerAddrs);
+    void DumpCanonicalHClassObject(JSTaggedType addr);
+    void DumpCanonicalSourceTextModuleObject(JSTaggedType addr);
     void WriteGlobalRefHeapObjAddr(JSTaggedType addr) override;
 
     constexpr static const char *const RAWHEAP_VERSION = "1.0.0";

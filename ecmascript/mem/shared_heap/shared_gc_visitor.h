@@ -57,7 +57,8 @@ private:
 
     inline void MarkAndPush(TaggedObject *object, Region *objectRegion);
 
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     SharedGCWorkNodeHolder *sWorkNodeHolder_ {nullptr};
 };
@@ -74,7 +75,8 @@ public:
 private:
     inline void MarkObject(TaggedObject *object) const;
 
-    inline void RecordWeakReference(JSTaggedType *weak) const;
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot) const;
 
     SharedGCWorkNodeHolder *sWorkNodeHolder_ {nullptr};
 };

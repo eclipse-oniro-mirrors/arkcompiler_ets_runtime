@@ -56,6 +56,8 @@ private:
     bool HasEvacuated(Region *region);
     template <bool evacuateNonMovableSpace>
     void UpdateRecordWeakReference(uint32_t threadId);
+    template <bool evacuateNonMovableSpace, ReferenceType refType>
+    void DrainRecordWeakReferenceQueue(uint32_t threadId);
     template <bool evacuateNonMovableSpace>
     void UpdateWeakRoots();
     void UpdateRecordWeakLinkedHashMap(uint32_t threadId);
@@ -176,7 +178,8 @@ private:
 
     inline void PushObject(TaggedObject *object);
 
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     inline void RecordWeakLinkedHashMap(TaggedObject *object);
 

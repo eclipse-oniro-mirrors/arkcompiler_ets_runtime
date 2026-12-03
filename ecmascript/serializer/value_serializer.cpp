@@ -277,14 +277,11 @@ void ValueSerializer::SerializeObjectImpl(TaggedObject *object, bool isWeak, boo
         notSupport_ = true;
         return;
     }
+    // WEAK and COMPRESSED_POINTER are independent prefix flags: one field may carry both.
     if (isWeak) {
-        // fixme: compressed pointer : support weak for compressed pointer
-        ASSERT(!isCompressed);
         data_->WriteEncodeFlag(EncodeFlag::WEAK);
     }
     if (isCompressed) {
-        // fixme: compressed pointer : support weak for compressed pointer
-        ASSERT(!isWeak);
         data_->WriteEncodeFlag(EncodeFlag::COMPRESSED_POINTER);
     }
     if (SerializeReference(object) || SerializeRootObject(object)) {
@@ -719,10 +716,10 @@ bool ValueSerializer::SerializeModuleCNativeObjects(TaggedObject *object)
 
     bool *lazyArray = module->GetLazyImportStatusArray();
     // ModuleRequests size is equal to lazy array size.
-    JSTaggedValue requests = module->GetModuleRequests(thread_);
+    TemporaryJSTaggedValue requests = module->GetModuleRequests(thread_);
     data_->WriteEncodeFlag(EncodeFlag::MODULE_LAZY_ARRAY);
     if (lazyArray && requests.IsTaggedArray()) {
-        JSHandle<TaggedArray> moduleRequests(thread_, requests);
+        JSHandle<TaggedArray> moduleRequests(thread_, requests.ConvertHeapObjectToJSTaggedValue());
         size_t lazyArraySpaceSize = moduleRequests->GetLength() * sizeof(bool);
         if (lazyArraySpaceSize != 0) {
             data_->WriteUint32(lazyArraySpaceSize);

@@ -157,7 +157,7 @@ bool LazyDeoptAllDependencies::InitializeProtoChainForDependency(JSThread *threa
             return false;
         }
     } else {
-        current = receiverHClass->GetPrototype(thread);
+        current = receiverHClass->GetCanonicalPrototype(thread);
     }
     return true;
 }
@@ -180,7 +180,7 @@ bool LazyDeoptAllDependencies::CheckStableProtoChain(JSThread *thread, JSHClass 
         if (currentHC == holderHClass) {
             break;
         }
-        current = currentHC->GetPrototype(thread);
+        current = currentHC->GetCanonicalPrototype(thread);
     }
     return success;
 }
@@ -209,7 +209,7 @@ bool LazyDeoptAllDependencies::DependOnStableProtoChain(JSThread *thread, JSHCla
         if (currentHC == holderHClass) {
             break;
         }
-        current = currentHC->GetPrototype(thread);
+        current = currentHC->GetCanonicalPrototype(thread);
     }
     return success;
 }

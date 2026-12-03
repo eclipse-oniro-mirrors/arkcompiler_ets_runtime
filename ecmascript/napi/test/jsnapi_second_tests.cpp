@@ -1156,7 +1156,8 @@ HWTEST_F_L0(JSNApiTests, JSValueRef_IsModuleNamespaceObject)
     SourceTextModule::AddLocalExportEntry(thread_, module, localExportEntry1, 0, 2);
     JSHandle<LocalExportEntry> localExportEntry2 = objectFactory->NewLocalExportEntry();
     SourceTextModule::AddLocalExportEntry(thread_, module, localExportEntry2, 1, 2);
-    JSHandle<TaggedArray> localExportEntries(thread_, module->GetLocalExportEntries(thread_));
+    JSHandle<TaggedArray> localExportEntries(thread_,
+        module->GetLocalExportEntries(thread_).ConvertHeapObjectToJSTaggedValue());
     CString baseFileName = "a.abc";
     module->SetEcmaModuleFilenameString(thread_, baseFileName);
     ModuleManager *moduleManager = thread_->GetModuleManager();

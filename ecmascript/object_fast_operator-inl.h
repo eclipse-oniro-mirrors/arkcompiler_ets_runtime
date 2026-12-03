@@ -347,7 +347,7 @@ JSTaggedValue ObjectFastOperator::GetPropertyByName(JSThread *thread, JSTaggedVa
         if (UseOwn(status)) {
             break;
         }
-        holder = hclass->GetPrototype(thread);
+        holder = hclass->GetCanonicalPrototype(thread);
     } while (holder.IsHeapObject());
     // not found
     return JSTaggedValue::Undefined();
@@ -498,7 +498,7 @@ JSTaggedValue ObjectFastOperator::SetPropertyByName(JSThread *thread, JSTaggedVa
                         if (UseOwn(status)) {
                             break;
                         }
-                        holder = hclass->GetPrototype(thread);
+                        holder = hclass->GetCanonicalPrototype(thread);
                         continue;
                     }
                 }
@@ -587,7 +587,7 @@ JSTaggedValue ObjectFastOperator::SetPropertyByName(JSThread *thread, JSTaggedVa
         if (UseOwn(status) || DefineSemantics(status)) {
             break;
         }
-        holder = hclass->GetPrototype(thread);
+        holder = hclass->GetCanonicalPrototype(thread);
     } while (holder.IsHeapObject());
 
     if (receiverHoleEntry != -1) {
@@ -732,7 +732,7 @@ JSTaggedValue ObjectFastOperator::GetPropertyByIndex(JSThread *thread, JSTaggedV
         if (UseOwn(status)) {
             break;
         }
-        holder = JSObject::Cast(holder)->GetJSHClass()->GetPrototype(thread);
+        holder = JSObject::Cast(holder)->GetJSHClass()->GetCanonicalPrototype(thread);
     } while (holder.IsHeapObject());
 
     // not found
@@ -813,7 +813,7 @@ JSTaggedValue ObjectFastOperator::SetPropertyByIndex(JSThread *thread, JSTaggedV
         if (UseOwn(status) || DefineSemantics(status)) {
             break;
         }
-        holder = JSObject::Cast(holder)->GetJSHClass()->GetPrototype(thread);
+        holder = JSObject::Cast(holder)->GetJSHClass()->GetCanonicalPrototype(thread);
     } while (holder.IsHeapObject());
 
     return AddPropertyByIndex(thread, receiver, index, value);

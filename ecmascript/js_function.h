@@ -326,7 +326,7 @@ public:
         ASSERT(HasFunctionPrototype(thread));
         JSTaggedValue protoOrHClass = GetProtoOrHClass(thread);
         if (protoOrHClass.IsJSHClass()) {
-            return JSHClass::Cast(protoOrHClass.GetTaggedObject())->GetPrototype(thread);
+            return JSHClass::Cast(protoOrHClass.GetTaggedObject())->GetCanonicalPrototype(thread);
         }
 
         return protoOrHClass;

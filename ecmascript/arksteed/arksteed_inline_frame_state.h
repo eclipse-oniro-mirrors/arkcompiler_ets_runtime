@@ -43,8 +43,8 @@ public:
     {
         ASSERT(unit_ != nullptr);
         ASSERT(taggedActualArgc_ != nullptr);
-        VRegIDType numLocal = unit_->GetMethod()->GetNumVregsWithCallField();
-        VRegIDType numParams = unit_->GetMethod()->GetNumArgsForArkSteed();
+        [[maybe_unused]] VRegIDType numLocal = unit_->GetMethod()->GetNumVregsWithCallField();
+        [[maybe_unused]] VRegIDType numParams = unit_->GetMethod()->GetNumArgsForArkSteed();
         ASSERT(frameState_.NumVRegs() == NumVRegs(numLocal, numParams));
         actualArguments_.insert(actualArguments_.end(), actualArguments.begin(), actualArguments.end());
     }

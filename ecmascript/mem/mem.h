@@ -152,8 +152,11 @@ static constexpr size_t LOW_LEVEL_MIN_INC_STEP = 5_MB;
 static constexpr size_t HIGH_LEVEL_MIN_INC_STEP = 1_MB;
 
 using TaggedType = uint64_t;
+using CompressedTaggedType = uint32_t;
 static constexpr uint32_t TAGGED_TYPE_SIZE = sizeof(TaggedType);
 static constexpr uint32_t TAGGED_TYPE_SIZE_LOG = base::MathHelper::GetIntLog2(TAGGED_TYPE_SIZE);
+static constexpr uint32_t COMPRESSED_TAGGED_TYPE_SIZE = sizeof(CompressedTaggedType);
+static constexpr uint32_t COMPRESSED_TAGGED_TYPE_SIZE_LOG = base::MathHelper::GetIntLog2(COMPRESSED_TAGGED_TYPE_SIZE);
 constexpr size_t HEAD_SIZE = TaggedObject::TaggedObjectSize();
 
 template<typename T>

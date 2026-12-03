@@ -77,33 +77,45 @@ public:
             &oldVal, newVal, std::memory_order_relaxed, std::memory_order_relaxed);
     }
 
-    // compressed value do not support weak now
-    template <typename Dummy = void,
-              typename = std::enable_if_t<!IS_COMPRESSED_SLOT, Dummy>>
     void UpdateWeak(uintptr_t value)
     {
-        // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
-        *reinterpret_cast<JSTaggedType *>(slotAddress_) = value | JSTaggedValue::TAG_WEAK;
+        JSTaggedValue weakValue =
+            JSTaggedValue::Cast(reinterpret_cast<TaggedObject *>(value)).CreateAndGetWeakRef();
+        if constexpr (IS_COMPRESSED_SLOT) {
+            // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
+            *reinterpret_cast<CompressedJSTaggedType *>(slotAddress_) =
+                CompressedJSTaggedValue::Compress(weakValue).GetCompressedRawData();
+        } else {
+            // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
+            *reinterpret_cast<JSTaggedType *>(slotAddress_) = weakValue.GetRawData();
+        }
     }
 
-    // compressed value do not support weak now
-    template <typename Dummy = void,
-              typename = std::enable_if_t<!IS_COMPRESSED_SLOT, Dummy>>
     void CASUpdateWeak(TaggedObject *oldObject, TaggedObject *toRef)
     {
         TaggedObject *dst = JSTaggedValue::Cast(toRef).CreateAndGetWeakRef().GetRawHeapObject();
-        std::atomic_compare_exchange_strong_explicit(
-            reinterpret_cast<volatile std::atomic<TaggedObject*> *>(slotAddress_),
-            &oldObject, dst,
-            std::memory_order_relaxed, std::memory_order_relaxed);
+        if constexpr (IS_COMPRESSED_SLOT) {
+            auto oldVal = CompressedJSTaggedValue::Compress(JSTaggedValue(oldObject)).GetCompressedRawData();
+            auto newVal = CompressedJSTaggedValue::Compress(JSTaggedValue(dst)).GetCompressedRawData();
+            std::atomic_compare_exchange_strong_explicit(
+                reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(slotAddress_),
+                &oldVal, newVal, std::memory_order_relaxed, std::memory_order_relaxed);
+        } else {
+            std::atomic_compare_exchange_strong_explicit(
+                reinterpret_cast<volatile std::atomic<TaggedObject*> *>(slotAddress_),
+                &oldObject, dst,
+                std::memory_order_relaxed, std::memory_order_relaxed);
+        }
     }
 
-    // compressed value do not support weak now
-    template <typename Dummy = void,
-              typename = std::enable_if_t<!IS_COMPRESSED_SLOT, Dummy>>
     void Clear()
     {
-        *reinterpret_cast<JSTaggedType *>(slotAddress_) = JSTaggedValue::VALUE_UNDEFINED;
+        if constexpr (IS_COMPRESSED_SLOT) {
+            *reinterpret_cast<CompressedJSTaggedType *>(slotAddress_) =
+                static_cast<CompressedJSTaggedType>(JSTaggedValue::VALUE_UNDEFINED);
+        } else {
+            *reinterpret_cast<JSTaggedType *>(slotAddress_) = JSTaggedValue::VALUE_UNDEFINED;
+        }
     }
 
     template <typename Dummy = void,
@@ -122,6 +134,19 @@ public:
             return CompressedJSTaggedValue(rawData).Decompress(slotAddress_);
         } else {
             return JSTaggedValue(GetTaggedType());
+        }
+    }
+
+    JSTaggedValue GetCanonicalTaggedValue() const
+    {
+        if constexpr (IS_COMPRESSED_SLOT) {
+            TemporaryJSTaggedValue temporaryValue = GetTaggedValue();
+            if (temporaryValue.IsHeapObject()) {
+                return temporaryValue.ConvertHeapObjectToJSTaggedValue();
+            }
+            return temporaryValue.ConvertSpecialToJSTaggedValue();
+        } else {
+            return GetTaggedValue();
         }
     }
 

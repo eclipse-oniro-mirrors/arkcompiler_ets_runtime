@@ -75,17 +75,11 @@ void FullGCRunner<evacuateNonMovableSpace>::HandleMarkingSlot(ObjectSlotBase<ref
         return;
     }
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         TaggedObject *object = value.GetTaggedObject();
         HandleMarkingSlotObject(slot, object);
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            TaggedObject *object = value.GetTaggedObject();
-            HandleMarkingSlotObject(slot, object);
-        } else {
-            RecordWeakReference(reinterpret_cast<JSTaggedType *>(slot.SlotAddress()));
-        }
+        RecordWeakReference(slot);
     }
 }
 
@@ -299,9 +293,10 @@ void FullGCRunner<evacuateNonMovableSpace>::PushObject(TaggedObject *object)
 }
 
 template <bool evacuateNonMovableSpace>
-void FullGCRunner<evacuateNonMovableSpace>::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void FullGCRunner<evacuateNonMovableSpace>::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    workNodeHolder_->PushWeakReference(weak);
+    workNodeHolder_->PushWeakReference(slot);
 }
 
 template <bool evacuateNonMovableSpace>
@@ -447,7 +442,7 @@ void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::Vi
         }
 
         ASSERT(keySlot.GetTaggedValue().IsWeak());
-        runner_->RecordWeakReference(reinterpret_cast<JSTaggedType *>(keySlot.SlotAddress()));
+        runner_->RecordWeakReference(keySlot);
 
         int valueIdx = map->GetValueIndex(i);
         ObjectSlot valueSlot(ToUintPtr(&data[valueIdx]));

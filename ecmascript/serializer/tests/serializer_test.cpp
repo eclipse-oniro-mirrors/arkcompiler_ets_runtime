@@ -1657,7 +1657,8 @@ public:
         EXPECT_EQ(module->GetTypes(), ModuleTypes::ECMA_MODULE);
         EXPECT_EQ(module->GetStatus(), ModuleStatus::INSTANTIATED);
         // check request module
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread,
+            module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
         EXPECT_TRUE(requestedModules->Get(thread, 0).IsSourceTextModule());
 #if ENABLE_MODULE_SPACE
         EXPECT_TRUE(Region::ObjectAddressToRange(requestedModules->Get(thread, 0).GetTaggedObject())->InModuleSpace());
@@ -1667,19 +1668,21 @@ public:
         // check import entry
         ObjectFactory *factory = ecmaVm->GetFactory();
         JSHandle<JSTaggedValue> val = JSHandle<JSTaggedValue>::Cast(factory->NewFromUtf8("val"));
-        JSHandle<TaggedArray> importArray(thread, module->GetImportEntries(thread));
+        JSHandle<TaggedArray> importArray(thread, module->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<ImportEntry> importEntry(thread, importArray->Get(thread, 0));
         EXPECT_EQ(importEntry->GetModuleRequestIndex(), 0);
         EXPECT_EQ(importEntry->GetImportName(thread), val.GetTaggedValue());
         EXPECT_EQ(importEntry->GetLocalName(thread), val.GetTaggedValue());
         // check local export entry
-        JSHandle<TaggedArray> localExportEntries(thread, module->GetLocalExportEntries(thread));
+        JSHandle<TaggedArray> localExportEntries(thread,
+            module->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<LocalExportEntry> localExportEntry(thread, localExportEntries->Get(thread, 0));
         EXPECT_EQ(localExportEntry->GetLocalIndex(), 0);
         EXPECT_EQ(localExportEntry->GetExportName(thread), val.GetTaggedValue());
         EXPECT_EQ(localExportEntry->GetLocalName(thread), val.GetTaggedValue());
         // check indirect export entry
-        JSHandle<TaggedArray> indirectExportEntries(thread, module->GetIndirectExportEntries(thread));
+        JSHandle<TaggedArray> indirectExportEntries(thread,
+            module->GetIndirectExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<IndirectExportEntry> indirectExportEntry(thread, indirectExportEntries->Get(thread, 0));
         EXPECT_EQ(indirectExportEntry->GetModuleRequestIndex(), 0);
         EXPECT_EQ(indirectExportEntry->GetExportName(thread), val.GetTaggedValue());
@@ -1707,7 +1710,8 @@ public:
 #else
         EXPECT_FALSE(Region::ObjectAddressToRange(moduleA.GetTaggedValue().GetTaggedObject())->InModuleSpace());
 #endif
-        JSHandle<TaggedArray> requestedA(thread, moduleA->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedA(thread,
+            moduleA->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<SourceTextModule> moduleB(thread, requestedA->Get(thread, 0));
         EXPECT_TRUE(requestedA->Get(thread, 0).IsSourceTextModule());
 #if ENABLE_MODULE_SPACE
@@ -1716,7 +1720,8 @@ public:
         EXPECT_FALSE(Region::ObjectAddressToRange(moduleB.GetTaggedValue().GetTaggedObject())->InModuleSpace());
 #endif
         // The back-reference must resolve to the same A.
-        JSHandle<TaggedArray> requestedB(thread, moduleB->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedB(thread,
+            moduleB->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
         EXPECT_EQ(requestedB->Get(thread, 0).GetRawData(), moduleA.GetTaggedValue().GetRawData());
 
         Destroy();
@@ -1791,7 +1796,8 @@ public:
         JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(res);
         EXPECT_EQ(module->GetEcmaModuleFilenameString(), "modules.abc");
         EXPECT_EQ(module->GetStatus(), ModuleStatus::INSTANTIATED);
-        JSHandle<TaggedArray> environmentArray(thread, module->GetEnvironment(thread));
+        JSHandle<TaggedArray> environmentArray(thread,
+            module->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
         // check sendable binding
         ObjectFactory *objectFactory = ecmaVm->GetFactory();
         ResolvedRecordIndexBinding *recordIndexBinding =
@@ -1888,12 +1894,12 @@ public:
         EXPECT_EQ(module->GetStatus(), ModuleStatus::INSTANTIATED);
         EXPECT_EQ(module->GetTypes(), ModuleTypes::ECMA_MODULE);
         JSTaggedValue undefined = thread->GlobalConstants()->GetUndefined();
-        EXPECT_EQ(module->GetNamespace(thread), undefined);
-        EXPECT_EQ(module->GetNameDictionary(thread), undefined);
-        EXPECT_EQ(module->GetCycleRoot(thread), module.GetTaggedValue());
-        EXPECT_EQ(module->GetTopLevelCapability(thread), undefined);
-        EXPECT_EQ(module->GetAsyncParentModules(thread), undefined);
-        EXPECT_EQ(module->GetSendableEnv(thread), undefined);
+        EXPECT_EQ(module->GetCanonicalNamespace(thread), undefined);
+        EXPECT_EQ(module->GetCanonicalNameDictionary(thread), undefined);
+        EXPECT_EQ(module->GetCanonicalCycleRoot(thread), module.GetTaggedValue());
+        EXPECT_EQ(module->GetCanonicalTopLevelCapability(thread), undefined);
+        EXPECT_EQ(module->GetCanonicalAsyncParentModules(thread), undefined);
+        EXPECT_EQ(module->GetCanonicalSendableEnv(thread), undefined);
         EXPECT_EQ(module->GetException(thread), JSTaggedValue::Hole());
         Destroy();
     }

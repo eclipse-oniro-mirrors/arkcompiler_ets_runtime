@@ -1813,8 +1813,23 @@ CompressedEncodeBit SnapshotProcessor::SerializeCompressedTaggedField(Compressed
     TemporaryJSTaggedValue value(Barriers::GetFromCompressedTaggedValue(thread, ToUintPtr(tagged)));
 
     if (value.IsHeapObject()) {
-        ASSERT(!value.IsWeakForHeapObject());
         JSTaggedValue val = value.ConvertHeapObjectToJSTaggedValue();
+        if (val.IsWeak()) {
+            val.RemoveWeakTag();
+            if (val.IsJSHClass()) {
+                CompressedEncodeBit encodeBit = GetObjectEncode<ReferenceType::COMPRESSED>(val, queue);
+                // CompressedEncodeBit.IsReference is an explicit bit (unlike the full-width EncodeBit,
+                // where it is implied by zeroed high bits); without it the deserializer's
+                // !IsReference() early-return leaves the raw encode bits in the slot as a bogus
+                // compressed pointer.
+                encodeBit.SetIsReference();
+                encodeBit.SetTSWeakObject();
+                return encodeBit;
+            }
+            // Out-of-domain weak value: degrade to undefined, mirroring SerializeTaggedField.
+            return CompressedEncodeBit(
+                CompressedJSTaggedValue::Compress(JSTaggedValue::Undefined()).GetCompressedRawData());
+        }
         CompressedEncodeBit encodeBit = GetObjectEncode<ReferenceType::COMPRESSED>(val, queue);
 
         encodeBit.SetIsReference();
@@ -2025,12 +2040,10 @@ uintptr_t SnapshotProcessor::TaggedObjectEncodeBitToAddr(EncodeBitType<refType> 
     size_t objectOffset = taggedBit.GetObjectOffsetInRegion();
 
     uintptr_t addr = region + objectOffset;
-    if constexpr (!ReferenceIsCompressed<refType>) {
-        if (taggedBit.IsTSWeakObject()) {
-            JSTaggedValue object(static_cast<JSTaggedType>(addr));
-            object.CreateWeakRef();
-            addr = object.GetRawData();
-        }
+    if (taggedBit.IsTSWeakObject()) {
+        JSTaggedValue object(static_cast<JSTaggedType>(addr));
+        object.CreateWeakRef();
+        addr = object.GetRawData();
     }
     return addr;
 }

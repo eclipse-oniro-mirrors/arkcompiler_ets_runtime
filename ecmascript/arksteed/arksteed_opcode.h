@@ -971,6 +971,28 @@ public:
     void SetValueLocationConstraints();
 };
 
+// Load of a 4-byte compressed tagged slot that statically holds a heap object; the raw
+// decompressed value already is the canonical tagged pointer, so no special-value check is
+// emitted (degenerate full-width load on non-compressed builds).
+class LoadAsObjectFromCompressedFieldVertex
+    : public FixedInputVertexMixin<ValueVertex, LoadAsObjectFromCompressedFieldVertex>, public OffsetMixin {
+public:
+    enum Indices : uint32_t {
+        OBJECT_INDEX = 0,
+        NUM_INPUTS = 1,
+    };
+    static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::TAGGED;
+    static constexpr ValueRepresentationArray<NUM_INPUTS> INPUT_TYPES = {
+        ValueRepresentation::TAGGED,
+    };
+    static constexpr VertexPropertyFlag PROPERTIES = VertexPropertyFlag::CAN_READ;
+
+    explicit LoadAsObjectFromCompressedFieldVertex(int32_t offset)
+        : FixedInputVertexMixin(), OffsetMixin(offset) {}
+
+    void SetValueLocationConstraints();
+};
+
 class LoadInt32FieldVertex : public FixedInputVertexMixin<ValueVertex, LoadInt32FieldVertex>, public OffsetMixin {
 public:
     enum Indices : uint32_t {

@@ -1589,6 +1589,11 @@ def _fake_ark_root(mode: str = "debug", platform_name: str = "x64",
             path = out / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
+    # The fake args.gn must match the runner's default flavor so that
+    # check_arksteed_gn_args accepts it: --compressed currently defaults to
+    # false, so the fake stays non-compressed. When the default flips back to
+    # true, append the two compressed-pointer flags here as well (see the NOTE
+    # at the --compressed argument in run_arksteed_tests.py).
     (out / "args.gn").write_text(
         "ets_runtime_enable_ark_steed = true\n", encoding="utf-8")
     return root
@@ -1931,7 +1936,7 @@ def check_corpus_class_selection(module) -> List[str]:
     artifacts = _temp_dir("arksteed-self-test-artifacts-")
     events: List[str] = []
     with _patched(module, ARK_ROOT=ark_root,
-                  build_ark=lambda cfg, skip: (events.append("build"), True)[1],
+                  build_ark=lambda cfg, skip, compressed=True: (events.append("build"), True)[1],
                   make_artifacts_root=lambda *a: artifacts):
         rc, output = _call_main(
             module,
@@ -1998,7 +2003,7 @@ def check_corpus_stage_order(module) -> List[str]:
     real_tools = module.corpus_tools_error
     real_corpus_case = module.run_corpus_case
 
-    def build_recorder(cfg, skip_stub):
+    def build_recorder(cfg, skip_stub, compressed=True):
         events.append("build")
         return True
 
@@ -2242,7 +2247,7 @@ def check_corpus_reference_execution(module) -> List[str]:
         artifacts = _temp_dir("arksteed-self-test-artifacts-")
         loaded.RUN_CALLS.clear()
         env_name = module.CORPUS_ROOT_ENV_VAR
-        with _patched(module, build_ark=lambda cfg, skip: True,
+        with _patched(module, build_ark=lambda cfg, skip, compressed=True: True,
                       make_artifacts_root=lambda *a: artifacts,
                       load_corpus_module=lambda r: (loaded, None)):
             rc, output = _call_main(
@@ -2617,7 +2622,7 @@ def check_corpus_class_defaults(module) -> List[str]:
     perturbed.hotness_threshold = 2
     env_name = module.CORPUS_ROOT_ENV_VAR
     with _patched(module, ARK_ROOT=ark_root, TEST_DIR=workspace,
-                  build_ark=lambda build_cfg, skip: True,
+                  build_ark=lambda build_cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   load_corpus_module=lambda r: (loaded, None),
                   build_reference_namespace=lambda m, c: perturbed):
@@ -2649,7 +2654,7 @@ def check_corpus_descriptor_config_error_red(module) -> List[str]:
     loaded.RUN_CALLS.clear()
     env_name = module.CORPUS_ROOT_ENV_VAR
     with _patched(module, ARK_ROOT=ark_root, TEST_DIR=workspace,
-                  build_ark=lambda cfg, skip: True,
+                  build_ark=lambda cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   load_corpus_module=lambda r: (loaded, None)):
         rc, output = _call_main(
@@ -3063,7 +3068,7 @@ def check_corpus_class_execution_verdict(module) -> List[str]:
             return _corpus_class_execution(
                 module, compile_markers=compile_markers, exec_markers=exec_markers)
 
-        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda build_cfg, skip: True,
+        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda build_cfg, skip, compressed=True: True,
                       make_artifacts_root=lambda *a: artifacts,
                       load_corpus_module=lambda r: (loaded, None),
                       compile_corpus_case=fake_compile,
@@ -5165,7 +5170,7 @@ def check_corpus_main_invalidity_orchestration(module) -> List[str]:
                 collected.append(execution.evidence)
                 return execution
 
-            with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+            with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                           make_artifacts_root=lambda *a: artifacts,
                           load_corpus_module=lambda r: (loaded, None),
                           compile_corpus_case=fake_compile,
@@ -5224,7 +5229,7 @@ def check_corpus_main_invalidity_orchestration(module) -> List[str]:
         valid_evidence.append(execution.evidence)
         return execution
 
-    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   load_corpus_module=lambda r: (loaded, None),
                   compile_corpus_case=valid_compile,
@@ -5268,7 +5273,7 @@ def check_corpus_config_error_orchestration(module) -> List[str]:
         real_inject(case)
         case.evidence_constraints = None
 
-    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   load_corpus_module=lambda r: (loaded, None),
                   inject_corpus_invariant=inject_then_break):
@@ -5422,7 +5427,7 @@ def check_corpus_main_real_chain_orchestration(module) -> List[str]:
         return True, "", False, []
 
     def run_chain(artifacts):
-        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                       make_artifacts_root=lambda *a: artifacts,
                       compile_corpus_case=fake_compile,
                       subprocess=_SubprocessShim(fake_popen),
@@ -5491,7 +5496,7 @@ def check_corpus_main_real_chain_orchestration(module) -> List[str]:
         execution.evidence.record_candidate_capped = True
         return execution
 
-    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: invalid_artifacts,
                   compile_corpus_case=fake_compile,
                   run_corpus_class_execution=poisoned_execute,
@@ -5623,7 +5628,7 @@ def check_corpus_artifact_failure_orchestration(module) -> List[str]:
             (artifacts / case_rel / f"{stem}{suffix}").mkdir(
                 parents=True, exist_ok=True)
         patches = dict(
-            ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+            ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
             make_artifacts_root=lambda *a: artifacts,
             compile_corpus_case=fake_compile,
             subprocess=_SubprocessShim(fake_popen), TEST_DIR=workspace)
@@ -5936,7 +5941,7 @@ def check_corpus_twin_command_identity(module) -> List[str]:
         raise AssertionError("no execution may happen without a JIT token")
 
     with _patched(module, ARK_ROOT=_fake_ark_root(),
-                  build_ark=lambda build_cfg, skip: True,
+                  build_ark=lambda build_cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: _temp_dir(
                       "arksteed-self-test-artifacts-"),
                   load_corpus_module=lambda r: (broken_loaded, None),
@@ -6003,7 +6008,7 @@ def check_corpus_twin_command_preflight(module) -> List[str]:
             return _FakeProc(b"program\n")
 
         artifacts = _temp_dir("arksteed-self-test-artifacts-")
-        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip: True,
+        with _patched(module, ARK_ROOT=ark_root, build_ark=lambda cfg, skip, compressed=True: True,
                       make_artifacts_root=lambda *a: artifacts,
                       load_corpus_module=lambda r: (loaded, None),
                       build_corpus_vm_command=broken_build,
@@ -6084,7 +6089,7 @@ def check_corpus_twin_command_preflight(module) -> List[str]:
                                        program_output="program\n")
 
     artifacts = _temp_dir("arksteed-self-test-artifacts-")
-    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda build_cfg, skip: True,
+    with _patched(module, ARK_ROOT=ark_root, build_ark=lambda build_cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   compile_corpus_case=lambda *a, **k: (True, "", False, []),
                   load_corpus_module=lambda r: (loaded, None),
@@ -6167,7 +6172,7 @@ def check_corpus_config_error_command_preflight(module) -> List[str]:
             module, command=list(command), program_output="program\n")
 
     with _patched(module, ARK_ROOT=ark_root, TEST_DIR=workspace,
-                  build_ark=lambda cfg, skip: True,
+                  build_ark=lambda cfg, skip, compressed=True: True,
                   make_artifacts_root=lambda *a: artifacts,
                   load_corpus_module=lambda r: (loaded, None),
                   compile_corpus_case=lambda *a, **k: (True, "", False, []),
@@ -6490,7 +6495,7 @@ def check_corpus_twin_execution(module) -> List[str]:
                   TEST_DIR=_fake_embedded_tree(),
                   make_artifacts_root=lambda *a: _temp_dir(
                       "arksteed-self-test-artifacts-"),
-                  build_ark=lambda build_cfg, skip: True,
+                  build_ark=lambda build_cfg, skip, compressed=True: True,
                   run_corpus_twin_execution=corpus_only("twin"),
                   run_corpus_stream_execution=corpus_only("stream"),
                   build_corpus_vm_command=corpus_only("command")):
@@ -7314,7 +7319,7 @@ def check_skip_ir_check_flag(module) -> List[str]:
     def fake_disassemble(case, abc_path, disasm_path, cfg, log):
         return None
 
-    def fake_build(build_cfg, skip):
+    def fake_build(build_cfg, skip, compressed=True):
         events.append("build")
         return True
 

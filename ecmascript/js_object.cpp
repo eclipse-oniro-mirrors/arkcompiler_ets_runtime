@@ -197,7 +197,7 @@ JSHandle<NameDictionary> JSObject::TransitionToDictionary(const JSThread *thread
                                     "shared obj does not support changing or deleting attributes",
                                     JSHandle<NameDictionary>());
     }
-    JSHandle<LayoutInfo> layoutInfoHandle(thread, jshclass->GetLayout(thread));
+    JSHandle<LayoutInfo> layoutInfoHandle(thread, jshclass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     JSMutableHandle<NameDictionary> dict(
         thread, NameDictionary::Create(thread, NameDictionary::ComputeHashTableSize(propNumber)));
     JSMutableHandle<JSTaggedValue> valueHandle(thread, JSTaggedValue::Undefined());
@@ -751,7 +751,7 @@ JSHandle<EnumCache> JSObject::GetOrCreateEnumCache(JSThread *thread, JSHandle<JS
         jsHClass->SetEnumCache(thread, enumCache.GetTaggedValue());
         return enumCache;
     }
-    JSHandle<JSTaggedValue> enumCacheHandle(thread, jsHClass->GetEnumCache(thread));
+    JSHandle<JSTaggedValue> enumCacheHandle(thread, jsHClass->GetEnumCache(thread).ConvertHeapObjectToJSTaggedValue());
     return JSHandle<EnumCache>::Cast(enumCacheHandle);
 }
 
@@ -762,7 +762,8 @@ JSHandle<JSTaggedValue> JSObject::GetOrCreateDependentInfos(JSThread *thread, JS
         JSHandle<DependentInfos> dependentInfos = thread->GetEcmaVM()->GetFactory()->NewDependentInfos(0);
         return JSHandle<JSTaggedValue>::Cast(dependentInfos);
     }
-    JSHandle<DependentInfos> dependentInfos(thread, jsHClass->GetDependentInfos(thread));
+    JSHandle<DependentInfos> dependentInfos(thread,
+        jsHClass->GetDependentInfos(thread).ConvertHeapObjectToJSTaggedValue());
     return JSHandle<JSTaggedValue>::Cast(dependentInfos);
 }
 
@@ -1812,7 +1813,7 @@ bool JSObject::IsCompatiblePropertyDescriptor(JSThread *thread, bool extensible,
 JSTaggedValue JSObject::GetPrototype(const JSThread *thread, const JSHandle<JSObject> &obj)
 {
     JSHClass *hclass = obj->GetJSHClass();
-    return hclass->GetPrototype(thread);
+    return hclass->GetCanonicalPrototype(thread);
 }
 
 bool JSObject::SetPrototype(JSThread *thread, const JSHandle<JSObject> &obj,
@@ -2221,7 +2222,7 @@ bool JSObject::FreezeSharedObject(JSThread *thread, const JSHandle<JSObject> &ob
     auto newClass = JSHClass::Clone(thread, hclass);
     if (!hclass->IsDictionaryMode()) {
         uint32_t propNumber = hclass->NumberOfProps();
-        JSHandle<LayoutInfo> layoutInfo(thread, hclass->GetLayout(thread));
+        JSHandle<LayoutInfo> layoutInfo(thread, hclass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<LayoutInfo> newLayoutInfo = factory->CreateSLayoutInfo(propNumber);
         for (uint32_t i = 0; i < propNumber; i++) {
             JSTaggedValue key = layoutInfo->GetKey(thread, i);
@@ -2596,7 +2597,7 @@ bool JSObject::ToPropertyDescriptorFast(JSThread *thread, const JSHandle<JSTagge
     }
     auto env = thread->GetEcmaVM()->GetGlobalEnv();
     auto globalConst = thread->GlobalConstants();
-    if (hclass->GetPrototype(thread) != env->GetObjectFunctionPrototype().GetTaggedValue()) {
+    if (hclass->GetCanonicalPrototype(thread) != env->GetObjectFunctionPrototype().GetTaggedValue()) {
         return false;
     }
     if (JSObject::Cast(hclass->GetPrototype(thread).GetTaggedObject())->GetClass() !=
@@ -2923,7 +2924,7 @@ bool JSObject::IsSimpleEnumCacheValid(JSThread *thread, JSTaggedValue receiver)
 
     // Check protoChainInfoEnumCache of receiver's proto == JSTaggedValue::Undefined.
     JSHClass *hclass = current.GetTaggedObject()->GetClass();
-    JSTaggedValue enumCache = hclass->GetEnumCache(thread);
+    JSTaggedValue enumCache = hclass->GetCanonicalEnumCache(thread);
     if (!enumCache.IsEnumCacheProtoInfoUndefined(thread)) {
         return false;
     }
@@ -2959,8 +2960,8 @@ bool JSObject::IsProtoChainCacheValid(JSThread *thread, JSTaggedValue receiver)
     }
 
     // Check receiver.proto.EnumCacheAll == receiver.ProtoChainInfoEnumCache.
-    JSTaggedValue enumCacheOwn = receiver.GetTaggedObject()->GetClass()->GetEnumCache(thread);
-    JSTaggedValue enumCacheProto = current.GetTaggedObject()->GetClass()->GetEnumCache(thread);
+    TemporaryJSTaggedValue enumCacheOwn = receiver.GetTaggedObject()->GetClass()->GetEnumCache(thread);
+    TemporaryJSTaggedValue enumCacheProto = current.GetTaggedObject()->GetClass()->GetEnumCache(thread);
     if (!EnumCache::CheckSelfAndProtoEnumCache(thread, enumCacheOwn, enumCacheProto)) {
         return false;
     }
@@ -2982,9 +2983,9 @@ JSTaggedValue JSObject::TryGetEnumCache(JSThread *thread, JSTaggedValue obj)
     if (obj.IsSlowKeysObject() || obj.GetTaggedObject()->GetClass()->IsDictionaryMode()) {
         return JSTaggedValue::Undefined();
     }
-    JSTaggedValue enumCacheValue = obj.GetTaggedObject()->GetClass()->GetEnumCache(thread);
+    TemporaryJSTaggedValue enumCacheValue = obj.GetTaggedObject()->GetClass()->GetEnumCache(thread);
     if (enumCacheValue.IsEnumCache()) {
-        EnumCacheKind kind = JSObject::GetEnumCacheKind(enumCacheValue);
+        EnumCacheKind kind = JSObject::GetEnumCacheKind(enumCacheValue.ConvertHeapObjectToJSTaggedValue());
         EnumCache* enumCache = EnumCache::Cast(enumCacheValue.GetTaggedObject());
         if (!enumCache->IsEnumCacheAllValid(thread)) {
             return JSTaggedValue::Undefined();
@@ -3030,7 +3031,8 @@ JSHandle<JSForInIterator> JSObject::EnumerateObjectProperties(JSThread *thread, 
     keys.Update(TryGetEnumCache(thread, object.GetTaggedValue()));
     if (!keys->IsUndefined()) {
         cachedHclass.Update(JSTaggedValue(JSHandle<JSObject>::Cast(object)->GetJSHClass()));
-        JSTaggedValue enumCache = JSHandle<JSObject>::Cast(object)->GetJSHClass()->GetEnumCache(thread);
+        JSTaggedValue enumCache = JSHandle<JSObject>::Cast(object)->GetJSHClass()
+            ->GetCanonicalEnumCache(thread);
         uint32_t enumCacheKind = EnumCache::Cast(enumCache)->GetEnumCacheKind();
         return thread->GetEcmaVM()->GetFactory()->NewJSForinIterator(object, keys, cachedHclass, enumCacheKind);
     }

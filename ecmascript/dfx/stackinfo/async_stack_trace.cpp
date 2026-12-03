@@ -104,11 +104,11 @@ bool AsyncStackTrace::InsertCurrentAsyncTaskStack(const JSTaggedValue &PromiseRe
             asyncTaskId = JSPromise::Cast(promise)->GetAsyncTaskId();
         } else if (handler.IsJSAsyncModuleFulfilledFunction()) {
             JSTaggedValue module = JSAsyncModuleFulfilledFunction::Cast(handler)->GetModule(jsThread_);
-            JSTaggedValue promise = SourceTextModule::Cast(module)->GetTopLevelCapability(jsThread_);
+            JSTaggedValue promise = SourceTextModule::Cast(module)->GetCanonicalTopLevelCapability(jsThread_);
             asyncTaskId = JSPromise::Cast(promise)->GetAsyncTaskId();
         } else if (handler.IsJSAsyncModuleRejectedFunction()) {
             JSTaggedValue module = JSAsyncModuleRejectedFunction::Cast(handler)->GetModule(jsThread_);
-            JSTaggedValue promise = SourceTextModule::Cast(module)->GetTopLevelCapability(jsThread_);
+            JSTaggedValue promise = SourceTextModule::Cast(module)->GetCanonicalTopLevelCapability(jsThread_);
             asyncTaskId = JSPromise::Cast(promise)->GetAsyncTaskId();
         } else {
             JSTaggedValue promiseOrCapability = reaction->GetPromiseOrCapability(jsThread_);
@@ -221,11 +221,11 @@ JSTaggedValue AsyncStackTraceManager::GetPromise(const JSTaggedValue &value)
         } else if (handler.IsJSAsyncModuleFulfilledFunction()) {
             // top-level await fulfill
             JSTaggedValue module = JSAsyncModuleFulfilledFunction::Cast(handler)->GetModule(thread_);
-            promise = SourceTextModule::Cast(module)->GetTopLevelCapability(thread_);
+            promise = SourceTextModule::Cast(module)->GetCanonicalTopLevelCapability(thread_);
         } else if (handler.IsJSAsyncModuleRejectedFunction()) {
             // top-level await reject
             JSTaggedValue module = JSAsyncModuleRejectedFunction::Cast(handler)->GetModule(thread_);
-            promise = SourceTextModule::Cast(module)->GetTopLevelCapability(thread_);
+            promise = SourceTextModule::Cast(module)->GetCanonicalTopLevelCapability(thread_);
         } else {
             JSTaggedValue promiseOrCapability = reaction->GetPromiseOrCapability(thread_);
             if (promiseOrCapability.IsJSPromise()) {

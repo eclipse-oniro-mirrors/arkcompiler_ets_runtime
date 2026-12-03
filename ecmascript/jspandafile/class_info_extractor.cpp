@@ -322,7 +322,7 @@ void ClassInfoExtractor::CorrectConstructorHClass(JSThread *thread,
     if (constructorHClass->IsDictionaryMode()) {
         return;
     }
-    JSHandle<LayoutInfo> layout(thread, constructorHClass->GetLayout(thread));
+    JSHandle<LayoutInfo> layout(thread, constructorHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     for (uint32_t index = 0; index < ClassInfoExtractor::STATIC_RESERVED_LENGTH; ++index) {
         if (index == NAME_INDEX) {
             if (UNLIKELY(properties->Get(thread, NAME_INDEX).IsFunctionTemplate())) {
@@ -509,7 +509,7 @@ JSHandle<JSFunction> ClassHelper::DefineClassWithIHClass(JSThread *thread, const
         prototypeOrHClass = JSHandle<JSTaggedValue>(prototype);
     } else if (prototypeOrHClassVal->IsJSHClass()) {
         JSHandle<JSHClass> ihclass(prototypeOrHClassVal);
-        prototype = JSHandle<JSObject>(thread, ihclass->GetProto(thread));
+        prototype = JSHandle<JSObject>(thread, ihclass->GetCanonicalProto(thread));
     } else {
         prototype = JSHandle<JSObject>(prototypeOrHClassVal);
     }
@@ -778,7 +778,8 @@ JSHandle<JSFunction> SendableClassDefiner::DefineSendableClassFromExtractor(JSTh
     JSHandle<NumberDictionary> elementsDic = NumberDictionary::CreateInSharedHeap(thread);
     bool hasElement = false;
     if (!constructorHClass->IsDictionaryMode() && staticFields > 0) {
-        auto layout = JSHandle<LayoutInfo>(thread, constructorHClass->GetLayout(thread));
+        auto layout = JSHandle<LayoutInfo>(thread,
+            constructorHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
         AddFieldTypeToHClass(
             thread, staticFieldArray, length, layout, constructorHClass, elementsDic, hasElement, ~0U);
     }
@@ -1119,7 +1120,7 @@ void SendableClassDefiner::DefineSendableInstanceHClass(JSThread *thread, const 
         const auto [baseSize, baseMaxInlineSize] = GetSizeAndMaxInlineByType(baseType);
         if (LIKELY(!baseIHClass->IsDictionaryMode())) {
             auto baseLength = baseIHClass->NumberOfProps();
-            JSHandle<LayoutInfo> baseLayout(thread, baseIHClass->GetLayout(thread));
+            JSHandle<LayoutInfo> baseLayout(thread, baseIHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
             auto newLength = baseLength + fieldNum;
             if (newLength == 0) {
                 iHClass = factory->NewSEcmaHClass(baseSize, baseType, 0);
@@ -1144,7 +1145,8 @@ void SendableClassDefiner::DefineSendableInstanceHClass(JSThread *thread, const 
                 AddFieldTypeToHClass(thread, fieldTypeArray, length, dict, iHClass, elementsDic, hasElement);
             }
         } else {
-            JSHandle<NameDictionary> baseDict(thread, baseIHClass->GetLayout(thread));
+            JSHandle<NameDictionary> baseDict(thread,
+                baseIHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
             auto baseLength = baseDict->EntriesCount();
             auto newLength = fieldNum + static_cast<uint32_t>(baseLength);
             JSHandle<NameDictionary> dict =

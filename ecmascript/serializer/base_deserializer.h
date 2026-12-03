@@ -139,14 +139,14 @@ private:
     void AllocateToSharedOldSpace(size_t sOldSpaceSize);
     void AllocateToSharedNonMovableSpace(size_t sNonMovableSpaceSize);
 
-    // fixme: compressed pointer : support weak for compressed pointer
+    // Weak and compressed are independent prefix flags (EncodeFlag::WEAK /
+    // EncodeFlag::COMPRESSED_POINTER): one field may carry both.
     struct FieldType {
         bool isWeak_ {false};
         bool isCompressed_ {false};
     };
     FieldType GetAndResetWeakOrCompressed()
     {
-        ASSERT(!isWeak_ || !isCompressed_);
         bool isWeak = isWeak_;
         bool isCompressed = isCompressed_;
         isWeak_ = false;
@@ -247,12 +247,20 @@ private:
         }
     }
 
+    void WriteBarrierMaybeCompressed(uintptr_t objAddr, uintptr_t fieldOffset, JSTaggedType valueAddr)
+    {
+        if (isCompressed_) {
+            WriteBarrier<WriteBarrierType::NORMAL, ReferenceType::COMPRESSED>(thread_, ToVoidPtr(objAddr),
+                                                                              fieldOffset, valueAddr);
+        } else {
+            WriteBarrier(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
+        }
+    }
+
     template <WriteBarrierType writeType>
     void UpdateMaybeWeakOrCompressedWithBarrier(uintptr_t objAddr, uintptr_t fieldOffset, JSTaggedType valueAddr,
                                                 FieldType fieldType)
     {
-        // fixme: compressed pointer : support weak for compressed pointer
-        ASSERT(!fieldType.isWeak_ || !fieldType.isCompressed_);
         if (!fieldType.isCompressed_) {
 #ifndef USE_CMC_GC
             WriteBarrier<writeType, ReferenceType::NORMAL>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
@@ -270,7 +278,11 @@ private:
 #ifndef USE_CMC_GC
             WriteBarrier<writeType, ReferenceType::COMPRESSED>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
 #endif
-            CompressedObjectSlot(objAddr + fieldOffset).Update(reinterpret_cast<TaggedObject *>(valueAddr));
+            if (fieldType.isWeak_) {
+                CompressedObjectSlot(objAddr + fieldOffset).UpdateWeak(static_cast<uintptr_t>(valueAddr));
+            } else {
+                CompressedObjectSlot(objAddr + fieldOffset).Update(reinterpret_cast<TaggedObject *>(valueAddr));
+            }
 #ifdef USE_CMC_GC
             WriteBarrier<writeType, ReferenceType::COMPRESSED>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
 #endif
@@ -280,8 +292,6 @@ private:
     void UpdateMaybeWeakOrCompressedNoBarrier(uintptr_t objAddr, uintptr_t fieldOffset, JSTaggedType valueAddr,
                                               FieldType fieldType)
     {
-        // fixme: compressed pointer : support weak for compressed pointer
-        ASSERT(!fieldType.isWeak_ || !fieldType.isCompressed_);
         if (!fieldType.isCompressed_) {
             if (fieldType.isWeak_) {
                 ObjectSlot(objAddr + fieldOffset).UpdateWeak(static_cast<uintptr_t>(valueAddr));
@@ -290,7 +300,11 @@ private:
             }
         } else {
             ASSERT(JSTaggedValue(valueAddr).IsHeapObject());
-            CompressedObjectSlot(objAddr + fieldOffset).Update(reinterpret_cast<TaggedObject *>(valueAddr));
+            if (fieldType.isWeak_) {
+                CompressedObjectSlot(objAddr + fieldOffset).UpdateWeak(static_cast<uintptr_t>(valueAddr));
+            } else {
+                CompressedObjectSlot(objAddr + fieldOffset).Update(reinterpret_cast<TaggedObject *>(valueAddr));
+            }
         }
     }
 

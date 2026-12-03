@@ -78,7 +78,7 @@ bool ModuleManager::CheckModuleValueOutterResolved(JSThread *thread, int32_t ind
     if (SourceTextModule::IsSendableFunctionModule(currentModule)) {
         return false;
     }
-    JSTaggedValue moduleEnv =
+    TemporaryJSTaggedValue moduleEnv =
         reinterpret_cast<SourceTextModule*>(currentModule.GetTaggedObject())->GetEnvironment(thread);
     if (!moduleEnv.IsTaggedArray()) {
         return false;
@@ -96,7 +96,7 @@ bool ModuleManager::CheckModuleValueOutterResolved(JSThread *thread, int32_t ind
         return false;
     }
 
-    JSTaggedValue resolvedModuleDict = resolvedModule->GetNameDictionary(thread);
+    TemporaryJSTaggedValue resolvedModuleDict = resolvedModule->GetNameDictionary(thread);
     if (!resolvedModuleDict.IsTaggedArray()) {
         return false;
     }
@@ -115,7 +115,7 @@ JSTaggedValue ModuleManager::GetExternalModuleVarFastPathForJIT(JSThread *thread
 
     JSTaggedValue currentModule = jsFunc->GetModule(thread);
     ASSERT(currentModule.IsSourceTextModule());
-    JSTaggedValue moduleEnvironment =
+    TemporaryJSTaggedValue moduleEnvironment =
         reinterpret_cast<SourceTextModule*>(currentModule.GetTaggedObject())->GetEnvironment(thread);
     ASSERT(moduleEnvironment.IsTaggedArray());
     JSTaggedValue resolvedBinding = TaggedArray::Cast(moduleEnvironment.GetTaggedObject())->Get(thread, index);
@@ -124,7 +124,7 @@ JSTaggedValue ModuleManager::GetExternalModuleVarFastPathForJIT(JSThread *thread
     JSTaggedValue resolvedModule = binding->GetModule(thread);
     int32_t bindingIndex = binding->GetIndex();
     ASSERT(resolvedModule.IsSourceTextModule());
-    JSTaggedValue dictionary =
+    TemporaryJSTaggedValue dictionary =
         reinterpret_cast<SourceTextModule*>(resolvedModule.GetTaggedObject())->GetNameDictionary(thread);
     TaggedArray *array = TaggedArray::Cast(dictionary.GetTaggedObject());
     return array->Get(thread, bindingIndex);
@@ -298,7 +298,8 @@ int ModuleManager::GetExportObjectIndex(EcmaVM *vm, JSHandle<SourceTextModule> e
                                                   StackCheck::NO).GetTaggedValue();
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, 0);
     }
-    JSHandle<TaggedArray> localExportEntries(thread, ecmaModule->GetLocalExportEntries(thread));
+    JSHandle<TaggedArray> localExportEntries(thread,
+        ecmaModule->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     size_t exportEntriesLen = localExportEntries->GetLength();
     // 0: There's only one export value "default"
     int index = 0;

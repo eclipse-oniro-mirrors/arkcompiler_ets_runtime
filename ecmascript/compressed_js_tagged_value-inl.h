@@ -34,5 +34,60 @@ inline bool TemporaryJSTaggedValue::IsAOTLiteralInfo() const
 {
     return IsHeapObject() && GetTaggedObject()->GetClass()->IsAOTLiteralInfo();
 }
+
+inline bool TemporaryJSTaggedValue::IsDictionary() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsDictionary();
+}
+
+inline bool TemporaryJSTaggedValue::IsECMAObject() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsECMAObject();
+}
+
+inline bool TemporaryJSTaggedValue::IsEnumCache() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsEnumCache();
+}
+
+inline bool TemporaryJSTaggedValue::IsJSHClass() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsHClass();
+}
+
+inline bool TemporaryJSTaggedValue::IsJSObject() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsJSObject();
+}
+
+inline bool TemporaryJSTaggedValue::IsJSProxy() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsJSProxy();
+}
+
+inline bool TemporaryJSTaggedValue::IsJSShared() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsJSShared();
+}
+
+inline bool TemporaryJSTaggedValue::IsJSSharedArray() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsJSSharedArray();
+}
+
+inline bool TemporaryJSTaggedValue::IsProtoChangeDetails() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsProtoChangeDetails();
+}
+
+inline bool TemporaryJSTaggedValue::IsProtoChangeMarker() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsProtoChangeMarker();
+}
+
+inline bool TemporaryJSTaggedValue::IsTaggedArray() const
+{
+    return IsHeapObject() && GetTaggedObject()->GetClass()->IsTaggedArray();
+}
 }  // namespace panda::ecmascript
 #endif  // ECMASCRIPT_JS_TAGGED_VALUE_INL_H

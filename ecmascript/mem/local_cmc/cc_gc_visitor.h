@@ -60,7 +60,8 @@ private:
 
     inline void HandleObject(TaggedObject *object);
 
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     WorkNodeHolder *workNodeHolder_ {nullptr};
 

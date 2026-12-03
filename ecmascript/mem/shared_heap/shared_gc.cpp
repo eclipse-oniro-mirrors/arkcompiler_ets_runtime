@@ -209,29 +209,38 @@ void SharedGC::Finish()
 
 void SharedGC::UpdateRecordWeakReference()
 {
-    auto processWeakReference = [](SharedGCWorkNodeHolder *holder) {
-        ProcessQueue *queue = holder->GetWeakReferenceQueue();
-        while (true) {
-            auto obj = queue->PopBack();
-            if (UNLIKELY(obj == nullptr)) {
-                break;
-            }
-            ObjectSlot slot(ToUintPtr(obj));
-            JSTaggedValue value(slot.GetTaggedType());
-            if (value.IsWeak()) {
-                auto header = value.GetTaggedWeakRef();
-                Region *objectRegion = Region::ObjectAddressToRange(header);
-                if (!objectRegion->Test(header)) {
-                    slot.Clear();
-                }
-            }
-        }
+    auto processWeakReference = [this](SharedGCWorkNodeHolder *holder) {
+        ForEachReferenceType([this, holder](auto referenceTypeWrapper) {
+            constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+            DrainRecordWeakReferenceQueue<refType>(holder);
+        });
     };
     auto totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
     for (uint32_t i = 0; i < totalThreadCount; i++) {
         processWeakReference(sWorkManager_->GetSharedGCWorkNodeHolder(i));
     }
     sWorkManager_->ForEachExtraTemporaryWorkNodeHolder(processWeakReference);
+}
+
+template <ReferenceType refType>
+void SharedGC::DrainRecordWeakReferenceQueue(SharedGCWorkNodeHolder *holder)
+{
+    auto queue = holder->GetWeakReferenceQueue<refType>();
+    while (true) {
+        auto obj = queue->PopBack();
+        if (UNLIKELY(obj == nullptr)) {
+            break;
+        }
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
+        if (value.IsWeak()) {
+            auto header = value.GetTaggedWeakRef();
+            Region *objectRegion = Region::ObjectAddressToRange(header);
+            if (!objectRegion->Test(header)) {
+                slot.Clear();
+            }
+        }
+    }
 }
 
 void SharedGC::ResetWorkManager(SharedGCWorkManager *sWorkManager)

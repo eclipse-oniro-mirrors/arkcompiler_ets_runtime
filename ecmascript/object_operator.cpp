@@ -597,7 +597,7 @@ void ObjectOperator::LookupPropertyInlinedProps(const JSHandle<JSObject> &obj)
         if (entry == -1) {
             return;
         }
-        JSTaggedValue attrs = jshclass->GetLayout(thread_);
+        JSTaggedValue attrs = jshclass->GetLayout(thread_).ConvertHeapObjectToJSTaggedValue();
         LayoutInfo *layoutInfo = LayoutInfo::Cast(attrs.GetTaggedObject());
         PropertyAttributes attr(layoutInfo->GetAttr(thread_, entry));
         ASSERT(entry == static_cast<int>(attr.GetOffset()));

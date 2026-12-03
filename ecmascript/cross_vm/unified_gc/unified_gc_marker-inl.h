@@ -113,12 +113,8 @@ void UnifiedGCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot)
     if (!value.IsHeapObject()) {
         return;
     }
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-    } else {
-        if (value.IsWeakForHeapObject()) {
-            return;
-        }
+    if (value.IsWeakForHeapObject()) {
+        return;
     }
     TaggedObject *object = value.GetTaggedObject();
     Region *objectRegion = Region::ObjectAddressToRange(object);

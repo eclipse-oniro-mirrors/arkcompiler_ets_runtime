@@ -122,19 +122,19 @@ CVector<std::string> SourceTextModule::GetExportedNames(JSThread *thread, const 
     JSHandle<TaggedArray> newExportStarSet = TaggedArray::SetCapacity(thread, exportStarSet, len + 1);
     newExportStarSet->Set(thread, len, module.GetTaggedValue());
 
-    JSTaggedValue entryValue = module->GetLocalExportEntries(thread);
+    JSTaggedValue entryValue = module->GetCanonicalLocalExportEntries(thread);
     // 5. For each ExportEntry Record e in module.[[LocalExportEntries]], do
     AddExportName<LocalExportEntry>(thread, entryValue, exportedNames);
 
     // 6. For each ExportEntry Record e in module.[[IndirectExportEntries]], do
-    entryValue = module->GetIndirectExportEntries(thread);
+    entryValue = module->GetCanonicalIndirectExportEntries(thread);
     AddExportName<IndirectExportEntry>(thread, entryValue, exportedNames);
 
-    entryValue = module->GetStarExportEntries(thread);
+    entryValue = module->GetCanonicalStarExportEntries(thread);
     auto globalConstants = thread->GlobalConstants();
     if (!entryValue.IsUndefined()) {
         JSMutableHandle<StarExportEntry> ee(thread, globalConstants->GetUndefined());
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
         // 7. For each ExportEntry Record e in module.[[StarExportEntries]], do
         JSHandle<TaggedArray> starExportEntries(thread, entryValue);
         size_t starExportEntriesLen = starExportEntries->GetLength();
@@ -292,7 +292,8 @@ JSHandle<JSTaggedValue> SourceTextModule::ResolveExport(JSThread *thread,
     // 3. Append the Record { [[Module]]: module, [[ExportName]]: exportName } to resolvedMap.
     resolvedMap.emplace(reinterpret_cast<CString *>(GetModuleName(module)), exportName);
     // 4. For each ExportEntry Record e in module.[[LocalExportEntries]], do
-    JSHandle<JSTaggedValue> localExportEntriesTv(thread, module->GetLocalExportEntries(thread));
+    JSHandle<JSTaggedValue> localExportEntriesTv(thread,
+        module->GetCanonicalLocalExportEntries(thread));
     if (!localExportEntriesTv->IsUndefined()) {
         JSHandle<JSTaggedValue> resolution = ResolveLocalExport(thread, localExportEntriesTv, exportName, module);
         if (!resolution->IsUndefined()) {
@@ -300,7 +301,8 @@ JSHandle<JSTaggedValue> SourceTextModule::ResolveExport(JSThread *thread,
         }
     }
     // 5. For each ExportEntry Record e in module.[[IndirectExportEntries]], do
-    JSHandle<JSTaggedValue> indirectExportEntriesTv(thread, module->GetIndirectExportEntries(thread));
+    JSHandle<JSTaggedValue> indirectExportEntriesTv(thread,
+        module->GetCanonicalIndirectExportEntries(thread));
     if (!indirectExportEntriesTv->IsUndefined()) {
         JSHandle<JSTaggedValue> resolution = ResolveIndirectExport(thread, indirectExportEntriesTv,
                                                                    exportName, module, resolvedMap);
@@ -320,12 +322,12 @@ JSHandle<JSTaggedValue> SourceTextModule::ResolveExport(JSThread *thread,
     // 7. Let starResolution be null.
     JSMutableHandle<JSTaggedValue> starResolution(thread, globalConstants->GetNull());
     // 8. For each ExportEntry Record e in module.[[StarExportEntries]], do
-    JSTaggedValue starExportEntriesTv = module->GetStarExportEntries(thread);
+    JSTaggedValue starExportEntriesTv = module->GetCanonicalStarExportEntries(thread);
     if (starExportEntriesTv.IsUndefined()) {
         return starResolution;
     }
     JSMutableHandle<StarExportEntry> ee(thread, globalConstants->GetUndefined());
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     JSHandle<TaggedArray> starExportEntries(thread, starExportEntriesTv);
     size_t starExportEntriesLen = starExportEntries->GetLength();
     for (size_t idx = 0; idx < starExportEntriesLen; idx++) {
@@ -693,10 +695,10 @@ bool SourceTextModule::PreModuleInstantiation(JSThread *thread,
         }
     }
     module->SetStatus(ModuleStatus::PREINSTANTIATING);
-    JSHandle<TaggedArray> moduleRequests(thread, module->GetModuleRequests(thread));
+    JSHandle<TaggedArray> moduleRequests(thread, module->GetCanonicalModuleRequests(thread));
     // 9. For each String required that is an element of module.[[RequestedModules]], do
     if (!moduleRequests.GetTaggedValue().IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
         size_t moduleRequestsLen = moduleRequests->GetLength();
         JSMutableHandle<JSTaggedValue> required(thread, thread->GlobalConstants()->GetUndefined());
         for (size_t idx = 0; idx < moduleRequestsLen; idx++) {
@@ -738,7 +740,7 @@ int SourceTextModule::FinishModuleInstantiation(JSThread *thread, JSHandle<Sourc
     stack.emplace_back(module);
     // 9. For each String required that is an element of module.[[RequestedModules]], do
     if (!module->GetRequestedModules(thread).IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
         size_t requestedModulesLen = requestedModules->GetLength();
         for (size_t idx = 0; idx < requestedModulesLen; idx++) {
             JSHandle<JSTaggedValue> moduleHdl =
@@ -791,17 +793,17 @@ void SourceTextModule::ModuleDeclarationEnvironmentSetup(JSThread *thread,
     // 3. Let realm be module.[[Realm]].
     // 4. Assert: realm is not undefined.
     // 5. Let env be NewModuleEnvironment(realm.[[GlobalEnv]]).
-    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread));
+    JSHandle<TaggedArray> importEntries(thread, module->GetCanonicalImportEntries(thread));
     size_t importEntriesLen = importEntries->GetLength();
     JSHandle<NameDictionary> map(NameDictionary::Create(thread,
         NameDictionary::ComputeHashTableSize(importEntriesLen)));
     // 6. Set module.[[Environment]] to env.
     module->SetEnvironment(thread, map);
     // 7. Let envRec be env's EnvironmentRecord.
-    JSMutableHandle<JSTaggedValue> envRec(thread, module->GetEnvironment(thread));
+    JSMutableHandle<JSTaggedValue> envRec(thread, module->GetCanonicalEnvironment(thread));
     ASSERT(!envRec->IsUndefined());
     // 8. For each ImportEntry Record in in module.[[ImportEntries]], do
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     auto globalConstants = thread->GlobalConstants();
     JSMutableHandle<ImportEntry> in(thread, globalConstants->GetUndefined());
     JSMutableHandle<JSTaggedValue> importName(thread, globalConstants->GetUndefined());
@@ -878,13 +880,13 @@ void SourceTextModule::ModuleDeclarationArrayEnvironmentSetup(JSThread *thread,
     // 3. Let realm be module.[[Realm]].
     // 4. Assert: realm is not undefined.
     // 5. Let env be NewModuleEnvironment(realm.[[GlobalEnv]]).
-    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread));
+    JSHandle<TaggedArray> importEntries(thread, module->GetCanonicalImportEntries(thread));
     size_t importEntriesLen = importEntries->GetLength();
     JSHandle<TaggedArray> arr = factory->NewTaggedArray(importEntriesLen);
     // 7. Let envRec be env's EnvironmentRecord.
     JSHandle<TaggedArray> envRec = arr;
     // 8. For each ImportEntry Record in in module.[[ImportEntries]], do
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     auto globalConstants = thread->GlobalConstants();
     JSMutableHandle<ImportEntry> in(thread, globalConstants->GetUndefined());
     JSMutableHandle<JSTaggedValue> importName(thread, globalConstants->GetUndefined());
@@ -939,7 +941,8 @@ JSHandle<JSTaggedValue> SourceTextModule::GetModuleNamespace(JSThread *thread,
     // 2. Assert: module.[[Status]] is not "uninstantiated".
     ASSERT(module->GetStatus() != ModuleStatus::UNINSTANTIATED);
     // 3. Let namespace be module.[[Namespace]].
-    JSMutableHandle<JSTaggedValue> moduleNamespace(thread, module->GetNamespace(thread).GetWeakRawValue());
+    JSMutableHandle<JSTaggedValue> moduleNamespace(thread,
+        module->GetCanonicalNamespace(thread).GetWeakRawValue());
     // If namespace is undefined, then
     if (moduleNamespace->IsUndefined()) {
         // a. Let exportedNames be ? module.GetExportedNames(« »).
@@ -1018,7 +1021,7 @@ JSTaggedValue SourceTextModule::Evaluate(JSThread *thread, const JSHandle<Source
             status == ModuleStatus::EVALUATED));
     // 3. If module.[[Status]] is either EVALUATING-ASYNC or EVALUATED, set module to module.[[CycleRoot]].
     if (status == ModuleStatus::EVALUATING_ASYNC || status == ModuleStatus::EVALUATED) {
-        module.Update(module->GetCycleRoot(thread));
+        module.Update(module->GetCanonicalCycleRoot(thread));
     }
     // 4. If module.[[TopLevelCapability]] is not EMPTY, then
     //     a. Return module.[[TopLevelCapability]].[[Promise]].
@@ -1093,7 +1096,7 @@ int SourceTextModule::InnerModuleEvaluationUnsafe(JSThread *thread, JSHandle<Sou
     stack.emplace_back(module);
     ModuleLogger *moduleLogger = thread->GetModuleLogger();
     if (!module->GetRequestedModules(thread).IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
         size_t requestedModulesLen = requestedModules->GetLength();
         JSHandle<SourceTextModule> requiredModule;
         for (size_t idx = 0; idx < requestedModulesLen; idx++) {
@@ -1128,7 +1131,8 @@ int SourceTextModule::InnerModuleEvaluationUnsafe(JSThread *thread, JSHandle<Sou
                 int dfsAncIdx = std::min(module->GetDFSAncestorIndex(), requiredModule->GetDFSAncestorIndex());
                 module->SetDFSAncestorIndex(dfsAncIdx);
             } else {
-                requiredModule = JSHandle<SourceTextModule>(thread, requiredModule->GetCycleRoot(thread));
+                requiredModule = JSHandle<SourceTextModule>(thread,
+                    requiredModule->GetCanonicalCycleRoot(thread));
                 requiredModuleStatus = requiredModule->GetStatus();
                 ASSERT(requiredModuleStatus >= ModuleStatus::EVALUATING_ASYNC);
                 if (requiredModuleStatus == ModuleStatus::ERRORED) {
@@ -1360,7 +1364,7 @@ int SourceTextModule::ModuleEvaluation(JSThread *thread, const JSHandle<SourceTe
                                        int index, const JSHandle<Method> &method)
 {
     if (!module->GetRequestedModules(thread).IsUndefined()) {
-        JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+        JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
         size_t requestedModulesLen = requestedModules->GetLength();
         JSMutableHandle<JSTaggedValue> required(thread, thread->GlobalConstants()->GetUndefined());
         auto coRequestedModules = GetConcurrentRequestedModules(thread, method);
@@ -1430,7 +1434,7 @@ void SourceTextModule::AddImportEntry(JSThread *thread, const JSHandle<SourceTex
                                       const JSHandle<ImportEntry> &importEntry, size_t idx, uint32_t len)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSTaggedValue importEntries = module->GetImportEntries(thread);
+    JSTaggedValue importEntries = module->GetCanonicalImportEntries(thread);
     if (importEntries.IsUndefined()) {
         JSHandle<TaggedArray> array = factory->NewTaggedArray(len);
         array->Set(thread, idx, importEntry.GetTaggedValue());
@@ -1451,7 +1455,7 @@ void SourceTextModule::AddLocalExportEntry(JSThread *thread, const JSHandle<Sour
                                            const JSHandle<LocalExportEntry> &exportEntry, size_t idx, uint32_t len)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSTaggedValue localExportEntries = module->GetLocalExportEntries(thread);
+    JSTaggedValue localExportEntries = module->GetCanonicalLocalExportEntries(thread);
     if (localExportEntries.IsUndefined()) {
         JSHandle<TaggedArray> array = factory->NewTaggedArray(len);
         array->Set(thread, idx, exportEntry.GetTaggedValue());
@@ -1467,7 +1471,7 @@ void SourceTextModule::AddIndirectExportEntry(JSThread *thread, const JSHandle<S
                                               size_t idx, uint32_t len)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSTaggedValue indirectExportEntries = module->GetIndirectExportEntries(thread);
+    JSTaggedValue indirectExportEntries = module->GetCanonicalIndirectExportEntries(thread);
     if (indirectExportEntries.IsUndefined()) {
         JSHandle<TaggedArray> array = factory->NewTaggedArray(len);
         array->Set(thread, idx, exportEntry.GetTaggedValue());
@@ -1482,7 +1486,7 @@ void SourceTextModule::AddStarExportEntry(JSThread *thread, const JSHandle<Sourc
                                           const JSHandle<StarExportEntry> &exportEntry, size_t idx, uint32_t len)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSTaggedValue starExportEntries = module->GetStarExportEntries(thread);
+    JSTaggedValue starExportEntries = module->GetCanonicalStarExportEntries(thread);
     if (starExportEntries.IsUndefined()) {
         JSHandle<TaggedArray> array = factory->NewTaggedArray(len);
         array->Set(thread, idx, exportEntry.GetTaggedValue());
@@ -1495,7 +1499,7 @@ void SourceTextModule::AddStarExportEntry(JSThread *thread, const JSHandle<Sourc
 
 JSTaggedValue SourceTextModule::GetModuleValue(JSThread *thread, int32_t index, bool isThrow)
 {
-    JSTaggedValue dictionary = GetNameDictionary(thread);
+    JSTaggedValue dictionary = GetCanonicalNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         // if module is Errored, throw origin jsError
         this->CheckAndThrowModuleError(thread);
@@ -1516,7 +1520,7 @@ JSTaggedValue SourceTextModule::GetModuleValue(JSThread *thread, int32_t index, 
 
 JSTaggedValue SourceTextModule::GetModuleValue(JSThread *thread, JSTaggedValue key, bool isThrow)
 {
-    JSTaggedValue dictionary = GetNameDictionary(thread);
+    JSTaggedValue dictionary = GetCanonicalNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         // if module is Errored, throw origin jsError
         this->CheckAndThrowModuleError(thread);
@@ -1538,7 +1542,7 @@ JSTaggedValue SourceTextModule::GetModuleValue(JSThread *thread, JSTaggedValue k
     }
 
     // when key is exportName, need to get localName
-    JSTaggedValue exportEntriesTv = GetLocalExportEntries(thread);
+    JSTaggedValue exportEntriesTv = GetCanonicalLocalExportEntries(thread);
     if (!exportEntriesTv.IsUndefined()) {
         JSTaggedValue resolution = FindByExport(thread, exportEntriesTv, key, dictionary);
         if (!resolution.IsHole()) {
@@ -1608,10 +1612,10 @@ void SourceTextModule::StoreModuleValue(JSThread *thread, const JSHandle<SourceT
                     module->GetEcmaModuleRecordNameString();
         THROW_ERROR(thread, ErrorType::SYNTAX_ERROR, msg.c_str());
     }
-    JSTaggedValue localExportEntries = module->GetLocalExportEntries(thread);
+    JSTaggedValue localExportEntries = module->GetCanonicalLocalExportEntries(thread);
     ASSERT(localExportEntries.IsTaggedArray());
 
-    JSHandle<JSTaggedValue> data(thread, module->GetNameDictionary(thread));
+    JSHandle<JSTaggedValue> data(thread, module->GetCanonicalNameDictionary(thread));
     if (data->IsUndefined()) {
         ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
         uint32_t size = TaggedArray::Cast(localExportEntries.GetTaggedObject())->GetLength();
@@ -1638,7 +1642,7 @@ void SourceTextModule::StoreModuleValue(JSThread *thread, const JSHandle<SourceT
                     module->GetEcmaModuleRecordNameString();
         THROW_ERROR(thread, ErrorType::SYNTAX_ERROR, msg.c_str());
     }
-    JSMutableHandle<JSTaggedValue> data(thread, module->GetNameDictionary(thread));
+    JSMutableHandle<JSTaggedValue> data(thread, module->GetCanonicalNameDictionary(thread));
     if (data->IsUndefined()) {
         data.Update(NameDictionary::Create(thread, DEFAULT_DICTIONART_CAPACITY));
     }
@@ -1809,7 +1813,7 @@ JSHandle<JSTaggedValue> SourceTextModule::ResolveIndirectExport(JSThread *thread
     JSTaggedValue undefined = globalConstants->GetUndefined();
     JSMutableHandle<IndirectExportEntry> ee(thread, undefined);
     JSMutableHandle<JSTaggedValue> importName(thread, undefined);
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     JSHandle<TaggedArray> indirectExportEntries(exportEntry);
     size_t indirectExportEntriesLen = indirectExportEntries->GetLength();
     for (size_t idx = 0; idx < indirectExportEntriesLen; idx++) {
@@ -1834,7 +1838,7 @@ void SourceTextModule::CheckResolvedBinding(JSThread *thread, const JSHandle<Sou
 {
     auto globalConstants = thread->GlobalConstants();
     // 1. For each ExportEntry Record e in module.[[IndirectExportEntries]], do
-    JSTaggedValue indirectExportEntriesTv = module->GetIndirectExportEntries(thread);
+    JSTaggedValue indirectExportEntriesTv = module->GetCanonicalIndirectExportEntries(thread);
     if (indirectExportEntriesTv.IsUndefined()) {
         return;
     }
@@ -1875,7 +1879,7 @@ void SourceTextModule::CheckResolvedIndexBinding(JSThread *thread, const JSHandl
 {
     auto globalConstants = thread->GlobalConstants();
     // 1. For each ExportEntry Record e in module.[[IndirectExportEntries]], do
-    JSTaggedValue indirectExportEntriesTv = module->GetIndirectExportEntries(thread);
+    JSTaggedValue indirectExportEntriesTv = module->GetCanonicalIndirectExportEntries(thread);
     if (indirectExportEntriesTv.IsUndefined()) {
         return;
     }
@@ -1929,7 +1933,7 @@ void SourceTextModule::AddAsyncParentModule(JSThread *thread, JSHandle<SourceTex
                                             JSHandle<SourceTextModule> &parent)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSTaggedValue asyncParentModules = module->GetAsyncParentModules(thread);
+    JSTaggedValue asyncParentModules = module->GetCanonicalAsyncParentModules(thread);
     if (asyncParentModules.IsUndefined()) {
         JSHandle<TaggedArray> array = factory->NewTaggedArray(1);
         array->Set(thread, 0, parent.GetTaggedValue());
@@ -2012,7 +2016,7 @@ void SourceTextModule::GatherAvailableAncestors(JSThread *thread, const JSHandle
                                                 AsyncParentCompletionSet &execList)
 {
     auto globalConstants = thread->GlobalConstants();
-    JSTaggedValue asyncParentModulesValue = module->GetAsyncParentModules(thread);
+    JSTaggedValue asyncParentModulesValue = module->GetCanonicalAsyncParentModules(thread);
     if (asyncParentModulesValue.IsUndefined()) {
         return;
     }
@@ -2023,7 +2027,7 @@ void SourceTextModule::GatherAvailableAncestors(JSThread *thread, const JSHandle
     for (size_t idx = 0; idx < asyncParentModulesLen; idx++) {
         JSHandle<SourceTextModule> parentModule(thread, asyncParentModules->Get(thread, idx));
         // a. If execList does not contain m and m.[[CycleRoot]].[[EvaluationError]] is EMPTY, then
-        cycleRoot.Update(parentModule->GetCycleRoot(thread));
+        cycleRoot.Update(parentModule->GetCanonicalCycleRoot(thread));
         if (execList.find(parentModule) == execList.end() &&
             cycleRoot->GetStatus() != ModuleStatus::ERRORED) {
             // i. Assert: m.[[Status]] is EVALUATING-ASYNC.
@@ -2070,9 +2074,10 @@ void SourceTextModule::AsyncModuleExecutionFulfilled(JSThread *thread, const JSH
     //    a. Assert: module.[[CycleRoot]] is module.
     //    b. Perform ! Call(module.[[TopLevelCapability]].[[Resolve]], undefined, « undefined »).
     auto globalConstants = thread->GlobalConstants();
-    JSTaggedValue topLevelCapabilityValue = module->GetTopLevelCapability(thread);
+    JSTaggedValue topLevelCapabilityValue = module->GetCanonicalTopLevelCapability(thread);
     if (!topLevelCapabilityValue.IsUndefined()) {
-        ASSERT(JSTaggedValue::SameValue(thread, module->GetCycleRoot(thread), module.GetTaggedValue()));
+        ASSERT(JSTaggedValue::SameValue(thread, module->GetCanonicalCycleRoot(thread),
+            module.GetTaggedValue()));
         JSHandle<JSPromise> topLevelCapability(thread, JSPromise::Cast(topLevelCapabilityValue.GetTaggedObject()));
         JSHandle<JSTaggedValue> undefinedValue = globalConstants->GetHandledUndefined();
         JSPromise::FulfillPromise(thread, topLevelCapability, undefinedValue);
@@ -2117,9 +2122,10 @@ void SourceTextModule::AsyncModuleExecutionFulfilled(JSThread *thread, const JSH
                 // 2. If m.[[TopLevelCapability]] is not EMPTY, then
                 //    a. Assert: m.[[CycleRoot]] is m.
                 //    b. Perform ! Call(m.[[TopLevelCapability]].[[Resolve]], undefined, « undefined »).
-                JSTaggedValue capabilityValue = m->GetTopLevelCapability(thread);
+                JSTaggedValue capabilityValue = m->GetCanonicalTopLevelCapability(thread);
                 if (!capabilityValue.IsUndefined()) {
-                    ASSERT(JSTaggedValue::SameValue(thread, m->GetCycleRoot(thread), m.GetTaggedValue()));
+                    ASSERT(JSTaggedValue::SameValue(thread, m->GetCanonicalCycleRoot(thread),
+                        m.GetTaggedValue()));
                     JSHandle<JSPromise> topLevelCapability(thread,
                         JSPromise::Cast(topLevelCapabilityValue.GetTaggedObject()));
                     JSHandle<JSTaggedValue> undefinedValue = globalConstants->GetHandledUndefined();
@@ -2160,7 +2166,7 @@ void SourceTextModule::AsyncModuleExecutionRejected(JSThread *thread, const JSHa
     // 7. For each Cyclic Module Record m of module.[[AsyncParentModules]], do
     //    a. Perform AsyncModuleExecutionRejected(m, error).
     auto globalConstants = thread->GlobalConstants();
-    JSTaggedValue asyncParentModulesValue = module->GetAsyncParentModules(thread);
+    JSTaggedValue asyncParentModulesValue = module->GetCanonicalAsyncParentModules(thread);
     if (!asyncParentModulesValue.IsUndefined()) {
         JSMutableHandle<SourceTextModule> parentModule(thread, globalConstants->GetUndefined());
         JSHandle<TaggedArray> asyncParentModules(thread, asyncParentModulesValue);
@@ -2174,14 +2180,15 @@ void SourceTextModule::AsyncModuleExecutionRejected(JSThread *thread, const JSHa
     // 8. If module.[[TopLevelCapability]] is not EMPTY, then
     //    a. Assert: module.[[CycleRoot]] is module.
     //    b. Perform ! Call(module.[[TopLevelCapability]].[[Reject]], undefined, « error »).
-    JSTaggedValue topLevelCapabilityValue = module->GetTopLevelCapability(thread);
+    JSTaggedValue topLevelCapabilityValue = module->GetCanonicalTopLevelCapability(thread);
     if (!topLevelCapabilityValue.IsUndefined()) {
         JSHandle<JSTaggedValue> exceptionHandle(thread, error);
         // if caught exceptionHandle type is JSError
         if (exceptionHandle->IsJSError()) {
             thread->HandleUncaughtException(error);
         }
-        ASSERT(JSTaggedValue::SameValue(thread, module->GetCycleRoot(thread), module.GetTaggedValue()));
+        ASSERT(JSTaggedValue::SameValue(thread, module->GetCanonicalCycleRoot(thread),
+            module.GetTaggedValue()));
         JSHandle<JSPromise> topLevelCapability(thread, JSPromise::Cast(topLevelCapabilityValue.GetTaggedObject()));
         JSPromise::RejectPromise(thread, topLevelCapability, exceptionHandle);
         RETURN_IF_ABRUPT_COMPLETION(thread);
@@ -2242,7 +2249,7 @@ void SourceTextModule::SearchCircularImport(JSThread *thread, const CString &cir
         return;
     }
     auto globalConstants = thread->GlobalConstants();
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread, module->GetCanonicalRequestedModules(thread));
     size_t requestedModulesLen = requestedModules->GetLength();
     JSMutableHandle<JSTaggedValue> request(thread, globalConstants->GetUndefined());
     JSMutableHandle<SourceTextModule> requiredModule(thread, globalConstants->GetUndefined());
@@ -2433,7 +2440,7 @@ JSHandle<SourceTextModule> SourceTextModule::GetModuleFromCacheOrResolveNewOne(J
     * Because [GetRequestedModuleFromCache] is a fastpath for resolvedModule, but B is not resolved in thread 2.
     * In this case, we need to add resolve new module process.
     */
-    JSHandle<TaggedArray> moduleRequests(thread, module->GetModuleRequests(thread));
+    JSHandle<TaggedArray> moduleRequests(thread, module->GetCanonicalModuleRequests(thread));
     JSHandle<JSTaggedValue> required(thread, moduleRequests->Get(thread, idx));
     JSHandle<JSTaggedValue> requiredModule = ModuleResolver::HostResolveImportedModule(thread, module, required);
     RETURN_HANDLE_IF_ABRUPT_COMPLETION(SourceTextModule, thread);

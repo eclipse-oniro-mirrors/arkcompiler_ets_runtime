@@ -1563,14 +1563,18 @@ GateRef CircuitBuilder::IsEnumCacheValid(GateRef glue, GateRef receiver, GateRef
     BRANCH(Int32Equal(kind, Int32(static_cast<int32_t>(EnumCacheKind::NONE))),
            &exit, &isProtoChainEnumCache);
     Bind(&isProtoChainEnumCache);
-    GateRef prototype = GetPrototypeFromHClass(glue, hclass);
-    BRANCH(TaggedIsHeapObject(prototype), &prototypeIsHeapObj, &protoChainNotChanged);
+    TemporaryGate prototype = GetPrototypeFromHClass(glue, hclass);
+    BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &protoChainNotChanged);
     Bind(&prototypeIsHeapObj);
-    GateRef protoHClass = LoadHClass(glue, prototype);
-    GateRef enumCache = GetEnumCacheFromHClass(glue, protoHClass);
-    BRANCH(TaggedIsEnumCache(glue, enumCache), &isEnumCache, &exit);
+    GateRef protoHClass = LoadHClass(glue, prototype.ConvertAsHeapObject());
+    TemporaryGate enumCache = GetEnumCacheFromHClass(glue, protoHClass);
+    Label enumCacheIsHeapObj(env_);
+    BRANCH(enumCache.IsHeapObject(), &enumCacheIsHeapObj, &exit);
+    Bind(&enumCacheIsHeapObj);
+    GateRef enumCacheObj = enumCache.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsEnumCache(glue, enumCacheObj), &isEnumCache, &exit);
     Bind(&isEnumCache);
-    GateRef protoEnumCacheAll = GetEnumCacheAllFromEnumCache(glue, enumCache);
+    GateRef protoEnumCacheAll = GetEnumCacheAllFromEnumCache(glue, enumCacheObj);
     BRANCH(TaggedIsNull(protoEnumCacheAll), &exit, &protoChainNotChanged);
 
     Bind(&protoChainNotChanged);
@@ -1608,8 +1612,12 @@ GateRef CircuitBuilder::NeedCheckProperty(GateRef glue, GateRef receiver)
         GateRef hclass = LoadHClass(glue, *current);
         BRANCH(HasDeleteProperty(hclass), &exit, &hasNoDeleteProperty);
         Bind(&hasNoDeleteProperty);
-        current = GetPrototypeFromHClass(glue, hclass);
-        BRANCH(TaggedIsHeapObject(*current), &loopEnd, &afterLoop);
+        Label prototypeIsHeapObj(env_);
+        TemporaryGate prototype = GetPrototypeFromHClass(glue, hclass);
+        BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &afterLoop);
+        Bind(&prototypeIsHeapObj);
+        current = prototype.ConvertAsHeapObject();
+        Jump(&loopEnd);
     }
     Bind(&loopEnd);
     LoopEnd(&loopHead);

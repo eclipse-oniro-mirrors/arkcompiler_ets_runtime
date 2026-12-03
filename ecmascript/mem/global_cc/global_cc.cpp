@@ -589,14 +589,26 @@ void GlobalCC::ProcessWeakReference()
 }
 
 namespace {
-void ProcessGlobalCCWeakReferenceSlot(ObjectSlot &slot)
+template <ReferenceType refType>
+void ProcessGlobalCCWeakReferenceSlot(ObjectSlotBase<refType> &slot)
 {
-    JSTaggedValue value(slot.GetTaggedType());
+    TaggedValueType<refType> value = slot.GetTaggedValue();
     if (!value.IsWeak()) {
         return;
     }
     if (!GlobalCCMarker::IsAlive(value.GetTaggedWeakRef())) {
         slot.Clear();
+    }
+}
+
+template <ReferenceType refType>
+void DrainGlobalCCWeakReferenceQueue(ContinuousStack<RawDataType<refType>> *queue)
+{
+    RawDataType<refType> *obj = queue->PopBack();
+    while (obj != nullptr) {
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        ProcessGlobalCCWeakReferenceSlot<refType>(slot);
+        obj = queue->PopBack();
     }
 }
 }  // namespace
@@ -606,14 +618,6 @@ void GlobalCC::UpdateRecordWeakReference()
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
                       "GlobalCC::UpdateRecordWeakReference", "");
     auto *workManager = workManager_;
-    auto drainWeakQueue = [](ProcessQueue *queue) {
-        auto *obj = queue->PopBack();
-        while (obj != nullptr) {
-            ObjectSlot slot(ToUintPtr(obj));
-            ProcessGlobalCCWeakReferenceSlot(slot);
-            obj = queue->PopBack();
-        }
-    };
     auto drainWeakLinkedHashMapQueue = [this](WeakLinkedHashMapProcessQueue *queue) {
         TaggedObject *obj = queue->PopBack();
         while (obj != nullptr) {
@@ -626,7 +630,10 @@ void GlobalCC::UpdateRecordWeakReference()
     uint32_t totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
     for (uint32_t i = 0; i < totalThreadCount; i++) {
         GlobalCCWorkNodeHolder *holder = workManager->GetHolder(i);
-        drainWeakQueue(holder->GetWeakReferenceQueue());
+        ForEachReferenceType([holder](auto referenceTypeWrapper) {
+            constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+            DrainGlobalCCWeakReferenceQueue<refType>(holder->GetWeakReferenceQueue<refType>());
+        });
         drainWeakLinkedHashMapQueue(holder->GetWeakLinkedHashMapQueue());
     }
 }
@@ -1062,15 +1069,10 @@ void GlobalCCLocalUpdateVisitor::HandleSlot(ObjectSlotBase<refType> slot, Region
         ASSERT(markWord.IsForwardingAddress());
         TaggedObject *target = markWord.ToForwardingAddress();
         TaggedObject *rawObject = value.GetRawHeapObject();
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-            slot.CASUpdate(rawObject, target);
+        if (value.IsWeakForHeapObject()) {
+            slot.CASUpdateWeak(rawObject, target);
         } else {
-            if (value.IsWeakForHeapObject()) {
-                slot.CASUpdateWeak(rawObject, target);
-            } else {
-                slot.CASUpdate(rawObject, target);
-            }
+            slot.CASUpdate(rawObject, target);
         }
     }
 

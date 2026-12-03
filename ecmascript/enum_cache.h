@@ -55,8 +55,8 @@ public:
 
     static constexpr size_t ENUM_CACHE_OWN_OFFSET = TaggedObjectSize();
     
-    static bool CheckSelfAndProtoEnumCache(const JSThread *thread, JSTaggedValue enumCacheOwn,
-        JSTaggedValue enumCacheProto)
+    static bool CheckSelfAndProtoEnumCache(const JSThread *thread, TemporaryJSTaggedValue enumCacheOwn,
+        TemporaryJSTaggedValue enumCacheProto)
     {
         if (!enumCacheOwn.IsEnumCache() || !enumCacheProto.IsEnumCache()) {
             return false;

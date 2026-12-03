@@ -52,7 +52,8 @@ void ModuleLogger::InsertModuleLoadInfo(JSHandle<SourceTextModule> currentModule
     if (index < 0) {
         exportNameStr = "*";
     } else {
-        JSHandle<TaggedArray> importArray(thread, currentModule->GetImportEntries(thread));
+        JSHandle<TaggedArray> importArray(thread,
+            currentModule->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
         JSHandle<ImportEntry> importEntry(thread, importArray->Get(thread, index));
         JSHandle<JSTaggedValue> importName(thread, importEntry->GetImportName(thread));
         exportNameStr = ModulePathHelper::Utf8ConvertToString(thread, importName.GetTaggedValue());

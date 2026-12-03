@@ -80,7 +80,8 @@ private:
     template <ReferenceType refType>
     void VerifyObjectSlotLegal(ObjectSlotBase<refType> slot, TaggedObject *obj) const;
     template <ReferenceType refType>
-    void VerifyHeapObjectSlotLegal(ObjectSlotBase<refType> slot, JSTaggedValue value, TaggedObject *obj) const;
+    void VerifyHeapObjectSlotLegal(ObjectSlotBase<refType> slot, TaggedValueType<refType> value,
+                                   TaggedObject *obj) const;
     template <ReferenceType refType>
     void VerifyWeakRef(ObjectSlotBase<refType> slot, TaggedObject *object) const;
     template <ReferenceType refType>

@@ -22,12 +22,14 @@ class Aarch64TargetBuilder final : public LLVMTargetBuilder {
 public:
     ~Aarch64TargetBuilder() override = default;
 
-    LLVMValueRef GetASMBarrierCall(LLVMModule* llvmModule, bool isDirectCall) override
+    LLVMValueRef GetASMBarrierCall(LLVMModule* llvmModule, bool isDirectCall, bool isCompressed) override
     {
         std::string asmCall;
         std::string inputRegs;
         if (isDirectCall) {
-            asmCall = "bl " + RuntimeStubCSigns::GetRTName(RuntimeStubCSigns::ID_ASMFastWriteBarrier);
+            asmCall = "bl " + RuntimeStubCSigns::GetRTName(
+                isCompressed ? RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed
+                             : RuntimeStubCSigns::ID_ASMFastWriteBarrier);
             inputRegs = "{x0},{x1},{x2},{x3},";
             // input registers are same with the sign of runtime check barrier stub.
         } else {
@@ -44,7 +46,9 @@ public:
             // cross such call site
             "~{q16},~{q17},~{q18},~{q19},~{q20},~{q21},~{q22},~{q23},~{q24},~{q25},~{q26},~{q27},~{q28},~{q29},~{q30},"
             "~{q31}";
-        const CallSignature* cs = RuntimeStubCSigns::Get(RuntimeStubCSigns::ID_ASMFastWriteBarrier);
+        const CallSignature* cs = RuntimeStubCSigns::Get(
+            isCompressed ? RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed
+                         : RuntimeStubCSigns::ID_ASMFastWriteBarrier);
         std::vector<LLVMTypeRef> paramTys;
         if (!isDirectCall) {
             paramTys.push_back(llvmModule->GetRawPtrT()); // add the runtime check barrier stub as the first arg.

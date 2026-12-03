@@ -42,7 +42,7 @@ JSHandle<JSTaggedValue> SendableClassModule::GenerateSendableFuncModule(JSThread
     }
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<SourceTextModule> sModule = factory->NewSSourceTextModule();
-    JSHandle<JSTaggedValue> currentEnvironment(thread, currentModule->GetEnvironment(thread));
+    JSHandle<JSTaggedValue> currentEnvironment(thread, currentModule->GetCanonicalEnvironment(thread));
     JSHandle<TaggedArray> sendableEnvironment = SendableClassModule::CloneModuleEnvironment(thread,
                                                                                             currentEnvironment);
     sModule->SetSharedType(SharedTypes::SENDABLE_FUNCTION_MODULE);

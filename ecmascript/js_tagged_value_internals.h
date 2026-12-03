@@ -103,7 +103,7 @@ public:
 };
 
 #ifdef USE_COMPRESSED_POINTER
-// Simple compressed TaggedValue, only support `Hole` and `Object` for ConstantPool
+// Simple compressed TaggedValue, only support `Hole`, `Undefined`, `Null` and `Object`.
 class CompressedJSTaggedValueInternals {
 public:
     // special tag
@@ -113,7 +113,10 @@ public:
     static constexpr CompressedJSTaggedType TAG_COMPRESSED_HEAPOBJECT_MASK =
         TAG_COMPRESSED_SPECIAL | TAG_COMPRESSED_BOOLEAN;
     // special value
+    static constexpr CompressedJSTaggedType COMPRESSED_TAG_NULL = 0x01ULL;
     static constexpr CompressedJSTaggedType COMPRESSED_VALUE_HOLE = 0x05ULL;
+    static constexpr CompressedJSTaggedType COMPRESSED_VALUE_UNDEFINED = TAG_COMPRESSED_SPECIAL;
+    static constexpr CompressedJSTaggedType COMPRESSED_VALUE_NULL = TAG_COMPRESSED_SPECIAL | COMPRESSED_TAG_NULL;
 };
 #endif
 } // namespace panda::ecmascript

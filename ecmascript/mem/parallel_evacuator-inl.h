@@ -75,10 +75,8 @@ bool ParallelEvacuator::UpdateForwardedOldToNewObjectSlot(TaggedObject *object, 
     MarkWord markWord(object, RELAXED_LOAD);
     if (markWord.IsForwardingAddress()) {
         TaggedObject *dst = markWord.ToForwardingAddress();
-        if constexpr (!ReferenceIsCompressed<refType>) {
-            if (isWeak) {
-                dst = JSTaggedValue(dst).CreateAndGetWeakRef().GetRawHeapObject();
-            }
+        if (isWeak) {
+            dst = JSTaggedValue(dst).CreateAndGetWeakRef().GetRawHeapObject();
         }
         slot.Update(dst);
         Region *dstRegion = Region::ObjectAddressToRange(dst);
@@ -87,10 +85,8 @@ bool ParallelEvacuator::UpdateForwardedOldToNewObjectSlot(TaggedObject *object, 
             return true;
         }
     } else {
-        if constexpr (!ReferenceIsCompressed<refType>) {
-            if (isWeak) {
-                slot.Clear();
-            }
+        if (isWeak) {
+            slot.Clear();
         }
     }
     return false;
@@ -114,26 +110,18 @@ bool ParallelEvacuator::UpdateOldToNewObjectSlot(ObjectSlotBase<refType> slot)
         // It is only update old to new object when iterate OldToNewRSet
         if (valueRegion->InYoungSpace()) {
             if (!valueRegion->InNewToNewSet()) {
-                if constexpr (ReferenceIsCompressed<refType>) {
-                    return UpdateForwardedOldToNewObjectSlot(object, slot, false);
-                } else {
-                    return UpdateForwardedOldToNewObjectSlot(object, slot, value.IsWeakForHeapObject());
-                }
+                return UpdateForwardedOldToNewObjectSlot(object, slot, value.IsWeakForHeapObject());
             }
             // move region from fromspace to tospace
             if (valueRegion->Test(object)) {
                 return true;
             }
-            if constexpr (!ReferenceIsCompressed<refType>) {
-                if (value.IsWeakForHeapObject()) {
-                    slot.Clear();
-                }
+            if (value.IsWeakForHeapObject()) {
+                slot.Clear();
             }
         } else if (valueRegion->InNewToOldSet()) {
-            if constexpr (!ReferenceIsCompressed<refType>) {
-                if (value.IsWeakForHeapObject() && !valueRegion->Test(object)) {
-                    slot.Clear();
-                }
+            if (value.IsWeakForHeapObject() && !valueRegion->Test(object)) {
+                slot.Clear();
             }
         }
         return false;
@@ -219,25 +207,17 @@ void ParallelEvacuator::UpdateNewObjectSlot(ObjectSlotBase<refType> slot)
     }
     if constexpr (gcType == TriggerGCType::YOUNG_GC) {
         if (!objectRegion->InYoungSpace()) {
-            if constexpr (ReferenceIsCompressed<refType>) {
-                ASSERT(!value.IsWeakForHeapObject());
-            } else {
-                if (value.IsWeakForHeapObject() && objectRegion->InNewToOldSet() &&
-                    !objectRegion->Test(value.GetRawHeapObject())) {
-                    slot.Clear();
-                }
+            if (value.IsWeakForHeapObject() && objectRegion->InNewToOldSet() &&
+                !objectRegion->Test(value.GetTaggedWeakRef())) {
+                slot.Clear();
             }
             return;
         }
     } else if constexpr (gcType == TriggerGCType::OLD_GC) {
         if (!objectRegion->InYoungSpaceOrCSet()) {
-            if constexpr (ReferenceIsCompressed<refType>) {
-                ASSERT(!value.IsWeakForHeapObject());
-            } else {
-                if (value.IsWeakForHeapObject() && !objectRegion->InSharedHeap() &&
-                    (objectRegion->GetMarkGCBitset() == nullptr || !objectRegion->Test(value.GetRawHeapObject()))) {
-                    slot.Clear();
-                }
+            if (value.IsWeakForHeapObject() && !objectRegion->InSharedHeap() &&
+                (objectRegion->GetMarkGCBitset() == nullptr || !objectRegion->Test(value.GetTaggedWeakRef()))) {
+                slot.Clear();
             }
             return;
         }
@@ -246,12 +226,8 @@ void ParallelEvacuator::UpdateNewObjectSlot(ObjectSlotBase<refType> slot)
         UNREACHABLE();
     }
     if (objectRegion->InNewToNewSet()) {
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-        } else {
-            if (value.IsWeakForHeapObject() && !objectRegion->Test(value.GetRawHeapObject())) {
-                slot.Clear();
-            }
+        if (value.IsWeakForHeapObject() && !objectRegion->Test(value.GetTaggedWeakRef())) {
+            slot.Clear();
         }
         return;
     }
@@ -286,12 +262,8 @@ void ParallelEvacuator::UpdateNonMovableObjectSlot(Region *objectRegion, ObjectS
     if (valueRegion->InYoungSpace()) {
         objectRegion->InsertOldToNewRSet<refType>(slot.SlotAddress());
         if (valueRegion->InNewToNewSet()) {
-            if constexpr (ReferenceIsCompressed<refType>) {
-                ASSERT(!value.IsWeakForHeapObject());
-            } else {
-                if (value.IsWeakForHeapObject() && !objectRegion->Test(value.GetRawHeapObject())) {
-                    slot.Clear();
-                }
+            if (value.IsWeakForHeapObject() && !objectRegion->Test(value.GetTaggedWeakRef())) {
+                slot.Clear();
             }
             return;
         }
@@ -305,14 +277,10 @@ void ParallelEvacuator::UpdateNonMovableObjectSlot(Region *objectRegion, ObjectS
     if (valueRegion->InSharedSweepableSpace()) {
         objectRegion->InsertLocalToShareRSet<refType>(slot.SlotAddress());
     }
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-    } else {
-        if (value.IsWeakForHeapObject()) {
-            if (!valueRegion->InSharedHeap() &&
-                (valueRegion->GetMarkGCBitset() == nullptr || !valueRegion->Test(value.GetRawHeapObject()))) {
-                slot.Clear();
-            }
+    if (value.IsWeakForHeapObject()) {
+        if (!valueRegion->InSharedHeap() &&
+            (valueRegion->GetMarkGCBitset() == nullptr || !valueRegion->Test(value.GetTaggedWeakRef()))) {
+            slot.Clear();
         }
     }
 }
@@ -333,28 +301,18 @@ void ParallelEvacuator::UpdateCrossRegionObjectSlot(ObjectSlotBase<refType> slot
 template <ReferenceType refType>
 void ParallelEvacuator::UpdateObjectSlotValue(JSTaggedValue value, ObjectSlotBase<refType> slot)
 {
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (value.IsWeakForHeapObject()) {
+        MarkWord markWord(value.GetWeakReferent(), RELAXED_LOAD);
+        if (markWord.IsForwardingAddress()) {
+            slot.UpdateWeak(ToUintPtr(markWord.ToForwardingAddress()));
+        } else {
+            slot.Clear();
+        }
+    } else {
         MarkWord markWord(value.GetTaggedObject(), RELAXED_LOAD);
         if (markWord.IsForwardingAddress()) {
             auto dst = reinterpret_cast<JSTaggedType>(markWord.ToForwardingAddress());
             slot.Update(dst);
-        }
-    } else {
-        if (value.IsWeakForHeapObject()) {
-            MarkWord markWord(value.GetWeakReferent(), RELAXED_LOAD);
-            if (markWord.IsForwardingAddress()) {
-                auto dst = static_cast<JSTaggedType>(ToUintPtr(markWord.ToForwardingAddress()));
-                slot.Update(JSTaggedValue(dst).CreateAndGetWeakRef().GetRawData());
-            } else {
-                slot.Clear();
-            }
-        } else {
-            MarkWord markWord(value.GetTaggedObject(), RELAXED_LOAD);
-            if (markWord.IsForwardingAddress()) {
-                auto dst = reinterpret_cast<JSTaggedType>(markWord.ToForwardingAddress());
-                slot.Update(dst);
-            }
         }
     }
 }
@@ -415,26 +373,18 @@ void ParallelEvacuator::SetObjectRSet(ObjectSlotBase<refType> slot, Region *regi
     if (valueRegion->InYoungSpace()) {
         region->InsertOldToNewRSet<refType>(slot.SlotAddress());
     } else if (valueRegion->InNewToOldSet()) {
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-        } else {
-            if (value.IsWeakForHeapObject() && !valueRegion->Test(value.GetRawHeapObject())) {
-                slot.Clear();
-            }
+        if (value.IsWeakForHeapObject() && !valueRegion->Test(value.GetTaggedWeakRef())) {
+            slot.Clear();
         }
     } else if (valueRegion->InSharedSweepableSpace()) {
         region->InsertLocalToShareRSet<refType>(slot.SlotAddress());
     } else if (valueRegion->InCollectSet()) {
         region->InsertCrossRegionRSet<refType>(slot.SlotAddress());
     } else {
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-        } else {
-            if (value.IsWeakForHeapObject()) {
-                if (heap_->IsConcurrentFullMark() && !valueRegion->InSharedHeap() &&
-                        (valueRegion->GetMarkGCBitset() == nullptr || !valueRegion->Test(value.GetRawHeapObject()))) {
-                    slot.Clear();
-                }
+        if (value.IsWeakForHeapObject()) {
+            if (heap_->IsConcurrentFullMark() && !valueRegion->InSharedHeap() &&
+                    (valueRegion->GetMarkGCBitset() == nullptr || !valueRegion->Test(value.GetTaggedWeakRef()))) {
+                slot.Clear();
             }
         }
     }

@@ -67,7 +67,8 @@ namespace panda::ecmascript {
     V(CallContainersArgs3)                   \
     V(CallReturnWithArgv)                    \
     V(LoadBarrierCopyBack)                   \
-    V(ASMFastWriteBarrier)
+    V(ASMFastWriteBarrier)                   \
+    V(ASMFastWriteBarrierForCompressed)
 
 #define BASELINE_TRAMPOLINE_LIST(V)                   \
     V(CallArg0AndCheckToBaseline)                     \
@@ -180,11 +181,15 @@ namespace panda::ecmascript {
     V(GetActualArgvNoGC)                       \
     ARKSTEED_DEOPT_NOGC_STUB_LIST(V)           \
     V(InsertOldToNewRSet)                      \
+    V(InsertCompressedOldToNewRSet)            \
     V(InsertLocalToShareRSet)                  \
+    V(InsertCompressedLocalToShareRSet)        \
     V(SetBitAtomic)                            \
     V(FenceAcquire)                            \
     V(MarkingBarrier)                          \
+    V(MarkingBarrierForCompressed)             \
     V(SharedGCMarkingBarrier)                  \
+    V(SharedGCMarkingBarrierForCompressed)     \
     V(TryFillSweptRegion)                      \
     V(CMCGCMarkingBarrier)                     \
     V(DoubleToInt)                             \

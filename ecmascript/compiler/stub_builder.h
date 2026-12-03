@@ -250,7 +250,8 @@ public:
     // memory
     GateRef Load(VariableType type, GateRef glue, GateRef base, GateRef offset,
                  MemoryAttribute mAttr = MemoryAttribute::Default());
-    GateRef LoadFromCompressedTaggedValue(VariableType type, GateRef glue, GateRef base, GateRef offset);
+    TemporaryGate LoadFromCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset);
+    GateRef LoadCanonicalFromCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset);
     GateRef LoadZeroOffset(VariableType type, GateRef glue, GateRef base,
                  MemoryAttribute mAttr = MemoryAttribute::Default());
     GateRef LoadPrimitive(VariableType type, GateRef base, GateRef offset);
@@ -261,6 +262,10 @@ public:
                GateRef offset,
                GateRef value,
                MemoryAttribute mAttr = MemoryAttribute::Default());
+    void StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                           GateRef value, MemoryAttribute mAttr = MemoryAttribute::Default());
+    void StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                           const TemporaryGate &value, MemoryAttribute mAttr = MemoryAttribute::Default());
     // arithmetic
     GateRef TaggedCastToIntPtr(GateRef x);
     GateRef Int16Add(GateRef x, GateRef y);
@@ -364,7 +369,6 @@ public:
     GateRef TaggedIsSymbol(GateRef glue, GateRef obj);
     GateRef TaggedIsArrayIterator(GateRef glue, GateRef obj);
     GateRef TaggedIsArrayBuffer(GateRef glue, GateRef obj);
-    GateRef TaggedIsProtoChangeMarker(GateRef glue, GateRef obj);
     GateRef GetNextPositionForHash(GateRef last, GateRef count, GateRef size);
     GateRef DoubleIsNAN(GateRef x);
     GateRef DoubleIsINF(GateRef x);
@@ -478,6 +482,7 @@ public:
                           MemoryAttribute mAttr = MemoryAttribute::NeedBarrier());
     void StoreBuiltinHClass(GateRef glue, GateRef object, GateRef hClass);
     void StorePrototype(GateRef glue, GateRef hclass, GateRef prototype);
+    void StorePrototype(GateRef glue, GateRef hclass, const TemporaryGate &prototype);
     void CopyAllHClass(GateRef glue, GateRef dstHClass, GateRef scrHClass);
     void FuncOrHClassCompare(GateRef glue, GateRef funcOrHClass,
                              Label *match, Label *slowPath, size_t index);
@@ -495,7 +500,6 @@ public:
     GateRef GetObjectType(GateRef hClass);
     GateRef IsDictionaryMode(GateRef glue, GateRef object);
     GateRef IsDictionaryModeByHClass(GateRef hClass);
-    GateRef LoadPrototype(GateRef glue, GateRef hclass);
     GateRef IsDictionaryElement(GateRef hClass);
     GateRef IsJSArrayPrototypeModified(GateRef hClass);
     GateRef IsStableElements(GateRef hClass);
@@ -506,6 +510,8 @@ public:
     GateRef IsClassPrototype(GateRef glue, GateRef object);
     GateRef IsExtensible(GateRef glue, GateRef object);
     GateRef TaggedObjectIsEcmaObject(GateRef glue, GateRef obj);
+    GateRef TaggedObjectIsEnumCache(GateRef glue, GateRef obj);
+    GateRef TaggedObjectIsProtoChangeMarker(GateRef glue, GateRef obj);
     GateRef IsEcmaObject(GateRef glue, GateRef obj);
     GateRef IsDataView(GateRef glue, GateRef obj);
     GateRef IsSymbol(GateRef glue, GateRef obj);
@@ -643,10 +649,11 @@ public:
     GateRef UpdateProfileTypeInfo(GateRef glue, GateRef jsFunc);
     // SetDictionaryOrder func in property_attribute.h
     GateRef SetDictionaryOrderFieldInPropAttr(GateRef attr, GateRef value);
-    GateRef GetPrototypeFromHClass(GateRef glue, GateRef hClass);
-    GateRef GetEnumCacheFromHClass(GateRef glue, GateRef hClass);
-    GateRef GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass);
-    GateRef GetLayoutFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetPrototypeFromHClass(GateRef glue, GateRef hClass);
+    GateRef GetCanonicalPrototypeFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetEnumCacheFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetLayoutFromHClass(GateRef glue, GateRef hClass);
     GateRef GetBitFieldFromHClass(GateRef hClass);
     GateRef GetArrayElementsGuardians(GateRef env);
     GateRef GetTypedArraySpeciesProtectDetector(GateRef env);
@@ -667,16 +674,21 @@ public:
     void SetBitFieldToHClass(GateRef glue, GateRef hClass, GateRef bitfield);
     void SetIsAllTaggedProp(GateRef glue, GateRef hclass, GateRef hasRep);
     void SetPrototypeToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef proto);
-    GateRef GetProtoChangeDetails(GateRef glue, GateRef hClass);
+    void SetPrototypeToHClass(VariableType type, GateRef glue, GateRef hClass, const TemporaryGate &proto);
+    TemporaryGate GetProtoChangeDetails(GateRef glue, GateRef hClass);
     void SetProtoChangeDetailsToHClass(VariableType type, GateRef glue, GateRef hClass,
                                        GateRef protoChange);
+    void SetProtoChangeDetailsToHClass(VariableType type, GateRef glue, GateRef hClass,
+                                       const TemporaryGate &protoChange);
     void SetLayoutToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef attr,
+                           MemoryAttribute mAttr = MemoryAttribute::Default());
+    void SetLayoutToHClass(VariableType type, GateRef glue, GateRef hClass, const TemporaryGate &attr,
                            MemoryAttribute mAttr = MemoryAttribute::Default());
     void SetHClassTypeIDToHClass(GateRef glue, GateRef hClass, GateRef id);
     void SetEnumCacheToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef key);
     void SetDependentInfosToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef value);
     void SetTransitionsToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef transition);
-    GateRef GetTransitionsFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetTransitionsFromHClass(GateRef glue, GateRef hClass);
     void SetParentToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef parent);
     void SetIsPrototypeToHClass(GateRef glue, GateRef hClass, GateRef value);
     GateRef SetIsStableToBitField(GateRef bitfield, GateRef isStable);
@@ -922,7 +934,7 @@ public:
     void CMCArrayCopyWriteBarrier(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count);
     void CMCArrayCopyWriteBarrierSameArray(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count);
     void SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value,
-                             MemoryAttribute::ShareFlag share = MemoryAttribute::UNKNOWN);
+                             MemoryAttribute::ShareFlag share, bool isCompressed);
     GateRef GetValueWithBarrier(GateRef glue, GateRef addr);
     GateRef GetValueFromCompressedWithBarrier(GateRef glue, GateRef addr);
     GateRef FastReadBarrier(GateRef glue, GateRef addr, GateRef value);
@@ -992,7 +1004,8 @@ public:
     void SetPropertiesToSendableEnv(GateRef glue, GateRef object, GateRef index, GateRef value);
     GateRef GetHomeObjectFromJSFunction(GateRef glue, GateRef object);
     GateRef GetCallFieldFromMethod(GateRef method);
-    GateRef GetSendableEnvFromModule(GateRef glue, GateRef module);
+    TemporaryGate GetSendableEnvFromModule(GateRef glue, GateRef module);
+    GateRef GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module);
     GateRef GetProtoOrHClass(GateRef glue, GateRef function);
     GateRef GetViewedArrayBufferOrByteArray(GateRef glue, GateRef typedArray);
     GateRef IsSendableFunctionModule(GateRef glue, GateRef module);
@@ -1021,6 +1034,8 @@ public:
     void UpdateProfileTypeInfoCellType(GateRef glue, GateRef profileTypeInfoCell);
     void SetJSObjectTaggedField(GateRef glue, GateRef object, size_t offset, GateRef value);
     void SetSendableEnvToModule(GateRef glue, GateRef module, GateRef value,
+                                MemoryAttribute mAttr = MemoryAttribute::Default());
+    void SetSendableEnvToModule(GateRef glue, GateRef module, const TemporaryGate &value,
                                 MemoryAttribute mAttr = MemoryAttribute::Default());
     void SetCompiledCodeFlagToFunction(GateRef glue, GateRef function, GateRef value);
     void SetCompiledFastCallFlagToFunction(GateRef glue, GateRef function, GateRef value);
@@ -1126,7 +1141,6 @@ public:
     GateRef GetFunctionPrototype(GateRef glue, size_t index);
     GateRef ToPrototypeOrObj(GateRef glue, GateRef obj);
     GateRef ToPropertyKey(GateRef glue, GateRef tagged);
-    GateRef TaggedIsEnumCache(GateRef glue, GateRef obj);
     GateRef TaggedIsPropertyKey(GateRef glue, GateRef obj);
     GateRef HasProperty(GateRef glue, GateRef obj, GateRef key, GateRef hir = Circuit::NullGate());
     GateRef IsIn(GateRef glue, GateRef prop, GateRef obj);
@@ -1294,14 +1308,14 @@ public:
     // start: Fast path of Loading Module variable.
     GateRef Loadlocalmodulevar(GateRef glue, GateRef index, GateRef module);
     inline void ResolvedModuleMustBeSourceTextModule(GateRef glue, GateRef resolvedModule);
-    inline void ModuleEnvMustBeDefined(GateRef curEnv);
+    inline void ModuleEnvMustBeDefined(TemporaryGate curEnv);
     inline void CheckIsResolvedIndexBinding(GateRef glue, GateRef resolution);
     inline void RecordNameMustBeString(GateRef glue, GateRef recordName);
-    inline GateRef GetNameDictionary(GateRef glue, GateRef module);
-    inline GateRef GetCurrentModuleEnv(GateRef glue, GateRef curModule);
+    inline TemporaryGate GetNameDictionary(GateRef glue, GateRef module);
+    inline TemporaryGate GetCurrentModuleEnv(GateRef glue, GateRef curModule);
     inline GateRef GetBitFieldFromSourceTextModule(GateRef curModule);
-    inline GateRef GetRequestedModules(GateRef glue, GateRef module);
-    inline GateRef GetNamespaceFromSourceTextModule(GateRef glue, GateRef module);
+    inline TemporaryGate GetRequestedModules(GateRef glue, GateRef module);
+    inline TemporaryGate GetNamespaceFromSourceTextModule(GateRef glue, GateRef module);
     inline GateRef GetResolveModuleFromResolvedIndexBinding(GateRef glue, GateRef resolvedBinding);
     inline GateRef GetResolveModuleFromResolvedBinding(GateRef glue, GateRef resolvedBinding);
     inline GateRef GetIdxOfResolvedIndexBinding(GateRef resolvedBinding);
@@ -1495,10 +1509,11 @@ private:
                             const BinaryOperation& floatOp,
                             ProfileOperation callback);
     void SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value, GateRef objectRegion,
-                                      GateRef valueRegion);
+                              GateRef valueRegion, bool isCompressed);
 
     void SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value, GateRef objectRegion,
-                                     GateRef valueRegion);
+                                 GateRef valueRegion, bool isCompressed);
+
     void InitializeArguments();
     void CheckDetectorName(GateRef glue, GateRef key, Label *fallthrough, Label *slow);
     GateRef CalIteratorKey(GateRef glue);

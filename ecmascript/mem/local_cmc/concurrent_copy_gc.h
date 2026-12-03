@@ -63,6 +63,8 @@ private:
     void Finish();
 
     void UpdateRecordWeakReference(uint32_t threadIndex);
+    template <ReferenceType refType>
+    void DrainRecordWeakReferenceQueue(uint32_t threadIndex);
     void UpdateRecordWeakLinkedHashMap(uint32_t threadIndex);
     void PreGC();
     void PostGC();

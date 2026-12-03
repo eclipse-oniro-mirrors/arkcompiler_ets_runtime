@@ -195,101 +195,111 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
     }
 
 #define DEFINE_BY_NAME(newIc)                                                                                        \
-    GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));                                                               \
-    GateRef stringId = ReadInst16_1(pc);                                                                             \
-    GateRef propKey = GetStringFromConstPool(glue, constpool, ZExtInt16ToInt32(stringId));                           \
-    GateRef receiver = GetVregValue(glue, sp, ZExtInt8ToPtr(ReadInst8_3(pc)));                                       \
-    [[maybe_unused]] GateRef globalEnv = Gate::InvalidGateRef;                                                       \
-    if constexpr (ENABLE_V70_OPTIMIZATION) {                                                                         \
-        SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                                   \
-    } else {                                                                                                         \
-        GateRef currentEnv = GetEnvFromFrame(glue, GetFrame(sp));                                                    \
-        globalEnv = GetCurrentGlobalEnv(glue, currentEnv);                                                           \
-    }                                                                                                                \
-    DEFVARIABLE(holder, VariableType::JS_ANY(), receiver);                                                           \
-    Label icPath(env);                                                                                               \
-    Label whichPath(env);                                                                                            \
-    Label slowPath(env);                                                                                             \
-    Label exit(env);                                                                                                 \
-    Label isEcmaObj(env);                                                                                            \
-    /*hclass hit -> ic path*/                                                                                        \
-    Label tryGetHclass(env);                                                                                         \
-    Label firstValueHeapObject(env);                                                                                 \
-    Label hclassNotHit(env);                                                                                         \
-    BRANCH(IsEcmaObject(glue, receiver), &isEcmaObj, &slowPath);                                                     \
-    Bind(&isEcmaObj);                                                                                                \
-    BRANCH(TaggedIsUndefined(profileTypeInfo), &hclassNotHit, &tryGetHclass);                                        \
-    Bind(&tryGetHclass);                                                                                             \
     {                                                                                                                \
-        GateRef firstValue = GetICSlot(glue, profileTypeInfo, slotId);                                               \
-        BRANCH(TaggedIsHeapObject(firstValue), &firstValueHeapObject, &hclassNotHit);                                \
-        Bind(&firstValueHeapObject);                                                                                 \
-        GateRef hclass = LoadHClass(glue, *holder);                                                                  \
-        BRANCH(Equal(LoadObjectFromWeakRef(firstValue), hclass), &whichPath, &hclassNotHit);                         \
-    }                                                                                                                \
-    Bind(&hclassNotHit);                                                                                             \
-    /* found entry -> slow path*/                                                                                    \
-    Label loopHead(env);                                                                                             \
-    Label loopEnd(env);                                                                                              \
-    Label loopExit(env);                                                                                             \
-    Jump(&loopHead);                                                                                                 \
-    LoopBegin(&loopHead);                                                                                            \
-    {                                                                                                                \
-        GateRef hclass = LoadHClass(glue, *holder);                                                                  \
-        GateRef jsType = GetObjectType(hclass);                                                                      \
-        Label findProperty(env);                                                                                     \
-        BRANCH(IsSpecialIndexedObj(jsType), &slowPath, &findProperty);                                               \
-        Bind(&findProperty);                                                                                         \
-        Label isDicMode(env);                                                                                        \
-        Label notDicMode(env);                                                                                       \
-        BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);                                           \
-        Bind(&isDicMode);                                                                                            \
-        {                                                                                                            \
-            GateRef array = GetPropertiesArray(glue, *holder);                                                       \
-            GateRef entry = FindEntryFromHashTable<NameDictionary>(glue, array, propKey);                            \
-            BRANCH(Int32NotEqual(entry, Int32(-1)), &slowPath, &loopExit);                                           \
-        }                                                                                                            \
-        Bind(&notDicMode);                                                                                           \
-        {                                                                                                            \
-            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);                                                  \
-            GateRef propsNum = GetNumberOfPropsFromHClass(hclass);                                                   \
-            GateRef entry = FindElementWithCache(glue, layOutInfo, hclass, propKey, propsNum);                       \
-            BRANCH(Int32NotEqual(entry, Int32(-1)), &slowPath, &loopExit);                                           \
-        }                                                                                                            \
-        Bind(&loopExit);                                                                                             \
-        {                                                                                                            \
-            holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));                                        \
-            BRANCH(TaggedIsHeapObject(*holder), &loopEnd, &whichPath);                                               \
-        }                                                                                                            \
-        Bind(&loopEnd);                                                                                              \
-        LoopEndWithCheckSafePoint(&loopHead, env, glue);                                                             \
-    }                                                                                                                \
-    Bind(&whichPath);                                                                                                \
-    {                                                                                                                \
-        BRANCH(newIc, &icPath, &slowPath);                                                                           \
-    }                                                                                                                \
-    Bind(&icPath);                                                                                                   \
-    {                                                                                                                \
-        /* IC do the same thing as stobjbyname */                                                                    \
-        AccessObjectStubBuilder builder(this);                                                                       \
+        GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));                                                           \
+        GateRef stringId = ReadInst16_1(pc);                                                                         \
+        GateRef propKey = GetStringFromConstPool(glue, constpool, ZExtInt16ToInt32(stringId));                       \
+        GateRef receiver = GetVregValue(glue, sp, ZExtInt8ToPtr(ReadInst8_3(pc)));                                   \
+        [[maybe_unused]] GateRef globalEnv = Gate::InvalidGateRef;                                                   \
         if constexpr (ENABLE_V70_OPTIMIZATION) {                                                                     \
-            builder.SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                       \
+            SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                               \
         } else {                                                                                                     \
-            builder.SetCurrentGlobalEnv(globalEnv);                                                                  \
+            GateRef currentEnv = GetEnvFromFrame(glue, GetFrame(sp));                                                \
+            globalEnv = GetCurrentGlobalEnv(glue, currentEnv);                                                       \
         }                                                                                                            \
-        StringIdInfo info(constpool, pc, StringIdInfo::Offset::BYTE_1, StringIdInfo::Length::BITS_16);               \
-        result = builder.StOwnICByName(glue, receiver, 0, info, acc, profileTypeInfo, slotId, callback);             \
-        Jump(&exit);                                                                                                 \
-    }                                                                                                                \
-    Bind(&slowPath);                                                                                                 \
-    {                                                                                                                \
-        if constexpr (!ENABLE_V70_OPTIMIZATION) {                                                                    \
-            SetCurrentGlobalEnv(globalEnv);                                                                          \
+        DEFVARIABLE(holder, VariableType::JS_ANY(), receiver);                                                       \
+        Label icPath(env);                                                                                           \
+        Label whichPath(env);                                                                                        \
+        Label slowPath(env);                                                                                         \
+        Label exit(env);                                                                                             \
+        Label isEcmaObj(env);                                                                                        \
+        /*hclass hit -> ic path*/                                                                                    \
+        Label tryGetHclass(env);                                                                                     \
+        Label firstValueHeapObject(env);                                                                             \
+        Label hclassNotHit(env);                                                                                     \
+        BRANCH(IsEcmaObject(glue, receiver), &isEcmaObj, &slowPath);                                                 \
+        Bind(&isEcmaObj);                                                                                            \
+        BRANCH(TaggedIsUndefined(profileTypeInfo), &hclassNotHit, &tryGetHclass);                                    \
+        Bind(&tryGetHclass);                                                                                         \
+        {                                                                                                            \
+            GateRef firstValue = GetICSlot(glue, profileTypeInfo, slotId);                                           \
+            BRANCH(TaggedIsHeapObject(firstValue), &firstValueHeapObject, &hclassNotHit);                            \
+            Bind(&firstValueHeapObject);                                                                             \
+            GateRef hclass = LoadHClass(glue, *holder);                                                              \
+            BRANCH(Equal(LoadObjectFromWeakRef(firstValue), hclass), &whichPath, &hclassNotHit);                     \
         }                                                                                                            \
-        result = DefineField(glue, receiver, propKey, acc);                                                          \
-        Jump(&exit);                                                                                                 \
-    }                                                                                                                \
-    Bind(&exit)
+        Bind(&hclassNotHit);                                                                                         \
+        /* found entry -> slow path*/                                                                                \
+        Label loopHead(env);                                                                                         \
+        Label loopEnd(env);                                                                                          \
+        Label loopExit(env);                                                                                         \
+        Jump(&loopHead);                                                                                             \
+        LoopBegin(&loopHead);                                                                                        \
+        {                                                                                                            \
+            GateRef hclass = LoadHClass(glue, *holder);                                                              \
+            GateRef jsType = GetObjectType(hclass);                                                                  \
+            Label findProperty(env);                                                                                 \
+            BRANCH(IsSpecialIndexedObj(jsType), &slowPath, &findProperty);                                           \
+            Bind(&findProperty);                                                                                     \
+            Label isDicMode(env);                                                                                    \
+            Label notDicMode(env);                                                                                   \
+            BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);                                       \
+            Bind(&isDicMode);                                                                                        \
+            {                                                                                                        \
+                GateRef array = GetPropertiesArray(glue, *holder);                                                   \
+                GateRef entry = FindEntryFromHashTable<NameDictionary>(glue, array, propKey);                        \
+                BRANCH(Int32NotEqual(entry, Int32(-1)), &slowPath, &loopExit);                                       \
+            }                                                                                                        \
+            Bind(&notDicMode);                                                                                       \
+            {                                                                                                        \
+                GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();                        \
+                GateRef propsNum = GetNumberOfPropsFromHClass(hclass);                                               \
+                GateRef entry = FindElementWithCache(glue, layOutInfo, hclass, propKey, propsNum);                   \
+                BRANCH(Int32NotEqual(entry, Int32(-1)), &slowPath, &loopExit);                                       \
+            }                                                                                                        \
+            Bind(&loopExit);                                                                                         \
+            {                                                                                                        \
+                /* holder is the prototype-chain walk cursor: it is only assigned a prototype                        \
+                   proven to be a heap object, so after the walk holder is the last prototype                        \
+                   the walk accepted (the receiver itself if the chain held none), never the                         \
+                   terminator (a non-heap-object special value such as null). */                                     \
+                Label prototypeIsHeapObj(env);                                                                       \
+                TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));                   \
+                BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &whichPath);                                   \
+                Bind(&prototypeIsHeapObj);                                                                           \
+                holder = prototype.ConvertAsHeapObject();                                                            \
+                Jump(&loopEnd);                                                                                      \
+            }                                                                                                        \
+            Bind(&loopEnd);                                                                                          \
+            LoopEndWithCheckSafePoint(&loopHead, env, glue);                                                         \
+        }                                                                                                            \
+        Bind(&whichPath);                                                                                            \
+        {                                                                                                            \
+            BRANCH(newIc, &icPath, &slowPath);                                                                       \
+        }                                                                                                            \
+        Bind(&icPath);                                                                                               \
+        {                                                                                                            \
+            /* IC do the same thing as stobjbyname */                                                                \
+            AccessObjectStubBuilder builder(this);                                                                   \
+            if constexpr (ENABLE_V70_OPTIMIZATION) {                                                                 \
+                builder.SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                   \
+            } else {                                                                                                 \
+                builder.SetCurrentGlobalEnv(globalEnv);                                                              \
+            }                                                                                                        \
+            StringIdInfo info(constpool, pc, StringIdInfo::Offset::BYTE_1, StringIdInfo::Length::BITS_16);           \
+            result = builder.StOwnICByName(glue, receiver, 0, info, acc, profileTypeInfo, slotId, callback);         \
+            Jump(&exit);                                                                                             \
+        }                                                                                                            \
+        Bind(&slowPath);                                                                                             \
+        {                                                                                                            \
+            if constexpr (!ENABLE_V70_OPTIMIZATION) {                                                                \
+                SetCurrentGlobalEnv(globalEnv);                                                                      \
+            }                                                                                                        \
+            result = DefineField(glue, receiver, propKey, acc);                                                      \
+            Jump(&exit);                                                                                             \
+        }                                                                                                            \
+        Bind(&exit);                                                                                                 \
+    }
 
 template <bool needPrint>
 void InterpreterStubBuilder::DebugPrintInstruction()
@@ -6351,7 +6361,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeNewSendableEnvImm8)
     newBuilder.SetParameters(glue, 0);
     // @ref panda::ecmascript::RuntimeStubs::RuntimeNewSendableEnv(numVars);
     newBuilder.NewSendableEnvStub(&res, &callRuntime, &afterNew, numVars,
-                                  GetSendableEnvFromModule(glue, module));
+                                  GetCanonicalSendableEnvFromModule(glue, module));
 
     Bind(&callRuntime);
     {
@@ -6386,7 +6396,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeNewSendableEnvImm16)
     newBuilder.SetParameters(glue, 0);
     // @ref panda::ecmascript::RuntimeStubs::RuntimeNewSendableEnv(numVars);
     newBuilder.NewSendableEnvStub(&res, &callRuntime, &afterNew, numVars,
-                                  GetSendableEnvFromModule(glue, module));
+                                  GetCanonicalSendableEnvFromModule(glue, module));
 
     Bind(&callRuntime);
     {
@@ -6413,7 +6423,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeStSendableVarImm4Imm4)
     GateRef value = acc;
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);
@@ -6440,7 +6450,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeStSendableVarImm8Imm8)
     GateRef value = acc;
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);
@@ -6467,7 +6477,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeStSendableVarImm16Imm16)
     GateRef value = acc;
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);
@@ -6494,7 +6504,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeLdSendableVarImm4Imm4)
     GateRef slot = ZExtInt8ToInt32(ReadInst4_3(pc));
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);
@@ -6524,7 +6534,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeLdSendableVarImm8Imm8)
 
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);
@@ -6554,7 +6564,7 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeLdSendableVarImm16Imm16)
 
     GateRef currentFunc = GetFunctionFromFrame(glue, GetFrame(sp));
     GateRef module = GetModuleFromFunction(glue, currentFunc);
-    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetSendableEnvFromModule(glue, module));
+    DEFVARIABLE(currentEnv, VariableType::JS_ANY(), GetCanonicalSendableEnvFromModule(glue, module));
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
 
     Label loopHead(env);

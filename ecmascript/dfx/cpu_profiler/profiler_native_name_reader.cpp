@@ -48,8 +48,9 @@ namespace {
 // unit instead of silently degrading every captured native name to empty.
 // Long term the right home for this knowledge is a VM-owned no-barrier
 // own-property probe API; until one exists this file is its caretaker.
-static_assert(JSHClass::LAYOUT_OFFSET == JSHClass::PROTOTYPE_OFFSET + JSTaggedValue::TaggedTypeSize(),
-    "Layout must stay a tagged slot right after Proto: the reader loads it as JSTaggedType");
+static_assert(JSHClass::LAYOUT_OFFSET ==
+    JSHClass::PROTOTYPE_OFFSET + CompressedJSTaggedValue::CompressedTaggedTypeSize(),
+    "Layout must stay a tagged slot right after Proto: the reader loads it as CompressedJSTaggedType");
 static_assert(JSHClass::PROTOTYPE_OFFSET == JSHClass::BIT_FIELD1_OFFSET + sizeof(uint32_t),
     "BitField1 must stay a uint32 slot: GetBitField1 decodes InlinedPropsStart/ObjectSizeInWords");
 static_assert(JSTaggedValue::TaggedTypeSize() == sizeof(JSTaggedType),
@@ -162,8 +163,9 @@ JSTaggedValue LoadValueInObject(TaggedObject *obj, JSHClass *hclass, uint32_t of
 
 JSTaggedValue FindOwnNameInLayout(TaggedObject *obj, JSHClass *hclass)
 {
-    JSTaggedType layoutRaw = Barriers::GetPrimitive<JSTaggedType>(hclass, JSHClass::LAYOUT_OFFSET);
-    JSTaggedValue layoutVal(layoutRaw);
+    CompressedJSTaggedType layoutRaw =
+        Barriers::GetPrimitive<CompressedJSTaggedType>(hclass, JSHClass::LAYOUT_OFFSET);
+    TemporaryJSTaggedValue layoutVal = CompressedJSTaggedValue(layoutRaw).Decompress(ToUintPtr(hclass));
     if (!layoutVal.IsHeapObject()) {
         return JSTaggedValue::Undefined();
     }

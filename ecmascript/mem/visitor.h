@@ -265,6 +265,67 @@ public:
     }
 };
 
+// for object with compressed part only, shape like this
+/**
+ *  ---------------------
+ * |       hclass        |
+ *  --------------------- 
+ * |  before : primitive |   ---   startSize
+ * |  before : primitive |
+ *  ---------------------
+ * |  c_val2  |  c_val1  |   ---   compressedStartOffset
+ * |  c_val4  |  c_val3  |
+ * |  c_val6  |  c_val5  |
+ * |  PADDING |  c_val7  |   ---   compressedEndSize(may be different with normarlStartSize due to alignment)
+ *  --------------------- 
+ * |    tagged_value1    |   ---   normalStartOffset
+ * |    tagged value2    |
+ * |       ......        |
+ *  --------------------- 
+ * |  after : primitive  |   ---   normalEndOffset
+ * |  after : primitive  |
+ * |       ......        |
+ *  --------------------- 
+ */
+template <VisitType visitType,
+          size_t compressedStartOffset, size_t compressedEndOffset,
+          size_t normalStartOffset, size_t normalEndOffset,
+          size_t size, size_t startSize = sizeof(JSTaggedType)>
+class ObjectWithCompressedBodyIterator {
+public:
+    template <class DerivedVisitor>
+    static inline void IterateRefBody(TaggedObject *root, BaseObjectVisitor<DerivedVisitor> &visitor)
+    {
+        if constexpr (visitType == VisitType::ALL_VISIT) {
+            visitor.VisitHClass(root, root->GetClass());
+            if constexpr (compressedStartOffset > startSize) {
+                visitor(root, ObjectSlot(ToUintPtr(root) + startSize),
+                        ObjectSlot(ToUintPtr(root) + compressedStartOffset), VisitObjectArea::RAW_DATA);
+            }
+        }
+        if constexpr (compressedStartOffset < compressedEndOffset) {
+            visitor(root, CompressedObjectSlot(ToUintPtr(root) + compressedStartOffset),
+                    CompressedObjectSlot(ToUintPtr(root) + compressedEndOffset), VisitObjectArea::NORMAL);
+        }
+        if constexpr (visitType == VisitType::ALL_VISIT) {
+            if constexpr (compressedEndOffset < normalStartOffset) {
+                visitor(root, ObjectSlot(ToUintPtr(root) + compressedEndOffset),
+                        ObjectSlot(ToUintPtr(root) + normalStartOffset), VisitObjectArea::RAW_DATA);
+            }
+        }
+        if constexpr (normalStartOffset < normalEndOffset) {
+            visitor(root, ObjectSlot(ToUintPtr(root) + normalStartOffset),
+                    ObjectSlot(ToUintPtr(root) + normalEndOffset), VisitObjectArea::NORMAL);
+        }
+        if constexpr (visitType == VisitType::ALL_VISIT) {
+            if constexpr (size > normalEndOffset) {
+                visitor(root, ObjectSlot(ToUintPtr(root) + normalEndOffset),
+                        ObjectSlot(ToUintPtr(root) + size), VisitObjectArea::RAW_DATA);
+            }
+        }
+    }
+};
+
 template <VisitType visitType, size_t startOffset>
 class ArrayBodyIterator {
 public:

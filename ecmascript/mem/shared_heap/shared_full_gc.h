@@ -49,6 +49,8 @@ protected:
 private:
     void MarkRoots(SharedMarkType markType, RootVisitor &rootVisitor);
     void UpdateRecordWeakReference();
+    template <ReferenceType refType>
+    void DrainRecordWeakReferenceQueue(SharedGCWorkNodeHolder *holder);
 
     SharedHeap *sHeap_ {nullptr};
     SharedGCWorkManager *sWorkManager_ {nullptr};
@@ -136,7 +138,8 @@ private:
 
     inline void PushObject(TaggedObject *object);
 
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     SharedHeap *sHeap_ {nullptr};
     SharedGCWorkNodeHolder *sWorkNodeHolder_ {nullptr};

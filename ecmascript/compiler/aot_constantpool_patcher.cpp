@@ -25,7 +25,7 @@ void AotConstantpoolPatcher::SetPrototypeForTransitions(JSThread *thread, JSHCla
         backHClass.pop();
         hclass->SetProto(thread, proto);
 
-        auto transitions = current->GetTransitions(thread);
+        TemporaryJSTaggedValue transitions = current->GetTransitions(thread);
         if (transitions.IsUndefined()) {
             continue;
         }
@@ -66,9 +66,9 @@ void AotConstantpoolPatcher::SetObjectFunctionFromConstPool(JSThread *thread, JS
     auto env = thread->GetGlobalEnv();
     if (env->GetObjectFunctionTsNapiClass() == env->GetObjectFunctionNapiClass()) {
         JSHandle<JSHClass> objectFunctionNapiClass(env->GetObjectFunctionNapiClass());
-        JSHClass::SetPrototype(thread, objectFunctionIHC, objectFunctionNapiClass->GetProto(thread));
+        JSHClass::SetPrototype(thread, objectFunctionIHC, objectFunctionNapiClass->GetCanonicalProto(thread));
         JSHClass::EnableProtoChangeMarker(thread, objectFunctionIHC);
-        SetPrototypeForTransitions(thread, *objectFunctionIHC, objectFunctionNapiClass->GetProto(thread));
+        SetPrototypeForTransitions(thread, *objectFunctionIHC, objectFunctionNapiClass->GetCanonicalProto(thread));
         env->SetObjectFunctionTsNapiClass(thread, objectFunctionIHC.GetTaggedValue());
     }
 }

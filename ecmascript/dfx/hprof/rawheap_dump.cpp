@@ -829,7 +829,24 @@ static size_t GetDecompressedObjectSize(TaggedObject *object)
     ObjectXRay::VisitObjectBody<VisitType::OLD_GC_VISIT>(object, object->GetClass(), counter);
     constexpr size_t DELTA_SIZE =
         JSTaggedValue::TaggedTypeSize() - CompressedJSTaggedValue::CompressedTaggedTypeSize();
-    return object->GetSize() + counter.compressedSlots * DELTA_SIZE;
+    // The canonical image widens each compressed slot to 8 bytes and drops the alignment
+    // pad that follows an odd number of compressed slots (DEFINE_ALIGNED_LAST_COMPRESSED_
+    // OFFSET_TO_NEXT), so the pad must be subtracted from the naive per-slot widening.
+    // That pad is a pure layout constant: the gap the ALIGN step inserts between the
+    // compressed area end (LAST_COMPRESSED_OFFSET) and the next full-width field, which
+    // slot counts cannot express (CompressedSlotCounter counts compressed slots only).
+    // ConstantPool has no such pad: its compressed cache always fills whole 8-byte logical
+    // elements (CACHE_NUM_TO_SIZE_FACTOR); other objects have no compressed part at all.
+    size_t pad = 0;
+    if (object->GetClass()->IsHClass()) {
+        // BIT_FIELD2_OFFSET == ALIGN_UP(LAST_COMPRESSED_OFFSET, TaggedTypeSize())
+        pad = JSHClass::BIT_FIELD2_OFFSET - JSHClass::LAST_COMPRESSED_OFFSET;
+    } else if (JSTaggedValue(object).IsSourceTextModule()) {
+        // EXCEPTION_OFFSET == ALIGN_UP(LAST_COMPRESSED_OFFSET, TaggedTypeSize())
+        pad = SourceTextModule::EXCEPTION_OFFSET - SourceTextModule::LAST_COMPRESSED_OFFSET;
+    }
+    ASSERT(pad == 0 || pad == CompressedJSTaggedValue::CompressedTaggedTypeSize());
+    return object->GetSize() + counter.compressedSlots * DELTA_SIZE - pad;
 }
 
 template <typename RefFn, typename ZeroFn>
@@ -887,7 +904,7 @@ public:
     {
         for (CompressedObjectSlot s = start; s < end; s++) {
             compressedSlots++;
-            emit_(s.GetTaggedValue().ConvertToJSTaggedValue().GetRawData());
+            emit_(s.GetCanonicalTaggedValue().GetRawData());
         }
     }
 };
@@ -905,6 +922,15 @@ void RawHeapDumpV1::DumpObjectTable()
             EcmaString *str = EcmaString::Cast(obj);
             table.objSize = EcmaStringAccessor(str).GetLength();
         } else if (obj->GetClass()->IsConstantPool()) {
+            table.objSize = static_cast<uint32_t>(GetDecompressedObjectSize(obj));
+            memOffset += table.objSize;
+        } else if (obj->GetClass()->IsHClass()) {
+            // The memory section stores the uncompressed canonical image, whose size is
+            // the decompressed size (see DumpCanonicalHClassObject).
+            table.objSize = static_cast<uint32_t>(GetDecompressedObjectSize(obj));
+            memOffset += table.objSize;
+        } else if (JSTaggedValue(obj).IsSourceTextModule()) {
+            // Same canonical-image contract as JSHClass (see DumpCanonicalSourceTextModuleObject).
             table.objSize = static_cast<uint32_t>(GetDecompressedObjectSize(obj));
             memOffset += table.objSize;
         } else {
@@ -942,6 +968,10 @@ void RawHeapDumpV1::DumpObjectMemory()
             if (obj->GetSize() > reservedStart) {
                 WriteChunk(reinterpret_cast<char *>(base + reservedStart), obj->GetSize() - reservedStart);
             }
+        } else if (obj->GetClass()->IsHClass()) {
+            DumpCanonicalHClassObject(addr);
+        } else if (JSTaggedValue(obj).IsSourceTextModule()) {
+            DumpCanonicalSourceTextModuleObject(addr);
         } else if (g_isEnableCMCGC) {
             WriteU64(reinterpret_cast<JSTaggedType>(obj->GetClass()));
             WriteChunk(reinterpret_cast<char *>(addr + sizeof(JSTaggedType)), size - sizeof(JSTaggedType));
@@ -951,6 +981,61 @@ void RawHeapDumpV1::DumpObjectMemory()
     });
     AddSectionBlockSize();
     LOG_ECMA(INFO) << "rawheap dump, objects memory size " << memSize;
+}
+
+// JSHClass instances keep their tagged area ([PROTOTYPE_OFFSET, BIT_FIELD2_OFFSET)) in the
+// compressed form, while the V1 rawheap format and its offline translator exchange the
+// uncompressed canonical image (hclass.json merged with the TAGGED_OBJECT parent: every
+// tagged field is 8 bytes wide). Emit [class:8][BitField/BitField1 raw][each tagged slot
+// widened to 8 bytes][tail from the visited end raw] so metadata offsets apply unchanged.
+// On builds without the compressed area every value degenerates to the raw layout.
+void RawHeapDumpV1::DumpCanonicalHClassObject(JSTaggedType addr)
+{
+    TaggedObject *obj = reinterpret_cast<TaggedObject *>(addr);
+    size_t size = obj->GetSize();
+    WriteU64(reinterpret_cast<JSTaggedType>(obj->GetClass()));
+    WriteChunk(reinterpret_cast<char *>(addr + JSHClass::BIT_FIELD_OFFSET),
+               JSHClass::PROTOTYPE_OFFSET - JSHClass::BIT_FIELD_OFFSET);
+    RawEmitVisitor visitor([this](uint64_t v) { WriteU64(v); });
+    ObjectXRay::VisitObjectBody<VisitType::OLD_GC_VISIT>(obj, obj->GetClass(), visitor);
+    size_t visitedBytes = visitor.compressedSlots * CompressedJSTaggedValue::CompressedTaggedTypeSize() +
+                          visitor.normalSlots * JSTaggedValue::TaggedTypeSize();
+    // The visited region ends at the first non-visited field (the last bound registered
+    // with DECL_VISIT_OBJECT_WITH_COMPRESSED_PART): with an odd number of compressed slots
+    // it contains a 4-byte alignment pad that slot counts alone cannot account for, so the
+    // end must be derived from the layout constant, never from the slot counts.
+    size_t visitedEnd = JSHClass::BIT_FIELD2_OFFSET;
+    ASSERT(visitedEnd >= JSHClass::PROTOTYPE_OFFSET + visitedBytes);
+    if (size > visitedEnd) {
+        WriteChunk(reinterpret_cast<char *>(addr + visitedEnd), size - visitedEnd);
+    }
+}
+
+// SourceTextModule keeps its tagged area ([SOURCE_TEXT_MODULE_OFFSET, DFS_ANCESTOR_INDEX_OFFSET))
+// in the compressed form; same canonical-image contract as DumpCanonicalHClassObject: emit
+// [class:8][each tagged slot widened to 8 bytes][tail from the visited end raw] so the
+// uncompressed metadata offsets (source_text_module_record.json) apply unchanged.
+void RawHeapDumpV1::DumpCanonicalSourceTextModuleObject(JSTaggedType addr)
+{
+    TaggedObject *obj = reinterpret_cast<TaggedObject *>(addr);
+    size_t size = obj->GetSize();
+    WriteU64(reinterpret_cast<JSTaggedType>(obj->GetClass()));
+    RawEmitVisitor visitor([this](uint64_t v) { WriteU64(v); });
+    ObjectXRay::VisitObjectBody<VisitType::OLD_GC_VISIT>(obj, obj->GetClass(), visitor);
+    size_t visitedBytes = visitor.compressedSlots * CompressedJSTaggedValue::CompressedTaggedTypeSize() +
+                          visitor.normalSlots * JSTaggedValue::TaggedTypeSize();
+    // The 13 (odd) compressed slots leave a 4-byte alignment pad (DEFINE_ALIGNED_LAST_
+    // COMPRESSED_OFFSET_TO_NEXT) between the compressed area [SOURCE_TEXT_MODULE_OFFSET,
+    // LAST_COMPRESSED_OFFSET) and the full-width Exception slot: the visited region is the
+    // non-contiguous [SOURCE_TEXT_MODULE_OFFSET, LAST_COMPRESSED_OFFSET) + [EXCEPTION_OFFSET,
+    // DFS_ANCESTOR_INDEX_OFFSET) and the tail must start at the layout constant. Deriving it
+    // as SOURCE_TEXT_MODULE_OFFSET + visitedBytes lands inside the pad, 4 bytes early, and
+    // shifts every field after Exception (misread by the offline translator).
+    size_t visitedEnd = SourceTextModule::DFS_ANCESTOR_INDEX_OFFSET;
+    ASSERT(visitedEnd >= SourceTextModule::SOURCE_TEXT_MODULE_OFFSET + visitedBytes);
+    if (size > visitedEnd) {
+        WriteChunk(reinterpret_cast<char *>(addr + visitedEnd), size - visitedEnd);
+    }
 }
 
 void RawHeapDumpV1::DumpNonCMGCObject(JSTaggedType addr, size_t size,
@@ -1065,7 +1150,8 @@ void RawHeapDumpV2::DumpObjectTable()
     uint32_t memOffset = GetObjectCount() * sizeof(AddrTableItem);
     IterateMarkedObjects([this, &memOffset](JSTaggedType addr) {
         TaggedObject *obj = reinterpret_cast<TaggedObject *>(addr);
-        size_t dumpSize = obj->GetClass()->IsConstantPool()
+        size_t dumpSize = obj->GetClass()->IsConstantPool() || obj->GetClass()->IsHClass() ||
+                                  JSTaggedValue(obj).IsSourceTextModule()
                               ? GetDecompressedObjectSize(obj)
                               : obj->GetSize();
         AddrTableItem table = {
@@ -1118,6 +1204,48 @@ void RawHeapDumpV2::DumpObjectMemory()
                 } else {
                     WriteU8(rawheap_translate::ZERO_VALUE);
                 }
+            }
+            return;
+        }
+        if (object->GetClass()->IsHClass() || JSTaggedValue(object).IsSourceTextModule()) {
+            // Same canonical-slot treatment as ConstantPool: every compressed slot is
+            // decompressed and widened to one token position, so the token count matches the
+            // dumpSize (== decompressed size) the offline translator walks position by
+            // position. Non-visited head/tail words keep the generic per-slot check, which
+            // degenerates this branch to the raw walk on non-compressed builds.
+            size_t visitedBegin = object->GetClass()->IsHClass()
+                                      ? JSHClass::PROTOTYPE_OFFSET
+                                      : SourceTextModule::SOURCE_TEXT_MODULE_OFFSET;
+            auto emitGeneric = [this](uintptr_t slotAddr) {
+                JSTaggedValue value(*reinterpret_cast<JSTaggedType *>(slotAddr));
+                if (value.GetRawData() != 0 && value.IsHeapObject() && !value.IsWeak()) {
+                    WriteU32(GenerateSyntheticAddr(value.GetRawData()));
+                } else {
+                    WriteU8(rawheap_translate::ZERO_VALUE);
+                }
+            };
+            for (uintptr_t p = addr + sizeof(JSTaggedType); p < addr + visitedBegin;
+                p += JSTaggedValue::TaggedTypeSize()) {
+                emitGeneric(p);
+            }
+            SlotEmitVisitor visitor(
+                [this](JSTaggedType v) { WriteU32(GenerateSyntheticAddr(v)); },
+                [this]() { WriteU8(rawheap_translate::ZERO_VALUE); });
+            ObjectXRay::VisitObjectBody<VisitType::OLD_GC_VISIT>(object, object->GetClass(), visitor);
+            size_t visitedBytes = visitor.compressedSlots * CompressedJSTaggedValue::CompressedTaggedTypeSize() +
+                                  visitor.normalSlots * JSTaggedValue::TaggedTypeSize();
+            // Visited-region end from the layout constant (see DumpCanonicalHClassObject /
+            // DumpCanonicalSourceTextModuleObject): an odd number of compressed slots leaves
+            // a 4-byte alignment pad between the compressed area and the full-width area that
+            // slot counts cannot account for. Starting the generic tail tokens inside that
+            // pad would misalign every token and read past the object end.
+            size_t visitedEnd = object->GetClass()->IsHClass()
+                                      ? JSHClass::BIT_FIELD2_OFFSET
+                                      : SourceTextModule::DFS_ANCESTOR_INDEX_OFFSET;
+            ASSERT(visitedEnd >= visitedBegin + visitedBytes);
+            for (uintptr_t p = addr + visitedEnd; p < addr + object->GetSize();
+                 p += JSTaggedValue::TaggedTypeSize()) {
+                emitGeneric(p);
             }
             return;
         }

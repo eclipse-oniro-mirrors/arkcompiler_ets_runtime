@@ -2088,7 +2088,7 @@ HWTEST_F_L0(BuiltinsJsonTest, ParseSendableV2_EmptyObject)
     JSHandle<JSHClass> emptyHclass(thread, JSObject::Cast(emptyResult)->GetJSHClass());
     EXPECT_EQ(emptyHclass->GetInlinedProperties(), 0U);
     EXPECT_FALSE(emptyHclass->IsDictionaryMode());
-    EXPECT_TRUE(JSTaggedValue::SameValue(thread, emptyHclass->GetPrototype(thread),
+    EXPECT_TRUE(JSTaggedValue::SameValue(thread, emptyHclass->GetCanonicalPrototype(thread),
         JSHandle<JSFunction>(env->GetSObjectFunction())->GetFunctionPrototype(thread)));
 
     JSHandle<JSTaggedValue> nestedEmptyText(factory->NewFromASCII(R"({"a":{},"b":[]})"));

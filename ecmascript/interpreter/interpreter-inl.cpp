@@ -7829,7 +7829,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
 
         JSTaggedValue value = GET_ACC();
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());
@@ -7847,7 +7847,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
 
         JSTaggedValue value = GET_ACC();
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());
@@ -7865,7 +7865,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
 
         JSTaggedValue value = GET_ACC();
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());
@@ -7882,7 +7882,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
         LOG_INST() << "intrinsics::ldsendablevar4"
                    << " level:" << level << " slot:" << slot;
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());
@@ -7898,7 +7898,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
         LOG_INST() << "intrinsics::ldsendablevar8"
                    << " level:" << level << " slot:" << slot;
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());
@@ -7914,7 +7914,7 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
         LOG_INST() << "intrinsics::ldsendablevar16"
                    << " level:" << level << " slot:" << slot;
         SourceTextModule *moduleRecord = SourceTextModule::Cast(GetEcmaModule(thread, sp));
-        JSTaggedValue env = moduleRecord->GetSendableEnv(thread);
+        JSTaggedValue env = moduleRecord->GetCanonicalSendableEnv(thread);
         for (uint32_t i = 0; i < level; i++) {
             JSTaggedValue taggedParentEnv = SendableEnv::Cast(env.GetTaggedObject())->GetParentEnv(thread);
             ASSERT(!taggedParentEnv.IsUndefined());

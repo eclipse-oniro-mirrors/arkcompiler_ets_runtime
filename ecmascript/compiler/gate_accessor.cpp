@@ -143,9 +143,11 @@ MemoryAttribute GateAccessor::GetMemoryAttribute(GateRef gate) const
         case OpCode::LOAD_WITHOUT_BARRIER:
         case OpCode::LOAD:
         case OpCode::LOAD_FROM_COMPRESSED:
+        case OpCode::LOAD_CANONICAL_FROM_COMPRESSED:
         case OpCode::LOAD_HCLASS_OPCODE:
         case OpCode::STORE_WITHOUT_BARRIER:
-        case OpCode::STORE: {
+        case OpCode::STORE:
+        case OpCode::STORE_TO_COMPRESSED: {
             auto accessor = LoadStoreAccessor(gatePtr->GetOneParameterMetaData()->GetValue());
             return accessor.GetMemoryAttribute();
         }

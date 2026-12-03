@@ -83,6 +83,12 @@ public:
         size_t count);
     static void SynchronizedSetObject(const JSThread *thread, void *obj, size_t offset, JSTaggedType value,
                                       bool isPrimitive = false);
+    static void SynchronizedSetCompressedObject(const JSThread *thread, void *obj, size_t offset,
+                                                JSTaggedType value, bool isPrimitive = false);
+#ifdef USE_COMPRESSED_POINTER
+    static void SynchronizedSetCompressedObject(const JSThread *thread, void *obj, size_t offset,
+                                                TemporaryJSTaggedValue value);
+#endif
 
     template<class T>
     static inline T GetPrimitive(const void *obj, size_t offset)
@@ -105,6 +111,12 @@ public:
                                                                JSTaggedValue obj, size_t offset);
     static TemporaryJSTaggedValue GetFromCompressedTaggedValue(const JSThread *thread,
                                                                uintptr_t slotAddress);
+    static TemporaryJSTaggedValue GetFromCompressedTaggedValueAtomic(const JSThread *thread,
+                                                                     JSTaggedValue obj, size_t offset);
+    static JSTaggedValue GetCanonicalFromCompressedTaggedValue(const JSThread *thread,
+                                                               JSTaggedValue obj, size_t offset);
+    static JSTaggedValue GetCanonicalFromCompressedTaggedValueAtomic(const JSThread *thread,
+                                                                     JSTaggedValue obj, size_t offset);
     static JSTaggedType UpdateSlot(const JSThread *thread, void *obj, size_t offset);
 
     template <RBMode mode = RBMode::DEFAULT_RB>
@@ -122,6 +134,10 @@ public:
     template <RBMode mode>
     static TemporaryJSTaggedValue GetFromCompressedTaggedValue(const JSThread *thread, JSTaggedValue obj,
                                                                size_t offset);
+
+    template <RBMode mode>
+    static TemporaryJSTaggedValue GetFromCompressedTaggedValueAtomic(const JSThread *thread, JSTaggedValue obj,
+                                                                     size_t offset);
 
     template <ReferenceType refType>
     static void PUBLIC_API Update(const JSThread *thread, uintptr_t slotAddr, Region *objectRegion,

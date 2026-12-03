@@ -13154,7 +13154,8 @@ struct GraphBuilder::BytecodeVisitor {
             if (environment == nullptr) {
                 ValueVertex *module = self->NewVertex<LoadTaggedFieldVertex>(
                     compileInfoFacts_, currentBlock, {jsFunc}, static_cast<int32_t>(JSFunction::ECMA_MODULE_OFFSET));
-                environment = self->NewVertex<LoadTaggedFieldVertex>(compileInfoFacts_, currentBlock, {module},
+                environment = self->NewVertex<LoadAsObjectFromCompressedFieldVertex>(
+                    compileInfoFacts_, currentBlock, {module},
                     static_cast<int32_t>(SourceTextModule::SOURCE_TEXT_MODULE_OFFSET));
                 compileInfoFacts_->RecordLoadedConstantProperty(jsFunc, PropertyKey::ModuleEnvironment(), environment);
             }
@@ -13164,8 +13165,8 @@ struct GraphBuilder::BytecodeVisitor {
                 compileInfoFacts_, currentBlock, {binding}, static_cast<int32_t>(ResolvedIndexBinding::MODULE_OFFSET));
             targetIndex = self->NewVertex<LoadInt32FieldVertex>(
                 compileInfoFacts_, currentBlock, {binding}, static_cast<int32_t>(ResolvedIndexBinding::INDEX_OFFSET));
-            dictionary = self->NewVertex<LoadTaggedFieldVertex>(compileInfoFacts_, currentBlock, {targetModule},
-                static_cast<int32_t>(SourceTextModule::NAME_DICTIONARY_OFFSET));
+            dictionary = self->NewVertex<LoadAsObjectFromCompressedFieldVertex>(compileInfoFacts_, currentBlock,
+                {targetModule}, static_cast<int32_t>(SourceTextModule::NAME_DICTIONARY_OFFSET));
             compileInfoFacts_->RecordLoadedConstantProperty(jsFunc, dictionaryKey, dictionary);
             compileInfoFacts_->RecordLoadedConstantProperty(jsFunc, targetIndexKey, targetIndex);
         }
@@ -13187,7 +13188,7 @@ struct GraphBuilder::BytecodeVisitor {
         //@ref panda::ecmascript::ModuleValueAccessor::GetModuleValueInner()
         ValueVertex *module = self->NewVertex<LoadTaggedFieldVertex>(
             compileInfoFacts_, currentBlock, {jsFunc}, static_cast<int32_t>(JSFunction::ECMA_MODULE_OFFSET));
-        ValueVertex *dictionary = self->NewVertex<LoadTaggedFieldVertex>(
+        ValueVertex *dictionary = self->NewVertex<LoadAsObjectFromCompressedFieldVertex>(
             compileInfoFacts_, currentBlock, {module}, static_cast<int32_t>(SourceTextModule::NAME_DICTIONARY_OFFSET));
         frameState.SetAcc(GetValueFromTaggedArray(dictionary, static_cast<uint32_t>(index)));
         return true;

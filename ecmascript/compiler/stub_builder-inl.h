@@ -431,11 +431,18 @@ inline GateRef StubBuilder::Load(VariableType type, GateRef glue, GateRef base, 
     return LoadPrimitive(type, base, offset);
 }
 
-inline GateRef StubBuilder::LoadFromCompressedTaggedValue(VariableType type, GateRef glue, GateRef base,
-                                                          GateRef offset)
+inline TemporaryGate StubBuilder::LoadFromCompressed(VariableType type, GateRef glue,
+                                                     GateRef base, GateRef offset)
 {
-    ASSERT(type == VariableType::JS_ANY());
-    return env_->GetBuilder()->LoadFromCompressedTaggedValue(type, glue, base, offset);
+    ASSERT(type == VariableType::JS_ANY() || type == VariableType::JS_POINTER());
+    return env_->GetBuilder()->LoadFromCompressed(type, glue, base, offset);
+}
+
+inline GateRef StubBuilder::LoadCanonicalFromCompressed(VariableType type, GateRef glue,
+                                                        GateRef base, GateRef offset)
+{
+    ASSERT(type == VariableType::JS_ANY() || type == VariableType::JS_POINTER());
+    return env_->GetBuilder()->LoadCanonicalFromCompressed(type, glue, base, offset);
 }
 
 inline GateRef StubBuilder::LoadZeroOffset(VariableType type, GateRef glue, GateRef base,
@@ -1502,6 +1509,11 @@ inline void StubBuilder::StorePrototype(GateRef glue, GateRef hclass, GateRef pr
     return env_->GetBuilder()->StorePrototype(glue, hclass, prototype);
 }
 
+inline void StubBuilder::StorePrototype(GateRef glue, GateRef hclass, const TemporaryGate &prototype)
+{
+    return env_->GetBuilder()->StorePrototype(glue, hclass, prototype);
+}
+
 inline GateRef StubBuilder::GetObjectType(GateRef hClass)
 {
     return env_->GetBuilder()->GetObjectType(hClass);
@@ -1517,11 +1529,6 @@ inline GateRef StubBuilder::IsDictionaryMode(GateRef glue, GateRef object)
 inline GateRef StubBuilder::IsDictionaryModeByHClass(GateRef hClass)
 {
     return env_->GetBuilder()->IsDictionaryModeByHClass(hClass);
-}
-
-inline GateRef StubBuilder::LoadPrototype(GateRef glue, GateRef hclass)
-{
-    return Load(VariableType::JS_POINTER(), glue, hclass, IntPtr(JSHClass::PROTOTYPE_OFFSET));
 }
 
 inline GateRef StubBuilder::IsDictionaryElement(GateRef hClass)
@@ -1582,6 +1589,16 @@ inline GateRef StubBuilder::TaggedObjectIsEcmaObject(GateRef glue, GateRef obj)
     ASM_ASSERT(GET_MESSAGE_STRING_ID(IsEcmaObject), TaggedIsHeapObject(obj));
     GateRef res = env_->GetBuilder()->TaggedObjectIsEcmaObject(glue, obj);
     return res;
+}
+
+inline GateRef StubBuilder::TaggedObjectIsEnumCache(GateRef glue, GateRef obj)
+{
+    return env_->GetBuilder()->TaggedObjectIsEnumCache(glue, obj);
+}
+
+inline GateRef StubBuilder::TaggedObjectIsProtoChangeMarker(GateRef glue, GateRef obj)
+{
+    return env_->GetBuilder()->TaggedObjectIsProtoChangeMarker(glue, obj);
 }
 
 inline GateRef StubBuilder::IsEcmaObject(GateRef glue, GateRef obj)
@@ -2071,11 +2088,6 @@ inline GateRef StubBuilder::HclassIsPropertyBox(GateRef hClass)
         Int32(static_cast<int32_t>(JSType::PROPERTY_BOX)));
 }
 
-inline GateRef StubBuilder::TaggedIsProtoChangeMarker(GateRef glue, GateRef obj)
-{
-    return env_->GetBuilder()->TaggedIsProtoChangeMarker(glue, obj);
-}
-
 inline GateRef StubBuilder::GetEmptyArray(GateRef glue)
 {
     return env_->GetBuilder()->GetEmptyArray(glue);
@@ -2385,26 +2397,31 @@ inline GateRef StubBuilder::SetDictionaryOrderFieldInPropAttr(GateRef attr, Gate
     return newVal;
 }
 
-inline GateRef StubBuilder::GetPrototypeFromHClass(GateRef glue, GateRef hClass)
+inline TemporaryGate StubBuilder::GetPrototypeFromHClass(GateRef glue, GateRef hClass)
 {
     return env_->GetBuilder()->GetPrototypeFromHClass(glue, hClass);
 }
 
-inline GateRef StubBuilder::GetEnumCacheFromHClass(GateRef glue, GateRef hClass)
+inline GateRef StubBuilder::GetCanonicalPrototypeFromHClass(GateRef glue, GateRef hClass)
+{
+    return env_->GetBuilder()->GetCanonicalPrototypeFromHClass(glue, hClass);
+}
+
+inline TemporaryGate StubBuilder::GetEnumCacheFromHClass(GateRef glue, GateRef hClass)
 {
     return env_->GetBuilder()->GetEnumCacheFromHClass(glue, hClass);
 }
 
-inline GateRef StubBuilder::GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass)
+inline TemporaryGate StubBuilder::GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass)
 {
     return env_->GetBuilder()->GetProtoChangeMarkerFromHClass(glue, hClass);
 }
 
-inline GateRef StubBuilder::GetLayoutFromHClass(GateRef glue, GateRef hClass)
+inline TemporaryGate StubBuilder::GetLayoutFromHClass(GateRef glue, GateRef hClass)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef attrOffset = IntPtr(JSHClass::LAYOUT_OFFSET);
-    return Load(VariableType::JS_POINTER(), glue, hClass, attrOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, attrOffset);
 }
 
 inline GateRef StubBuilder::GetBitFieldFromHClass(GateRef hClass)
@@ -2466,7 +2483,15 @@ inline void StubBuilder::SetPrototypeToHClass(VariableType type, GateRef glue, G
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::PROTOTYPE_OFFSET);
-    Store(type, glue, hClass, offset, proto);
+    StoreToCompressed(type, glue, hClass, offset, proto);
+}
+
+inline void StubBuilder::SetPrototypeToHClass(VariableType type, GateRef glue, GateRef hClass,
+                                              const TemporaryGate &proto)
+{
+    env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
+    GateRef offset = IntPtr(JSHClass::PROTOTYPE_OFFSET);
+    StoreToCompressed(type, glue, hClass, offset, proto);
 }
 
 inline void StubBuilder::SetProtoChangeDetailsToHClass(VariableType type,
@@ -2474,14 +2499,22 @@ inline void StubBuilder::SetProtoChangeDetailsToHClass(VariableType type,
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::PROTO_CHANGE_DETAILS_OFFSET);
-    Store(type, glue, hClass, offset, protoChange);
+    StoreToCompressed(type, glue, hClass, offset, protoChange);
 }
 
-inline GateRef StubBuilder::GetProtoChangeDetails(GateRef glue, GateRef hClass)
+inline void StubBuilder::SetProtoChangeDetailsToHClass(VariableType type,
+    GateRef glue, GateRef hClass, const TemporaryGate &protoChange)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::PROTO_CHANGE_DETAILS_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, hClass, offset);
+    StoreToCompressed(type, glue, hClass, offset, protoChange);
+}
+
+inline TemporaryGate StubBuilder::GetProtoChangeDetails(GateRef glue, GateRef hClass)
+{
+    env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
+    GateRef offset = IntPtr(JSHClass::PROTO_CHANGE_DETAILS_OFFSET);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, offset);
 }
 
 inline void StubBuilder::SetLayoutToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef attr,
@@ -2489,42 +2522,50 @@ inline void StubBuilder::SetLayoutToHClass(VariableType type, GateRef glue, Gate
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::LAYOUT_OFFSET);
-    Store(type, glue, hClass, offset, attr, mAttr);
+    StoreToCompressed(type, glue, hClass, offset, attr, mAttr);
+}
+
+inline void StubBuilder::SetLayoutToHClass(VariableType type, GateRef glue, GateRef hClass,
+                                           const TemporaryGate &attr, MemoryAttribute mAttr)
+{
+    env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
+    GateRef offset = IntPtr(JSHClass::LAYOUT_OFFSET);
+    StoreToCompressed(type, glue, hClass, offset, attr, mAttr);
 }
 
 inline void StubBuilder::SetEnumCacheToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef key)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::ENUM_CACHE_OFFSET);
-    Store(type, glue, hClass, offset, key);
+    StoreToCompressed(type, glue, hClass, offset, key);
 }
 
 inline void StubBuilder::SetDependentInfosToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef value)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::DEPENDENT_INFOS_OFFSET);
-    Store(type, glue, hClass, offset, value);
+    StoreToCompressed(type, glue, hClass, offset, value);
 }
 
 inline void StubBuilder::SetTransitionsToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef transition)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::TRANSTIONS_OFFSET);
-    Store(type, glue, hClass, offset, transition);
+    StoreToCompressed(type, glue, hClass, offset, transition);
 }
 
-inline GateRef StubBuilder::GetTransitionsFromHClass(GateRef glue, GateRef hClass)
+inline TemporaryGate StubBuilder::GetTransitionsFromHClass(GateRef glue, GateRef hClass)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::TRANSTIONS_OFFSET);
-    return Load(VariableType::JS_POINTER(), glue, hClass, offset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, hClass, offset);
 }
 
 inline void StubBuilder::SetParentToHClass(VariableType type, GateRef glue, GateRef hClass, GateRef parent)
 {
     env_->GetBuilder()->CheckHClassFieldInvalidAccess(glue, hClass);
     GateRef offset = IntPtr(JSHClass::PARENT_OFFSET);
-    Store(type, glue, hClass, offset, parent);
+    StoreToCompressed(type, glue, hClass, offset, parent);
 }
 
 inline void StubBuilder::SetIsPrototypeToHClass(GateRef glue, GateRef hClass, GateRef value)
@@ -3498,16 +3539,29 @@ inline void StubBuilder::SetPropertiesToSendableEnv(GateRef glue, GateRef object
     SetValueToTaggedArray(VariableType::JS_ANY(), glue, object, valueIndex, value);
 }
 
-inline GateRef StubBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
+inline TemporaryGate StubBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
 {
     return env_->GetBuilder()->GetSendableEnvFromModule(glue, module);
+}
+
+inline GateRef StubBuilder::GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module)
+{
+    return env_->GetBuilder()->GetCanonicalSendableEnvFromModule(glue, module);
 }
 
 inline void StubBuilder::SetSendableEnvToModule(GateRef glue, GateRef module, GateRef value, MemoryAttribute mAttr)
 {
     GateRef offset = IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET);
     mAttr.SetShare(MemoryAttribute::SHARED);
-    Store(VariableType::JS_POINTER(), glue, module, offset, value, mAttr);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, module, offset, value, mAttr);
+}
+
+inline void StubBuilder::SetSendableEnvToModule(GateRef glue, GateRef module, const TemporaryGate &value,
+                                                MemoryAttribute mAttr)
+{
+    GateRef offset = IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET);
+    mAttr.SetShare(MemoryAttribute::SHARED);
+    StoreToCompressed(VariableType::JS_POINTER(), glue, module, offset, value, mAttr);
 }
 
 inline GateRef StubBuilder::GetHomeObjectFromJSFunction(GateRef glue, GateRef object)
@@ -4065,11 +4119,6 @@ inline GateRef StubBuilder::IsEnableElementsKind(GateRef glue)
     return LoadPrimitive(VariableType::BOOL(), glue, offset);
 }
 
-inline GateRef StubBuilder::TaggedIsEnumCache(GateRef glue, GateRef obj)
-{
-    return env_->GetBuilder()->TaggedIsEnumCache(glue, obj);
-}
-
 inline GateRef StubBuilder::GetGlobalEnvValue(VariableType type, [[maybe_unused]] GateRef glue, GateRef env,
                                               size_t index)
 {
@@ -4567,9 +4616,9 @@ inline void StubBuilder::ResolvedModuleMustBeSourceTextModule([[maybe_unused]] G
     ASM_ASSERT(GET_MESSAGE_STRING_ID(CurrentModuleNotSourceTextModule), IsSourceTextModule(glue, resolvedModule));
 }
 
-inline void StubBuilder::ModuleEnvMustBeDefined([[maybe_unused]] GateRef curEnv)
+inline void StubBuilder::ModuleEnvMustBeDefined([[maybe_unused]] TemporaryGate curEnv)
 {
-    ASM_ASSERT(GET_MESSAGE_STRING_ID(ModuleEnvMustBeDefined), BoolNot(TaggedIsUndefined(curEnv)));
+    ASM_ASSERT(GET_MESSAGE_STRING_ID(ModuleEnvMustBeDefined), BoolNot(curEnv.IsUndefined()));
 }
 
 inline void StubBuilder::CheckIsResolvedIndexBinding([[maybe_unused]] GateRef glue, [[maybe_unused]] GateRef resolution)
@@ -4582,16 +4631,16 @@ inline void StubBuilder::RecordNameMustBeString([[maybe_unused]] GateRef glue, [
     ASM_ASSERT(GET_MESSAGE_STRING_ID(RecordNameMustBeString), TaggedIsString(glue, recordName));
 }
 
-inline GateRef StubBuilder::GetNameDictionary(GateRef glue, GateRef module)
+inline TemporaryGate StubBuilder::GetNameDictionary(GateRef glue, GateRef module)
 {
     GateRef nameDictionaryOffset = IntPtr(SourceTextModule::NAME_DICTIONARY_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
 }
 
-inline GateRef StubBuilder::GetCurrentModuleEnv(GateRef glue, GateRef curModule)
+inline TemporaryGate StubBuilder::GetCurrentModuleEnv(GateRef glue, GateRef curModule)
 {
     GateRef sourceTextModuleOffset = IntPtr(SourceTextModule::SOURCE_TEXT_MODULE_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, curModule, sourceTextModuleOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, curModule, sourceTextModuleOffset);
 }
 
 inline GateRef StubBuilder::GetBitFieldFromSourceTextModule(GateRef curModule)
@@ -4600,17 +4649,16 @@ inline GateRef StubBuilder::GetBitFieldFromSourceTextModule(GateRef curModule)
     return LoadPrimitive(VariableType::INT32(), curModule, bitFieldOffset);
 }
 
-inline GateRef StubBuilder::GetRequestedModules(GateRef glue, GateRef module)
+inline TemporaryGate StubBuilder::GetRequestedModules(GateRef glue, GateRef module)
 {
     GateRef requestedModulesOffset = IntPtr(SourceTextModule::REQUESTED_MODULES_OFFSET);
-    return Load(VariableType::JS_ANY(), glue, module, requestedModulesOffset);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, module, requestedModulesOffset);
 }
 
-inline GateRef StubBuilder::GetNamespaceFromSourceTextModule(GateRef glue, GateRef module)
+inline TemporaryGate StubBuilder::GetNamespaceFromSourceTextModule(GateRef glue, GateRef module)
 {
     GateRef namespaceOffset = IntPtr(SourceTextModule::NAMESPACE_OFFSET);
-    GateRef moduleNamespace = Load(VariableType::JS_ANY(), glue, module, namespaceOffset);
-    return RemoveTaggedWeakTag(moduleNamespace);
+    return LoadFromCompressed(VariableType::JS_ANY(), glue, module, namespaceOffset);
 }
 
 inline GateRef StubBuilder::GetResolveModuleFromResolvedIndexBinding(GateRef glue, GateRef resolvedBinding)

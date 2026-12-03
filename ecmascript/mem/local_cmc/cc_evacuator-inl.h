@@ -125,15 +125,10 @@ void CCUpdateVisitor<needUpdateLocalToShare>::HandleSlot(ObjectSlotBase<refType>
         MarkWord markWord(object, RELAXED_LOAD);
         ASSERT(markWord.IsForwardingAddress());
         TaggedObject *dst = markWord.ToForwardingAddress();
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
-            slot.CASUpdate(rawObject, dst);
+        if (value.IsWeakForHeapObject()) {
+            slot.CASUpdateWeak(rawObject, dst);
         } else {
-            if (value.IsWeakForHeapObject()) {
-                slot.CASUpdateWeak(rawObject, dst);
-            } else {
-                slot.CASUpdate(rawObject, dst);
-            }
+            slot.CASUpdate(rawObject, dst);
         }
     }
 }

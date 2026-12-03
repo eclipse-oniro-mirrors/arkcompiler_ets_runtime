@@ -852,7 +852,7 @@ public:
 
     inline bool HasDependentInfos(const JSThread *thread) const
     {
-        return GetDependentInfos(thread) != JSTaggedValue::Undefined();
+        return !GetDependentInfos(thread).IsUndefined();
     }
 
     inline bool IsJSTypedArray() const
@@ -2221,18 +2221,28 @@ public:
     static constexpr size_t BIT_FIELD_OFFSET = TaggedObjectSize();
     ACCESSORS_PRIMITIVE_FIELD(BitField, uint32_t, BIT_FIELD_OFFSET, BIT_FIELD1_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(BitField1, uint32_t, BIT_FIELD1_OFFSET, PROTOTYPE_OFFSET);
-    ACCESSORS_DCHECK(Proto, PROTOTYPE_OFFSET, LAYOUT_OFFSET, IsString);
-    ACCESSORS_SYNCHRONIZED_DCHECK_WITH_RB_MODE(Layout, LAYOUT_OFFSET, TRANSTIONS_OFFSET, IsString);
-    ACCESSORS_DCHECK(Transitions, TRANSTIONS_OFFSET, PARENT_OFFSET, IsString);
-    ACCESSORS_DCHECK(Parent, PARENT_OFFSET, PROTO_CHANGE_MARKER_OFFSET, IsString);
-    ACCESSORS_DCHECK(ProtoChangeMarker, PROTO_CHANGE_MARKER_OFFSET, PROTO_CHANGE_DETAILS_OFFSET, IsString);
-    ACCESSORS_DCHECK(ProtoChangeDetails, PROTO_CHANGE_DETAILS_OFFSET, ENUM_CACHE_OFFSET, IsString);
-    ACCESSORS_DCHECK(EnumCache, ENUM_CACHE_OFFSET, DEPENDENT_INFOS_OFFSET, IsString);
-    ACCESSORS_DCHECK(DependentInfos, DEPENDENT_INFOS_OFFSET, BIT_FIELD2_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(Proto, PROTOTYPE_OFFSET, LAYOUT_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_SYNCHRONIZED_DCHECK_WITH_RB_MODE(Layout, LAYOUT_OFFSET, TRANSTIONS_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(Transitions, TRANSTIONS_OFFSET, PARENT_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(Parent, PARENT_OFFSET, PROTO_CHANGE_MARKER_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(ProtoChangeMarker, PROTO_CHANGE_MARKER_OFFSET, PROTO_CHANGE_DETAILS_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(ProtoChangeDetails, PROTO_CHANGE_DETAILS_OFFSET, ENUM_CACHE_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(EnumCache, ENUM_CACHE_OFFSET, DEPENDENT_INFOS_OFFSET, IsString);
+    ACCESSORS_COMPRESSED_DCHECK(DependentInfos, DEPENDENT_INFOS_OFFSET, LAST_COMPRESSED_OFFSET, IsString);
+    DEFINE_ALIGNED_LAST_COMPRESSED_OFFSET_TO_NEXT(BIT_FIELD2_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD_DCHECK(BitField2, uint64_t, BIT_FIELD2_OFFSET, LAST_OFFSET, IsString);
     DEFINE_ALIGN_SIZE(LAST_OFFSET);
     static_assert(CompositeBaseClass::SIZE >= SIZE,
                   "CompositeBaseClass::SIZE should be larger than JSHClass::SIZE");
+    // Layout constraints relied on by generated code:
+    // 1. BitField and BitField1 must stay adjacent in one 8-byte window: trampolines and JIT code
+    //    read them together with a 64-bit load and use 64-bit bit tests (e.g. Btq).
+    static_assert(BIT_FIELD1_OFFSET == BIT_FIELD_OFFSET + sizeof(uint32_t));
+    // 2. The compressed tagged area must keep 8-byte granularity: an even number of compressed
+    //    slots so that the area size is a multiple of JSTaggedValue::TaggedTypeSize().
+    static_assert((BIT_FIELD2_OFFSET - PROTOTYPE_OFFSET) % JSTaggedValue::TaggedTypeSize() == 0);
+    static_assert(PROTOTYPE_OFFSET % CompressedJSTaggedValue::CompressedTaggedTypeSize() == 0);
+    static_assert(SIZE % JSTaggedValue::TaggedTypeSize() == 0);
 
     static JSHandle<JSHClass> SetPrototypeWithNotification(const JSThread *thread,
                                                            const JSHandle<JSHClass> &hclass,
@@ -2250,9 +2260,14 @@ public:
     static void OptimizePrototypeForIC(const JSThread *thread, const JSHandle<GlobalEnv> &env,
                                        const JSHandle<JSTaggedValue> &proto,
                                        bool isChangeProto = false);
-    inline JSTaggedValue GetPrototype(const JSThread *thread) const
+    inline TemporaryJSTaggedValue GetPrototype(const JSThread *thread) const
     {
         return GetProto(thread);
+    }
+
+    inline JSTaggedValue GetCanonicalPrototype(const JSThread *thread) const
+    {
+        return GetCanonicalProto(thread);
     }
 
     inline JSHClass *FindTransitions(const JSThread *thread,
@@ -2283,7 +2298,8 @@ public:
 #endif
     static std::pair<bool, CString> DumpToString(const JSThread *thread, JSTaggedType hclassVal);
 
-    DECL_VISIT_OBJECT(PROTOTYPE_OFFSET, BIT_FIELD2_OFFSET);
+    DECL_VISIT_OBJECT_WITH_COMPRESSED_PART(PROTOTYPE_OFFSET, LAST_COMPRESSED_OFFSET,
+                                           BIT_FIELD2_OFFSET, BIT_FIELD2_OFFSET)
     inline JSHClass *FindProtoTransitions(const JSThread *thread, const JSTaggedValue &key,
         const JSTaggedValue &proto);
     inline bool HasTransitions(const JSThread *thread) const

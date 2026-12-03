@@ -1102,7 +1102,7 @@ JSTaggedValue RuntimeStubs::RuntimeCreateSharedClass(JSThread *thread,
     JSHandle<JSTaggedValue> sendableEnv(thread, JSTaggedValue::Undefined());
     if (module->IsSourceTextModule()) {
         JSHandle<SourceTextModule> moduleRecord = JSHandle<SourceTextModule>::Cast(module);
-        sendableEnv = JSHandle<JSTaggedValue>(thread, moduleRecord->GetSendableEnv(thread));
+        sendableEnv = JSHandle<JSTaggedValue>(thread, moduleRecord->GetCanonicalSendableEnv(thread));
     }
     auto literalObj = ConstantPool::GetClassLiteralFromCache(
         thread, constpoolHandle, literalId, entry, sendableEnv, ClassKind::SENDABLE);
@@ -2387,7 +2387,7 @@ JSTaggedValue RuntimeStubs::RuntimeNewSendableEnv(JSThread *thread, uint16_t num
 
     JSTaggedValue module = JSFunction::Cast(thread->GetCurrentFunction())->GetModule(thread);
     JSHandle<SourceTextModule> moduleHandle(thread, module);
-    newEnv->SetParentEnv(thread, moduleHandle->GetSendableEnv(thread));
+    newEnv->SetParentEnv(thread, moduleHandle->GetCanonicalSendableEnv(thread));
     newEnv->SetScopeInfo(thread, JSTaggedValue::Hole());
     RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
     return newEnv.GetTaggedValue();
@@ -2433,7 +2433,7 @@ void RuntimeStubs::DumpInfoForMoreLdInfo(JSThread *thread, JSHandle<JSTaggedValu
         while (value->IsECMAObject()) {
             depth++;
             auto currHC = value->GetTaggedObject()->GetClass();
-            auto proto = currHC->GetProto(thread);
+            auto proto = currHC->GetCanonicalProto(thread);
             value = JSHandle<JSTaggedValue>(thread, proto);
         }
         msg += "Depth: " + std::to_string(depth);

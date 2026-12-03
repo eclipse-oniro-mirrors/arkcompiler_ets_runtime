@@ -52,8 +52,17 @@ void BaseSerializer::SerializeObjectFieldVisitor::VisitObjectRangeImpl(BaseObjec
 void BaseSerializer::SerializeObjectFieldVisitor::VisitCompressedObjectRangeImpl(BaseObject *rootObject,
     CompressedObjectSlot start, CompressedObjectSlot end)
 {
-    ASSERT(JSTaggedValue(TaggedObject::Cast(rootObject)).IsConstantPool());
-    serializer_->SerializeConstantPoolFieldIndividually(TaggedObject::Cast(rootObject), start, end);
+    TaggedObject *root = TaggedObject::Cast(rootObject);
+    if (JSTaggedValue(root).IsConstantPool()) {
+        serializer_->SerializeConstantPoolFieldIndividually(root, start, end);
+        return;
+    }
+    if (JSTaggedValue(root).IsSourceTextModule()) {
+        serializer_->SerializeSourceTextModuleFieldIndividually(root, start, end);
+        return;
+    }
+    ASSERT(root->GetClass()->IsHClass());
+    serializer_->SerializeHClassFieldIndividually(root, start, end);
 }
 
 void BaseSerializer::SerializeObjectFieldVisitor::VisitObjectHClassImpl([[maybe_unused]] BaseObject *rootObject,

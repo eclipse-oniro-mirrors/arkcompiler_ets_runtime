@@ -110,8 +110,14 @@ public:
     // `offset` is header-relative. See .cpp and BarrierStubBuilder::HandleMark.
     static void MarkingBarrier([[maybe_unused]] uintptr_t argGlue,
         uintptr_t object, size_t offset, TaggedObject *value);
+    // Same header + header-relative offset contract as MarkingBarrier, for a compressed slot.
+    static void MarkingBarrierForCompressed([[maybe_unused]] uintptr_t argGlue,
+        uintptr_t object, size_t offset, TaggedObject *value);
     // Same header + header-relative offset contract as MarkingBarrier.
     static void SharedGCMarkingBarrier(uintptr_t argGlue, uintptr_t object, size_t offset, TaggedObject *value);
+    // Same header + header-relative offset contract as SharedGCMarkingBarrier, for a compressed slot.
+    static void SharedGCMarkingBarrierForCompressed(uintptr_t argGlue, uintptr_t object, size_t offset,
+                                                     TaggedObject *value);
     static void TryFillSweptRegion(uintptr_t argGlue);
     static void CMCGCMarkingBarrier(uintptr_t argGlue, uintptr_t object, size_t offset, TaggedObject *value);
 
@@ -127,7 +133,11 @@ public:
                                         uintptr_t inputFp, uintptr_t snapshot);
 #endif
     static void InsertOldToNewRSet([[maybe_unused]] uintptr_t argGlue, uintptr_t object, size_t offset);
+    static void InsertCompressedOldToNewRSet([[maybe_unused]] uintptr_t argGlue, uintptr_t object,
+                                              size_t offset);
     static void InsertLocalToShareRSet([[maybe_unused]] uintptr_t argGlue, uintptr_t object, size_t offset);
+    static void InsertCompressedLocalToShareRSet([[maybe_unused]] uintptr_t argGlue, uintptr_t object,
+                                                  size_t offset);
     static void FenceAcquire([[maybe_unused]] uintptr_t argGlue);
     static void SetBitAtomic(GCBitset::GCBitsetWord *word, GCBitset::GCBitsetWord mask,
                              GCBitset::GCBitsetWord oldValue);

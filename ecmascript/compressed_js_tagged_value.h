@@ -28,13 +28,29 @@ public:
     static_assert(std::is_unsigned<CompressedJSTaggedType>::value);
     static_assert(sizeof(JSTaggedType) >= sizeof(CompressedJSTaggedType));
 
-    ARK_INLINE explicit constexpr TemporaryJSTaggedValue(JSTaggedType v) : value_{v}
+    ARK_INLINE explicit constexpr TemporaryJSTaggedValue(TaggedObject *v)
+        : TemporaryJSTaggedValue(static_cast<JSTaggedType>(ToUintPtr(v)))
     {
     }
 
     static ARK_INLINE constexpr TemporaryJSTaggedValue Hole();
 
+    static ARK_INLINE constexpr TemporaryJSTaggedValue Undefined();
+
+    static ARK_INLINE constexpr TemporaryJSTaggedValue Null();
+
+    ARK_INLINE bool operator==(const TemporaryJSTaggedValue &other) const
+    {
+        return value_ == other.value_;
+    }
+
     ARK_INLINE bool IsHole() const;
+
+    ARK_INLINE bool IsUndefined() const;
+
+    ARK_INLINE bool IsNull() const;
+
+    ARK_INLINE bool IsSpecial() const;
 
     ARK_INLINE bool IsHeapObject() const;
 
@@ -47,8 +63,12 @@ public:
     ARK_INLINE bool IsWeakForHeapObject() const
     {
         ASSERT(IsHeapObject());
-        // fixme: compressed pointer : support weak for compressed value
         return ConvertHeapObjectToJSTaggedValue().IsWeakForHeapObject();
+    }
+
+    ARK_INLINE bool IsWeak() const
+    {
+        return IsHeapObject() && IsWeakForHeapObject();
     }
     
     ARK_INLINE bool IsInSharedSweepableSpace() const;
@@ -74,12 +94,6 @@ public:
         return res;
     }
 
-    ARK_INLINE JSTaggedValue ConvertHoleToJSTaggedValue() const
-    {
-        ASSERT(IsHole());
-        return JSTaggedValue::Hole();
-    }
-
     ARK_INLINE JSTaggedValue ConvertIntToJSTaggedValue() const
     {
         // fixme: compressed pointer : support int
@@ -87,16 +101,10 @@ public:
         UNREACHABLE();
     }
 
-    ARK_INLINE JSTaggedValue ConvertToJSTaggedValue() const
+    ARK_INLINE JSTaggedValue ConvertSpecialToJSTaggedValue() const
     {
-        if (IsHeapObject()) {
-            return ConvertHeapObjectToJSTaggedValue();
-        }
-        if (IsHole()) {
-            return ConvertHoleToJSTaggedValue();
-        }
-        ASSERT(IsInt());
-        return ConvertIntToJSTaggedValue();
+        ASSERT(IsSpecial());
+        return JSTaggedValue(static_cast<JSTaggedType>(static_cast<CompressedJSTaggedType>(value_)));
     }
 
     ARK_INLINE TaggedObject *GetTaggedObject() const
@@ -108,9 +116,16 @@ public:
     ARK_INLINE TaggedObject *GetHeapObject() const
     {
         ASSERT(IsHeapObject());
-        // fixme: compressed pointer : support compressed weak
-        ASSERT(!IsWeakForHeapObject());
+        if (IsWeakForHeapObject()) {
+            return GetTaggedWeakRef();
+        }
         return GetTaggedObject();
+    }
+
+    ARK_INLINE TaggedObject *GetTaggedWeakRef() const
+    {
+        ASSERT(IsHeapObject());
+        return ConvertHeapObjectToJSTaggedValue().GetTaggedWeakRef();
     }
 
     //  This function returns the heap object pointer which may have the weak tag.
@@ -121,7 +136,24 @@ public:
     }
 
     bool IsAOTLiteralInfo() const;
+    bool IsDictionary() const;
+    bool IsECMAObject() const;
+    bool IsEnumCache() const;
+    bool IsJSHClass() const;
+    bool IsJSObject() const;
+    bool IsJSProxy() const;
+    bool IsJSShared() const;
+    bool IsJSSharedArray() const;
+    bool IsProtoChangeDetails() const;
+    bool IsProtoChangeMarker() const;
+    bool IsTaggedArray() const;
+
+    bool PUBLIC_API IsInSharedHeap() const;
 private:
+    ARK_INLINE explicit constexpr TemporaryJSTaggedValue(JSTaggedType v) : value_{v}
+    {
+    }
+
     // never use `GetRawDataUnsafe()` or anything else to get the raw `value` outside, only if you know the conversion
     // between `JSTaggedValue` and `CompressedJSTaggedValue`
     JSTaggedType value_;
@@ -156,6 +188,16 @@ public:
         return CompressedJSTaggedValue(COMPRESSED_VALUE_HOLE);
     }
 
+    static ARK_INLINE constexpr CompressedJSTaggedValue Undefined()
+    {
+        return CompressedJSTaggedValue(COMPRESSED_VALUE_UNDEFINED);
+    }
+
+    static ARK_INLINE constexpr CompressedJSTaggedValue Null()
+    {
+        return CompressedJSTaggedValue(COMPRESSED_VALUE_NULL);
+    }
+
     static ARK_INLINE size_t AlignUpSizeToJSTaggedValue(size_t size)
     {
         ASSERT(size % CompressedTaggedTypeSize() == 0);
@@ -181,10 +223,20 @@ public:
         return value_ == COMPRESSED_VALUE_HOLE;
     }
 
+    ARK_INLINE bool IsCompressedUndefined() const
+    {
+        return value_ == COMPRESSED_VALUE_UNDEFINED;
+    }
+
+    ARK_INLINE bool IsCompressedNull() const
+    {
+        return value_ == COMPRESSED_VALUE_NULL;
+    }
+
     static ARK_INLINE CompressedJSTaggedValue Compress(JSTaggedValue value)
     {
         // fixme: compressed pointer : support int for compressed value
-        ASSERT(value.IsHeapObject() || value.IsHole());
+        ASSERT(value.IsHeapObject() || value.IsHole() || value.IsUndefined() || value.IsNull());
         JSTaggedType raw = value.GetRawData();
         ASSERT(!value.IsHeapObject() || TaggedStateWord::BASE_ADDRESS == 0 ||
                (raw & COMPRESSED_HIGH_BIT_MASK) == TaggedStateWord::BASE_ADDRESS);
@@ -196,7 +248,7 @@ public:
     static ARK_INLINE CompressedJSTaggedValue Compress(TemporaryJSTaggedValue temporaryValue)
     {
         // fixme: compressed pointer : support int for compressed value
-        ASSERT(temporaryValue.IsHeapObject() || temporaryValue.IsHole());
+        ASSERT(temporaryValue.IsHeapObject() || temporaryValue.IsSpecial());
         // never use `GetRawDataUnsafe` or anything else to get the raw `value` in `TemporaryJSTaggedValue`,
         // only if you know the conversion between `JSTaggedValue` and `CompressedJSTaggedValue`
         JSTaggedType raw = temporaryValue.GetRawDataUnsafe();
@@ -224,6 +276,12 @@ public:
         return TemporaryJSTaggedValue(highBit | lowBit);
     }
 
+    ARK_INLINE TemporaryJSTaggedValue DecompressAsSpecial()
+    {
+        ASSERT(IsCompressedHole() || IsCompressedUndefined() || IsCompressedNull());
+        return TemporaryJSTaggedValue(static_cast<JSTaggedType>(value_));
+    }
+
 private:
     CompressedJSTaggedType value_;
 };
@@ -234,9 +292,36 @@ ARK_INLINE constexpr TemporaryJSTaggedValue TemporaryJSTaggedValue::Hole()
         static_cast<JSTaggedType>(CompressedJSTaggedValue::Hole().GetCompressedRawData()));
 }
 
+ARK_INLINE constexpr TemporaryJSTaggedValue TemporaryJSTaggedValue::Undefined()
+{
+    return TemporaryJSTaggedValue(
+        static_cast<JSTaggedType>(CompressedJSTaggedValue::Undefined().GetCompressedRawData()));
+}
+
+ARK_INLINE constexpr TemporaryJSTaggedValue TemporaryJSTaggedValue::Null()
+{
+    return TemporaryJSTaggedValue(
+        static_cast<JSTaggedType>(CompressedJSTaggedValue::Null().GetCompressedRawData()));
+}
+
 inline ARK_INLINE bool TemporaryJSTaggedValue::IsHole() const
 {
     return CompressedJSTaggedValue(static_cast<CompressedJSTaggedType>(value_)).IsCompressedHole();
+}
+
+inline ARK_INLINE bool TemporaryJSTaggedValue::IsUndefined() const
+{
+    return CompressedJSTaggedValue(static_cast<CompressedJSTaggedType>(value_)).IsCompressedUndefined();
+}
+
+inline ARK_INLINE bool TemporaryJSTaggedValue::IsNull() const
+{
+    return CompressedJSTaggedValue(static_cast<CompressedJSTaggedType>(value_)).IsCompressedNull();
+}
+
+inline ARK_INLINE bool TemporaryJSTaggedValue::IsSpecial() const
+{
+    return IsHole() || IsUndefined() || IsNull();
 }
 
 inline ARK_INLINE bool TemporaryJSTaggedValue::IsHeapObject() const

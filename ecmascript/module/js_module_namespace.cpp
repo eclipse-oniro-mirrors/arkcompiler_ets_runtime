@@ -387,7 +387,8 @@ bool ModuleNamespace::ValidateKeysAvailable(JSThread *thread, const JSHandle<Mod
             targetModule = JSHandle<ResolvedIndexBinding>::Cast(binding)->GetModule(thread);
         }
         ASSERT(!targetModule.IsUndefined());
-        JSTaggedValue dictionary = SourceTextModule::Cast(targetModule.GetTaggedObject())->GetNameDictionary(thread);
+        TemporaryJSTaggedValue dictionary = SourceTextModule::Cast(targetModule.GetTaggedObject())
+            ->GetNameDictionary(thread);
         if (dictionary.IsUndefined()) {
             THROW_REFERENCE_ERROR_AND_RETURN(thread, "module environment is undefined", false);
         }

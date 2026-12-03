@@ -370,9 +370,15 @@ GateRef InterpreterStubBuilder::GetModuleFromFunction(GateRef glue, GateRef func
     return Load(VariableType::JS_POINTER(), glue, function, IntPtr(JSFunction::ECMA_MODULE_OFFSET));
 }
 
-GateRef InterpreterStubBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
+TemporaryGate InterpreterStubBuilder::GetSendableEnvFromModule(GateRef glue, GateRef module)
 {
-    return Load(VariableType::JS_POINTER(), glue, module, IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
+    return LoadFromCompressed(VariableType::JS_POINTER(), glue, module, IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
+}
+
+GateRef InterpreterStubBuilder::GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module)
+{
+    return LoadCanonicalFromCompressed(VariableType::JS_POINTER(), glue, module,
+                                       IntPtr(SourceTextModule::SENDABLE_ENV_OFFSET));
 }
 
 GateRef InterpreterStubBuilder::GetHomeObjectFromFunction(GateRef glue, GateRef function)

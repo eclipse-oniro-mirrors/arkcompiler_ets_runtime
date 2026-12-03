@@ -152,11 +152,13 @@ void Gate::CheckValueInput(bool isArch64) const
                 break;
             case OpCode::LOAD:
             case OpCode::LOAD_FROM_COMPRESSED:
+            case OpCode::LOAD_CANONICAL_FROM_COMPRESSED:
             case OpCode::LOAD_WITHOUT_BARRIER:
                 ASSERT(idx == valueStart);
                 CheckInputMachineType(idx, MachineType::ARCH, isArch64);
                 break;
             case OpCode::STORE:
+            case OpCode::STORE_TO_COMPRESSED:
                 if ((idx == valueStart + 1) || (idx == valueStart + 2)) { // 1:base, 2:offset
                     CheckInputMachineType(idx, MachineType::ARCH, isArch64);
                 }

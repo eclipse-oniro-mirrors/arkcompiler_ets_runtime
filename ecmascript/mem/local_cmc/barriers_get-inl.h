@@ -146,6 +146,69 @@ inline ARK_INLINE JSTaggedType Barriers::GetTaggedValueAtomic(const JSThread *th
     return value.GetRawData();
 }
 
+inline ARK_INLINE TemporaryJSTaggedValue Barriers::GetFromCompressedTaggedValueAtomic(
+    const JSThread *thread, JSTaggedValue obj, size_t offset)
+{
+    CompressedJSTaggedType rawValue = reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(
+        ToUintPtr(obj.GetTaggedObject()) + offset)->load(std::memory_order_acquire);
+    TemporaryJSTaggedValue temporaryValue = CompressedJSTaggedValue(rawValue).Decompress(obj);
+    ASSERT(thread != nullptr);
+    if (UNLIKELY(thread->NeedReadBarrier())) {
+        return ReadBarrierForCompressed(thread, obj, offset, temporaryValue);
+    }
+    return temporaryValue;
+}
+
+inline ARK_INLINE JSTaggedValue Barriers::GetCanonicalFromCompressedTaggedValue(
+    const JSThread *thread, JSTaggedValue obj, size_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    ASSERT(thread != nullptr);
+    if (UNLIKELY(thread->NeedReadBarrier())) {
+        // Cold path keeps the temporary (intermediate-state) form: the barrier re-derives
+        // the wide value, and we canonicalize afterwards exactly as before.
+        TemporaryJSTaggedValue temporaryValue = GetFromCompressedTaggedValue(thread, obj, offset);
+        if (temporaryValue.IsHeapObject()) {
+            return temporaryValue.ConvertHeapObjectToJSTaggedValue();
+        }
+        return temporaryValue.ConvertSpecialToJSTaggedValue();
+    }
+    CompressedJSTaggedType rawValue =
+        *reinterpret_cast<CompressedJSTaggedType *>(ToUintPtr(obj.GetTaggedObject()) + offset);
+    CompressedJSTaggedValue compressedValue(rawValue);
+    if (compressedValue.IsCompressedHeapObject()) {
+        return compressedValue.Decompress(obj).ConvertHeapObjectToJSTaggedValue();
+    }
+    return compressedValue.DecompressAsSpecial().ConvertSpecialToJSTaggedValue();
+#else
+    return GetFromCompressedTaggedValue(thread, obj, offset);
+#endif
+}
+
+inline ARK_INLINE JSTaggedValue Barriers::GetCanonicalFromCompressedTaggedValueAtomic(
+    const JSThread *thread, JSTaggedValue obj, size_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    ASSERT(thread != nullptr);
+    if (UNLIKELY(thread->NeedReadBarrier())) {
+        TemporaryJSTaggedValue temporaryValue = GetFromCompressedTaggedValueAtomic(thread, obj, offset);
+        if (temporaryValue.IsHeapObject()) {
+            return temporaryValue.ConvertHeapObjectToJSTaggedValue();
+        }
+        return temporaryValue.ConvertSpecialToJSTaggedValue();
+    }
+    CompressedJSTaggedType rawValue = reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(
+        ToUintPtr(obj.GetTaggedObject()) + offset)->load(std::memory_order_acquire);
+    CompressedJSTaggedValue compressedValue(rawValue);
+    if (compressedValue.IsCompressedHeapObject()) {
+        return compressedValue.Decompress(obj).ConvertHeapObjectToJSTaggedValue();
+    }
+    return compressedValue.DecompressAsSpecial().ConvertSpecialToJSTaggedValue();
+#else
+    return GetFromCompressedTaggedValueAtomic(thread, obj, offset);
+#endif
+}
+
 template <RBMode mode>
 inline ARK_INLINE JSTaggedType Barriers::GetTaggedValue(const JSThread *thread, const void *obj, size_t offset)
 {
@@ -212,6 +275,25 @@ inline ARK_INLINE JSTaggedType Barriers::GetTaggedValueAtomic(const JSThread *th
     }
 
     return value.GetRawData();
+}
+
+template <RBMode mode>
+inline ARK_INLINE TemporaryJSTaggedValue Barriers::GetFromCompressedTaggedValueAtomic(
+    const JSThread *thread, JSTaggedValue obj, size_t offset)
+{
+    CompressedJSTaggedType rawValue = reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(
+        ToUintPtr(obj.GetTaggedObject()) + offset)->load(std::memory_order_acquire);
+    TemporaryJSTaggedValue temporaryValue = CompressedJSTaggedValue(rawValue).Decompress(obj);
+    if constexpr (mode == RBMode::DEFAULT_RB) {
+        ASSERT(thread != nullptr);
+        if (UNLIKELY(thread->NeedReadBarrier())) {
+            return ReadBarrierForCompressed(thread, obj, offset, temporaryValue);
+        }
+    } else if constexpr (mode == RBMode::FAST_CMC_RB) {
+        return ReadBarrierForCompressed(thread, obj, offset, temporaryValue);
+    }
+
+    return temporaryValue;
 }
 
 inline ARK_INLINE TaggedObject* Barriers::GetTaggedObject(const JSThread *thread, const void* obj, size_t offset)

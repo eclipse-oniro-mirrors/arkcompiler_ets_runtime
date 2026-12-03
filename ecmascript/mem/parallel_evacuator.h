@@ -261,6 +261,8 @@ private:
     bool EvacuateSpace(TlabAllocator *allocation, uint32_t threadIndex, uint32_t idOrder, bool isMain = false);
     void UpdateRecordWeakReferenceInParallel(uint32_t idOrder);
     void UpdateRecordWeakReference(uint32_t threadId);
+    template <ReferenceType refType>
+    void DrainRecordWeakReferenceQueue(uint32_t threadId);
     template <TriggerGCType gcType>
     void UpdateRecordWeakLinkedHashMap(uint32_t threadId);
     template <bool updateHClass>

@@ -628,7 +628,7 @@ DEF_RUNTIME_STUBS(CopyAndUpdateObjLayout)
     PropertyAttributes attrValue(attr);
 
     // 1. Copy
-    JSHandle<LayoutInfo> oldLayout(thread, newHClassHandle->GetLayout(thread));
+    JSHandle<LayoutInfo> oldLayout(thread, newHClassHandle->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     JSHandle<LayoutInfo> newLayout(factory->CopyLayoutInfo(oldLayout));
     newHClassHandle->SetLayout(thread, newLayout);
 
@@ -3915,12 +3915,28 @@ void RuntimeStubs::InsertOldToNewRSet([[maybe_unused]] uintptr_t argGlue,
     return region->InsertOldToNewRSet<ReferenceType::NORMAL>(slotAddr);
 }
 
+void RuntimeStubs::InsertCompressedOldToNewRSet([[maybe_unused]] uintptr_t argGlue,
+    uintptr_t object, size_t offset)
+{
+    Region *region = Region::ObjectAddressToRange(object);
+    uintptr_t slotAddr = object + offset;
+    region->InsertOldToNewRSet<ReferenceType::COMPRESSED>(slotAddr);
+}
+
 void RuntimeStubs::InsertLocalToShareRSet([[maybe_unused]] uintptr_t argGlue,
     uintptr_t object, size_t offset)
 {
     Region *region = Region::ObjectAddressToRange(object);
     uintptr_t slotAddr = object + offset;
     region->InsertLocalToShareRSet<ReferenceType::NORMAL>(slotAddr);
+}
+
+void RuntimeStubs::InsertCompressedLocalToShareRSet([[maybe_unused]] uintptr_t argGlue,
+    uintptr_t object, size_t offset)
+{
+    Region *region = Region::ObjectAddressToRange(object);
+    uintptr_t slotAddr = object + offset;
+    region->InsertLocalToShareRSet<ReferenceType::COMPRESSED>(slotAddr);
 }
 
 void RuntimeStubs::FenceAcquire([[maybe_unused]] uintptr_t argGlue)
@@ -3988,6 +4004,47 @@ void RuntimeStubs::SharedGCMarkingBarrier(uintptr_t argGlue, uintptr_t object, s
     ASSERT(thread->IsSharedConcurrentMarkingOrFinished());
     if (!g_isEnableCMCGC) {
         Barriers::UpdateShared<ReferenceType::NORMAL>(thread, slotAddr, objectRegion, value, valueRegion);
+    }
+}
+
+// Same header + header-relative offset contract as MarkingBarrier, for a compressed slot.
+void RuntimeStubs::MarkingBarrierForCompressed([[maybe_unused]] uintptr_t argGlue,
+    uintptr_t object, size_t offset, TaggedObject *value)
+{
+    uintptr_t slotAddr = object + offset;
+    Region *objectRegion = Region::ObjectAddressToRange(object);
+    Region *valueRegion = Region::ObjectAddressToRange(value);
+    ASSERT(!valueRegion->InSharedHeap());
+    auto thread = JSThread::GlueToJSThread(argGlue);
+#if ECMASCRIPT_ENABLE_BARRIER_CHECK
+    if (!thread->GetEcmaVM()->GetHeap()->IsAlive(JSTaggedValue(value).GetHeapObject())) {
+        LOG_FULL(FATAL) << "RuntimeStubs::MarkingBarrierForCompressed checked value:" << value << " is invalid!";
+    }
+#endif
+    ASSERT(thread->IsConcurrentMarkingOrFinished());
+    if (!g_isEnableCMCGC) {
+        Barriers::Update<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
+    }
+}
+
+// Same header + header-relative offset contract as SharedGCMarkingBarrier, for a compressed slot.
+void RuntimeStubs::SharedGCMarkingBarrierForCompressed(uintptr_t argGlue, uintptr_t object, size_t offset,
+                                                       TaggedObject *value)
+{
+    uintptr_t slotAddr = object + offset;
+    Region *objectRegion = Region::ObjectAddressToRange(object);
+    Region *valueRegion = Region::ObjectAddressToRange(value);
+    ASSERT(valueRegion->InSharedSweepableSpace());
+    auto thread = JSThread::GlueToJSThread(argGlue);
+#if ECMASCRIPT_ENABLE_BARRIER_CHECK
+    if (!thread->GetEcmaVM()->GetHeap()->IsAlive(JSTaggedValue(value).GetHeapObject())) {
+        LOG_FULL(FATAL) << "RuntimeStubs::SharedGCMarkingBarrierForCompressed checked value:" << value
+                        << " is invalid!";
+    }
+#endif
+    ASSERT(thread->IsSharedConcurrentMarkingOrFinished());
+    if (!g_isEnableCMCGC) {
+        Barriers::UpdateShared<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
     }
 }
 

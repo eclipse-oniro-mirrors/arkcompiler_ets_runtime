@@ -851,7 +851,7 @@ void Builtins::InitializeSCtor(const JSHandle<JSHClass> &protoHClass, const JSHa
 {
     SetSFunctionLength(ctor, length);
     SetSFunctionName(ctor, name);
-    SetSFunctionPrototype(ctor, protoHClass->GetProto(thread_));
+    SetSFunctionPrototype(ctor, protoHClass->GetCanonicalProto(thread_));
     ctor->SetProtoOrHClass(thread_, protoHClass);
 }
 

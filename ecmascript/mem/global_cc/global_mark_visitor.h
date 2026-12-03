@@ -63,7 +63,8 @@ private:
     template <ReferenceType refType>
     inline void HandleSlot(ObjectSlotBase<refType> slot);
     inline bool IsAlive(TaggedObject *obj);
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     GlobalCCWorkNodeHolder *holder_ {nullptr};
 };

@@ -970,9 +970,19 @@ DEF_CALL_SIGNATURE(SetValueWithBarrier)
     SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetValueWithBarrier);
 }
 
+DEF_CALL_SIGNATURE(SetValueToCompressedWithBarrier)
+{
+    SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetValueToCompressedWithBarrier);
+}
+
 DEF_CALL_SIGNATURE(SetNonSValueWithBarrier)
 {
     SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetNonSValueWithBarrier);
+}
+
+DEF_CALL_SIGNATURE(SetNonSValueToCompressedWithBarrier)
+{
+    SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetNonSValueToCompressedWithBarrier);
 }
 
 DEF_CALL_SIGNATURE(SetSValueWithBarrier)
@@ -980,9 +990,20 @@ DEF_CALL_SIGNATURE(SetSValueWithBarrier)
     SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetSValueWithBarrier);
 }
 
+DEF_CALL_SIGNATURE(SetSValueToCompressedWithBarrier)
+{
+    SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(SetSValueToCompressedWithBarrier);
+}
+
 DEF_CALL_SIGNATURE(ASMFastWriteBarrier)
 {
     SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(ASMFastWriteBarrier);
+    callSign->SetTargetKind(CallSignature::TargetKind::ASM_CALL_BARRIER_STUB);
+}
+
+DEF_CALL_SIGNATURE(ASMFastWriteBarrierForCompressed)
+{
+    SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(ASMFastWriteBarrierForCompressed);
     callSign->SetTargetKind(CallSignature::TargetKind::ASM_CALL_BARRIER_STUB);
 }
 
@@ -2640,6 +2661,23 @@ DEF_CALL_SIGNATURE(InsertOldToNewRSet)
     callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
 }
 
+DEF_CALL_SIGNATURE(InsertCompressedOldToNewRSet)
+{
+    // 3 : 3 input parameters
+    CallSignature index("InsertCompressedOldToNewRSet", 0, 3, ArgumentsOrder::DEFAULT_ORDER,
+                        VariableType::VOID());
+    *callSign = index;
+    // 3 : 3 input parameters
+    std::array<VariableType, 3> params = {
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER(),
+        VariableType::NATIVE_POINTER(),
+    };
+    callSign->SetParameters(params.data());
+    callSign->SetGCLeafFunction(true);
+    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
+}
+
 DEF_CALL_SIGNATURE(InsertLocalToShareRSet)
 {
     // 3 : 3 input parameters
@@ -2663,6 +2701,23 @@ DEF_CALL_SIGNATURE(FenceAcquire)
     *callSign = index;
     // 1 : 1 input parameter (glue)
     std::array<VariableType, 1> params = {
+        VariableType::NATIVE_POINTER(),
+    };
+    callSign->SetParameters(params.data());
+    callSign->SetGCLeafFunction(true);
+    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
+}
+
+DEF_CALL_SIGNATURE(InsertCompressedLocalToShareRSet)
+{
+    // 3 : 3 input parameters
+    CallSignature index("InsertCompressedLocalToShareRSet", 0, 3, ArgumentsOrder::DEFAULT_ORDER,
+                        VariableType::VOID());
+    *callSign = index;
+    // 3 : 3 input parameters
+    std::array<VariableType, 3> params = {
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER(),
         VariableType::NATIVE_POINTER(),
     };
     callSign->SetParameters(params.data());
@@ -2824,6 +2879,42 @@ DEF_CALL_SIGNATURE(SharedGCMarkingBarrier)
 {
     // 4 : 4 input parameters
     CallSignature index("SharedGCMarkingBarrier", 0, 4, ArgumentsOrder::DEFAULT_ORDER, VariableType::VOID());
+    *callSign = index;
+    // 4 : 4 input parameters
+    std::array<VariableType, 4> params = {
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER(),
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER(),
+    };
+    callSign->SetParameters(params.data());
+    callSign->SetGCLeafFunction(true);
+    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
+}
+
+DEF_CALL_SIGNATURE(MarkingBarrierForCompressed)
+{
+    // 4 : 4 input parameters
+    CallSignature index("MarkingBarrierForCompressed", 0, 4, ArgumentsOrder::DEFAULT_ORDER,
+                        VariableType::VOID());
+    *callSign = index;
+    // 4 : 4 input parameters
+    std::array<VariableType, 4> params = {
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER(),
+        VariableType::NATIVE_POINTER(),
+        VariableType::JS_POINTER()
+    };
+    callSign->SetParameters(params.data());
+    callSign->SetGCLeafFunction(true);
+    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
+}
+
+DEF_CALL_SIGNATURE(SharedGCMarkingBarrierForCompressed)
+{
+    // 4 : 4 input parameters
+    CallSignature index("SharedGCMarkingBarrierForCompressed", 0, 4, ArgumentsOrder::DEFAULT_ORDER,
+                        VariableType::VOID());
     *callSign = index;
     // 4 : 4 input parameters
     std::array<VariableType, 4> params = {
