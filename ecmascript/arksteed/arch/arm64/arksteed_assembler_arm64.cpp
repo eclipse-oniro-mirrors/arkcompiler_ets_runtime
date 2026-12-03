@@ -2418,24 +2418,25 @@ void ArkSteedAssembler::InitializeArrayFields(ArkSteedRegister glue, ArkSteedReg
     StoreField(value, object, static_cast<int32_t>(JSArray::SIZE));
 }
 
-bool ArkSteedAssembler::CanStoreCallArgumentPair(int32_t firstCallSlot)
+bool ArkSteedAssembler::CanStoreCallArgPair(int32_t firstCallSlot)
 {
     return firstCallSlot >= 0 && firstCallSlot <= MAX_PAIR_SLOT;
 }
 
-bool ArkSteedAssembler::TryStoreCallArgumentPair(ArkSteedRegister first, ArkSteedRegister second, int32_t firstCallSlot)
+void ArkSteedAssembler::StoreCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex)
 {
-    if (!CanStoreCallArgumentPair(firstCallSlot)) {
-        return false;
+    if (CanStoreCallArgPair(slotIndex)) {
+        assembler_.Stp(first, second, GetCallArgSlot(slotIndex));
+        return;
     }
-    assembler_.Stp(first, second, GetCallArgSlot(firstCallSlot));
-    return true;
+    StoreCallArg(first, slotIndex);
+    StoreCallArg(second, slotIndex + 1);
 }
 
-bool ArkSteedAssembler::TryCopyCallArgumentPair(const InstructionOperand &first, const InstructionOperand &second,
-                                                int32_t firstCallSlot)
+bool ArkSteedAssembler::TryCopyCallArgPair(const InstructionOperand &first, const InstructionOperand &second,
+                                           int32_t firstCallSlot)
 {
-    if (!CanStoreCallArgumentPair(firstCallSlot) || !first.IsStackSlot() || !second.IsStackSlot()) {
+    if (!CanStoreCallArgPair(firstCallSlot) || !first.IsStackSlot() || !second.IsStackSlot()) {
         return false;
     }
     auto firstState = AllocatedState::Cast(first);
@@ -2477,18 +2478,12 @@ bool ArkSteedAssembler::TryCopyCallArgumentPair(const InstructionOperand &first,
     return true;
 }
 
-bool ArkSteedAssembler::TryFillCallArgumentPairWithUndefined(int32_t firstSlot)
+void ArkSteedAssembler::FillCallArgPairWithUndefined(int32_t firstSlot)
 {
-    if (!CanStoreCallArgumentPair(firstSlot)) {
-        return false;
-    }
     TemporaryRegisterScope scope(this);
-    if (!scope.HasScratchRegisters(1)) {
-        return false;
-    }
     auto scratch = scope.AcquireScratch();
     LoadTaggedValue(scratch, JSTaggedValue::VALUE_UNDEFINED);
-    return TryStoreCallArgumentPair(scratch, scratch, firstSlot);
+    StoreCallArgPair(scratch, scratch, firstSlot);
 }
 
 void ArkSteedAssembler::PushPair(ArkSteedRegister reg1, ArkSteedRegister reg2)
@@ -2509,13 +2504,17 @@ void ArkSteedAssembler::PopPair(ArkSteedRegister reg1, ArkSteedRegister reg2)
 void ArkSteedAssembler::PushPair(ArkSteedDoubleRegister reg1, ArkSteedDoubleRegister reg2)
 {
     aarch64::MemoryOperand operand(aarch64::sp, -2 * FRAME_SLOT_SIZE, aarch64::AddrMode::PREINDEX);
-    assembler_.Stp(reg2, reg1, operand);
+    // Double registers are V registers (128-bit nominal); pin the pair to D so the
+    // opcode and the immediate scaling match one 64-bit slot.
+    assembler_.Stp(aarch64::VRegister::Create(reg2.Code(), aarch64::D_REG_SIZE),
+                   aarch64::VRegister::Create(reg1.Code(), aarch64::D_REG_SIZE), operand);
 }
 
 void ArkSteedAssembler::PopPair(ArkSteedDoubleRegister reg1, ArkSteedDoubleRegister reg2)
 {
     aarch64::MemoryOperand operand(aarch64::sp, 2 * FRAME_SLOT_SIZE, aarch64::AddrMode::POSTINDEX);
-    assembler_.Ldp(reg2, reg1, operand);
+    assembler_.Ldp(aarch64::VRegister::Create(reg2.Code(), aarch64::D_REG_SIZE),
+                   aarch64::VRegister::Create(reg1.Code(), aarch64::D_REG_SIZE), operand);
 }
 
 void ArkSteedAssembler::Push(ArkSteedDoubleRegister reg)
@@ -2582,30 +2581,80 @@ void ArkSteedAssembler::PopAll(const ArkDoubleRegList &registerList)
     }
 }
 
-bool ArkSteedAssembler::TryReserveCallArgSlotsWithHeader(int32_t slotCount, int32_t first, int32_t second)
+void ArkSteedAssembler::ReserveCallArgSlotsWithHeader(int32_t slotCount, int32_t first, int32_t second)
 {
     // Pair pre-index uses a signed 7-bit slot displacement; SP must remain 16-byte aligned.
-    if (slotCount < PAIR_SLOT_COUNT || slotCount > -MIN_PAIR_SLOT || slotCount % PAIR_SLOT_COUNT != 0) {
-        return false;
+    if (slotCount >= PAIR_SLOT_COUNT && slotCount <= -MIN_PAIR_SLOT && slotCount % PAIR_SLOT_COUNT == 0) {
+        TemporaryRegisterScope scope(this);
+        const uint32_t neededScratches = (first == 0 ? 0U : 1U) + (second == 0 ? 0U : 1U);
+        if (scope.HasScratchRegisters(neededScratches)) {
+            ArkSteedRegister firstRegister = aarch64::xzr;
+            if (first != 0) {
+                firstRegister = scope.AcquireScratch();
+                Move(firstRegister, first);
+            }
+            ArkSteedRegister secondRegister = aarch64::xzr;
+            if (second != 0) {
+                secondRegister = scope.AcquireScratch();
+                Move(secondRegister, second);
+            }
+            assembler_.Stp(firstRegister, secondRegister,
+                           aarch64::MemoryOperand(aarch64::sp, -slotCount * FRAME_SLOT_SIZE,
+                                                  aarch64::AddrMode::PREINDEX));
+            return;
+        }
     }
+    ReserveCallArgSlots(slotCount);
     TemporaryRegisterScope scope(this);
-    const uint32_t neededScratches = (first == 0 ? 0U : 1U) + (second == 0 ? 0U : 1U);
-    if (!scope.HasScratchRegisters(neededScratches)) {
-        return false;
+    auto scratch = scope.AcquireScratch();
+    Move(scratch, first);
+    StoreCallArg(scratch, 0);
+    Move(scratch, second);
+    StoreCallArg(scratch, 1);
+}
+
+void ArkSteedAssembler::StoreCallArg(ArkSteedRegister reg, int32_t slotIndex)
+{
+    StoreRegisterWithOperand(reg, aarch64::MemoryOperand(aarch64::sp, slotIndex * FRAME_SLOT_SIZE));
+}
+
+void ArkSteedAssembler::StoreCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second,
+                                         int32_t slotIndex)
+{
+    if (CanStoreCallArgPair(slotIndex)) {
+        // ArkSteed double registers are V registers (128-bit nominal); Stp selects
+        // its opcode from the register size, so pin the pair to D registers.
+        assembler_.Stp(aarch64::VRegister::Create(first.Code(), aarch64::D_REG_SIZE),
+                       aarch64::VRegister::Create(second.Code(), aarch64::D_REG_SIZE),
+                       aarch64::MemoryOperand(aarch64::sp, slotIndex * FRAME_SLOT_SIZE));
+        return;
     }
-    ArkSteedRegister firstRegister = aarch64::xzr;
-    if (first != 0) {
-        firstRegister = scope.AcquireScratch();
-        Move(firstRegister, first);
+    StoreFloat64(GetCallArgSlot(slotIndex), first);
+    StoreFloat64(GetCallArgSlot(slotIndex + 1), second);
+}
+
+void ArkSteedAssembler::LoadCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex)
+{
+    if (CanStoreCallArgPair(slotIndex)) {
+        assembler_.Ldp(first, second, aarch64::MemoryOperand(aarch64::sp, slotIndex * FRAME_SLOT_SIZE));
+        return;
     }
-    ArkSteedRegister secondRegister = aarch64::xzr;
-    if (second != 0) {
-        secondRegister = scope.AcquireScratch();
-        Move(secondRegister, second);
+    LoadRegisterWithOperand(first, aarch64::MemoryOperand(aarch64::sp, slotIndex * FRAME_SLOT_SIZE));
+    LoadRegisterWithOperand(second, aarch64::MemoryOperand(aarch64::sp, (slotIndex + 1) * FRAME_SLOT_SIZE));
+}
+
+void ArkSteedAssembler::LoadCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second,
+                                        int32_t slotIndex)
+{
+    if (CanStoreCallArgPair(slotIndex)) {
+        // See StoreCallArgPair: the pair opcode must be selected for D registers.
+        assembler_.Ldp(aarch64::VRegister::Create(first.Code(), aarch64::D_REG_SIZE),
+                       aarch64::VRegister::Create(second.Code(), aarch64::D_REG_SIZE),
+                       aarch64::MemoryOperand(aarch64::sp, slotIndex * FRAME_SLOT_SIZE));
+        return;
     }
-    assembler_.Stp(firstRegister, secondRegister,
-                   aarch64::MemoryOperand(aarch64::sp, -slotCount * FRAME_SLOT_SIZE, aarch64::AddrMode::PREINDEX));
-    return true;
+    LoadFloat64(first, GetCallArgSlot(slotIndex));
+    LoadFloat64(second, GetCallArgSlot(slotIndex + 1));
 }
 
 void ArkSteedAssembler::ReserveCallArgSlots(int32_t slotCount)
@@ -2819,9 +2868,15 @@ void ArkSteedAssembler::Prologue(Graph *graph)
     SetHasFrame(true);
 }
 
+void ArkSteedAssembler::CheckStackOverflow(Label *handler, ArkSteedRegister scratch)
+{
+    LoadField(scratch, GLUE_ROOT_REGISTER, static_cast<int32_t>(JSThread::GlueData::GetStackLimitOffset(false)));
+    assembler_.Subs(aarch64::xzr, aarch64::sp, aarch64::Operand(scratch, aarch64::UXTX, 0));
+    JumpIf(Condition::BELOW_OR_EQUAL, handler);
+}
+
 void ArkSteedAssembler::Epilogue()
 {
-    RecordComment("Epilogue");
     // LeaveFrame: restore sp, then restore fp (prevFp) and lr.
     assembler_.Mov(aarch64::sp, aarch64::fp);
     // 16: space for fp and lr (two 64-bit registers, 16 bytes)

@@ -110,14 +110,19 @@ public:
     // Get memory operand for C calling convention stack argument slot (SP-relative)
     inline MemoryOperand GetCallArgSlot(int32_t slotIndex);
     void LoadCallArgv(ArkSteedRegister dst);
-    // Reserves the aligned frame and writes its first two Word64 slots, or emits nothing.
-    bool TryReserveCallArgSlotsWithHeader(int32_t slotCount, int32_t first, int32_t second);
-    static bool CanStoreCallArgumentPair(int32_t firstCallSlot);
-    bool TryStoreCallArgumentPair(ArkSteedRegister first, ArkSteedRegister second, int32_t firstCallSlot);
-    bool TryCopyCallArgumentPair(const InstructionOperand &first, const InstructionOperand &second,
-                                 int32_t firstCallSlot);
-    // Initializes one pair of outgoing stack slots to Undefined, or emits nothing.
-    bool TryFillCallArgumentPairWithUndefined(int32_t firstSlot);
+    // Reserves the aligned frame and writes its first two Word64 slots.
+    void ReserveCallArgSlotsWithHeader(int32_t slotCount, int32_t first, int32_t second);
+
+    void StoreCallArg(ArkSteedRegister reg, int32_t slotIndex);
+    // sp[slotIndex] <- first;   sp[slotIndex + 1] <- second
+    void StoreCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex);
+    void StoreCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second, int32_t slotIndex);
+    // first <- sp[slotIndex];   second <- sp[slotIndex + 1]
+    void LoadCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex);
+    void LoadCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second, int32_t slotIndex);
+    bool TryCopyCallArgPair(const InstructionOperand &first, const InstructionOperand &second, int32_t firstCallSlot);
+    // Fills one call-arg slot pair with undefined (falls back to two stores).
+    void FillCallArgPairWithUndefined(int32_t firstSlot);
     void ReserveCallArgSlots(int32_t slotCount);
     void FreeCallArgSlots(int32_t slotCount);
     void ReserveCallArgSlots(ArkSteedRegister slotCount);
@@ -547,6 +552,8 @@ public:
 
     void Prologue(Graph *graph);
     void Epilogue();
+    // Branches to handler when sp <= stack limit (method-entry stack check).
+    void CheckStackOverflow(Label *handler, ArkSteedRegister scratch);
 
     // =========================================================================
     // Code Access
@@ -591,6 +598,8 @@ public:
 
 private:
     friend class TemporaryRegisterScope;
+
+    static bool CanStoreCallArgPair(int32_t firstCallSlot);
 
 #if defined(PANDA_TARGET_AMD64)
     using PlatformAssembler = x64::AssemblerX64;

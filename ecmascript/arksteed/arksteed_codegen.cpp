@@ -35,6 +35,7 @@
 #include "ecmascript/byte_array.h"
 #include "ecmascript/compiler/common_stub_csigns.h"
 #include "ecmascript/deoptimizer/deoptimizer.h"
+#include "ecmascript/dfx/vm_thread_control.h"
 #include "ecmascript/global_env.h"
 #include "ecmascript/global_env_constants.h"
 #include "ecmascript/ic/ic_handler.h"
@@ -56,6 +57,7 @@
 #include "ecmascript/message_string.h"
 #include "ecmascript/string/base_string.h"
 #include "ecmascript/tagged_array.h"
+#include "thread/mutator_base.h"
 
 namespace panda::ecmascript::arksteed {
 
@@ -68,6 +70,100 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<IdentityVertex>(IdentityVertex
 #define __ assembler_->
 
 namespace {
+
+int32_t StoreTaggedToCallArgSlots(ArkSteedAssembler *assembler, int32_t slot, ArkSteedRegList registers)
+{
+    while (registers.Count() >= 2U) {  // 2 : Paired store
+        ArkSteedRegister first = registers.PopFirst();
+        ArkSteedRegister second = registers.PopFirst();
+        assembler->StoreCallArgPair(first, second, slot);
+        slot += 2;  // 2 : Paired store
+    }
+    if (!registers.IsEmpty()) {
+        TemporaryRegisterScope scope(assembler);
+        ArkSteedRegister scratch = scope.AcquireScratch();
+        assembler->LoadTaggedValue(scratch, JSTaggedValue::VALUE_UNDEFINED);
+        assembler->StoreCallArgPair(registers.PopFirst(), scratch, slot);
+        slot += 2;  // 2 : Paired store
+    }
+    return slot;
+}
+
+int32_t StoreUntaggedToCallArgSlots(ArkSteedAssembler *assembler, int32_t slot, ArkSteedRegList registers)
+{
+    while (registers.Count() >= 2U) {  // 2 : Paired store
+        ArkSteedRegister first = registers.PopFirst();
+        ArkSteedRegister second = registers.PopFirst();
+        assembler->StoreCallArgPair(first, second, slot);
+        slot += 2;  // 2 : Paired store
+    }
+    if (!registers.IsEmpty()) {
+        assembler->StoreCallArg(registers.PopFirst(), slot++);
+    }
+    return slot;
+}
+
+int32_t StoreUntaggedToCallArgSlots(ArkSteedAssembler *assembler, int32_t slot, ArkDoubleRegList registers)
+{
+    while (registers.Count() >= 2U) {  // 2 : Paired store
+        ArkSteedDoubleRegister first = registers.PopFirst();
+        ArkSteedDoubleRegister second = registers.PopFirst();
+        assembler->StoreCallArgPair(first, second, slot);
+        slot += 2;  // 2 : Paired store
+    }
+    if (!registers.IsEmpty()) {
+        assembler->StoreFloat64(assembler->GetCallArgSlot(slot++), registers.PopFirst());
+    }
+    return slot;
+}
+
+int32_t LoadFromCallArgSlots(ArkSteedAssembler *assembler, int32_t slot, ArkSteedRegList registers)
+{
+    while (registers.Count() >= 2U) {  // 2 : Paired load
+        ArkSteedRegister first = registers.PopFirst();
+        ArkSteedRegister second = registers.PopFirst();
+        assembler->LoadCallArgPair(first, second, slot);
+        slot += 2;  // 2 : Paired load
+    }
+    if (!registers.IsEmpty()) {
+        assembler->MoveRepr(MachineRepresentation::Word64, registers.PopFirst(),
+                            assembler->GetCallArgSlot(slot++));
+    }
+    return slot;
+}
+
+int32_t LoadFromCallArgSlots(ArkSteedAssembler *assembler, int32_t slot, ArkDoubleRegList registers)
+{
+    while (registers.Count() >= 2U) {  // 2 : Paired load
+        ArkSteedDoubleRegister first = registers.PopFirst();
+        ArkSteedDoubleRegister second = registers.PopFirst();
+        assembler->LoadCallArgPair(first, second, slot);
+        slot += 2;  // 2 : Paired load
+    }
+    if (!registers.IsEmpty()) {
+        assembler->LoadFloat64(registers.PopFirst(), assembler->GetCallArgSlot(slot++));
+    }
+    return slot;
+}
+
+class DeferredStackOverflow final : public ArkSteedDeferredCode {
+public:
+    void Generate(ArkSteedAssembler *assembler) override
+    {
+        constexpr RuntimeStubID STUB_ID = RTSTUB_ID(ThrowStackOverflowException);
+        assembler->RecordComment("Stack overflow handler");
+
+        constexpr int stackArgCount = 2;
+        assembler->ReserveCallArgSlotsWithHeader(stackArgCount, static_cast<int32_t>(STUB_ID), 0);
+        assembler->CallRuntime(STUB_ID);
+        assembler->FreeCallArgSlots(stackArgCount);
+
+        assembler->Move(kReturnRegister, static_cast<uint64_t>(JSTaggedValue::Exception().GetRawData()));
+        assembler->RecordComment("Epilogue of exceptional return (stack overflow)");
+        assembler->Epilogue();
+        assembler->Return();
+    }
+};
 
 // Full JS ToInt32 fallback. DoubleToInt is a non-GC C call: preserve only
 // live caller-saved registers, and only on the overflowing conversion path.
@@ -90,24 +186,14 @@ public:
         general.Clear(result_);
         int32_t slots = (general.Count() + doubles.Count() + 1) & ~1;
         assembler->ReserveCallArgSlots(slots);
-        int32_t slot = 0;
-        for (ArkSteedRegister reg : general) {
-            assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(slot++), reg);
-        }
-        for (ArkSteedDoubleRegister reg : doubles) {
-            assembler->StoreFloat64(assembler->GetCallArgSlot(slot++), reg);
-        }
+        int32_t slot = StoreUntaggedToCallArgSlots(assembler, 0, general);
+        StoreUntaggedToCallArgSlots(assembler, slot, doubles);
         assembler->Move(ArkSteedDoubleRegister::FromCode(0), input_);
         assembler->Move(ArkSteedAssembler::GetParameterRegister(0), static_cast<int64_t>(base::INT32_BITS));
         assembler->CallNGCRuntime(RTSTUB_ID(DoubleToInt));
         assembler->Move(result_, kReturnRegister);
-        slot = 0;
-        for (ArkSteedRegister reg : general) {
-            assembler->MoveRepr(MachineRepresentation::Word64, reg, assembler->GetCallArgSlot(slot++));
-        }
-        for (ArkSteedDoubleRegister reg : doubles) {
-            assembler->LoadFloat64(reg, assembler->GetCallArgSlot(slot++));
-        }
+        slot = LoadFromCallArgSlots(assembler, 0, general);
+        LoadFromCallArgSlots(assembler, slot, doubles);
         assembler->FreeCallArgSlots(slots);
         assembler->Jump(&returnLabel_);
     }
@@ -146,27 +232,13 @@ public:
         int32_t totalSlots = untaggedSlots + taggedSlots;
         assembler->ReserveCallArgSlots(totalSlots);
 
-        int32_t slot = taggedSlots;
-        for (ArkSteedRegister reg : untagged) {
-            assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(slot++), reg);
-        }
-        for (ArkSteedDoubleRegister reg : snapshot_.liveDoubleRegisters) {
-            assembler->StoreFloat64(assembler->GetCallArgSlot(slot++), reg);
-        }
-        slot = 0;
-        for (ArkSteedRegister reg : snapshot_.liveTaggedRegisters) {
-            assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(slot++), reg);
-        }
+        int32_t slot = StoreUntaggedToCallArgSlots(assembler, taggedSlots, untagged);
+        StoreUntaggedToCallArgSlots(assembler, slot, snapshot_.liveDoubleRegisters);
+        slot = StoreTaggedToCallArgSlots(assembler, 0, snapshot_.liveTaggedRegisters);
 
         // Save all live registers before setting up the stub ABI; the input may overlap either argument.
         assembler->Move(ArkSteedAssembler::GetParameterRegister(1), object_);
         assembler->LoadGlue(ArkSteedAssembler::GetParameterRegister(0));
-        if (slot < taggedSlots) {
-            TemporaryRegisterScope scope(assembler);
-            ArkSteedRegister scratch = scope.AcquireScratch();
-            assembler->LoadTaggedValue(scratch, JSTaggedValue::VALUE_UNDEFINED);
-            assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(slot), scratch);
-        }
         assembler->RecordComment("CopyCOWElements deferred call");
         assembler->CallCommonStub(kungfu::CommonStubCSigns::CopyCOWElements);
         // Steed's range scanner ends one slot below the local frame before subtracting extra slots.
@@ -174,17 +246,9 @@ public:
         safepointBuilder_->DefineSafepoint(assembler->GetPcOffset()).SetNumExtraSpillSlots(untaggedSlots - 1);
         assembler->Move(result_, kReturnRegister);
 
-        slot = 0;
-        for (ArkSteedRegister reg : snapshot_.liveTaggedRegisters) {
-            assembler->MoveRepr(MachineRepresentation::Tagged, reg, assembler->GetCallArgSlot(slot++));
-        }
-        slot = taggedSlots;
-        for (ArkSteedRegister reg : untagged) {
-            assembler->MoveRepr(MachineRepresentation::Word64, reg, assembler->GetCallArgSlot(slot++));
-        }
-        for (ArkSteedDoubleRegister reg : snapshot_.liveDoubleRegisters) {
-            assembler->LoadFloat64(reg, assembler->GetCallArgSlot(slot++));
-        }
+        slot = LoadFromCallArgSlots(assembler, 0, snapshot_.liveTaggedRegisters);
+        slot = LoadFromCallArgSlots(assembler, taggedSlots, untagged);
+        LoadFromCallArgSlots(assembler, slot, snapshot_.liveDoubleRegisters);
         assembler->FreeCallArgSlots(totalSlots);
         assembler->Jump(&returnLabel_);
     }
@@ -215,21 +279,24 @@ public:
 
     void Generate(ArkSteedAssembler *assembler) override
     {
-        ArkSteedRegList liveRegisters = snapshot_.liveRegisters & GetNGCRuntimeCallerSavedGeneralRegisters();
+        ArkSteedRegList liveRegisters =
+            snapshot_.liveRegisters & GetNGCRuntimeCallerSavedGeneralRegisters();
+        ArkDoubleRegList liveDoubleRegisters =
+            snapshot_.liveDoubleRegisters & GetNGCRuntimeCallerSavedDoubleRegisters();
         assembler->PushAll(liveRegisters);
+        assembler->PushAll(liveDoubleRegisters);
+
         // Route both arguments through call-arg slots so loading the C
         // parameter registers cannot clobber an input that shares one.
         constexpr int32_t GLUE_SLOT = 0;
         constexpr int32_t HCLASS_SLOT = 1;
         assembler->ReserveCallArgSlots(2);
-        assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(GLUE_SLOT), glue_);
-        assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(HCLASS_SLOT), hclass_);
-        assembler->MoveRepr(MachineRepresentation::Word64, ArkSteedAssembler::GetParameterRegister(0),
-                            assembler->GetCallArgSlot(GLUE_SLOT));
-        assembler->MoveRepr(MachineRepresentation::Tagged, ArkSteedAssembler::GetParameterRegister(1),
-                            assembler->GetCallArgSlot(HCLASS_SLOT));
+        assembler->StoreCallArgPair(glue_, hclass_, GLUE_SLOT);
+        assembler->LoadCallArgPair(ArkSteedAssembler::GetParameterRegister(0),
+                                   ArkSteedAssembler::GetParameterRegister(1), GLUE_SLOT);
         assembler->CallNGCRuntime(RTSTUB_ID(FinishObjSizeTracking));
         assembler->FreeCallArgSlots(2);
+        assembler->PopAll(liveDoubleRegisters);
         assembler->PopAll(liveRegisters);
         assembler->Jump(&returnLabel_);
     }
@@ -238,6 +305,61 @@ private:
     ArkSteedRegister glue_;
     ArkSteedRegister hclass_;
     DeferredRegisterSnapshot snapshot_;
+    Label returnLabel_;
+};
+
+class DeferredSafepointPoll final : public ArkSteedDeferredCode {
+    static constexpr int32_t RUNTIME_ID_SLOT = 0;
+    static constexpr int32_t ARGC_SLOT = 1;
+    static constexpr int32_t FIRST_SAVED_SLOT = 2;
+
+public:
+    DeferredSafepointPoll(const DeferredRegisterSnapshot &snapshot,
+                          ArkSteedSafepointTableBuilder *safepointBuilder,
+                          Label *pendingExceptionVeneer)
+        : snapshot_(snapshot),
+          safepointBuilder_(safepointBuilder),
+          pendingExceptionVeneer_(pendingExceptionVeneer)
+    {}
+
+    Label *GetReturnLabel()
+    {
+        return &returnLabel_;
+    }
+
+    void Generate(ArkSteedAssembler *assembler) override
+    {
+        constexpr RuntimeStubID STUB_ID = RTSTUB_ID(CheckSafePoint);
+        assembler->RecordComment("Safepoint poll");
+
+        ArkSteedRegList untagged = snapshot_.liveRegisters - snapshot_.liveTaggedRegisters;
+        // 1: an odd tagged save set needs one undefined slot so argv stays even.
+        int32_t taggedSlots = (snapshot_.liveTaggedRegisters.Count() + 1) & ~1;
+        int32_t untaggedSlots = (untagged.Count() + snapshot_.liveDoubleRegisters.Count() + 1) & ~1;
+        int32_t totalSlots = FIRST_SAVED_SLOT + taggedSlots + untaggedSlots;
+        assembler->ReserveCallArgSlotsWithHeader(totalSlots, static_cast<int32_t>(STUB_ID), taggedSlots);
+
+        int32_t slot = StoreUntaggedToCallArgSlots(assembler, FIRST_SAVED_SLOT + taggedSlots, untagged);
+        StoreUntaggedToCallArgSlots(assembler, slot, snapshot_.liveDoubleRegisters);
+        slot = StoreTaggedToCallArgSlots(assembler, FIRST_SAVED_SLOT, snapshot_.liveTaggedRegisters);
+
+        assembler->CallRuntime(STUB_ID);
+        safepointBuilder_->DefineSafepoint(assembler->GetPcOffset());
+        // Termination is reported as a pending exception. The shared veneer leaves the frame
+        // with the current sp, so the saved slots do not need to be released here.
+        assembler->BranchIfPendingException(pendingExceptionVeneer_);
+
+        slot = LoadFromCallArgSlots(assembler, FIRST_SAVED_SLOT, snapshot_.liveTaggedRegisters);
+        slot = LoadFromCallArgSlots(assembler, FIRST_SAVED_SLOT + taggedSlots, untagged);
+        LoadFromCallArgSlots(assembler, slot, snapshot_.liveDoubleRegisters);
+        assembler->FreeCallArgSlots(totalSlots);
+        assembler->Jump(&returnLabel_);
+    }
+
+private:
+    DeferredRegisterSnapshot snapshot_;
+    ArkSteedSafepointTableBuilder *safepointBuilder_;
+    Label *pendingExceptionVeneer_;
     Label returnLabel_;
 };
 
@@ -583,16 +705,12 @@ void EmitReturnWithPendingExceptionBody(ArkSteedAssembler *assembler,
     constexpr int argCount = 1;
     constexpr int prepareExceptionLazyDeopt = 1;
 
-    assembler->ReserveCallArgSlots(stackArgCount);
+    assembler->ReserveCallArgSlotsWithHeader(stackArgCount, static_cast<int32_t>(stubID), argCount);
     {
         TemporaryRegisterScope scope(assembler);
         ArkSteedRegister scratch = scope.AcquireScratch();
-        assembler->Move(scratch, static_cast<int64_t>(stubID));
-        assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(CALL_ARG0), scratch);
-        assembler->Move(scratch, argCount);
-        assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(CALL_ARG1), scratch);
         assembler->Move(scratch, JSTaggedValue(prepareExceptionLazyDeopt).GetRawData());
-        assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(CALL_ARG2), scratch);
+        assembler->StoreCallArg(scratch, CALL_ARG2);
     }
     assembler->CallRuntime(stubID);
     safepointBuilder->DefineSafepoint(assembler->GetPcOffset());
@@ -1274,15 +1392,7 @@ void ArkSteedCodeGenerator::EmitEagerDeoptStackOverflow()
 {
     constexpr auto stubId = kungfu::RuntimeStubCSigns::ID_ThrowStackOverflowException;
     constexpr int stackArgCount = CALL_ARG2;
-    __ ReserveCallArgSlots(stackArgCount);
-    {
-        TemporaryRegisterScope scope(assembler_);
-        ArkSteedRegister scratch = scope.AcquireScratch();
-        __ Move(scratch, static_cast<int64_t>(stubId));
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
-        __ Move(scratch, 0);
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
-    }
+    __ ReserveCallArgSlotsWithHeader(stackArgCount, static_cast<int32_t>(stubId), 0);
     __ CallRuntime(stubId);
     safepointBuilder_->DefineSafepoint(__ GetPcOffset());
     __ FreeCallArgSlots(stackArgCount);
@@ -1401,10 +1511,11 @@ int ArkSteedCodeGenerator::PrepareCommonStubStackArguments(const Vertex *callVer
     // Keep the stack 16-byte aligned at each call site by reserving an even number of slots.
     const int reservedSlotCount = (stackArgCount + 1) & ~1;  // ~1: round down to even number (2-slot alignment)
     __ ReserveCallArgSlots(reservedSlotCount);
-    for (int paramIdx = ArkSteedAssembler::NUM_ARG_REGISTERS; paramIdx < stubParamCount; paramIdx++) {
-        int stackSlotIdx = paramIdx - ArkSteedAssembler::NUM_ARG_REGISTERS;
-        ArkSteedAssembler::MemoryOperand destMem = __ GetCallArgSlot(stackSlotIdx);
-        StoreStubStackArgument(callVertex, paramIdx - 1, destMem);
+    // Input i lands in stub parameter i + 1, so the stack arguments are the
+    // contiguous input range [NUM_ARG_REGISTERS - 1, stubParamCount - 1).
+    if (stackArgCount > 0) {
+        StoreKnownCallArgs(callVertex, static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS - 1), 0,
+                           static_cast<uint32_t>(stackArgCount));
     }
     if (reservedSlotCount > stackArgCount) {
         TemporaryRegisterScope scope(assembler_);
@@ -1419,15 +1530,7 @@ int ArkSteedCodeGenerator::PrepareRuntimeStubStackArguments(const Vertex *callVe
 {
     const int stackArgCount = argCount + CALL_ARG2;
     const int reservedSlotCount = (stackArgCount + 1) & ~1;  // ~1: round down to even number (2-slot alignment)
-    if (!__ TryReserveCallArgSlotsWithHeader(reservedSlotCount, runtimeId, argCount)) {
-        __ ReserveCallArgSlots(reservedSlotCount);
-        TemporaryRegisterScope scope(assembler_);
-        ArkSteedRegister scratch = scope.AcquireScratch();
-        __ Move(scratch, static_cast<int64_t>(runtimeId));
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
-        __ Move(scratch, static_cast<int64_t>(argCount));
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
-    }
+    __ ReserveCallArgSlotsWithHeader(reservedSlotCount, runtimeId, argCount);
 
     for (int paramIdx = 0; paramIdx < argCount; paramIdx++) {
         ArkSteedAssembler::MemoryOperand destMem =
@@ -1475,7 +1578,7 @@ void ArkSteedCodeGenerator::PrepareArkSteedCall(CallVertexT *call, ArkSteedRegis
     if constexpr (CallVertexT::NEW_TARGET_INDEX == CallVertexT::TARGET_INDEX + 1U &&
                   CallVertexT::THIS_INDEX == CallVertexT::TARGET_INDEX + 2U &&
                   CallVertexT::FIRST_ARG_INDEX == CallVertexT::TARGET_INDEX + 3U) {
-        StoreKnownCallArguments(call, CallVertexT::TARGET_INDEX, CallVertexT::TARGET_INDEX + CALL_ARG1, totalArgc);
+        StoreKnownCallArgs(call, CallVertexT::TARGET_INDEX, CallVertexT::TARGET_INDEX + CALL_ARG1, totalArgc);
     } else {
         StoreStubStackArgument(call, CallVertexT::TARGET_INDEX,
                                __ GetCallArgSlot(CallVertexT::TARGET_INDEX + CALL_ARG1));
@@ -1507,19 +1610,28 @@ void ArkSteedCodeGenerator::PrepareKnownCallArguments(const Vertex *call, uint32
         __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(0), scratch);
     }
     // All three known-call forms have target, newTarget and this in inputs 0..2.
-    for (uint32_t index = 0; index < NUM_MANDATORY_JSFUNC_ARGS; ++index) {
-        StoreStubStackArgument(call, index, __ GetCallArgSlot(index + 1U));
-    }
-    for (uint32_t index = 0; index < actualArgc; ++index) {
-        // 4U: first user-arg slot, after argc + target/newTarget/this
-        StoreStubStackArgument(call, firstArgIndex + index, __ GetCallArgSlot(index + 4U));
+    if (firstArgIndex == NUM_MANDATORY_JSFUNC_ARGS) {
+        // Input i lands in slot i + 1, so mandatory inputs and user args form one
+        // contiguous range.
+        StoreKnownCallArgs(call, 0, 1, static_cast<uint32_t>(NUM_MANDATORY_JSFUNC_ARGS + actualArgc));
+    } else {
+        // CallSelfVertex keeps its context input (index 3) out of argv, so the
+        // mandatory prefix and the user args are marshalled as two ranges.
+        StoreKnownCallArgs(call, 0, 1, NUM_MANDATORY_JSFUNC_ARGS);
+        StoreKnownCallArgs(call, static_cast<uint32_t>(firstArgIndex), 4, actualArgc);  // 4 : First index of user args
     }
     if (actualArgc + 4U < reservedSlots) {  // 4U: argc + target/newTarget/this slots
-        TemporaryRegisterScope scope(assembler_);
-        ArkSteedRegister scratch = scope.AcquireScratch();
-        __ Move(scratch, static_cast<int64_t>(JSTaggedValue::VALUE_UNDEFINED));
-        for (uint32_t slot = actualArgc + 4U; slot < reservedSlots; ++slot) {  // 4U: argc + target/newTarget/this slots
-            __ MoveRepr(MachineRepresentation::Tagged, __ GetCallArgSlot(slot), scratch);
+        int32_t fillStart = static_cast<int32_t>(actualArgc + 4U);
+        int32_t fillCount = static_cast<int32_t>(reservedSlots - (actualArgc + 4U));
+        int32_t fillSlot = fillStart;
+        for (; fillSlot + 1 < fillStart + fillCount; fillSlot += 2) {  // 2 : Fills by pair
+            __ FillCallArgPairWithUndefined(fillSlot);
+        }
+        if (fillSlot < fillStart + fillCount) {
+            TemporaryRegisterScope scope(assembler_);
+            ArkSteedRegister scratch = scope.AcquireScratch();
+            __ LoadTaggedValue(scratch, JSTaggedValue::VALUE_UNDEFINED);
+            __ StoreCallArg(scratch, fillSlot);
         }
     }
 }
@@ -1563,12 +1675,10 @@ void ArkSteedCodeGenerator::PrepareArkSteedSpreadCall(CallVertexT *call, ArkStee
     // Steed-layout mandatory slots: target at CallVertex::TARGET_INDEX(0)+CALL_ARG1,
     // newTarget at 1+CALL_ARG1, this at 2+CALL_ARG1; the input indices come from
     // CallVertexT (whose FUNC occupies index 0, shifting TARGET to 1).
-    StoreStubStackArgument(call, CallVertexT::TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertex::TARGET_INDEX + CALL_ARG1));
-    StoreStubStackArgument(call, CallVertexT::NEW_TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertex::NEW_TARGET_INDEX + CALL_ARG1));
-    StoreStubStackArgument(call, CallVertexT::THIS_INDEX,
-                           __ GetCallArgSlot(CallVertex::THIS_INDEX + CALL_ARG1));
+    static_assert(CallVertexT::TARGET_INDEX + 1 == CallVertexT::NEW_TARGET_INDEX &&
+                  CallVertexT::NEW_TARGET_INDEX + 1 == CallVertexT::THIS_INDEX);
+    StoreKnownCallArgs(call, static_cast<uint32_t>(CallVertexT::TARGET_INDEX),
+                       static_cast<uint32_t>(CallVertex::TARGET_INDEX + CALL_ARG1), NUM_MANDATORY_JSFUNC_ARGS);
 
     // fillCount = reserved - (mandatory + 1 + elementsLength); the argc slot carries it
     // temporarily (the same dance as the non-spread variant: the fill helper wants a
@@ -1597,28 +1707,30 @@ void ArkSteedCodeGenerator::PrepareArkSteedSpreadCall(CallVertexT *call, ArkStee
     __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
 }
 
-void ArkSteedCodeGenerator::StoreKnownCallArguments(const Vertex *call, uint32_t firstInput, uint32_t firstSlot,
-                                                    uint32_t count)
+void ArkSteedCodeGenerator::StoreKnownCallArgs(
+    const Vertex *call, uint32_t firstInput, uint32_t firstSlot, uint32_t count)
 {
     for (uint32_t i = 0; i < count;) {
         const uint32_t input = firstInput + i;
         const int32_t slot = static_cast<int32_t>(firstSlot + i);
-        if (i + 1U < count && ArkSteedAssembler::CanStoreCallArgumentPair(slot)) {
+        if (i + 1U < count) {
             const auto &first = call->GetInputLocation(input)->GetOperand();
             const auto &second = call->GetInputLocation(input + 1U)->GetOperand();
             if (first.IsConstant() && second.IsConstant() && call->GetInput(input) == call->GetInput(input + 1U)) {
                 TemporaryRegisterScope scope(assembler_);
                 auto scratch = scope.AcquireScratch();
                 LoadConstantToRegister(call->GetInput(input), scratch);
-                [[maybe_unused]] bool paired = __ TryStoreCallArgumentPair(scratch, scratch, slot);
-                ASSERT(paired);
+                __ StoreCallArgPair(scratch, scratch, slot);
                 i += 2U;
                 continue;
             }
-            if (__ TryCopyCallArgumentPair(first, second, slot) ||
-                (first.IsRegister() && second.IsRegister() &&
-                 __ TryStoreCallArgumentPair(AllocatedState::Cast(first).GetRegister(),
-                                             AllocatedState::Cast(second).GetRegister(), slot))) {
+            if (__ TryCopyCallArgPair(first, second, slot)) {
+                i += 2U;
+                continue;
+            }
+            if (first.IsRegister() && second.IsRegister()) {
+                __ StoreCallArgPair(AllocatedState::Cast(first).GetRegister(),
+                                    AllocatedState::Cast(second).GetRegister(), slot);
                 i += 2U;
                 continue;
             }
@@ -1642,8 +1754,8 @@ void ArkSteedCodeGenerator::PrepareKnownArkSteedCall(CallKnownJSFunctionVertex *
     __ ReserveCallArgSlots(static_cast<int32_t>(slotCount));
     static_assert(CallKnownJSFunctionVertex::FIRST_ARG_INDEX ==
                   CallKnownJSFunctionVertex::TARGET_INDEX + NUM_MANDATORY_JSFUNC_ARGS);
-    StoreKnownCallArguments(call, CallKnownJSFunctionVertex::TARGET_INDEX,
-                            CallKnownJSFunctionVertex::TARGET_INDEX + CALL_ARG1, totalArgc);
+    StoreKnownCallArgs(call, CallKnownJSFunctionVertex::TARGET_INDEX,
+                       CallKnownJSFunctionVertex::TARGET_INDEX + CALL_ARG1, totalArgc);
     bool targetClobbered = false;
     if (fillSlotCount > 0U && fillSlotCount <= MAX_UNROLLED_FILL_SLOTS) {
         TemporaryRegisterScope scope(assembler_);
@@ -1652,7 +1764,10 @@ void ArkSteedCodeGenerator::PrepareKnownArkSteedCall(CallKnownJSFunctionVertex *
         int32_t slot = static_cast<int32_t>(totalArgc + CALL_ARG1);
         uint32_t remaining = fillSlotCount;
         constexpr int32_t PAIR_SLOT_COUNT = 2;
-        while (remaining >= PAIR_SLOT_COUNT && __ TryStoreCallArgumentPair(scratch, scratch, slot)) {
+        while (remaining >= PAIR_SLOT_COUNT) {
+            // StoreCallArgPair falls back to two single stores out of STP range,
+            // so every pair can use it.
+            __ StoreCallArgPair(scratch, scratch, slot);
             slot += PAIR_SLOT_COUNT;
             remaining -= PAIR_SLOT_COUNT;
         }
@@ -1802,12 +1917,10 @@ void ArkSteedCodeGenerator::EmitCallConstructorSpreadGeneric(CallVertexT *call, 
 
     // Input indices from CallVertexT (FUNC at 0 shifts TARGET to 1); trampoline
     // layout slots: target at 0+CALL_ARG2, newTarget at 1+CALL_ARG2, this at 2+CALL_ARG2.
-    StoreStubStackArgument(call, CallVertexT::TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertex::TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, CallVertexT::NEW_TARGET_INDEX,
-                           __ GetCallArgSlot(CallVertex::NEW_TARGET_INDEX + CALL_ARG2));
-    StoreStubStackArgument(call, CallVertexT::THIS_INDEX,
-                           __ GetCallArgSlot(CallVertex::THIS_INDEX + CALL_ARG2));
+    static_assert(CallVertexT::TARGET_INDEX + 1 == CallVertexT::NEW_TARGET_INDEX &&
+                  CallVertexT::NEW_TARGET_INDEX + 1 == CallVertexT::THIS_INDEX);
+    StoreKnownCallArgs(call, static_cast<uint32_t>(CallVertexT::TARGET_INDEX),
+                       static_cast<uint32_t>(CallVertex::TARGET_INDEX + CALL_ARG2), NUM_MANDATORY_JSFUNC_ARGS);
 
     // Spread elements into the user-arg slots (first user slot in the trampoline
     // layout: argc + argv + mandatory). The copy clobbers `elements` (arm64).
@@ -1873,17 +1986,11 @@ int ArkSteedCodeGenerator::PrepareTrampolineArguments(const Vertex *call, uint32
     // stack layout: totalArgc, actualArgV, target, newTarget, this, userArgs
     uint32_t stackArgCount = totalArgc + CALL_ARG2;
     uint32_t reservedSlotCount = (stackArgCount + 1) & ~1U;
-    if (!__ TryReserveCallArgSlotsWithHeader(static_cast<int32_t>(reservedSlotCount),
-                                             static_cast<int32_t>(totalArgc), 0)) {
-        __ ReserveCallArgSlots(static_cast<int32_t>(reservedSlotCount));
-        __ Move(scratch, static_cast<int64_t>(totalArgc));
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG0), scratch);
-        __ Move(scratch, 0);
-        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(CALL_ARG1), scratch);
-    }
+    __ ReserveCallArgSlotsWithHeader(static_cast<int32_t>(reservedSlotCount),
+                                     static_cast<int32_t>(totalArgc), 0);
 
     if (newTargetIndex == targetIndex + 1U && receiverIndex == targetIndex + 2U && firstArgIndex == targetIndex + 3U) {
-        StoreKnownCallArguments(call, targetIndex, CallVertex::TARGET_INDEX + CALL_ARG2, totalArgc);
+        StoreKnownCallArgs(call, targetIndex, CallVertex::TARGET_INDEX + CALL_ARG2, totalArgc);
     } else {
         StoreStubStackArgument(call, targetIndex, __ GetCallArgSlot(CallVertex::TARGET_INDEX + CALL_ARG2));
         StoreStubStackArgument(call, newTargetIndex, __ GetCallArgSlot(CallVertex::NEW_TARGET_INDEX + CALL_ARG2));
@@ -1914,8 +2021,10 @@ int ArkSteedCodeGenerator::PrepareKnownBuiltinStubArguments(CallKnownBuiltinVert
     const auto actualFastArgs = std::min(call->GetActualArgc(), MAX_FAST_BUILTIN_ARGS);
     const int32_t firstUndefinedSlot = std::max(
         0, static_cast<int32_t>(FIRST_USER_ARG_PARAMETER + actualFastArgs) - ArkSteedAssembler::NUM_ARG_REGISTERS);
-    const bool filledUndefinedPair = reservedSlotCount - firstUndefinedSlot == 2 &&
-                                     __ TryFillCallArgumentPairWithUndefined(firstUndefinedSlot);
+    const bool filledUndefinedPair = reservedSlotCount - firstUndefinedSlot == 2;
+    if (filledUndefinedPair) {
+        __ FillCallArgPairWithUndefined(firstUndefinedSlot);
+    }
     // Spill stack-passed inputs before writing C argument registers. A stack-passed input may currently live in one
     // of those registers even though its final ABI location is on the outgoing stack.
     for (uint32_t index = 0; index < MAX_FAST_BUILTIN_ARGS; index++) {
@@ -2571,11 +2680,8 @@ void ArkSteedCodeGenerator::EmitConstructorBodyStubCall(ConstructorVertexT *call
     const uint32_t reservedSlots = (argc + 1U) & ~1U;
     __ ReserveCallArgSlots(static_cast<int32_t>(reservedSlots));
     // Complete the rooted argv before clobbering registers holding any user
-    // arguments.
-    for (uint32_t index = 0; index < argc; index++) {
-        StoreStubStackArgument(call, ConstructorVertexT::FIRST_ARG_INDEX + index,
-                               __ GetCallArgSlot(static_cast<int32_t>(index)));
-    }
+    // arguments. The arguments start at slot 0 and are contiguous.
+    StoreKnownCallArgs(call, static_cast<uint32_t>(ConstructorVertexT::FIRST_ARG_INDEX), 0, argc);
     if (reservedSlots > argc) {
         TemporaryRegisterScope scope(assembler_);
         ArkSteedRegister scratch = scope.AcquireScratch();
@@ -3826,6 +3932,50 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<EnsureWritableElementsVertex>(
     __ Compare(objectType, static_cast<int32_t>(JSType::TAGGED_ARRAY));
     __ JumpIf(Condition::NOT_EQUAL, copy->GetEntryLabel());
     __ Bind(copy->GetReturnLabel());
+}
+
+void ArkSteedCodeGenerator::EmitGCSafepointPoll(Vertex *poll)
+{
+    ASSERT(safepointBuilder_ != nullptr);
+    Label *pendingExceptionVeneer = GetReturnWithPendingExceptionVeneer();
+    auto *deferred = graph_->GetChunk()->New<DeferredSafepointPoll>(
+        poll->GetRegallocInfo()->GetDeferredRegisterSnapshot(), safepointBuilder_, pendingExceptionVeneer);
+    deferredCode_.push_back(deferred);
+
+    TemporaryRegisterScope scope(assembler_);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    // Note: The following implementation is aligned with AOT (SlowPathLowering::LowerCheckSafePoint(), etc.).
+    // The interrupt vector's low byte is exactly CheckSafePointBit (bits 1-7 are unused),
+    // so compare it directly against VM_NEED_SUSPENSION.
+    __ LoadUint8Field(scratch, ArkSteedAssembler::GLUE_ROOT_REGISTER,
+                      static_cast<int32_t>(JSThread::GlueData::GetInterruptVectorOffset(false)));
+    __ Compare(scratch, static_cast<int32_t>(VmThreadControl::VM_NEED_SUSPENSION));
+    __ JumpIf(Condition::EQUAL, deferred->GetEntryLabel());
+
+    __ Bind(deferred->GetReturnLabel());
+}
+
+template <>
+void ArkSteedCodeGenerator::VisitNonControlVertex<MethodSafepointPollVertex>(
+    MethodSafepointPollVertex *poll)
+{
+    {
+        auto *stackOverflow = chunk_->New<DeferredStackOverflow>();
+        deferredCode_.push_back(stackOverflow);
+
+        TemporaryRegisterScope scope(assembler_);
+        ArkSteedRegister scratch = scope.AcquireScratch();
+        __ CheckStackOverflow(stackOverflow->GetEntryLabel(), scratch);
+    }
+    if (poll->PollsGC()) {
+        EmitGCSafepointPoll(poll);
+    }
+}
+
+template <>
+void ArkSteedCodeGenerator::VisitNonControlVertex<LoopSafepointPollVertex>(LoopSafepointPollVertex *poll)
+{
+    EmitGCSafepointPoll(poll);
 }
 
 template <>
@@ -5699,6 +5849,7 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfObjectTypeVertex>(BranchI
 template <>
 void ArkSteedCodeGenerator::VisitControlVertex<ReturnVertex>(ReturnVertex *returns)
 {
+    RecordComment("Epilogue of normal return");
     __ Epilogue();
     __ Return();
 }
@@ -5709,8 +5860,8 @@ void ArkSteedCodeGenerator::VisitControlVertex<ThrowVertex>(ThrowVertex *throws)
     int stackArgCount =
         PrepareRuntimeStubStackArguments(throws, throws->GetArgCount(), static_cast<int>(throws->GetRuntimeStubID()));
     __ CallRuntime(throws->GetRuntimeStubID());
-    __ FreeCallArgSlots(stackArgCount);
     safepointBuilder_->DefineSafepoint(__ GetPcOffset());
+    __ FreeCallArgSlots(stackArgCount);
 
     BB *catchBlock = CatchBlockOf(throws);
     if (catchBlock != nullptr) {

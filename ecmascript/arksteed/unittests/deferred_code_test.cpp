@@ -82,7 +82,7 @@ namespace {
 constexpr int32_t FIELD_OFFSET = 8;
 constexpr const char *DEFERRED_BLOCK_COMMENT = "Deferred block";
 constexpr const char *COW_BODY_COMMENT = "CopyCOWElements deferred call";
-constexpr const char *MAIN_FLOW_TAIL_COMMENT = "Epilogue";
+constexpr const char *MAIN_FLOW_TAIL_COMMENT = "Epilogue of normal return";
 constexpr size_t COMMENT_NOT_FOUND = std::numeric_limits<size_t>::max();
 
 // Shape of the fixture graph (fixture A). `cowEnsureVertices` vertices of
@@ -636,13 +636,15 @@ HWTEST_F_L0(ArkSteedDeferredCodeTest, CallHeaderPairRespectsFrameAlignmentAndEnc
     ArkSteedAssembler assembler(&chunk, nullptr);
     for (int32_t slots : {2, 4, 6, 64}) {
         const uint32_t before = assembler.GetPcOffset();
-        EXPECT_TRUE(assembler.TryReserveCallArgSlotsWithHeader(slots, 1, 2));
+        assembler.ReserveCallArgSlotsWithHeader(slots, 1, 2);
         EXPECT_EQ(assembler.GetPcOffset() - before, 3U * sizeof(uint32_t));
     }
-    for (int32_t slots : {-2, 0, 1, 3, 65, 66}) {
+    // 66 is outside the signed 7-bit pair displacement: the API reserves and
+    // writes the header with two single stores instead (sub + mov/store x2).
+    {
         const uint32_t before = assembler.GetPcOffset();
-        EXPECT_FALSE(assembler.TryReserveCallArgSlotsWithHeader(slots, 1, 2));
-        EXPECT_EQ(assembler.GetPcOffset(), before);
+        assembler.ReserveCallArgSlotsWithHeader(66, 1, 2);
+        EXPECT_EQ(assembler.GetPcOffset() - before, 5U * sizeof(uint32_t));
     }
 }
 
@@ -849,11 +851,11 @@ HWTEST_F_L0(ArkSteedDeferredCodeTest, CallHeaderPairUsesZeroRegisterForZeroImmed
     ArkSteedAssembler assembler(&chunk, nullptr);
 
     const uint32_t beforeOneZero = assembler.GetPcOffset();
-    EXPECT_TRUE(assembler.TryReserveCallArgSlotsWithHeader(4, 5, 0));
+    assembler.ReserveCallArgSlotsWithHeader(4, 5, 0);
     EXPECT_EQ(assembler.GetPcOffset() - beforeOneZero, 2U * ARM64_INSTRUCTION_SIZE);
 
     const uint32_t beforeTwoZeros = assembler.GetPcOffset();
-    EXPECT_TRUE(assembler.TryReserveCallArgSlotsWithHeader(4, 0, 0));
+    assembler.ReserveCallArgSlotsWithHeader(4, 0, 0);
     EXPECT_EQ(assembler.GetPcOffset() - beforeTwoZeros, ARM64_INSTRUCTION_SIZE);
     constexpr uint32_t STP_XZR_XZR_SP_PRE_MINUS32 = 0xA9BE7FFFU;
     EXPECT_EQ(ReadArm64Instruction(assembler, beforeTwoZeros), STP_XZR_XZR_SP_PRE_MINUS32);

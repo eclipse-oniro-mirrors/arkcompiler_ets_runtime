@@ -65,7 +65,7 @@ epilogue 不逐槽清理：x64 `mov rsp, rbp; pop rbp`，arm64 `mov sp, fp` 后�
 
 ### 2.5 构造方式与代码位置
 
-prologue 由编译器在每个生成函数头部发出：`ArkSteedCodeGenerator` 调 `ArkSteedAssembler::Prologue`（`ecmascript/arksteed/arksteed_codegen.cpp`；实现于 `ecmascript/arksteed/arch/x64/arksteed_assembler_x64.cpp` 与 `arch/arm64/arksteed_assembler_arm64.cpp`）。步骤：压 fp 并切换 → 压 frameType/jsFunc/lexicalEnv 固定头 → tagged 槽预填 undefined → 预留 untagged 槽与对齐 padding。epilogue 对应 `ArkSteedAssembler::Epilogue`。
+prologue 由编译器在每个生成函数头部发出：`ArkSteedCodeGenerator` 调 `ArkSteedAssembler::Prologue`（`ecmascript/arksteed/arksteed_codegen.cpp`；实现于 `ecmascript/arksteed/arch/x64/arksteed_assembler_x64.cpp` 与 `arch/arm64/arksteed_assembler_arm64.cpp`）。步骤：压 fp 并切换 → 压 frameType/jsFunc/lexicalEnv 固定头 → tagged 槽预填 undefined → 预留 untagged 槽与对齐 padding。栈溢出检查由入口 `MethodSafepointPollVertex` 在 GC 轮询之前发出。epilogue 对应 `ArkSteedAssembler::Epilogue`。
 
 寄存器传入约定（caller 在 `call` / `blr` 前设置，双架构跳板与 Steed 直调均遵守）：
 
@@ -77,6 +77,7 @@ prologue 由编译器在每个生成函数头部发出：`ArkSteedCodeGenerator`
 ### 2.6 遍历、GC 与元数据
 
 - **GC**：`SteedFunctionFrame::GCIterate`（`frames.cpp`）依次扫固定头两根、caller 出栈参数区、MachineCode 引用，再走 safepoint 表；`IterateSafePointTable` 从 `MachineCode::GetStackMapOrOffsetTableAddress()` 取 **ArkSteed 自研 safepoint 表** 。
+- **安全点轮询**：函数入口插入 `MethodSafepointPollVertex`，字节码循环回边（`JumpLoop`）前插入 `LoopSafepointPollVertex`（`arksteed_graph_builder.cpp`）。`MethodSafepointPollVertex` 始终做栈溢出检查；它的 GC 轮询由 `pollsGC_` 控制：默认 false，字节码大于 256 bytes，或方法图中出现调用类节点（Call、CommonStubCall、带 GC 的 RuntimeStubCall）时置 true。`LoopSafepointPollVertex` 始终做 GC 轮询。内联函数体不单独插入 `MethodSafepointPollVertex`：它共享 caller 的 frame 和入口栈检查，其内部的循环/调用仍各自插入 poll。延迟块把 tagged 保存放在运行时调用 argv 的起始位置，由 `OptimizedLeaveFrame::GCIterate` 作为根扫描，因此该表项不需要额外 spill 槽；`CheckSafePoint` 的终止异常经共享的 pending-exception veneer 离帧。入口 poll 的栈检查比较 sp 与 stackLimit，命中分支到 `DeferredStackOverflow`。
 - **deopt 元数据**：`GetDeoptBundleInfo`（`frames.cpp`）用同一张表解码出统一的 `kungfu::ARKDeopt`；去优化上下文收集见 `Deoptimizier::CollectSteedDeoptContextFromRuntime`（`ecmascript/deoptimizer/deoptimizer.cpp`）。
 
 ---

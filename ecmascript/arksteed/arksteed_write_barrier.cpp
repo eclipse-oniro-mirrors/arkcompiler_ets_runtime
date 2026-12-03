@@ -83,30 +83,27 @@ public:
         assembler->PushAll(liveRegisters);
         assembler->PushAll(liveDoubleRegisters);
 
+        // glue, object, offset, value
         constexpr int32_t GLUE_SLOT = 0;
-        constexpr int32_t OBJECT_SLOT = 1;
         constexpr int32_t OFFSET_SLOT = 2;
-        constexpr int32_t VALUE_SLOT = 3;
         constexpr int32_t ABI_ARG_SLOT_COUNT = 4;
         assembler->ReserveCallArgSlots(ABI_ARG_SLOT_COUNT);
         // Glue comes from the root register; it is callee-saved so it survives
         // across the runtime call without being part of the live set.
-        assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(GLUE_SLOT),
-                            ArkSteedAssembler::GLUE_ROOT_REGISTER);
-        assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(OBJECT_SLOT), object_);
-        assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(VALUE_SLOT), value_);
+        assembler->StoreCallArgPair(ArkSteedAssembler::GLUE_ROOT_REGISTER, object_, GLUE_SLOT);
+        {
+            TemporaryRegisterScope scope(assembler);
+            ArkSteedRegister offsetScratch = scope.AcquireScratch();
+            assembler->Move(offsetScratch, static_cast<int64_t>(offset_));
+            assembler->StoreCallArgPair(offsetScratch, value_, OFFSET_SLOT);
+        }
 
-        ArkSteedRegister glueArg = ArkSteedAssembler::GetParameterRegister(0);
-        ArkSteedRegister objectArg = ArkSteedAssembler::GetParameterRegister(1);
-        ArkSteedRegister offsetArg = ArkSteedAssembler::GetParameterRegister(2);
-        ArkSteedRegister valueArg = ArkSteedAssembler::GetParameterRegister(3);
-        assembler->Move(offsetArg, static_cast<int64_t>(offset_));
-        assembler->MoveRepr(MachineRepresentation::Word64, assembler->GetCallArgSlot(OFFSET_SLOT), offsetArg);
-
-        assembler->MoveRepr(MachineRepresentation::Word64, glueArg, assembler->GetCallArgSlot(GLUE_SLOT));
-        assembler->MoveRepr(MachineRepresentation::Tagged, objectArg, assembler->GetCallArgSlot(OBJECT_SLOT));
-        assembler->MoveRepr(MachineRepresentation::Word64, offsetArg, assembler->GetCallArgSlot(OFFSET_SLOT));
-        assembler->MoveRepr(MachineRepresentation::Tagged, valueArg, assembler->GetCallArgSlot(VALUE_SLOT));
+        ArkSteedRegister glueArg = ArkSteedAssembler::GetParameterRegister(0);      // 0 : glue
+        ArkSteedRegister objectArg = ArkSteedAssembler::GetParameterRegister(1);    // 1 : object
+        ArkSteedRegister offsetArg = ArkSteedAssembler::GetParameterRegister(2);    // 2 : offset
+        ArkSteedRegister valueArg = ArkSteedAssembler::GetParameterRegister(3);     // 3 : value
+        assembler->LoadCallArgPair(glueArg, objectArg, GLUE_SLOT);
+        assembler->LoadCallArgPair(offsetArg, valueArg, OFFSET_SLOT);
         assembler->CallNGCRuntime(runtimeId_);
         assembler->FreeCallArgSlots(ABI_ARG_SLOT_COUNT);
 
