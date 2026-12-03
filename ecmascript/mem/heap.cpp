@@ -1108,10 +1108,6 @@ void SharedHeap::FinishGCStats(TriggerGCType gcType)
     GetEcmaGCStats()->RecordStatisticAfterGC();
     GetEcmaGCStats()->PrintGCStatistic();
     ProcessAllGCListeners();
-    if (shouldForceThrowOOMError_) {
-        DumpHeapSnapshotBeforeOOM(Runtime::GetInstance()->GetMainThread(), SharedHeapOOMSource::SHARED_GC,
-                                  "", 0, SHARED_HEAP_STR);
-    }
     if (Runtime::GetInstance()->IsMainThreadAliveForMemoryPressure()) {
         Runtime::GetInstance()->GetMainThread()->GetEcmaVM()->CheckSharedHeapMemoryPressure();
     }
