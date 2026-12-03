@@ -16,6 +16,10 @@
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/jit_fort.h"
 #include "ecmascript/jit/jit.h"
+#include "ecmascript/compiler/rt_call_signature.h"
+#include "ecmascript/ic/profile_type_info_cell.h"
+#include "ecmascript/jit/tiering_manager.h"
+#include "ecmascript/mem/work_manager-inl.h"
 #include "ecmascript/platform/file.h"
 #include "ecmascript/platform/os.h"
 #if defined(JIT_ENABLE_CODE_SIGN) && !defined(JIT_FORT_DISABLE)
@@ -48,6 +52,98 @@ static bool IsDisableCodeSign()
 static bool IsEnableJitFort()
 {
     return false;
+}
+#endif
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void JitFort::UpdateJitCodeAgeDelta(std::chrono::steady_clock::duration now)
+{
+    jitCodeAgeDelta_ = 0;
+    if (!lastJitCodeAgeTime_.has_value()) {
+        lastJitCodeAgeTime_ = now;
+        return;
+    }
+
+    auto elapsedSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - lastJitCodeAgeTime_.value()).count();
+    if (elapsedSeconds == 0) {
+        return;
+    }
+
+    jitCodeAgeDelta_ = static_cast<uint32_t>(std::min<int64_t>(elapsedSeconds, UINT32_MAX));
+    lastJitCodeAgeTime_ = now;
+}
+
+void JitFort::BeginColdJitCodeMark(Heap *heap)
+{
+    UpdateJitCodeAgeDelta(std::chrono::steady_clock::now().time_since_epoch());
+    coldJitCodeThreshold_ = heap->GetEcmaVM()->GetJSOptions().GetJitColdCodeAgeThreshold();
+}
+
+static void ResetColdJitCodeEntry(JSThread *thread, JSFunction *function)
+{
+    auto bridge = function->IsCompiledFastCall() ? kungfu::RuntimeStubCSigns::ID_FastCallToAsmInterBridge
+                                                 : kungfu::RuntimeStubCSigns::ID_AOTCallToAsmInterBridge;
+    function->SetCodeEntry(thread->GetRTInterface(bridge));
+    function->ClearCompiledCodeFlags();
+    function->ClearMachineCode(thread);
+    EcmaHandleScope scope(thread);
+    ObjectSlot methodSlot(ToUintPtr(function) + JSFunction::METHOD_OFFSET);
+    auto *method = Method::Cast(methodSlot.GetTaggedValue().GetTaggedObject());
+    if (method->GetTieringDecision() == TieringDecision::ARKSTEED_SUBMITTED) {
+        method->SetTieringDecision(TieringDecision::PREHEATED);
+        method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, JSHandle<Method>(thread, method)));
+    }
+}
+
+void JitFort::DetachColdJitCode(Heap *heap)
+{
+    auto *thread = heap->GetJSThread();
+    EcmaHandleScope scope(thread);
+    auto *workManager = heap->GetWorkManager();
+    for (uint32_t i = 0; i < workManager->GetTotalThreadNum(); i++) {
+        auto *queue = workManager->GetWorkNodeHolder(i)->GetColdJitCodeCandidateQueue();
+        if (queue == nullptr) {
+            continue;
+        }
+        while (auto *object = queue->PopBack()) {
+            auto *function = JSFunction::Cast(object);
+            ObjectSlot slot(ToUintPtr(function) + JSFunction::MACHINECODE_OFFSET);
+            JSTaggedValue value(slot.GetTaggedType());
+            // Deoptimization may clear the entry after concurrent marking recorded it.
+            if (!value.IsHeapObject()) {
+                continue;
+            }
+            auto *code = value.GetTaggedObject();
+            auto *region = Region::ObjectAddressToRange(code);
+            if (region->InSharedHeap() || region->Test(code)) {
+                continue;
+            }
+            ResetColdJitCodeEntry(thread, function);
+        }
+    }
+}
+
+bool JitFort::AgeAndTryDeferJitCode(JSFunction *function, WorkNodeHolder *workNodeHolder)
+{
+    ObjectSlot slot(ToUintPtr(function) + JSFunction::MACHINECODE_OFFSET);
+    JSTaggedValue value(slot.GetTaggedType());
+    if (!value.IsHeapObject()) {
+        return false;
+    }
+
+    ASSERT(!value.IsWeak());
+    auto *object = value.GetTaggedObject();
+    auto *code = MachineCode::Cast(object);
+    auto *heap = reinterpret_cast<Heap *>(code->GetLocalHeapAddress());
+    auto *fort = heap->GetJitFort();
+
+    code->IncreaseAge(fort->jitCodeAgeDelta_);
+    if (code->LoadAge() < fort->coldJitCodeThreshold_) {
+        return false;
+    }
+
+    workNodeHolder->PushColdJitCodeCandidate(TaggedObject::Cast(function));
+    return true;
 }
 #endif
 
@@ -174,6 +270,7 @@ uintptr_t JitFort::Allocate(MachineCodeDesc *desc)
 {
     LockHolder lock(mutex_);
 
+    desc->fortAllocationFailed = false;
     // Reject oversized requests without treating them as capacity pressure.
     size_t maxSize = desc->isHugeObj ? HUGE_JITFORT_REGION_SIZE : DEFAULT_REGION_SIZE;
     if (desc->instructionsSize > maxSize) {
@@ -188,6 +285,7 @@ uintptr_t JitFort::Allocate(MachineCodeDesc *desc)
         ret = AllocateSmall(size);
     }
     if (ret == ToUintPtr(nullptr)) {
+        desc->fortAllocationFailed = true;
         // In-flight tasks may still allocate; keep the first failure as the recovery condition.
         if (!IsCapacityExhausted()) {
             failedAllocationSize_ = size;

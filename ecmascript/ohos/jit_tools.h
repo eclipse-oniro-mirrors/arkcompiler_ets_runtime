@@ -77,6 +77,14 @@ public:
         return threshold;
     }
 
+    static uint32_t GetJitColdCodeAgeThreshold(uint32_t seconds)
+    {
+#ifdef ENABLE_OHOS_PARAMETER
+        return OHOS::system::GetUintParameter("ark.jit.coldcode.age.threshold", seconds);
+#endif
+        return seconds;
+    }
+
     static uint32_t GetJitIcFeedbackThreshold(uint32_t threshold)
     {
 #ifdef ENABLE_OHOS_PARAMETER

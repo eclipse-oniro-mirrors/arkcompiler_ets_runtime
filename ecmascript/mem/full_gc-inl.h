@@ -356,13 +356,30 @@ void FullGCMarkRootVisitor<evacuateNonMovableSpace>::VisitBaseAndDerivedRoot([[m
     }
 }
 
-template <bool evacuateNonMovableSpace>
-FullGCMarkObjectVisitor<evacuateNonMovableSpace>::FullGCMarkObjectVisitor(FullGCRunner<evacuateNonMovableSpace> *runner)
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::FullGCMarkObjectVisitor(
+    FullGCRunner<evacuateNonMovableSpace> *runner)
     : runner_(runner) {}
 
-template <bool evacuateNonMovableSpace>
-void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitObjectRangeImpl(BaseObject *root, ObjectSlot start,
-    ObjectSlot end, VisitObjectArea area)
+#if ECMASCRIPT_ENABLE_ARK_STEED
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitMachineCodeImpl(
+    BaseObject *rootObject, ObjectSlot slot)
+{
+    if constexpr (enableColdJitCodeMark) {
+        if (JitFort::AgeAndTryDeferJitCode(
+            JSFunction::Cast(TaggedObject::Cast(rootObject)), runner_->workNodeHolder_)) {
+            return;
+        }
+    }
+    BaseObjectVisitor<FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>>::VisitMachineCodeImpl(
+        rootObject, slot);
+}
+#endif
+
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitObjectRangeImpl(
+    BaseObject *root, ObjectSlot start, ObjectSlot end, VisitObjectArea area)
 {
     if (UNLIKELY(area == VisitObjectArea::IN_OBJECT)) {
         runner_->VisitBodyInObj(root, start, end, [this](ObjectSlot slot) {
@@ -375,8 +392,8 @@ void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitObjectRangeImpl(Base
     }
 }
 
-template <bool evacuateNonMovableSpace>
-void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitCompressedObjectRangeImpl(
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitCompressedObjectRangeImpl(
     BaseObject *root, CompressedObjectSlot start, CompressedObjectSlot end)
 {
     (void)root;
@@ -385,15 +402,17 @@ void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitCompressedObjectRang
     }
 }
 
-template <bool evacuateNonMovableSpace>
-void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitObjectHClassImpl(BaseObject *root, BaseObject *hclass)
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitObjectHClassImpl(
+    BaseObject *root, BaseObject *hclass)
 {
     ObjectSlot slot(ToUintPtr(root));
     runner_->HandleMarkingSlotObject(slot, reinterpret_cast<TaggedObject *>(hclass));
 }
 
-template <bool evacuateNonMovableSpace>
-void FullGCMarkObjectVisitor<evacuateNonMovableSpace>::VisitWeakLinkedHashMapImpl(BaseObject *rootObject)
+template <bool evacuateNonMovableSpace, bool enableColdJitCodeMark>
+void FullGCMarkObjectVisitor<evacuateNonMovableSpace, enableColdJitCodeMark>::VisitWeakLinkedHashMapImpl(
+    BaseObject *rootObject)
 {
     TaggedObject *obj = TaggedObject::Cast(rootObject);
     ASSERT(JSTaggedValue(obj).IsWeakLinkedHashMap());

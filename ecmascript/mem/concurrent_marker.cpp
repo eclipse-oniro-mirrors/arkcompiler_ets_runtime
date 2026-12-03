@@ -225,6 +225,13 @@ void ConcurrentMarker::InitializeMarking()
     if constexpr (!G_USE_CMS_GC) {
         heap_->GetNewSpace()->RecordCurrentRegionAsHalfFresh();
     }
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+        if (auto *fort = heap_->GetJitFort(); fort && heap_->IsFullMark()) {
+            fort->BeginColdJitCodeMark(heap_);
+        }
+    }
+#endif
     isConcurrentMarking_ = true;
     thread_->SetMarkStatus(MarkStatus::MARKING);
     workManager_->Initialize(TriggerGCType::OLD_GC, ParallelGCTaskPhase::CONCURRENT_HANDLE_GLOBAL_POOL_TASK);

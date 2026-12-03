@@ -502,7 +502,24 @@ public:
         IsNotJSApiFunction)
     DEFINE_ALIGN_SIZE(LAST_OFFSET);
 
-    DECL_VISIT_OBJECT_FOR_JS_OBJECT(JSApiFunction, RAW_PROFILE_TYPE_INFO_OFFSET, WORK_NODE_POINTER_OFFSET)
+    template <VisitType visitType, class DerivedVisitor>
+    void VisitRangeSlot(BaseObjectVisitor<DerivedVisitor> &visitor)
+    {
+        VisitObjects<visitType>(visitor);
+        JSObjectBodyIterator<visitType, SIZE>::IterateBody(this, visitor);
+    }
+
+    template <VisitType visitType, class DerivedVisitor>
+    void VisitObjects(BaseObjectVisitor<DerivedVisitor> &visitor)
+    {
+        JSApiFunction::VisitObjects<visitType>(visitor);
+        ObjectBodyIterator<visitType, RAW_PROFILE_TYPE_INFO_OFFSET, MACHINECODE_OFFSET,
+                           MACHINECODE_OFFSET, JSApiFunction::SIZE>::IterateDerivedRefBody(this, visitor);
+        visitor.VisitMachineCode(this, ObjectSlot(ToUintPtr(this) + MACHINECODE_OFFSET));
+        ObjectBodyIterator<visitType, BASELINECODE_OFFSET, WORK_NODE_POINTER_OFFSET,
+                           SIZE, BASELINECODE_OFFSET>::IterateDerivedRefBody(this, visitor);
+    }
+
     DECL_DUMP()
 
 private:

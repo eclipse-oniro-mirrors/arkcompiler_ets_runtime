@@ -545,6 +545,7 @@ public:
     // Function Prologue/Epilogue
     // =========================================================================
 
+    void RecordCodeEntry();
     void Prologue(Graph *graph);
     void Epilogue();
 

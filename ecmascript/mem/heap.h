@@ -1539,6 +1539,11 @@ public:
         return jitFortCapacityExhausted_.load(std::memory_order_acquire);
     }
 
+    JitFort *GetJitFort() const
+    {
+        return jitFort_;
+    }
+
     JitFort *GetOrCreateJitFort()
     {
         if (jitFort_ == nullptr) {

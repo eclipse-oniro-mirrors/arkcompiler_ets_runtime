@@ -74,6 +74,7 @@ struct MachineCodeDesc {
     size_t heapConstantTableSizeAlign {0};
     MemDesc *memDesc {nullptr};
     bool isAsyncCompileMode {false};
+    bool fortAllocationFailed {false};
 };
 
 class MachineCode;
@@ -222,8 +223,32 @@ public:
     ACCESSORS_PRIMITIVE_FIELD(FuncSize, uint32_t, FUNC_SIZE_OFFSET, CALLEE_REGISTERNUM_OFFSET);
     ACCESSORS_PRIMITIVE_FIELD(CalleeRegisterNum, uint32_t, CALLEE_REGISTERNUM_OFFSET, CALLEE_R2O_OFFSET);
     static constexpr size_t BIT_FIELD_OFFSET = CALLEE_R2O_OFFSET + INT32_SIZE * CalleeReg2OffsetArraySize;
-    ACCESSORS_BIT_FIELD(BitField, BIT_FIELD_OFFSET, LAST_OFFSET);
+    ACCESSORS_BIT_FIELD(BitField, BIT_FIELD_OFFSET, AGE_OFFSET);
+    ACCESSORS_PRIMITIVE_FIELD(Age, uint32_t, AGE_OFFSET, LAST_OFFSET);
     DEFINE_ALIGN_SIZE(LAST_OFFSET);
+
+    uint32_t LoadAge() const
+    {
+        return __atomic_load_n(reinterpret_cast<const uint32_t *>(ToUintPtr(this) + AGE_OFFSET), __ATOMIC_RELAXED);
+    }
+
+    void ResetAge()
+    {
+        __atomic_store_n(reinterpret_cast<uint32_t *>(ToUintPtr(this) + AGE_OFFSET), 0U, __ATOMIC_RELAXED);
+    }
+
+    void IncreaseAge(uint32_t elapsed)
+    {
+        if (elapsed == 0) {
+            return;
+        }
+        auto *address = reinterpret_cast<uint32_t *>(ToUintPtr(this) + AGE_OFFSET);
+        uint32_t age = LoadAge();
+        uint32_t next;
+        do {
+            next = age == 0 ? 1U : age + std::min(elapsed, UINT32_MAX - age);
+        } while (!__atomic_compare_exchange_n(address, &age, next, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED));
+    }
     static constexpr size_t PAYLOAD_OFFSET = SIZE;
     static constexpr uint32_t DATA_ALIGN = 8;
     static constexpr uint32_t TEXT_ALIGN = 16;

@@ -5742,12 +5742,29 @@ void ArkSteedCodeGenerator::Generate()
         ComputeBlockColors();
     }
 
+    __ RecordCodeEntry();
+
     __ Bind(&entryLabel_);
     __ Prologue(graph_);
 #if defined(PANDA_TARGET_ARM64)
     __ CheckCodePools(true);
 #endif
 
+    EmitScheduledBlocks();
+    // An inline region may extend to the last block of the layout.
+    RecordInlineTransitionComment(nullptr);
+    EmitDeferredCode();
+    // Eager-deopt exit decoding relies on the fixed-size exit cluster being the
+    // final bytes of the function. Flush ARM64 embedded literals before it.
+    __ FinalizeEmbeddedRefs();
+    EmitQueuedEagerDeoptExits();
+#if defined(PANDA_TARGET_ARM64)
+    __ FinalizeVeneers();
+#endif
+}
+
+void ArkSteedCodeGenerator::EmitScheduledBlocks()
+{
     for (uint32_t i = 0, numBlocks = graph_->NumBlocks(); i < numBlocks; ++i) {
         BB *curBlock = (*graph_)[i];
         currentLayoutNextBlock_ = (i + 1 < numBlocks) ? (*graph_)[i + 1] : nullptr;
@@ -5788,16 +5805,6 @@ void ArkSteedCodeGenerator::Generate()
         __ CheckCodePools(true);
 #endif
     }
-    // An inline region may extend to the last block of the layout.
-    RecordInlineTransitionComment(nullptr);
-    EmitDeferredCode();
-    // Eager-deopt exit decoding relies on the fixed-size exit cluster being the
-    // final bytes of the function. Flush ARM64 embedded literals before it.
-    __ FinalizeEmbeddedRefs();
-    EmitQueuedEagerDeoptExits();
-#if defined(PANDA_TARGET_ARM64)
-    __ FinalizeVeneers();
-#endif
 }
 
 void ArkSteedCodeGenerator::EmitDeferredCode()

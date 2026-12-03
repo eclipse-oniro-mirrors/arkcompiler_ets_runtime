@@ -38,10 +38,14 @@ private:
     WorkNodeHolder *workNodeHolder_ {nullptr};
 };
 
-template <bool cmsGC, bool evacuateNonMovableSpace>
-class OldGCMarkObjectVisitor final : public BaseObjectVisitor<OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace>> {
+template <bool cmsGC, bool evacuateNonMovableSpace, bool enableColdJitCodeMark = false>
+class OldGCMarkObjectVisitor final
+    : public BaseObjectVisitor<OldGCMarkObjectVisitor<cmsGC, evacuateNonMovableSpace, enableColdJitCodeMark>> {
 public:
     inline explicit OldGCMarkObjectVisitor(WorkNodeHolder *workNodeHolder);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void VisitMachineCodeImpl(BaseObject *rootObject, ObjectSlot slot);
+#endif
     ~OldGCMarkObjectVisitor() override = default;
 
     inline void VisitObjectRangeImpl(BaseObject *rootObject, ObjectSlot start, ObjectSlot end,

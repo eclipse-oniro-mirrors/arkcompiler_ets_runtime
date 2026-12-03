@@ -218,6 +218,7 @@ const std::string PUBLIC_API HELP_OPTION_MSG =
     "--compiler-enable-pgo-space:          Enable pgo space used for compiler. Default: 'true'\n"
     "--compiler-jit-hotness-threshold:     Set hotness threshold for jit. Default: '2'\n"
     "--compiler-jit-call-threshold:        Set call threshold for jit. Default: '0'\n"
+    "--compiler-jit-coldcode-age-threshold:Set cold code age in seconds: 2-4294967295. Default: 180.\n"
     "--compiler-osr-hotness-threshold:     Set hotness threshold for osr. Default: '2'\n"
     "--compiler-force-jit-compile-main:    Enable jit compile main function: Default: 'false'\n"
     "--compiler-trace-jit:                 Enable trace jit: Default: 'false'\n"

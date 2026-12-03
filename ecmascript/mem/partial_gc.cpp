@@ -60,7 +60,21 @@ void PartialGC::RunPhases()
     LOG_GC(DEBUG) << "markingInProgress_" << markingInProgress_;
     LOG_GC(DEBUG) << "trigger cms gc " << heap_->GetCmsGC();
     Initialize();
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+        if (auto *fort = heap_->GetJitFort(); fort && heap_->IsFullMark() && !markingInProgress_) {
+            fort->BeginColdJitCodeMark(heap_);
+        }
+    }
+#endif
     Mark();
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+        if (auto *fort = heap_->GetJitFort(); fort && heap_->IsFullMark()) {
+            fort->DetachColdJitCode(heap_);
+        }
+    }
+#endif
     if (UNLIKELY(heap_->ShouldVerifyHeap())) {
         Verification::VerifyMark(heap_);
     }

@@ -227,6 +227,7 @@ private:
     void RecordGapMoveComment(const InstructionOperand &src, const InstructionOperand &dest, PhiVertex *phi);
     void RecordSpillComment();
     void EmitDeferredCode();
+    void EmitScheduledBlocks();
 
     int ComputeDeferredBlocks();
     void ReorderDeferredBlocks(int deferredCount);

@@ -18,6 +18,8 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <optional>
 
 #include "ecmascript/log_wrapper.h"
 #include "ecmascript/mem/mem_common.h"
@@ -26,6 +28,9 @@
 
 namespace panda::ecmascript {
 
+class Heap;
+class JSFunction;
+class WorkNodeHolder;
 class JitFortRegion;
 class JitFortMemDescPool;
 template <typename T>
@@ -38,28 +43,28 @@ class FreeListAllocator;
  * JitFort implements a two-tier memory allocation system specialized for
  * JIT-compiled machine code in ArkTS runtime:
  *
- * Tier 1 - Small Fort: 16 regions of 256KB each (4MB total)
+ * Tier 1 - Small Fort: 24 regions of 256KB each (6MB total)
  * - Fast allocation for regular-sized JIT code blocks
  * - Region-based memory management for cache locality
  * - 4KB GC bitset per region for marking operations
  *
- * Tier 2 - Huge Fort: 1 region of 4MB (contiguous block)
+ * Tier 2 - Huge Fort: 1 region of 2MB (contiguous block)
  * - Allocation for large JIT code blocks that exceed region capacity
  * - Single contiguous memory for allocation of very large functions
- * - 64KB GC bitset for comprehensive marking coverage
+ * - 32KB GC bitset for comprehensive marking coverage
  *
  * ┌─────────────────────────────────────────────────────────────┐
  * │                 JIT Fort Memory Manager                     │
  * │                                                             │
- * │  Small Fort: ┌──────────┐ ┌─────────┐ ... (regions*16)      │
+ * │  Small Fort: ┌──────────┐ ┌─────────┐ ... (regions*24)      │
  * │              │ Region 0 │ │ Region 1│                       │
  * │              │ (256KB)  │ │ (256KB) │                       │
  * │              └──────────┘ └─────────┘                       │
- * │              total: 4MB (16×256KB)                          │
+ * │              total: 6MB (24×256KB)                          │
  * │                                                             │
  * │  Huge Fort:  ┌──────────────────────────────────────────┐   │
  * │              │              Single Region               │   │
- * │              │              (4MB)                       │   │
+ * │              │              (2MB)                       │   │
  * │              └──────────────────────────────────────────┘   │
  * └─────────────────────────────────────────────────────────────┘
 
@@ -103,11 +108,11 @@ class JitFort {
 public:
     // Fort memory space
     static constexpr int MAP_JITFORT = 0x1000;
-    static constexpr size_t JIT_FORT_REG_SPACE_MAX = 4_MB;
+    static constexpr size_t JIT_FORT_REG_SPACE_MAX = 6_MB;
     static constexpr size_t JIT_FORT_HUGE_SPACE_MAX = 2_MB;
     static constexpr size_t JIT_FORT_MEM_DESC_MAX = 40_KB;
     static constexpr size_t SMALL_GCBISET_SIZE = 4096;
-    static constexpr size_t HUGE_GCBISET_SIZE = 65536;
+    static constexpr size_t HUGE_GCBISET_SIZE = 32768;
 
     // Fort regions
     static constexpr uint32_t FORT_BUF_ALIGN = 32;
@@ -125,6 +130,10 @@ public:
     NO_COPY_SEMANTIC(JitFort);
     NO_MOVE_SEMANTIC(JitFort);
 
+    void UpdateJitCodeAgeDelta(std::chrono::steady_clock::duration now);
+    void BeginColdJitCodeMark(Heap *heap);
+    void DetachColdJitCode(Heap *heap);
+    static bool AgeAndTryDeferJitCode(JSFunction *function, WorkNodeHolder *workNodeHolder);
     void InitRegions();
     bool AddRegion();
     uintptr_t Allocate(MachineCodeDesc *desc);
@@ -159,6 +168,9 @@ public:
 
 private:
     static bool isResourceAvailable_;
+    uint32_t jitCodeAgeDelta_ {0};
+    uint32_t coldJitCodeThreshold_ {0};
+    std::optional<std::chrono::steady_clock::duration> lastJitCodeAgeTime_;
 
     // For small fort space
     FreeListAllocator<MemDesc> *allocator_ {nullptr};
