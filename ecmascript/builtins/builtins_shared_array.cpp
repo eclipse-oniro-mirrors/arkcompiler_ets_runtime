@@ -2000,7 +2000,6 @@ JSTaggedValue BuiltinsSharedArray::ToLocaleStringInternalHandle(EcmaRuntimeCallI
             EcmaRuntimeCallInfo *info =
                 EcmaInterpreter::NewRuntimeCallInfo(thread, undefined, nextValue, undefined, 2);
             RETURN_EXCEPTION_AND_POP_JOINSTACK(thread, thisHandle);
-            ASSERT(info != nullptr);
             info->SetCallArg(locales.GetTaggedValue(), options.GetTaggedValue());
             JSTaggedValue callResult = JSFunction::Invoke(info, key);
             RETURN_EXCEPTION_AND_POP_JOINSTACK(thread, thisHandle);
@@ -2586,7 +2585,6 @@ JSTaggedValue BuiltinsSharedArray::FindLast(EcmaRuntimeCallInfo *argv)
         EcmaRuntimeCallInfo *info =
             EcmaInterpreter::NewRuntimeCallInfo(thread, callbackFnHandle, thisArgHandle, undefined, argsLength);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
-        ASSERT(info != nullptr);
         info->SetCallArg(kValue.GetTaggedValue(), key.GetTaggedValue(), thisHandle.GetTaggedValue());
         callResult = JSFunction::Call(info);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
@@ -2651,7 +2649,6 @@ JSTaggedValue BuiltinsSharedArray::FindLastIndex(EcmaRuntimeCallInfo *argv)
         EcmaRuntimeCallInfo *info =
             EcmaInterpreter::NewRuntimeCallInfo(thread, callbackFnHandle, thisArgHandle, undefined, argsLength);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
-        ASSERT(info != nullptr);
         info->SetCallArg(kValue.GetTaggedValue(), key.GetTaggedValue(), thisHandle.GetTaggedValue());
         callResult = JSFunction::Call(info);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
@@ -2846,7 +2843,6 @@ JSTaggedValue BuiltinsSharedArray::Of(EcmaRuntimeCallInfo *argv)
         EcmaRuntimeCallInfo *info =
             EcmaInterpreter::NewRuntimeCallInfo(thread, thisHandle, undefined, undefined, 1);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
-        ASSERT(info != nullptr);
         info->SetCallArg(JSTaggedValue(argc));
         JSTaggedValue taggedArray = JSFunction::Construct(info);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
@@ -2953,7 +2949,6 @@ JSTaggedValue BuiltinsSharedArray::CopyWithin(EcmaRuntimeCallInfo *argv)
 
     // 14. Let count be min(final-from, len-to).
     int64_t count = std::min(copyEnd - copyFrom, len - copyTo);
-
     // 15. If from<to and to<from+count
     //   a. Let direction be -1.
     //   b. Let from be from + count -1.
@@ -3134,7 +3129,6 @@ JSTaggedValue BuiltinsSharedArray::ReduceRightInternalHandle(EcmaRuntimeCallInfo
         EcmaRuntimeCallInfo *info =
             EcmaInterpreter::NewRuntimeCallInfo(thread, callbackFnHandle, undefined, undefined, argsLength);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
-        ASSERT(info != nullptr);
         info->SetCallArg(accumulator.GetTaggedValue(), kValue.GetTaggedValue(),
             key.GetTaggedValue(), thisHandle.GetTaggedValue());
         callResult = JSFunction::Call(info);
