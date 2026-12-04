@@ -2018,6 +2018,45 @@ public:
     void SetValueLocationConstraints();
 };
 
+class MethodSafepointPollVertex : public VertexMixin<NonControlVertex, MethodSafepointPollVertex> {
+public:
+    static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::NONE;
+    static constexpr VertexPropertyFlag PROPERTIES =
+        VertexPropertyFlag::IS_DEFERRED_CALL | VertexPropertyFlag::IS_NOT_IDEMPOTENT;
+
+    MethodSafepointPollVertex() = default;
+
+    void SetValueLocationConstraints() {}
+
+    void VerifyInputs() const {}
+
+    void SetPollsGC(bool pollsGC)
+    {
+        pollsGC_ = pollsGC;
+    }
+
+    bool PollsGC() const
+    {
+        return pollsGC_;
+    }
+
+private:
+    bool pollsGC_ {false};
+};
+
+class LoopSafepointPollVertex : public VertexMixin<NonControlVertex, LoopSafepointPollVertex> {
+public:
+    static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::NONE;
+    static constexpr VertexPropertyFlag PROPERTIES =
+        VertexPropertyFlag::IS_DEFERRED_CALL | VertexPropertyFlag::IS_NOT_IDEMPOTENT;
+
+    LoopSafepointPollVertex() = default;
+
+    void SetValueLocationConstraints() {}
+
+    void VerifyInputs() const {}
+};
+
 /**
  * CallRuntime vertex - for runtime function calls
  */

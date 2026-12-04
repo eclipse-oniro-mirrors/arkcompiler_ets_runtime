@@ -896,6 +896,7 @@ JumpLoopVertex *GraphBuilder::FinishLoopBackedge(
     const EagerDeoptimizableMixin::EagerDeoptFrameState *phiUntaggingFrameState, uint32_t bytecodeOffset)
 {
     if (activePeeledLoop_ == nullptr) {
+        NewVertex<LoopSafepointPollVertex>(owner, {});
         return FinishBlockWithJumpLoop(owner, ActivateNonCatchBlock(targetRpoIndex));
     }
     ASSERT(activePeeledLoop_->header->rpoIndex == targetRpoIndex);
@@ -909,6 +910,7 @@ JumpLoopVertex *GraphBuilder::FinishLoopBackedge(
         FinishBlockWithJump(owner, nextLoopHeader_);
         return nullptr;
     }
+    NewVertex<LoopSafepointPollVertex>(owner, {});
     JumpLoopVertex *jump = FinishBlockWithJumpLoop(owner, BlockAt(targetRpoIndex));
     if (jump->Target()->HasPeeledIteration() && phiUntaggingFrameState != nullptr) {
         jump->SetPhiUntaggingFrameState(chunk_, *phiUntaggingFrameState, bytecodeOffset);
@@ -946,6 +948,15 @@ void GraphBuilder::InitializeStartBlock(SharedBCFrameState frameState)
     compileInfoFacts_[0]->EnsureType(undefinedValue_, NodeInfo::NodeType::UNDEFINED);
 
     blocks_[0] = BB::New(chunk_);
+    methodSafepointPoll_ = NewBootstrapVertex<MethodSafepointPollVertex>(blocks_[0], {});
+
+    JitCompilationEnv *env = preproc_->GetEnv();
+    uint32_t codeSize = MethodLiteral::GetCodeSize(env->GetJSPandaFile(), env->GetMethodLiteral()->GetMethodId());
+    constexpr uint32_t POLLS_GC_BYTECODE_LIMIT = 256;
+    if (codeSize > POLLS_GC_BYTECODE_LIMIT) {
+        methodSafepointPoll_->SetPollsGC(true);
+    }
+
     // Caller argument descriptors use the shared FP-slot layout in frames.h.
     initialActualArgc_ = NewBootstrapVertex<InitialValueVertex>(blocks_[0], {}, ACTUAL_ARGC_FP_SLOT_INDEX);
     for (uint32_t i = 0, n = numParams_; i < n; i++) {
@@ -987,6 +998,8 @@ void GraphBuilder::InitializeInlineStartBlock(SharedBCFrameState frameState,
     undefinedValue_ = graph_->GetTaggedConstant(JSTaggedValue::VALUE_UNDEFINED);
 
     blocks_[0] = callerBlock;
+    // No MethodSafepointPollVertex here: inlined bodies share the caller's frame
+    // and rely on the enclosing method's entry poll for the stack check.
     compileInfoFacts_[0] = callerFacts->Clone();
     compileInfoFacts_[0]->EnsureType(undefinedValue_, NodeInfo::NodeType::UNDEFINED);
 
@@ -1623,6 +1636,9 @@ private:
 template <class VertexT, class InputRange, class... Args>
 VertexT *GraphBuilder::NewVertex(BB *owner, const InputRange &inputs, Args &&...args)
 {
+    if constexpr (IsCall(VertexT::PROPERTIES)) {
+        methodSafepointPoll_->SetPollsGC(true);
+    }
     return VertexBuilder<VertexT>(*this, {nullptr, owner})
         // Create and insert only; Build() retains loop-effect recording without facts.
         .CreateWith([&]() { return NewVertexImpl<VertexT>(owner, inputs, std::forward<Args>(args)...); })
@@ -1656,6 +1672,9 @@ template <class VertexT, class InputRange, class... Args>
 VertexT *GraphBuilder::NewUncachedVertex(CompileInfoFacts *compileInfoFacts, BB *owner, const InputRange &inputs,
                                          Args &&...args)
 {
+    if constexpr (IsCall(VertexT::PROPERTIES)) {
+        methodSafepointPoll_->SetPollsGC(true);
+    }
     return VertexBuilder<VertexT>(*this, {compileInfoFacts, owner})
         // No TryCse: retain creation and effects without lookup or publication.
         .CreateWith([&]() { return NewVertexImpl<VertexT>(owner, inputs, std::forward<Args>(args)...); })
@@ -4158,6 +4177,8 @@ struct GraphBuilder::BytecodeVisitor {
         InheritedCatchContext *catchContext = BuildInlineCatchContext();
         GraphBuilder childBuilder(self->compilerThread_, self->graph_,
                                   prepared.preprocessor, prepared.analysis, false, callerFrame);
+
+        childBuilder.methodSafepointPoll_ = self->methodSafepointPoll_;
         childBuilder.inheritedCatchContext_ = catchContext;
         childBuilder.inlineBytecodeBudgetUsed_ = self->inlineBytecodeBudgetUsed_;
         childBuilder.inlineBytecodeBudgetUsedSmall_ = self->inlineBytecodeBudgetUsedSmall_;

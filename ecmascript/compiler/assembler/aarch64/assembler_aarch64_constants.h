@@ -165,7 +165,7 @@ enum LoadStorePairOpCode {
     STP_Offset   = 0x29000000,
     STP_V_Post   = 0x2c800000,
     STP_V_Pre    = 0x2d800000,
-    STP_V_Offset = 0x2d00000,
+    STP_V_Offset = 0x2d000000,
 };
 
 enum LoadStoreOpCode {

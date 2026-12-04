@@ -149,6 +149,7 @@ private:
     bool IsEligibleForLoopPeeling(const BytecodeLoopInfo *loop) const;
     void BuildPeeledLoop(const BytecodeLoopInfo *loop);
     void ResetLoopBuildState(const BytecodeLoopInfo *loop);
+    void AddLoopBackedgeSafepointPoll(BB *owner);
     JumpLoopVertex *FinishLoopBackedge(
         BB *owner, SharedBCFrameState frameState, CompileInfoFacts *facts, uint32_t targetRpoIndex,
         const EagerDeoptimizableMixin::EagerDeoptFrameState *phiUntaggingFrameState = nullptr,
@@ -240,6 +241,7 @@ private:
     const bool enableCse_;  // Read once when constructing the graph builder.
     Chunk *chunk_;        // Equivalent to preproc_->GetChunk()
 
+    MethodSafepointPollVertex *methodSafepointPoll_ = nullptr;
     // Constants frequently used
     ValueVertex *undefinedValue_ = nullptr;
     ValueVertex *initialActualArgc_ = nullptr;

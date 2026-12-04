@@ -189,6 +189,8 @@ static constexpr VertexId INVALID_VERTEX_ID = static_cast<VertexId>(-1);
     V(StoreTaggedFieldByHClass)         \
     V(StoreEnvSlot)                     \
     V(SetValueWithBarrier)              \
+    V(MethodSafepointPoll)              \
+    V(LoopSafepointPoll)                \
     V(ObjSizeTrackingStep)              \
     V(GapMove)                          \
     V(ConstantGapMove)

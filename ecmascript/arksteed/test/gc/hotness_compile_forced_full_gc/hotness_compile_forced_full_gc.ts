@@ -47,8 +47,21 @@ function sortWithComparator(): number {
     return arr[0];
 }
 
+// Two sorts are enough to submit the asynchronous compilation for `compareNumbers`:
+// `--compiler-jit-hotness-threshold=1` requests it on the first call and the next call
+// entry submits it through `RuntimeStubs::SubmitJitTask`.
 let acc = 0;
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 2; i++) {
+    acc += sortWithComparator();
+}
+
+// Full compacting collection with the submitted compilation still in flight.
+print("full-gc:" + ArkTools.forceFullGC());
+
+// Install the pending machine code instead of waiting for the short script to reach a
+// safepoint on its own, then execute the compiled comparator.
+ArkTools.waitJitCompileFinish(compareNumbers);
+for (let i = 0; i < 2; i++) {
     acc += sortWithComparator();
 }
 print(acc);

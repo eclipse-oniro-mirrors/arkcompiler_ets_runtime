@@ -45,6 +45,7 @@ public:
                           const ArkSteedCompilationUnit *topLevelUnit = nullptr)
         : assembler_(assembler),
           graph_(graph),
+          chunk_(graph->GetChunk()),
           safepointBuilder_(safepointBuilder),
           translationBuilder_(translationBuilder),
           deoptLiteralTableBuilder_(deoptLiteralTableBuilder),
@@ -130,7 +131,7 @@ private:
     void PrepareArkSteedSpreadCall(CallVertexT *call, ArkSteedRegister target, ArkSteedRegister scratch,
                                    ArkSteedRegister elements, ArkSteedRegister elementsLength);
 
-    void StoreKnownCallArguments(const Vertex *call, uint32_t firstInput, uint32_t firstSlot, uint32_t count);
+    void StoreKnownCallArgs(const Vertex *call, uint32_t firstInput, uint32_t firstSlot, uint32_t count);
     void PrepareKnownArkSteedCall(CallKnownJSFunctionVertex *call, ArkSteedRegister target);
     void PrepareArkSteedSelfCall(CallSelfVertex *call);
     template <typename CallVertexT>
@@ -182,6 +183,7 @@ private:
     void EmitReturnWithPendingException();
     void EmitReturnIfPendingException();
     Label *GetReturnWithPendingExceptionVeneer();
+    void EmitGCSafepointPoll(Vertex *poll);
     int PrepareTrampolineArguments(const Vertex *call, uint32_t actualArgc, uint32_t targetIndex,
                                    uint32_t newTargetIndex, uint32_t receiverIndex, uint32_t firstArgIndex,
                                    ArkSteedRegister scratch);
@@ -253,6 +255,7 @@ private:
 
     ArkSteedAssembler *assembler_;
     Graph *graph_;
+    Chunk *chunk_;
     ArkSteedSafepointTableBuilder *safepointBuilder_;
     DeoptTranslationBuilder *translationBuilder_;
     DeoptLiteralTableBuilder *deoptLiteralTableBuilder_;

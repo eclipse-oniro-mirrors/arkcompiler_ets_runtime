@@ -50,7 +50,7 @@ Annotations start with `//!`. In-line comments to annotations (starting with `#`
 * `PARAMS <params>`: Runtime options passed to `ark_js_vm` for this test case. Shall appear at most once per case; a parameter replaces the runner default of the same option.
     * Example: `//! PARAMS --enable-force-gc=true --compiler-jit-hotness-threshold=100`.
     * The runner disables inline by default to preserve the IR and behavior expected by existing tests. Inline-specific cases explicitly enable it with `--compiler-arksteed-enable-inline=true`.
-    * `--enable-force-gc=true` only forces collection in a debug VM; a release test must create enough natural allocation pressure instead.
+    * `--enable-force-gc=true` only forces collection in a debug VM; a release test must create enough natural allocation pressure instead, or request the collection explicitly with `ArkTools.forceFullGC()` / `ArkTools.hintGC(<degree>)`, which are available in both modes.
     * The options driving the checks (`--log-level`, `--log-components`, all `--compiler-arksteed-print-*` options, `--compiler-arksteed-enable-code-comment`, `--compiler-trace-deopt`, `--compiler-enable-lazy-deopt-trace`, `--stub-file`, `--icu-data-path`) are core to the runner and cannot be overridden.
 * `METHOD <function>`: Scopes the following IR, bytecode and codegen constraints to `function`, until the next `METHOD`.
 * `BYTECODE_COUNT <mnemonic> [<operand-pattern>] <n>`: Requires exactly `n` matching instructions in the current method. The optional shell-style operand pattern is matched against the complete, whitespace-normalized operand string.

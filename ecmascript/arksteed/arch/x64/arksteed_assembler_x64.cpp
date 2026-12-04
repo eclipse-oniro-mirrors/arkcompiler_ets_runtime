@@ -1713,29 +1713,65 @@ void ArkSteedAssembler::PopAll(const ArkDoubleRegList &registerList)
     }
 }
 
-bool ArkSteedAssembler::TryReserveCallArgSlotsWithHeader(int32_t, int32_t, int32_t)
+void ArkSteedAssembler::ReserveCallArgSlotsWithHeader(int32_t slotCount, int32_t first, int32_t second)
+{
+    ReserveCallArgSlots(slotCount);
+    TemporaryRegisterScope scope(this);
+    auto scratch = scope.AcquireScratch();
+    Move(scratch, first);
+    StoreCallArg(scratch, 0);
+    Move(scratch, second);
+    StoreCallArg(scratch, 1);
+}
+
+bool ArkSteedAssembler::CanStoreCallArgPair(int32_t)
 {
     return false;
 }
 
-bool ArkSteedAssembler::CanStoreCallArgumentPair(int32_t)
+void ArkSteedAssembler::StoreCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex)
+{
+    StoreCallArg(first, slotIndex);
+    StoreCallArg(second, slotIndex + 1);
+}
+
+bool ArkSteedAssembler::TryCopyCallArgPair(const InstructionOperand &, const InstructionOperand &, int32_t)
 {
     return false;
 }
 
-bool ArkSteedAssembler::TryStoreCallArgumentPair(ArkSteedRegister, ArkSteedRegister, int32_t)
+void ArkSteedAssembler::FillCallArgPairWithUndefined(int32_t firstSlot)
 {
-    return false;
+    TemporaryRegisterScope scope(this);
+    auto scratch = scope.AcquireScratch();
+    LoadTaggedValue(scratch, JSTaggedValue::VALUE_UNDEFINED);
+    StoreCallArg(scratch, firstSlot);
+    StoreCallArg(scratch, firstSlot + 1);
 }
 
-bool ArkSteedAssembler::TryCopyCallArgumentPair(const InstructionOperand &, const InstructionOperand &, int32_t)
+void ArkSteedAssembler::StoreCallArg(ArkSteedRegister reg, int32_t slotIndex)
 {
-    return false;
+    assembler_.Movq(reg, x64::Operand(x64::rsp, slotIndex * FRAME_SLOT_SIZE));
 }
 
-bool ArkSteedAssembler::TryFillCallArgumentPairWithUndefined(int32_t)
+void ArkSteedAssembler::StoreCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second,
+                                         int32_t slotIndex)
 {
-    return false;
+    StoreFloat64(GetCallArgSlot(slotIndex), first);
+    StoreFloat64(GetCallArgSlot(slotIndex + 1), second);
+}
+
+void ArkSteedAssembler::LoadCallArgPair(ArkSteedRegister first, ArkSteedRegister second, int32_t slotIndex)
+{
+    assembler_.Movq(x64::Operand(x64::rsp, slotIndex * FRAME_SLOT_SIZE), first);
+    assembler_.Movq(x64::Operand(x64::rsp, (slotIndex + 1) * FRAME_SLOT_SIZE), second);
+}
+
+void ArkSteedAssembler::LoadCallArgPair(ArkSteedDoubleRegister first, ArkSteedDoubleRegister second,
+                                        int32_t slotIndex)
+{
+    LoadFloat64(first, GetCallArgSlot(slotIndex));
+    LoadFloat64(second, GetCallArgSlot(slotIndex + 1));
 }
 
 void ArkSteedAssembler::ReserveCallArgSlots(int32_t slotCount)
@@ -1934,9 +1970,16 @@ void ArkSteedAssembler::Prologue(Graph *graph)
     SetHasFrame(true);
 }
 
+void ArkSteedAssembler::CheckStackOverflow(Label *handler, ArkSteedRegister scratch)
+{
+    LoadField(scratch, GLUE_ROOT_REGISTER,
+              static_cast<int32_t>(JSThread::GlueData::GetStackLimitOffset(false)));
+    Compare(x64::rsp, scratch);
+    JumpIf(Condition::BELOW_OR_EQUAL, handler);
+}
+
 void ArkSteedAssembler::Epilogue()
 {
-    RecordComment("Epilogue");
     // LeaveFrame: mov rsp, rbp; pop rbp
     assembler_.Movq(x64::rbp, x64::rsp);
     assembler_.Popq(x64::rbp);

@@ -1,1 +1,2 @@
+full-gc:true
 4

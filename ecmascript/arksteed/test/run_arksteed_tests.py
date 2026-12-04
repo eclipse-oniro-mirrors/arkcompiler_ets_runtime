@@ -25,7 +25,9 @@ unconditionally enabled, and verifies:
   * the `//!` annotations (COMPILE_MODE, PARAMS, the IR constraints HAS,
     HAS_NOT, COUNT, COUNT_GE, COUNT_LE, etc., BYTECODE_COUNT, and
     CODEGEN_COUNT) hold on the CFG dumps, abc disassembly, or generated-code
-    comments.
+    comments. `STACK_LIMIT <bytes>` optionally bounds the VM/QEMU subprocess
+    stack (`ulimit -s`), so deliberate stack-overflow cases reach the limit
+    after fewer recursive calls.
 
 With `-S/--skip-ir-check` the IR constraint half of the verification is an
 explicit opt-out of the embedded case class: the constraint counts are not
@@ -1155,6 +1157,11 @@ class TestCase:
     # exemption from the execution-marker half of the class invariant (C3,
     # C5). The compilation marker can never be exempted.
     corpus_no_exec_marker_reason: Optional[str] = None
+    # Optional per-test process stack limit (bytes). Applied as
+    # `ulimit -s` to the ark_js_vm/QEMU subprocess. Used by tests whose
+    # deliberate stack overflow would otherwise need very deep recursion
+    # (and therefore a very long unwind) to reach the limit.
+    stack_limit_bytes: Optional[int] = None
 
     @property
     def entry(self) -> str:
@@ -1392,6 +1399,7 @@ def _parse_annotation_lines(
     compile_mode: Optional[str] = None
     params: Optional[List[str]] = None
     current_method: Optional[str] = None
+    stack_limit_bytes: Optional[int] = None
 
     for lineno, raw in enumerate(lines, 1):
         stripped = raw.strip()
@@ -1419,6 +1427,20 @@ def _parse_annotation_lines(
                     f"(expected one of {', '.join(COMPILE_MODES)})")
             else:
                 compile_mode = tokens[1]
+        elif keyword == "STACK_LIMIT":
+            if stack_limit_bytes is not None:
+                err("STACK_LIMIT may appear at most once")
+            elif len(tokens) != 2:
+                err("STACK_LIMIT expects exactly one byte count")
+            else:
+                try:
+                    value = int(tokens[1], 0)
+                except ValueError:
+                    value = 0
+                if value <= 0:
+                    err(f"invalid STACK_LIMIT '{tokens[1]}'")
+                else:
+                    stack_limit_bytes = value
         elif keyword == "PARAMS":
             if params is not None:
                 err("PARAMS may appear at most once")
@@ -1505,6 +1527,7 @@ def _parse_annotation_lines(
             err(f"unknown annotation keyword '{keyword}'")
     case.compile_mode = compile_mode if compile_mode is not None else "module"
     case.params = params if params is not None else []
+    case.stack_limit_bytes = stack_limit_bytes
 
 
 # ---------------------------------------------------------------------------
@@ -1763,6 +1786,14 @@ def execute_abc(
     """Run ark_js_vm on the abc; returns (cmd, returncode, stdout, stderr, timed_out)."""
 
     cmd = build_vm_command(case, abc_path, cfg, args)
+    if case.stack_limit_bytes is not None:
+        if os.name != "posix":
+            log.append("warning: STACK_LIMIT is ignored on non-POSIX hosts")
+        else:
+            # Bound only this test process; the ArkSteed stack guard still
+            # observes the same glue stackLimit.
+            stack_kb = max(1, (case.stack_limit_bytes + 1023) // 1024)
+            cmd = ["bash", "-c", f"ulimit -s {stack_kb}; exec \"$@\"", "_"] + cmd
 
     env = os.environ.copy()
     env[LIB_PATH_ENV_VAR] = ":".join(str(p) for p in cfg.lib_paths)
