@@ -104,7 +104,11 @@ public:
     inline void VisitObjectHClassImpl(BaseObject *root, BaseObject *hclass) override;
 
     inline void VisitWeakLinkedHashMapImpl(BaseObject *rootObject) override;
+
 private:
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void VisitMachineCodeTargetsImpl(MachineCode *owner) override;
+#endif
     FullGCRunner<evacuateNonMovableSpace> *runner_ {nullptr};
 };
 

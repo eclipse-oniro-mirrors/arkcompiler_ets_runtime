@@ -48,6 +48,10 @@ void GlobalParallelCleaner::CollectRegions()
     regionIdx_ = 0;
     Runtime::GetInstance()->GCIterateThreadList([&](JSThread *iteratedThread) {
         Heap *heap = iteratedThread->GetEcmaVM()->GetHeap();
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        // Retire the records while dead owners still have their MachineCode headers.
+        heap->GetEmbeddedCodeRefSet()->RemoveUnmarkedOwners();
+#endif
         heap->GetModuleSpace()->DiscardAllocator();
         heap->EnumerateNonNewSpaceRegions([&](Region *region) {
             if (region->InNativePointerSpace()) {

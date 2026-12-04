@@ -61,7 +61,12 @@ HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest001)
     desc.instructionsAddr = 1000;
     desc.stackMapSizeAlign = 100;
     TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
+    auto *code = MachineCode::Cast(machineCode);
+    code->SetHeapConstantTableSize(sizeof(JSTaggedType));
+    code->SetHeapConstantTableAddr(reinterpret_cast<uintptr_t>(code));
     factory->SetMachineCodeObjectData(machineCode, 100, desc, method);
+    EXPECT_EQ(code->GetHeapConstantTableSize(), 0U);
+    EXPECT_EQ(code->GetHeapConstantTableAddr(), 0U);
 }
 
 HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest004)

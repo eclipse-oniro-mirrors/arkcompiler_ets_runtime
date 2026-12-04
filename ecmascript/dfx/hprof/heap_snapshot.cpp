@@ -164,7 +164,7 @@ void HeapSnapshot::UpdateNodes(bool isInFinish)
         if (klass == nullptr) {
             continue;
         }
-        ObjectXRay::VisitObjectBody<VisitType::SNAPSHOT_VISIT>(obj, klass, visitor);
+        ObjectXRay::VisitObjectBody<VisitType::HEAP_DUMP_VISIT>(obj, klass, visitor);
     }
 
     // --- Prune phase: remove all nodes that were not reached ---

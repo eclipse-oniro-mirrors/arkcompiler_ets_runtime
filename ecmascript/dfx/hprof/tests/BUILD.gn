@@ -53,6 +53,7 @@ foreach(file, test_js_files) {
 metadata_json_path = rebase_path(root_out_dir) + "$target_test_path/"
 
 action("gen_metadata_for_test") {
+  inputs = [ machine_code_metadata ]
   script = "$js_root/script/metadata_generate.py"
 
   args = [
@@ -60,6 +61,8 @@ action("gen_metadata_for_test") {
     rebase_path("$metadata_file_path/type_enums.json"),
     "--metadata",
     rebase_path("$metadata_file_path"),
+    "--metadata-override",
+    rebase_path(machine_code_metadata),
     "--output",
     rebase_path(metadata_json_path + "metadata.json"),
     "--version",
@@ -361,6 +364,10 @@ host_unittest_action("RawHeapStaticSnapshotTest") {
 }
 
 action("copy_metadata_for_test") {
+  inputs = [
+    machine_code_metadata,
+    "$js_root/script/metadata_generate.py",
+  ]
   script = "$js_root/script/metadata_copy_for_test.py"
 
   target_path = rebase_path(root_out_dir) + "$target_test_path/metadata"
@@ -368,6 +375,8 @@ action("copy_metadata_for_test") {
   args = [
     "--metadata",
     rebase_path("$js_root/ecmascript/js_type_metadata"),
+    "--metadata-override",
+    rebase_path(machine_code_metadata),
     "--outputs",
     rebase_path("$target_path"),
   ]
@@ -389,6 +398,8 @@ host_unittest_action("JSMetadataTest") {
 
   if (is_ohos && is_standard_system) {
     metadata_file_path = "/data/test/"
+  } else {
+    metadata_file_path = "$root_out_dir$target_test_path/metadata/"
   }
 
   metadata_file_path = rebase_path(metadata_file_path)

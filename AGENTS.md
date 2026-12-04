@@ -210,7 +210,7 @@ ninja -C out/x64.debug libark_jsruntime_test
 |---|---|
 | Builtins 或运行时内部行为 | 构建受影响目标，运行对应单测或模块回归 |
 | 解释器、IC、Stub | 检查两条解释路径的语义，运行受影响的用例及性能回归 |
-| GC、对象布局或并发 | 运行对应的 [GC 测试](docs/knowledge/ArkTS-GC.md#测试与验证)，检查受影响的布局和工具链 |
+| GC、对象布局或并发 | 运行对应的 [GC 测试](docs/knowledge/ArkTS-GC.md#测试与验证)，检查受影响的布局和工具链。涉及堆快照布局时运行 `JSMetadataTest` |
 | 公共 NAPI | 检查下游签名及生命周期兼容性，运行对应 JSNAPI 用例 |
 | AOT、JIT 或 PGO | 编译受影响组件，运行相关编译器及运行时回归 |
 | 编译服务 IPC 或权限 | 核对接口与代理/Stub、服务配置，执行相关服务测试 |

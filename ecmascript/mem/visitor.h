@@ -23,6 +23,8 @@
 #include "ecmascript/mem/tagged_object.h"
 
 namespace panda::ecmascript {
+class MachineCode;
+
 enum class Root {
     ROOT_FRAME,
     ROOT_VM,
@@ -43,7 +45,8 @@ enum class VisitType : size_t {
     SEMI_GC_VISIT,
     OLD_GC_VISIT,
     SNAPSHOT_VISIT,
-    ALL_VISIT
+    ALL_VISIT,
+    HEAP_DUMP_VISIT
 };
 enum class VisitLinkedWeakHashMapType {
     AS_TAGGED_ARRAY,
@@ -100,6 +103,13 @@ public:
         static_cast<DerivedVisitor *>(this)->VisitObjectHClassImpl(rootObject, hclass);
     }
 
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    void VisitMachineCodeTargets(MachineCode *owner)
+    {
+        VisitMachineCodeTargetsImpl(owner);
+    }
+#endif
+
     void VisitWeakLinkedHashMap(BaseObject *rootObject)
     {
         ASSERT(JSTaggedValue(TaggedObject::Cast(rootObject)).IsWeakLinkedHashMap());
@@ -121,6 +131,12 @@ public:
     virtual void VisitWeakLinkedHashMapImpl([[maybe_unused]] BaseObject *rootObject)
     {
     }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+private:
+    // Visitors that consume off-heap references opt in. Object layout visitors only see in-object slots.
+    virtual void VisitMachineCodeTargetsImpl(MachineCode *) {}
+#endif
 };
 
 class RootVisitor {

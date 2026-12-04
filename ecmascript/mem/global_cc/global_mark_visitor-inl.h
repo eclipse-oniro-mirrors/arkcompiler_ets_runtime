@@ -20,6 +20,9 @@
 
 #include "ecmascript/js_hclass-inl.h"
 #include "ecmascript/linked_hash_table.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/mem/region-inl.h"
 #include "ecmascript/mem/work_manager-inl.h"
 
@@ -159,6 +162,15 @@ void GlobalCCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot)
         }
     }
 }
+
+#if ECMASCRIPT_ENABLE_ARK_STEED
+void GlobalCCMarkObjectVisitor::VisitMachineCodeTargetsImpl(MachineCode *owner)
+{
+    EmbeddedCodeRefSet::VisitOwnerGlobalTargets(owner, [this](ObjectSlot slot) {
+        HandleObject(slot.GetTaggedValue().GetTaggedObject());
+    });
+}
+#endif
 
 void GlobalCCMarkObjectVisitor::HandleObject(TaggedObject *object)
 {

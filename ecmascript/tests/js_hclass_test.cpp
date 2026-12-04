@@ -28,6 +28,18 @@ using namespace panda::ecmascript;
 
 namespace panda::test {
 class JSHClassTest : public BaseTestWithScope<false> {
+public:
+    void CheckMachineCodeHeaderSize(ObjectFactory *factory)
+    {
+        constexpr uint32_t INSTRUCTION_SIZE = 100;
+        MachineCodeDesc desc;
+        desc.codeType = MachineCodeType::BASELINE_CODE;
+        desc.instructionsSize = INSTRUCTION_SIZE;
+        TaggedObject *machineCode = factory->NewMachineCodeObject(INSTRUCTION_SIZE, desc);
+        MachineCode *code = reinterpret_cast<MachineCode *>(machineCode);
+        code->SetPayLoadSizeInBytes(0);
+        EXPECT_EQ(code->GetClass()->SizeFromJSHClass(code), MachineCode::SIZE);
+    }
 };
 
 HWTEST_F_L0(JSHClassTest, InitializeClass)
@@ -87,18 +99,7 @@ HWTEST_F_L0(JSHClassTest, SizeFromJSHClass)
 #else
     EXPECT_EQ(objectSize, 32U);
 #endif
-    MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::BASELINE_CODE;
-    desc.instructionsSize = 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(100, desc);
-    MachineCode *code = reinterpret_cast<MachineCode *>(machineCode);
-    code->SetPayLoadSizeInBytes(0);
-    objectSize = code->GetClass()->SizeFromJSHClass(code);
-#if defined(PANDA_TARGET_AMD64) || defined(PANDA_TARGET_ARM64)
-    EXPECT_EQ(objectSize, 344U);
-#else
-    EXPECT_EQ(objectSize, 208U);
-#endif
+    CheckMachineCodeHeaderSize(factory);
     // size is an integral multiple of eight
     objectClass = factory->NewEcmaHClass(JSObject::SIZE - 1, JSType::JS_OBJECT, nullHandle);
     TaggedObject *header3 = heap->AllocateYoungOrHugeObject(objectClass, length);

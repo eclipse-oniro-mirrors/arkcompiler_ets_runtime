@@ -19,8 +19,12 @@
 #include <limits>
 
 #include "ecmascript/jit/jit_fort_write_scope.h"
+#include "ecmascript/mem/global_cc/global_concurrent_marker.h"
 #include "ecmascript/mem/machine_code.h"
 #include "ecmascript/mem/region-inl.h"
+#include "ecmascript/mem/heap.h"
+#include "ecmascript/mem/shared_heap/shared_gc_marker-inl.h"
+#include "ecmascript/mem/work_manager-inl.h"
 #include "ecmascript/platform/map.h"
 
 namespace panda::ecmascript {
@@ -60,8 +64,10 @@ bool EmbeddedCodeRefSet::PatchRecord(MachineCode *owner, const EmbeddedCodeRefEn
     return true;
 }
 
-bool EmbeddedCodeRefSet::InstallOwner(MachineCode *owner, std::vector<EmbeddedCodeRefEntry> entries)
+bool EmbeddedCodeRefSet::InstallOwner(JSThread *thread, MachineCode *owner, std::vector<EmbeddedCodeRefEntry> entries)
 {
+    ASSERT(thread == JSThread::GetCurrent());
+    ASSERT(thread == thread->GetEcmaVM()->GetJSThread());
     if (entries.empty()) {
         return true;
     }
@@ -90,26 +96,108 @@ bool EmbeddedCodeRefSet::InstallOwner(MachineCode *owner, std::vector<EmbeddedCo
     if (refsByOwner_.find(owner) != refsByOwner_.end()) {
         return false;
     }
-    JitFortWriteScope writeScope;
-    if (!writeScope.Opened()) {
-        return false;
-    }
-    for (const auto &entry : ownerEntries.entries) {
-        if (!PatchRecord(owner, entry)) {
+    {
+        JitFortWriteScope writeScope;
+        if (!writeScope.Opened()) {
             return false;
         }
+        for (const auto &entry : ownerEntries.entries) {
+            if (!PatchRecord(owner, entry)) {
+                return false;
+            }
+        }
     }
-    refsByOwner_.emplace(owner, std::move(ownerEntries));
+    // The local owner or this VM's shared roots may already have been scanned.
+    MarkInstalledTargets(thread, ownerEntries);
+    auto [it, inserted] = refsByOwner_.emplace(owner, std::move(ownerEntries));
+    if (!inserted) {
+        return false;
+    }
+    JIT_WRITE_SCOPE(jitWriteScope, true);
+    owner->SetEmbeddedCodeRefs(&it->second);
     return true;
+}
+
+void EmbeddedCodeRefSet::MarkInstalledTargets(JSThread *thread, const OwnerEntries &ownerEntries)
+{
+    // Global CC also sets the local and shared marking flags, but drains its own queue.
+    if (thread->IsGlobalConcurrentMarking()) {
+        auto *marker = SharedHeap::GetInstance()->GetGlobalCCMarker();
+        for (const auto &entry : ownerEntries.entries) {
+            marker->MarkFromWriteBarrier(thread, JSTaggedValue(entry.target).GetTaggedObject());
+        }
+        return;
+    }
+
+    auto *heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
+    if (thread->IsSharedConcurrentMarkingOrFinished()) {
+        auto *marker = SharedHeap::GetInstance()->GetSharedGCMarker();
+        auto &buffer = heap->GetMarkingObjectLocalBuffer();
+        for (size_t index = ownerEntries.localEnd; index < ownerEntries.entries.size(); ++index) {
+            auto *target = JSTaggedValue(ownerEntries.entries[index].target).GetTaggedObject();
+            if (Region::ObjectAddressToRange(target)->InSharedSweepableSpace()) {
+                marker->MarkObjectFromJSThread(buffer, target);
+            }
+        }
+    }
+    if (!thread->IsConcurrentMarkingOrFinished()) {
+        return;
+    }
+    const uint32_t end = heap->IsYoungMark() ? ownerEntries.youngEnd : ownerEntries.localEnd;
+    for (uint32_t index = 0; index < end; ++index) {
+        const auto &entry = ownerEntries.entries[index];
+        auto *target = JSTaggedValue(entry.target).GetTaggedObject();
+        auto *region = Region::ObjectAddressToRange(target);
+        // Match the local write barrier, without recording a native slot in an
+        // in-heap remembered set. Young/shared entries are tracked by this
+        // table.
+        if (region->IsFreshRegion()) {
+            if (region->NonAtomicMark(target)) {
+                region->IncreaseAliveObject(target->GetSize());
+            }
+        } else if (region->AtomicMark(target)) {
+            std::atomic_thread_fence(std::memory_order_seq_cst);
+            heap->GetWorkManager()->GetWorkNodeHolder(MAIN_THREAD_INDEX)->Push(target);
+        }
+    }
+}
+
+static void DetachOwner(MachineCode *owner, [[maybe_unused]] const EmbeddedCodeRefEntries &entries)
+{
+    ASSERT(owner->GetEmbeddedCodeRefs() == &entries);
+    owner->SetEmbeddedCodeRefs(nullptr);
 }
 
 void EmbeddedCodeRefSet::RemoveOwner(MachineCode *owner)
 {
-    refsByOwner_.erase(owner);
+    auto it = refsByOwner_.find(owner);
+    if (it == refsByOwner_.end()) {
+        return;
+    }
+    JIT_WRITE_SCOPE(jitWriteScope, true);
+    DetachOwner(owner, it->second);
+    refsByOwner_.erase(it);
+}
+
+void EmbeddedCodeRefSet::RemoveUnmarkedOwners()
+{
+    JIT_WRITE_SCOPE(jitWriteScope, true);
+    for (auto it = refsByOwner_.begin(); it != refsByOwner_.end();) {
+        if (IsOwnerMarked(it->first)) {
+            ++it;
+        } else {
+            DetachOwner(it->first, it->second);
+            it = refsByOwner_.erase(it);
+        }
+    }
 }
 
 void EmbeddedCodeRefSet::Clear()
 {
+    JIT_WRITE_SCOPE(jitWriteScope, true);
+    for (auto &[owner, entries] : refsByOwner_) {
+        DetachOwner(owner, entries);
+    }
     refsByOwner_.clear();
 }
 
@@ -179,6 +267,30 @@ void EmbeddedCodeRefSet::VisitMarkedGlobalTargets(RootVisitor &visitor)
         if (IsOwnerMarked(owner)) {
             VisitTargets(ownerEntries, GetRange(ownerEntries, TargetDomain::GLOBAL), visitor);
         }
+    }
+}
+
+void EmbeddedCodeRefSet::VisitOwnerLocalTargets(MachineCode *owner, const std::function<void(ObjectSlot)> &visitor)
+{
+    VisitOwnerTargets(owner, TargetDomain::LOCAL, visitor);
+}
+
+void EmbeddedCodeRefSet::VisitOwnerGlobalTargets(const MachineCode *owner,
+                                                 const std::function<void(ObjectSlot)> &visitor)
+{
+    VisitOwnerTargets(owner, TargetDomain::GLOBAL, visitor);
+}
+
+void EmbeddedCodeRefSet::VisitOwnerTargets(const MachineCode *owner, TargetDomain domain,
+                                           const std::function<void(ObjectSlot)> &visitor)
+{
+    auto *entries = owner->GetEmbeddedCodeRefs();
+    if (entries == nullptr) {
+        return;
+    }
+    EntryRange range = GetRange(*entries, domain);
+    for (uint32_t index = range.begin; index < range.end; ++index) {
+        visitor(ObjectSlot(reinterpret_cast<uintptr_t>(&entries->entries[index].target)));
     }
 }
 

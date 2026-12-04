@@ -226,16 +226,6 @@ void GlobalCCMarker::MarkJitCodeMaps()
     Runtime::GetInstance()->GCIterateThreadList([&visitor](JSThread *iteratedThread) {
         iteratedThread->IterateJitCodeMap(visitor);
     });
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    GlobalCCMarkRootVisitor rootVisitor(holder);
-    Runtime::GetInstance()->GCIterateThreadList([&rootVisitor](JSThread *iteratedThread) {
-        auto *refs = iteratedThread->GetEcmaVM()->GetHeap()->GetEmbeddedCodeRefSet();
-        if (refs->IsEmpty()) {
-            return;
-        }
-        refs->VisitMarkedGlobalTargets(rootVisitor);
-    });
-#endif
     holder->FlushAll();
     ProcessMarkStack(DAEMON_THREAD_INDEX);
     sHeap_->WaitRunningMarkTaskFinished();

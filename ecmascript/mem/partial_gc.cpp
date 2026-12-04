@@ -170,6 +170,9 @@ void PartialGC::MarkRoots()
     if (heap_->IsYoungMark()) {
         YoungGCMarkRootVisitor youngGCMarkRootVisitor(workManager_->GetWorkNodeHolder(MAIN_THREAD_INDEX));
         heap_->GetNonMovableMarker()->MarkRoots(youngGCMarkRootVisitor, GlobalVisitType::YOUNG_GLOBAL_VISIT);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        heap_->GetEmbeddedCodeRefSet()->VisitYoungTargets(youngGCMarkRootVisitor);
+#endif
     } else {
         OldGCMarkRootVisitor oldGCMarkRootVisitor(workManager_->GetWorkNodeHolder(MAIN_THREAD_INDEX));
         heap_->GetNonMovableMarker()->MarkRoots(oldGCMarkRootVisitor);
@@ -198,15 +201,7 @@ void PartialGC::Mark()
     }
     heap_->WaitRunningMarkTaskFinished();
     // MarkJitCodeMap must be call after other mark work finish to make sure which jserror object js alive.
-    Marker *marker = heap_->GetNonMovableMarker();
-    marker->MarkJitCodeMap(MAIN_THREAD_INDEX);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    if (!heap_->GetEmbeddedCodeRefSet()->IsEmpty()) {
-        marker->MarkEmbeddedCodeRefs(MAIN_THREAD_INDEX);
-        marker->ProcessMarkStack(MAIN_THREAD_INDEX);
-        heap_->WaitRunningMarkTaskFinished();
-    }
-#endif
+    heap_->GetNonMovableMarker()->MarkJitCodeMap(MAIN_THREAD_INDEX);
 }
 
 void PartialGC::Sweep()

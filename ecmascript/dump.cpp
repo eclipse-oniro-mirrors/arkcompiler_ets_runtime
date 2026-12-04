@@ -15,6 +15,9 @@
 
 
 #include "ecmascript/dfx/hprof/heap_snapshot.h"
+#if ECMASCRIPT_ENABLE_ARK_STEED
+#include "ecmascript/mem/embedded_code_ref_set.h"
+#endif
 #include "ecmascript/ic/ic_info.h"
 #include "ecmascript/global_dictionary-inl.h"
 #include "ecmascript/vtable.h"
@@ -4656,6 +4659,14 @@ static void DumpObject(const JSThread *thread, TaggedObject *obj, std::vector<Re
             break;
     }
     if (isVmMode) {
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        if (jsHclass->IsJSFunction() && !jsHclass->IsJSApiFunction()) {
+            auto code = JSFunction::Cast(obj)->GetMachineCode(thread);
+            if (code.IsMachineCodeObject()) {
+                vec.emplace_back("MachineCode", code, EdgeType::INTERNAL);
+            }
+        }
+#endif
         switch (type) {
             case JSType::PROPERTY_BOX:
                 PropertyBox::Cast(obj)->DumpForSnapshot(thread, vec);
@@ -6236,6 +6247,11 @@ void ProtoChangeDetails::DumpForSnapshot(const JSThread *thread, std::vector<Ref
 void MachineCode::DumpForSnapshot([[maybe_unused]] const JSThread *thread, std::vector<Reference> &vec) const
 {
     vec.emplace_back(CString("InstructionSizeInBytes"), JSTaggedValue(GetInstructionSizeInBytes()));
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    EmbeddedCodeRefSet::VisitOwnerGlobalTargets(this, [&vec](ObjectSlot slot) {
+        vec.emplace_back("EmbeddedTarget", slot.GetTaggedValue(), EdgeType::INTERNAL);
+    });
+#endif
 }
 
 void TrackInfo::DumpForSnapshot(const JSThread *thread, std::vector<Reference> &vec) const

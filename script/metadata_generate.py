@@ -45,6 +45,7 @@ def parse_args():
                         default=1,
                         help='scale factor of CONSTANT_POOL layout: 2 when '
                              'ets_runtime_enable_compressed_pointer is on, else 1')
+    parser.add_argument('--metadata-override', help='use this layout in place of the file with the same name')
     args = parser.parse_args()
     return args
 
@@ -55,12 +56,20 @@ def parse_type_enums(file_path):
     return type_enums["type_enum"]
 
 
-def parse_type_list(dir_path):
+def metadata_files(dir_path, override=None):
+    override_name = os.path.basename(override) if override else None
+    for name in os.listdir(dir_path):
+        path = os.path.join(dir_path, name)
+        if name.endswith(".json") and os.path.isfile(path):
+            yield name, override if name == override_name else path
+
+
+def parse_type_list(dir_path, override=None):
     type_list, type_layout = [], {}
-    for file_name in os.listdir(dir_path):
-        if not os.path.isfile(os.path.join(dir_path, file_name)) or not _is_metadata_file(file_name):
+    for file_name, path in metadata_files(dir_path, override):
+        if file_name == "type_enums.json":
             continue
-        with open(os.path.join(dir_path, file_name), 'r') as f:
+        with open(path, 'r') as f:
             metadata = json.load(f)
             if file_name.endswith("_layout.json"):
                 type_layout["Dictionary_layout"] = metadata
@@ -69,10 +78,6 @@ def parse_type_list(dir_path):
             else:
                 type_list.append(metadata)
     return type_list, type_layout
-
-
-def _is_metadata_file(file_name):
-    return file_name.endswith(".json") and file_name != "type_enums.json"
 
 
 def apply_compressed_factor(metadata_list, compressed_factor):
@@ -97,6 +102,6 @@ def generate_metadata_json(enum_list, metadata_list, type_layout, file_path, ver
 if __name__ == '__main__':
     arguments = parse_args()
     type_enum_list = parse_type_enums(arguments.enum)
-    type_metadata_list, type_layout_list = parse_type_list(arguments.metadata)
+    type_metadata_list, type_layout_list = parse_type_list(arguments.metadata, arguments.metadata_override)
     generate_metadata_json(type_enum_list, type_metadata_list, type_layout_list, arguments.output,
                            arguments.version, arguments.constpool_compressed_factor)

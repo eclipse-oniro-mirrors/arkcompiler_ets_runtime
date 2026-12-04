@@ -51,6 +51,9 @@ public:
     void HandleObject(TaggedObject *object, Region *objectRegion);
 
 private:
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    inline void VisitMachineCodeTargetsImpl(MachineCode *owner) override;
+#endif
     template <ReferenceType refType>
     void MarkLocalRefFromSlot(ObjectSlotBase<refType> slot);
     GlobalGCWorkNodeHolder *holder_ {nullptr};
