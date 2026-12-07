@@ -26,8 +26,10 @@ let wr1 = new WeakRef(target1);
 let target2 = Symbol.for("symbol2");
 try {
     let wr2 = new WeakRef(target2);
+
+    assert_unreachable();
 } catch (err) {
-    assert_equal(err instanceof TypeError, true);
+    assert_true(err instanceof TypeError);
 }
 
 const symbolFuncsRef = [

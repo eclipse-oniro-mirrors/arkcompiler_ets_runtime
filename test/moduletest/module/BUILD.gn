@@ -13,34 +13,34 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("B") {
+host_moduletest_assert_action("B") {
   deps = []
   is_module = true
 }
 
-host_moduletest_action("C") {
+host_moduletest_assert_action("C") {
   deps = []
   is_module = true
 }
 
-host_moduletest_action("A") {
+host_moduletest_assert_action("A") {
   deps = []
   is_module = true
 }
 
-host_moduletest_action("D") {
-  deps = []
-  is_module = true
-  async_load_abc_test = true
-}
-
-host_moduletest_action("exportas") {
+host_moduletest_assert_action("D") {
   deps = []
   is_module = true
   async_load_abc_test = true
 }
 
-host_moduletest_action("module") {
+host_moduletest_assert_action("exportas") {
+  deps = []
+  is_module = true
+  async_load_abc_test = true
+}
+
+host_moduletest_assert_action("module") {
   deps = [
     ":gen_A_abc",
     ":gen_B_abc",

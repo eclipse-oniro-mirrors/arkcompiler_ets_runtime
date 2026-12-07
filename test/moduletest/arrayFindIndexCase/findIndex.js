@@ -22,7 +22,7 @@
 
 const array1 = [5, 12, 8, 130, 44];
 const isLargeNumber = (element) => element > 13;
-print(array1.findIndex(isLargeNumber));
+assert_equal(array1.findIndex(isLargeNumber), 3);
 
 const arrayLike = {
 	  length: 3,
@@ -30,8 +30,8 @@ const arrayLike = {
 	  1: 7.3,
 	  2: 4,
 };
-print(Array.prototype.findIndex.call(arrayLike, (x) => !Number.isInteger(x)));
-print([1, , 3].findIndex((x) => x === undefined));
+assert_equal(Array.prototype.findIndex.call(arrayLike, (x) => !Number.isInteger(x)), 1);
+assert_equal([1, , 3].findIndex((x) => x === undefined), 1);
 function isPrime(element) {
 	if (element % 2 === 0 || element < 2) {
 		return false;
@@ -43,16 +43,16 @@ function isPrime(element) {
 	}
 	return true;
 }
-print([4, 6, 8, 9, 12].findIndex(isPrime));
-print([4, 6, 7, 9, 12].findIndex(isPrime));
+assert_equal([4, 6, 8, 9, 12].findIndex(isPrime), -1);
+assert_equal([4, 6, 7, 9, 12].findIndex(isPrime), 2);
 
 const words = ["spray", "limit", "limits"];
 const deleteWords = words.findIndex((word, index, arr) => {
   arr.length=2
   return word == "limits"
 });
-print(deleteWords);
-print(words.length);
+assert_equal(deleteWords, -1);
+assert_equal(words.length, 2);
 
 var array = ["first", "second"];
 Object.defineProperty(array, 0, {
@@ -62,4 +62,5 @@ Object.defineProperty(array, 0, {
   }
 });
 const hasFirst = (element) => element == "first";
-print(array.findIndex(hasFirst));
+assert_equal(array.findIndex(hasFirst), 0);
+test_end();

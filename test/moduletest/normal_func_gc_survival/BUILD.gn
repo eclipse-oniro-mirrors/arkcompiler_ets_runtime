@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("normal_func_gc_survival") {
+host_moduletest_assert_action("normal_func_gc_survival") {
   deps = []
   src_postfix = "ts"
 }

@@ -28,8 +28,9 @@ function test1()
   const user = new Proxy({}, validator);
   try {
     user.age  = -5; // TypeError 
+    assert_unreachable();
   } catch(error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
 }
 test1();
@@ -56,8 +57,9 @@ function test3()
   });
   try {
     strictProxy.test  = 1; // TypeError
+    assert_unreachable();
   } catch(error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
 }
 test3();
@@ -68,7 +70,7 @@ function test4()
   let v1 = {};
   let v2 = new Proxy({}, v1);
   v2.get = {};
-  assert_equal(v2.get instanceof Object, true);
+  assert_true(v2.get instanceof Object);
 }
 test4();
 
@@ -88,8 +90,9 @@ function test5()
   });
   try {
     proxy.id = 2;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test5();
@@ -110,8 +113,9 @@ function test6()
   });
   try {
     proxy.id = 2;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test6();
@@ -133,7 +137,7 @@ function test7()
   try {
     proxy.id = 2;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test7();
@@ -154,8 +158,9 @@ function test8()
   });
   try {
     proxy.length = 1;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test8();
@@ -177,7 +182,7 @@ function test9()
   try {
     proxy.length = true;
   } catch (error) {
-    print(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError));
   }
 }
 test9();
@@ -198,7 +203,7 @@ function test10()
   try {
     proxy.length = 1;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test10();

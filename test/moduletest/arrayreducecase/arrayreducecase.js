@@ -19,22 +19,22 @@ const sumWithInitial = array1.reduce(
   (accumulator, currentValue) => accumulator + currentValue,
   initialValue,
 );
-print(sumWithInitial);
+assert_equal(sumWithInitial, 10);
 const objects = [{ x: 1 }, { x: 2 }, { x: 3 }];
 const sum = objects.reduce(
   (accumulator, currentValue) => accumulator + currentValue.x,
   0,
 );
-print(sum); // 6
-print([1, 2, , 4].reduce((a, b) => a + b)); // 7
-print([1, 2, undefined, 4].reduce((a, b) => a + b)); // NaN
+assert_equal(sum, 6); // 6
+assert_equal([1, 2, , 4].reduce((a, b) => a + b), 7); // 7
+assert_true(Number.isNaN([1, 2, undefined, 4].reduce((a, b) => a + b))); // NaN
 const arrayLike = {
   length: 3,
   0: 2,
   1: 3,
   2: 4,
 };
-print(Array.prototype.reduce.call(arrayLike, (x, y) => x + y));
+assert_equal(Array.prototype.reduce.call(arrayLike, (x, y) => x + y), 9);
 const myArray = ["a", "b", "a", "b", "c", "e", "e", "c", "d", "d", "d", "d"];
 const myArrayWithNoDuplicates = myArray.reduce((accumulator, currentValue) => {
   if (!accumulator.includes(currentValue)) {
@@ -43,7 +43,7 @@ const myArrayWithNoDuplicates = myArray.reduce((accumulator, currentValue) => {
   return accumulator;
 }, []);
 
-print(myArrayWithNoDuplicates);
+assert_equal(myArrayWithNoDuplicates.join(","), "a,b,c,e,d");
 const numbers = [-5, 6, 2, 0];
 
 const doubledPositiveNumbers = numbers.reduce((accumulator, currentValue) => {
@@ -54,7 +54,7 @@ const doubledPositiveNumbers = numbers.reduce((accumulator, currentValue) => {
   return accumulator;
 }, []);
 
-print(doubledPositiveNumbers); // [12, 4]
+assert_equal(doubledPositiveNumbers.join(","), "12,4"); // [12, 4]
 
 function runPromiseInSequence(arr, input) {
   return arr.reduce(
@@ -86,14 +86,16 @@ function p4(a) {
 }
 
 const promiseArr = [p1, p2, f3, p4];
-runPromiseInSequence(promiseArr, 10).then(console.log); // 1200
+runPromiseInSequence(promiseArr, 10).then((v) => { assert_equal(v, 1200); });
 
 let array_empty = [];
 try {
   let reducedValue = array_empty.reduce((acc, curr) => acc + curr);
-  print("reducedValue");
+  assert_equal("reducedValue", "1200");
+
+  assert_unreachable();
 } catch (error) {
-  print(error);
+    assert_equal(error.toString(), "TypeError: Reduce of empty array with no initial value");
 }
 
 {
@@ -110,7 +112,7 @@ try {
         }
         return e + v;
     }, 0);
-    print(res);
+    assert_equal(res, 110);
 }
 
 {
@@ -131,5 +133,6 @@ try {
         }
         return e + v;
     }, 0);
-    print(res);
+    assert_equal(res, 10000);
 }
+test_end();

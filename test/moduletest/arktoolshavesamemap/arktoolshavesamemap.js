@@ -27,7 +27,7 @@ function propdict(o, sz) {
 
 function warmup(fn, num) {
     for (let i = 0; i < num; ++i) {
-        print(fn.name + " warmup: " + i);
+        trace(fn.name + " warmup: " + i);
         fn();
     }
 }
@@ -36,30 +36,39 @@ warmup((function testICTransition() {
     let x = {};
     x.a = 0;
     let y = {};
-    print(!ArkTools.haveSameMap(x, y));
+    assert_true(!ArkTools.haveSameMap(x, y));
     y.a = 0;
-    print(ArkTools.haveSameMap(x, y));
+    assert_true(ArkTools.haveSameMap(x, y));
 }), 3);
 
 warmup((function testObjLiterals() {
-    print(!ArkTools.haveSameMap({ a: 0, b: 0 }, { b: 0, a: 0 }))
-    print(ArkTools.haveSameMap({ a: 0, b: 0 }, { a: 0, b: 0 }))
+    assert_true(!ArkTools.haveSameMap({ a: 0, b: 0 }, { b: 0, a: 0 }));
+    assert_true(ArkTools.haveSameMap({ a: 0, b: 0 }, { a: 0, b: 0 }));
 }), 0); // NOTE: broken with force-gc
 
 warmup((function testICByValueTransition() {
     let x = addprop({}, "a");
     let y = {}
-    print(!ArkTools.haveSameMap(x, y))
+    assert_true(!ArkTools.haveSameMap(x, y));
     y.a = 0
-    print(ArkTools.haveSameMap(x, y))
+    assert_true(ArkTools.haveSameMap(x, y));
 }), 3);
 
 warmup((function testDictTransition() {
     const dictSzHeuristic = 1024;
-    print(ArkTools.haveSameMap(
+    trace(ArkTools.haveSameMap(
         propdict({}, dictSzHeuristic / 2),
         propdict({}, dictSzHeuristic / 2)));
-    print(!ArkTools.haveSameMap(
+    trace(!ArkTools.haveSameMap(
         propdict({}, dictSzHeuristic * 2),
         propdict({}, dictSzHeuristic * 2)));
 }), 0); // NOTE: broken with force-gc
+assert_trace([
+  "testICTransition warmup: 0",
+  "testICTransition warmup: 1",
+  "testICTransition warmup: 2",
+  "testICByValueTransition warmup: 0",
+  "testICByValueTransition warmup: 1",
+  "testICByValueTransition warmup: 2",
+]);;
+test_end();

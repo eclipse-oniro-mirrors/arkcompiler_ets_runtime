@@ -25,8 +25,10 @@ try {
   for(var v2 = 0; v2 < 10000; ++v2) {
       v0 += v0 + v2 + v0 + v1 + v2 + "";
   }
+
+  assert_unreachable();
 } catch(e) {
-  print(e);
+  assert_equal(e.toString(), "RangeError: Invalid string length");
 }
 
 function runNearStackLimit(f) { function t() { try { t(); } catch (e) { f(); } }; try { t(); } catch (e) { } }
@@ -43,4 +45,5 @@ function f() {
 }
 f();
 
-print("Exception Test End")
+assert_equal("Exception Test End", "Exception Test End")
+test_end();

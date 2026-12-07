@@ -9,7 +9,7 @@
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
+ * See the License for the specific language governing permissions.
  * limitations under the License.
  */
 
@@ -19,20 +19,24 @@
  * @tc.type: FUNC
  * @tc.require: issue11740
  */
+var thenOverrideCalled = false;
+var catchOverrideCalled = false;
+var finallyOverrideCalled = false;
+
 class MyPromise extends Promise {
   constructor(executor) {
     super(executor);
   }
   then(onfulfilled, onRejected) {
-    print("custom then");
+    thenOverrideCalled = true;
     return super.then(onfulfilled, onRejected);
   }
   catch(onRejected) {
-    print("custom catch");
+    catchOverrideCalled = true;
     return super.catch(onRejected);
   }
   finally(onFinally) {
-    print("custom finally");
+    finallyOverrideCalled = true;
     return super.finally(onFinally);
   }
 }
@@ -40,17 +44,23 @@ class MyPromise extends Promise {
 new MyPromise((resolve) => {
   resolve();
 }).then(() => {
-  print("then resolve");
+  assert_true(thenOverrideCalled);
+  assert_true(true);
 });
 
 
 new MyPromise((resolve, reject) => {
   reject();
 }).then(() => {}, () => {
-  print("then reject");
+  assert_true(true);
   throw new Error("then throw");
 }).catch((e) => {
-  print(e);
+  assert_true(catchOverrideCalled);
+  assert_true(e instanceof Error);
+  assert_equal(e.message, "then throw");
 }).finally(() => {
-  print("finally");
+  assert_true(finallyOverrideCalled);
+  assert_true(true);
 })
+
+test_end();

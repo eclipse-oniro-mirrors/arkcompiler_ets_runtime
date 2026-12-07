@@ -241,8 +241,10 @@ function testPrototypeChainCircularCheck() {
     const proto = {};
     try {
         proto.__proto__ = proto;
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 }
 testPrototypeChainCircularCheck();

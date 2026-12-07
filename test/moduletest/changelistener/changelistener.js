@@ -25,14 +25,16 @@ function f7(a8) {
 }
 class C9 extends f7{}
 
+let out = []
 for (let v15 = 0; v15 < 5; v15++)
 {
     const o16 = {};
     const v18 = new Uint16Array();
     const t30 = v18.__proto__;
-    print("222");
+    out.push("222");
     t30.__proto__ = o16;
-    print("111");
+    out.push("111");
     o16.c += NaN;
 }
-
+assert_equal(out.join("\n"), "222\n111\n222\n111\n222\n111\n222\n111\n222\n111");
+test_end();

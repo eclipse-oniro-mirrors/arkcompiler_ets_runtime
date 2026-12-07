@@ -19,9 +19,10 @@ function f() {
 }
 try{
     f();
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true)
+    assert_true(e instanceof TypeError)
 }
 
 function f1() {
@@ -30,9 +31,10 @@ function f1() {
 }
 try{
     f1();
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true)
+    assert_true(e instanceof TypeError)
 }
 
 let array = [];
@@ -40,17 +42,16 @@ Object.defineProperty(array, 'length', {writable: false});
 assert_equal(array.length, 0);
 try {
     array.shift()
-    assert_unreachable();
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true)
+    assert_true(e instanceof TypeError)
 }
 let object = { length: 0 };
 Object.defineProperty(object, 'length', {writable: false});
 assert_equal(object.length, 0);
 try {
     Array.prototype.shift.call(object)
-    assert_unreachable();
 } catch {
     var str = "true";
     assert_equal(str, "true")

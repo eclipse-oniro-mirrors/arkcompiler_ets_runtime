@@ -25,25 +25,25 @@ const objB = {
 };
 
 import(objA).then(animalA => {
-    print('full name : ', animalA.name);
-    print(animalA.familyCrets);
+    assert_equal(animalA.name, "Tywin");
+    assert_equal(animalA.familyCrets, "Lion");
 }).then().catch();
 
 async function f() {
     var animalB = await import(objB);
-    print('full name : ', animalB.name);
-    print(animalB.familyCrets);
+    assert_equal(animalB.name, "Tyrion");
+    assert_equal(animalB.familyCrets, undefined);
 }
 f().then().catch();
 
 // Import script file test
 import("./C.js").then(m => {
-    print(JSON.stringify(m));
+    assert_equal(JSON.stringify(m), "{}");
 }).then();
 
 // Catch error test
 import('./throwerror.js').catch(error => {
-    print(error.name);
+    assert_equal(error.name, "TypeError");
 }).then();
 
 var _v_1 = {};
@@ -57,20 +57,17 @@ function _f_8() {
 _f_8();
 
 import('./1.json').then(m => {
-    print(m.default.name);
+    assert_equal(m.default.name, "dynamicImport Json");
 }).then().catch();
 
 import('@native:system.app').then(m => {
-    print("native module");
 }).then().catch();
 
 import('@native:system.app').then(m => {
-    print("native module");
 }).then().catch();
 // Dynamic Loading Reload Test
 import('./aaa.js').then(m => {
-    print("dynamic import aaa.js 1st time");
 })
 import('./aaa.js').then(m => {
-    print("dynamic import aaa.js 2nd time");
 })
+test_end();

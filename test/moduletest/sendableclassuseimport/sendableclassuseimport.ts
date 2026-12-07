@@ -21,7 +21,7 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
+declare function trace(str: any): string;
 
 import lazy {Test1, foo2} from "./func"
 import {strA, strB} from "./string"
@@ -34,22 +34,22 @@ class SendableClassA {
     }
 
     testZeroLevelContext() {
-        print(SendableClassA.staticField);
+        trace(SendableClassA.staticField);
     }
 
     testOneLevelContext() {
         let x: number = 0;
         (()=>{
-            print("testOneLevelContext");
-            print(SendableClassA.staticField + strB);
+            ;
+            trace(SendableClassA.staticField + strB);
         })();
     }
     testImportFunction() {
         let x: number = 0;
         (()=>{
-            print("testImportFunction");
+            ;
             let tA = new Test1(strA);
-            print(tA.foo());
+            trace(tA.foo());
         })();
     }
 }
@@ -68,10 +68,10 @@ class SendableClassB extends SendableClassA {
     }
 
     testImportFunction() {
-        print("testImportFunction");
+        ;
         let tB = new Test1(strB);
         let foo2Str = foo2(tB, "foo2")
-        print(this.classBStr + foo2Str);
+        trace(this.classBStr + foo2Str);
     }
 }
 
@@ -80,3 +80,30 @@ sObjb.testImportFunction()
 
 new SendableUseLocalModuleValue().start();
 sendableFuncUseLocalModuleValue();
+assert_trace([
+  "SendableLocalClass, SendableUseLocalModuleValue::static block",
+  "sendableLocalFunc, SendableUseLocalModuleValue::static block",
+  "LocalClass, SendableUseLocalModuleValue::static block",
+  "localFunc, SendableUseLocalModuleValue::static block",
+  "SendableLocalClass, InStaticSendableClass::foo",
+  "sendableLocalFunc, InStaticSendableClass::foo",
+  "LocalClass, InStaticSendableClass::foo",
+  "localFunc, InStaticSendableClass::foo",
+  "SendableLocalClass, InStaticClass::foo",
+  "sendableLocalFunc, InStaticClass::foo",
+  "LocalClass, InStaticClass::foo",
+  "localFunc, InStaticClass::foo",
+  "(This is strA!)",
+  "(This is strA!)(This is strB!)",
+  "foo():(This is strA!)",
+  "ClassB: foo():(This is strB!)foo2",
+  "SendableLocalClass, SendableUseLocalModuleValue::start",
+  "sendableLocalFunc, SendableUseLocalModuleValue::start",
+  "LocalClass, SendableUseLocalModuleValue::start",
+  "localFunc, SendableUseLocalModuleValue::start",
+  "SendableLocalClass, SendableFuncUseLocalModuleValue",
+  "sendableLocalFunc, SendableFuncUseLocalModuleValue",
+  "LocalClass, SendableFuncUseLocalModuleValue",
+  "localFunc, SendableFuncUseLocalModuleValue",
+]);
+test_end();

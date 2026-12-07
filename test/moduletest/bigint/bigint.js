@@ -21,38 +21,38 @@
  */
 
 var number = Number(0x01000000000000080000000000000000000000n)
-print(number)
+assert_equal("" + (number), "2.2300745198530623e+43");
 
 try {
     BigInt.asUintN(2147483649, -1873965464n);
 } catch (e) {
-    print("test successful");
+    trace("test successful");
 }
 
 const n1 = Number(0x1fffeffafbfcfen);
-print(n1);
+trace(n1);
 
 try {
-    print((9007199254740991n + 9007199254740991n) ** 0n);
-    print(0n ** (9007199254740991n + 9007199254740991n));
-    print((9007199254740991n + 9007199254740991n) ** 9007199254740991n);
+    trace((9007199254740991n + 9007199254740991n) ** 0n);
+    trace(0n ** (9007199254740991n + 9007199254740991n));
+    trace((9007199254740991n + 9007199254740991n) ** 9007199254740991n);
 } catch (err) {
-    print(err.name);
+    trace(err.name);
 }
 
 try {
-    print(0x4141414141414141n << 0n);
-    print(0n << 0x4141414141414141n);
-    print(0x4141414141414141n << 0x4141414141414141n);
+    trace(0x4141414141414141n << 0n);
+    trace(0n << 0x4141414141414141n);
+    trace(0x4141414141414141n << 0x4141414141414141n);
 } catch (err) {
-    print(err.name);
+    trace(err.name);
 }
 
 try {
     const atom = this.Atomics;
     atom.and(new BigInt64Array(3807), atom, atom);
 } catch (err) {
-    print(err.name)
+    trace(err.name)
 }
 
 const v33 = String.fromCharCode(48).padStart(48, String.fromCharCode(48));
@@ -63,7 +63,7 @@ function f36(a37, a38) {
     try {
         a37.lastIndexOf(0);
     } catch (err) {
-        print(err);
+        trace(err);
     }
     return v33;
 }
@@ -72,7 +72,7 @@ let v49 = -12n;
 v49--;
 const v52 = (v49 >> v49).constructor;
 const t48 = v52.__defineSetter__;
-print(v52(v35));
+trace(v52(v35));
 
 let map = new Map();
 let a = BigInt(9007199254740991);
@@ -84,7 +84,7 @@ map.set(b, '2');
 map.set(c, '3');
 map.set(d, '4');
 map.forEach((val,key)=>{
-    print("map val:" + val, "key :" + key);
+    trace("" + "map val:" + val + " " + "key :" + key);
 })
 
 var HashMap = ArkPrivate.Load(ArkPrivate.HashMap);
@@ -94,16 +94,35 @@ hmap.set(b, '2');
 hmap.set(c, '3');
 hmap.set(d, '4');
 hmap.forEach((val,key)=>{
-    print("hmap val:" + val, "key :" + key);
+    trace("" + "hmap val:" + val + " " + "key :" + key);
 })
 
 const v83 = new BigUint64Array(1096);
 try {
     v83["toLocaleString"]("toLocaleString", "toLocaleString");
 } catch (error) {
-    print(error);
+    trace(error);
 }
 
-print(BigInt.asUintN(2**32, 42n));
-print(BigInt.asIntN(2**32, 42n));
-print((1n)<<(61n)>>(61n));
+trace(BigInt.asUintN(2**32, 42n));
+trace(BigInt.asIntN(2**32, 42n));
+trace((1n)<<(61n)>>(61n));
+assert_trace([
+  "test successful",
+  "9007130451115262",
+  "1",
+  "0",
+  "RangeError",
+  "4702111234474983745",
+  "0",
+  "RangeError",
+  "SyntaxError",
+  "0",
+  "map val:4 key :9007199254740991",
+  "hmap val:4 key :9007199254740991",
+  "RangeError: invalid locale",
+  "42",
+  "42",
+  "1",
+]);;
+test_end();

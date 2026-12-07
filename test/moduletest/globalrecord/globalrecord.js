@@ -25,20 +25,23 @@ class View{}
 let a = "a";
 const b = "b";
 
-print(View.name);
+assert_equal(View.name, "View");
 
 class myString extends String{}
 var view = new myString("extends String");
-print(view);
+assert_equal(view.toString(), "extends String");
 
-print(a);
+assert_equal(a, "a");
 a = "aa";
-print(a);
+assert_equal(a, "aa");
 
-print(b);
+assert_equal(b, "b");
 try {
     b = "bb";
+
+    assert_unreachable();
 } catch (error) {
-    print("const can not be modified");
+    assert_equal("const can not be modified", "const can not be modified");
 }
-print(b);
+assert_equal(b, "b");
+test_end();

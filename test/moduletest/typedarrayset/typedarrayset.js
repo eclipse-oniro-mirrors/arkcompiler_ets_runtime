@@ -30,22 +30,24 @@
 function testTypeArraySet1(ctor) {
     const obj = new ctor(8);
     obj.set(new ctor(6), 2);
-    print(obj);
+    assert_equal(obj.join(","), "0,0,0,0,0,0,0,0");
 }
 
 var typedArray1 = new Int32Array([1,1,1,1,1,1,1,1]);
 var typedArrayIn1 = new Uint16Array([2, 2, 2]);
 typedArray1.set(typedArrayIn1, 2);
-print(typedArray1);
+assert_equal(typedArray1.join(","), "1,1,2,2,2,1,1,1");
 
 var typedArray2 = new Int32Array([1,1,1,1,1,1,1,1]);
 typedArray2.set([2, 2, 2], 2);
-print(typedArray2);
+assert_equal(typedArray2.join(","), "1,1,2,2,2,1,1,1");
 
 var typedArray3 = new Int32Array([1,1,1,1,1,1,1,1]);
 typedArray3.set([2, , 2], 2);
-print(typedArray3);
+assert_equal(typedArray3.join(","), "1,1,2,0,2,1,1,1");
 
 var typedArray4 = new Int32Array([1,1,1,1,1,1,1,1]);
 typedArray4.set([2, undefined, 2], 2);
-print(typedArray4);
+assert_equal(typedArray4.join(","), "1,1,2,0,2,1,1,1");
+
+test_end();

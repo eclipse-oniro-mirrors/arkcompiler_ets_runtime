@@ -19,9 +19,10 @@
  * @tc.type: FUNC
  * @tc.require: issueIBBVLX
  */
-print("before dynamic import")
+assert_true(true)
 import("./promiseUseLazyValue").then((lazyTestModule)=>{
     lazyTestModule.promiseUseLazyValue();
-    print("dynamic import then");
+    assert_true(true);
 });
-print("after dynamic import")
+assert_true(true)
+test_end()

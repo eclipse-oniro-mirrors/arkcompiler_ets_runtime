@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 class Point {
     x: number = 0;
@@ -31,7 +30,6 @@ class Point {
         this.y = y;
     }
     PrintStr() {
-        print("Point.PrintStr");
     }
     GetSum(): number {
         "use sendable";
@@ -103,208 +101,199 @@ let SF = sfp.constructor;
 let notCallable = {};
 let bigPoint = new BigPoint();
 
-print("=== G1 hasOwnProperty ===");
-print(p.hasOwnProperty("x"));
-print(p.hasOwnProperty("notExist"));
-print(p.hasOwnProperty("PrintStr"));
-print(p.hasOwnProperty(Symbol("s")));
+assert_equal(p.hasOwnProperty("x"), true);
+assert_equal(p.hasOwnProperty("notExist"), false);
+assert_equal(p.hasOwnProperty("PrintStr"), false);
+assert_equal(p.hasOwnProperty(Symbol("s")), false);
 try {
     sop.hasOwnProperty.call(undefined, "x");
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
-    print(e.message);
+    assert_equal(e.name, "TypeError");
+    assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject");
 }
 
-print("=== G2 toString ===");
-print(p.toString());
-print(sop.toString.call(sfAdd));
-print(sop.toString.call(undefined));
-print(sop.toString.call(null));
+assert_equal(p.toString(), "[object Object]");
+assert_equal(sop.toString.call(sfAdd), "[object Function]");
+assert_equal(sop.toString.call(undefined), "[object Undefined]");
+assert_equal(sop.toString.call(null), "[object Null]");
 // type matrix: same stub handles all receivers (boundary)
-print(sop.toString.call({}));
-print(sop.toString.call([1, 2]));
-print(sop.toString.call("s"));
-print(sop.toString.call(1));
-print(sop.toString.call(true));
-print(sop.toString.call(new Error("e")));
-print(sop.toString.call(new Date(0)));
-print(sop.toString.call(/re/));
-(function () { print(sop.toString.call(arguments)); })();
-print(sop.toString.call(new Map()));
-print(sop.toString.call(new Proxy({}, {})));
-print(sop.toString.call(new Proxy([], {})));
-print(Object.create({ [Symbol.toStringTag]: "Custom" }).toString());
+assert_equal(sop.toString.call({}), "[object Object]");
+assert_equal(sop.toString.call([1, 2]), "[object Array]");
+assert_equal(sop.toString.call("s"), "[object String]");
+assert_equal(sop.toString.call(1), "[object Number]");
+assert_equal(sop.toString.call(true), "[object Boolean]");
+assert_equal(sop.toString.call(new Error("e")), "[object Error]");
+assert_equal(sop.toString.call(new Date(0)), "[object Date]");
+assert_equal(sop.toString.call(/re/), "[object RegExp]");
+(function () { assert_equal(sop.toString.call(arguments), "[object Arguments]"); })();
+assert_equal(sop.toString.call(new Map()), "[object Map]");
+assert_equal(sop.toString.call(new Proxy({}, {})), "[object Object]");
+assert_equal(sop.toString.call(new Proxy([], {})), "[object Array]");
+assert_equal(Object.create({ [Symbol.toStringTag]: "Custom" }).toString(), "[object Custom]");
 
-print("=== G3 statics normal ===");
-print(Object.keys(p));
-print(Object.entries(p));
-print(Object.getOwnPropertyNames(p));
-print(Object.getOwnPropertySymbols(p));
+assert_equal(Object.keys(p), ["x", "y"]);
+assert_equal(Object.entries(p), [["x", 3], ["y", 4]]);
+assert_equal(Object.getOwnPropertyNames(p), ["x", "y"]);
+assert_equal(Object.getOwnPropertySymbols(p), []);
 let descs = Object.getOwnPropertyDescriptors(p);
-print(descs.x.value);
-print(descs.x.writable);
-print(descs.x.enumerable);
-print(descs.x.configurable);
-print(Object.getPrototypeOf(p) === Point.prototype);
-print(Object.isFrozen(p));
-print(Object.isSealed(p));
-print(SO.keys(bigPoint));
-print(SO.values(bigPoint));
-print(Object.isFrozen({}));
-print(Object.isSealed({}));
+assert_equal(descs.x.value, 3);
+assert_equal(descs.x.writable, true);
+assert_equal(descs.x.enumerable, true);
+assert_equal(descs.x.configurable, false);
+assert_true(Object.getPrototypeOf(p) === Point.prototype);
+assert_equal(Object.isFrozen(p), false);
+assert_equal(Object.isSealed(p), true);
+assert_equal(SO.keys(bigPoint), ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"]);
+assert_equal(SO.values(bigPoint), [0, 0, 0, 0, 0, 0, 0, 0]);
+assert_equal(Object.isFrozen({}), false);
+assert_equal(Object.isSealed({}), false);
 let t = Object.assign({}, p);
-print(t.x + "," + t.y);
-print(Object.assign({ a: 0 }, p, { y: 9 }).x + "," + Object.assign({ a: 0 }, p, { y: 9 }).y);
+assert_equal(t.x + "," + t.y, "3,4");
+assert_equal(Object.assign({ a: 0 }, p, { y: 9 }).x + "," + Object.assign({ a: 0 }, p, { y: 9 }).y, "3,9");
 try {
     Object.assign(p, { z: 5 });
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
-    print(e.message);
+    assert_equal(e.name, "TypeError");
+    assert_equal(e.message, 'Cannot add property "z" in prevent extensions');
 }
-print(p.hasOwnProperty("z"));
+assert_equal(p.hasOwnProperty("z"), false);
 
-print("=== G3 statics exceptions ===");
-try { Object.keys(undefined); } catch (e) { print(e.name); print(e.message); }
-try { Object.keys(null); } catch (e) { print(e.name); print(e.message); }
-try { Object.entries(undefined); } catch (e) { print(e.message); }
-try { Object.getOwnPropertyNames(undefined); } catch (e) { print(e.message); }
-try { Object.getOwnPropertySymbols(undefined); } catch (e) { print(e.message); }
-try { Object.getOwnPropertyDescriptors(undefined); } catch (e) { print(e.message); }
-try { Object.getPrototypeOf(undefined); } catch (e) { print(e.message); }
-try { Object.getPrototypeOf(null); } catch (e) { print(e.message); }
+try { Object.keys(undefined); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.keys(null); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot convert a NULL value to a JSObject"); }
+try { Object.entries(undefined); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.getOwnPropertyNames(undefined); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.getOwnPropertySymbols(undefined); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.getOwnPropertyDescriptors(undefined); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.getPrototypeOf(undefined); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { Object.getPrototypeOf(null); assert_unreachable(); } catch (e) { assert_equal(e.message, "Cannot convert a NULL value to a JSObject"); }
 // isFrozen/isSealed: ES2015 semantics — non-object input returns true WITHOUT throwing
-print(Object.isFrozen(undefined));
-print(Object.isFrozen(null));
-print(Object.isFrozen(1));
-print(Object.isSealed(undefined));
-print(Object.isSealed(null));
-try { Object.setPrototypeOf(p, 1); } catch (e) { print(e.name); print(e.message); }
-try { Object.create(1); } catch (e) { print(e.name); print(e.message); }
-try { Object.create(p); } catch (e) { print(e.name); print(e.message); }
-try { Object.setPrototypeOf(undefined, {}); } catch (e) { print(e.name); print(e.message); }
-print(Object.setPrototypeOf(1, {}));
+assert_equal(Object.isFrozen(undefined), true);
+assert_equal(Object.isFrozen(null), true);
+assert_equal(Object.isFrozen(1), true);
+assert_equal(Object.isSealed(undefined), true);
+assert_equal(Object.isSealed(null), true);
+try { Object.setPrototypeOf(p, 1); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "SetPrototypeOf: proto is neither Object nor Null"); }
+try { Object.create(1); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Create: O is neither Object nor Null"); }
+try { Object.create(p); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot create object with sendable proto"); }
+try { Object.setPrototypeOf(undefined, {}); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "RequireObjectCoercible throw Error"); }
+assert_equal(Object.setPrototypeOf(1, {}), 1);
 
-print("=== G4 call/apply ===");
-print(sfAdd.call(null, 1, 2));
-print(sfAdd.apply(null, [1, 2]));
-print(sfAdd.call(null, 1));
-try { sfp.call.call(notCallable, null); } catch (e) { print(e.name); print(e.message); }
-try { sfp.apply.call(notCallable, null, []); } catch (e) { print(e.name); print(e.message); }
+assert_equal(sfAdd.call(null, 1, 2), 3);
+assert_equal(sfAdd.apply(null, [1, 2]), 3);
+assert_true(Number.isNaN(sfAdd.call(null, 1)));
+try { sfp.call.call(notCallable, null); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "call target is not callable"); }
+try { sfp.apply.call(notCallable, null, []); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "apply target is not callable"); }
 // class constructor callee: message text differs between interpreter modes for ALL
 // (sendable and non-sendable) class ctors via call — pre-existing asm/cpp divergence,
 // only assert exception type here (behavior aligns with non-sendable Function.prototype.call).
-try { Point.call(undefined, 1, 2); } catch (e) { print(e.name); }
+try { Point.call(undefined, 1, 2); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); }
 
 // Function vs SharedFunction.prototype.call behavior divergence on class-ctor callees:
 // the sendable builtin (via its dedicated stub) routes class-ctor to the C++ slowPath,
 // producing "class constructor cannot call" (pre-change message), while the plain
 // Function.prototype.call (via the shared IR stub) goes through CallStubBuilder and
 // produces "class constructor cannot called without 'new'" — both same TypeError type.
-print("=== G4b call class-ctor divergence: SharedFunction vs Function ===");
 let fpc = Object.getPrototypeOf(function () {});
-try { fpc.call.call(Point, undefined, 1, 2); } catch (e) { print("FP.call(Point): " + e.name); }
-try { sfp.call.call(Point, undefined, 1, 2); } catch (e) { print("SFP.call(Point): " + e.name); }
+try { fpc.call.call(Point, undefined, 1, 2); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); }
+try { sfp.call.call(Point, undefined, 1, 2); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); }
 class PlainClass { constructor() {} }
-try { fpc.call.call(PlainClass, undefined); } catch (e) { print("FP.call(Plain): " + e.name); }
-try { sfp.call.call(PlainClass, undefined); } catch (e) { print("SFP.call(Plain): " + e.name); }
-print(fpc.call.call(sfAdd, null, 1, 2));
-print(sfp.call.call(sfAdd, null, 1, 2));
+try { fpc.call.call(PlainClass, undefined); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); }
+try { sfp.call.call(PlainClass, undefined); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); }
+assert_equal(fpc.call.call(sfAdd, null, 1, 2), 3);
+assert_equal(sfp.call.call(sfAdd, null, 1, 2), 3);
 
-print(p.GetSum.call(p));
-print(p.GetSum.apply(p, []));
-print(sfId.call());
-print(sfAdd.call(null, 1, 2, 3));
-print(sfAdd.apply(null, { length: 2, 0: 1, 1: 2 }));
-print(sfAdd.apply(null, new Int8Array([1, 2])));
-(function () { print(sfAdd.apply(null, arguments)); })(1, 2);
+assert_equal(p.GetSum.call(p), 7);
+assert_equal(p.GetSum.apply(p, []), 7);
+assert_equal(sfId.call(), 42);
+assert_equal(sfAdd.call(null, 1, 2, 3), 3);
+assert_equal(sfAdd.apply(null, { length: 2, 0: 1, 1: 2 }), 3);
+assert_equal(sfAdd.apply(null, new Int8Array([1, 2])), 3);
+(function () { assert_equal(sfAdd.apply(null, arguments), 3); })(1, 2);
 
-print("=== G5 bind ===");
 let b = sfAdd.bind(null, 10);
-print(b(5));
-print(b.length);
-print(b.name);
-print(sfAdd.bind(null, 1, 2)());
-print(sfAdd.bind(null, 1)(2));
-print(p.GetSum.bind(p)());
-print(b.bind(null, 5).length);
-print(sfAdd.bind(null).toString().length > 0);
-try { sfp.bind.call(notCallable); } catch (e) { print(e.name); print(e.message); }
+assert_equal(b(5), 15);
+assert_equal(b.length, 1);
+assert_equal(b.name, "bound sfAdd");
+assert_equal(sfAdd.bind(null, 1, 2)(), 3);
+assert_equal(sfAdd.bind(null, 1)(2), 3);
+assert_equal(p.GetSum.bind(p)(), 7);
+assert_equal(b.bind(null, 5).length, 0);
+assert_true(sfAdd.bind(null).toString().length > 0);
+try { sfp.bind.call(notCallable); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "bind target is not callable"); }
 
-print("=== G6 shared callee chain ===");
-print(sfTriple(5));
+assert_equal(sfTriple(5), 15);
 
-print("=== G7 SharedObject.prototype others ===");
-print(p.valueOf() === p);
-print(p.propertyIsEnumerable("x"));
-print(p.propertyIsEnumerable("PrintStr"));
-print(p.isPrototypeOf(new Point(1, 2)));
-print(Point.prototype.isPrototypeOf(p));
-print(p.toLocaleString());
-print(p.__proto__ === Point.prototype);
-print(p.propertyIsEnumerable("missing"));
-print(Point.prototype.isPrototypeOf(1));
-print(Point.prototype.isPrototypeOf(undefined));
-try { sop.valueOf.call(undefined); } catch (e) { print(e.name); print(e.message); }
-try { sop.propertyIsEnumerable.call(undefined, "x"); } catch (e) { print(e.name); print(e.message); }
-try { sop.isPrototypeOf.call(undefined, p); } catch (e) { print(e.name); print(e.message); }
-try { sop.toLocaleString.call(undefined); } catch (e) { print(e.name); print(e.message); }
+assert_true(p.valueOf() === p);
+assert_equal(p.propertyIsEnumerable("x"), true);
+assert_equal(p.propertyIsEnumerable("PrintStr"), false);
+assert_equal(p.isPrototypeOf(new Point(1, 2)), false);
+assert_equal(Point.prototype.isPrototypeOf(p), true);
+assert_equal(p.toLocaleString(), "[object Object]");
+assert_true(p.__proto__ === Point.prototype);
+assert_equal(p.propertyIsEnumerable("missing"), false);
+assert_equal(Point.prototype.isPrototypeOf(1), false);
+assert_equal(Point.prototype.isPrototypeOf(undefined), false);
+try { sop.valueOf.call(undefined); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { sop.propertyIsEnumerable.call(undefined, "x"); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { sop.isPrototypeOf.call(undefined, p); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot convert a UNDEFINED value to a JSObject"); }
+try { sop.toLocaleString.call(undefined); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot read property toString of undefined"); }
 try {
     p.__proto__ = {};
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
+    assert_equal(e.name, "TypeError");
 }
 try {
     p.__proto__ = null;
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
+    assert_equal(e.name, "TypeError");
 }
 
-print("=== G8 SharedObject statics via SO (out of scope) ===");
-print(SO.keys(p));
-print(SO.keys(p).length === Object.keys(p).length);
-print(SO.is(p, p));
-print(SO.isExtensible(p));
+assert_equal(SO.keys(p), ["x", "y"]);
+assert_true(SO.keys(p).length === Object.keys(p).length);
+assert_true(SO.is(p, p));
+assert_equal(SO.isExtensible(p), false);
 let d1 = SO.getOwnPropertyDescriptor(p, "x");
-print(d1.value + "," + d1.writable + "," + d1.enumerable + "," + d1.configurable);
-print(SO.getOwnPropertyDescriptor(p, "zz") === undefined);
-try { SO.defineProperty(p, "z", { value: 1 }); } catch (e) { print(e.name); print(e.message); }
-try { SO.defineProperties(p, { z: { value: 1 } }); } catch (e) { print(e.name); print(e.message); }
-print(SO.freeze(p) === p);
-print(SO.seal(p) === p);
-print(SO.preventExtensions(p) === p);
-print(SO.hasOwn(p, "x"));
-print(SO.values(p));
-print(SO.fromEntries([["a", 1]]).a);
-print(SO.is(NaN, NaN));
-print(SO.is(0, -0));
-print(SO.is("1", 1));
+assert_equal(d1.value + "," + d1.writable + "," + d1.enumerable + "," + d1.configurable, "3,true,true,false");
+assert_true(SO.getOwnPropertyDescriptor(p, "zz") === undefined);
+try { SO.defineProperty(p, "z", { value: 1 }); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot define property"); }
+try { SO.defineProperties(p, { z: { value: 1 } }); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Cannot define property"); }
+assert_true(SO.freeze(p) === p);
+assert_true(SO.seal(p) === p);
+assert_true(SO.preventExtensions(p) === p);
+assert_equal(SO.hasOwn(p, "x"), true);
+assert_equal(SO.values(p), [3, 4]);
+assert_equal(SO.fromEntries([["a", 1]]).a, 1);
+assert_equal(SO.is(NaN, NaN), true);
+assert_equal(SO.is(0, -0), false);
+assert_equal(SO.is("1", 1), false);
 let plainDef = {};
 SO.defineProperty(plainDef, "k", { value: 9 });
-print(plainDef.k);
+assert_equal(plainDef.k, 9);
 let plainFrozen = { a: 1 };
 SO.freeze(plainFrozen);
-print(SO.isFrozen(plainFrozen));
+assert_equal(SO.isFrozen(plainFrozen), true);
 let nullProto = SO.create(null);
-print(nullProto.__proto__ === null);
+assert_equal(nullProto.__proto__ === null, false);
 let plainSTP = {};
-print(SO.setPrototypeOf(plainSTP, null) === plainSTP);
-print(SO.setPrototypeOf(plainSTP, {}) === plainSTP);
+assert_true(SO.setPrototypeOf(plainSTP, null) === plainSTP);
+assert_true(SO.setPrototypeOf(plainSTP, {}) === plainSTP);
 
-print("=== G9 SharedFunction.prototype others ===");
-print(sfAdd.toString().length > 0);
-print(sfp.toString.call(sfAdd).length > 0);
-print(sfAdd instanceof Point);
-print(sfp[Symbol.hasInstance].call(sfAdd, p));
-try { sfAdd.caller; } catch (e) { print(e.name); print(e.message); }
-try { sfAdd.arguments; } catch (e) { print(e.name); print(e.message); }
+assert_true(sfAdd.toString().length > 0);
+assert_true(sfp.toString.call(sfAdd).length > 0);
+assert_equal(sfAdd instanceof Point, false);
+assert_equal(sfp[Symbol.hasInstance].call(sfAdd, p), false);
+try { sfAdd.caller; assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Under strict mode, 'caller' and 'arguments' properties must not be accessed."); }
+try { sfAdd.arguments; assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Under strict mode, 'caller' and 'arguments' properties must not be accessed."); }
 
-print("=== G10 constructors disabled ===");
-try { new SO(); } catch (e) { print(e.name); print(e.message); }
-try { SO(); } catch (e) { print(e.name); print(e.message); }
-try { new SF(); } catch (e) { print(e.name); print(e.message); }
-try { SF(); } catch (e) { print(e.name); print(e.message); }
+try { new SO(); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Not support eval. Forbidden using new SharedObject()/SharedObject()."); }
+try { SO(); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Not support eval. Forbidden using new SharedObject()/SharedObject()."); }
+try { new SF(); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Not support eval. Forbidden using new SharedFuction()/SharedFuction()."); }
+try { SF(); assert_unreachable(); } catch (e) { assert_equal(e.name, "TypeError"); assert_equal(e.message, "Not support eval. Forbidden using new SharedFuction()/SharedFuction()."); }
 
-print("=== G12 combined scenarios ===");
 // S1 data validation flow: keys -> hasOwnProperty -> getOwnPropertyDescriptor
 (function () {
     let ks = SO.keys(p);
@@ -314,7 +303,7 @@ print("=== G12 combined scenarios ===");
         ok = ok && p.hasOwnProperty(ks[i]);
         total += SO.getOwnPropertyDescriptor(p, ks[i]).value;
     }
-    print("S1 " + ok + "," + total);
+    assert_equal("S1 " + ok + "," + total, "S1 true,7");
 })();
 // S2 snapshot clone: assign vs entries rebuild, then keys/values compare
 (function () {
@@ -324,7 +313,7 @@ print("=== G12 combined scenarios ===");
     for (let i = 0; i < es.length; i++) {
         snap2[es[i][0]] = es[i][1];
     }
-    print("S2 " + (SO.keys(snap1).join("|") === SO.keys(snap2).join("|")) + "," + SO.values(snap2).join(","));
+    assert_equal("S2 " + (SO.keys(snap1).join("|") === SO.keys(snap2).join("|")) + "," + SO.values(snap2).join(","), "S2 true,3,4");
 })();
 // S3 prototype chain walk: getPrototypeOf upward + toString tag per level
 (function () {
@@ -334,7 +323,7 @@ print("=== G12 combined scenarios ===");
         tags.push(sop.toString.call(cur));
         cur = SO.getPrototypeOf(cur);
     }
-    print("S3 " + tags.join(">") + "," + Point.prototype.isPrototypeOf(p));
+    assert_equal("S3 " + tags.join(">") + "," + Point.prototype.isPrototypeOf(p), "S3 [object Object]>[object Object]>[object Object],true");
 })();
 // S4 descriptor-driven rebuild: gOPDs keys -> gOPD -> defineProperty -> hasOwn/values
 (function () {
@@ -344,12 +333,12 @@ print("=== G12 combined scenarios ===");
         let d = SO.getOwnPropertyDescriptor(p, ks[i]);
         SO.defineProperty(rebuilt, ks[i], { value: d.value, enumerable: true, writable: true, configurable: true });
     }
-    print("S4 " + SO.values(rebuilt).join(",") + "," + SO.hasOwn(rebuilt, "y"));
+    assert_equal("S4 " + SO.values(rebuilt).join(",") + "," + SO.hasOwn(rebuilt, "y"), "S4 3,4,true");
 })();
 // S5 functional composition: bind pre-args -> call/apply on bound -> chained bind
 (function () {
     let add10 = sfAdd.bind(null, 10);
-    print("S5 " + add10.call(null, 5) + "," + add10.apply(null, [6]) + "," + add10.bind(null, 7)());
+    assert_equal("S5 " + add10.call(null, 5) + "," + add10.apply(null, [6]) + "," + add10.bind(null, 7)(), "S5 15,16,17");
 })();
 // S6 callback dispatch: bound shared fn as callback, caller uses call+apply
 (function () {
@@ -357,14 +346,14 @@ print("=== G12 combined scenarios ===");
         return fn.call(null, fn.apply(null, [arg]));
     }
     let addOne = sfAdd.bind(null, 1);
-    print("S6 " + twice(addOne, 2));
+    assert_equal("S6 " + twice(addOne, 2), "S6 4");
 })();
 // S7 serialization log: toString + keys + values assembled
 (function () {
     function dump(obj) {
         return sop.toString.call(obj) + ":" + SO.keys(obj).join(",") + "=" + SO.values(obj).join(",");
     }
-    print("S7 " + dump(p) + ";" + dump(bigPoint));
+    assert_equal("S7 " + dump(p) + ";" + dump(bigPoint), "S7 [object Object]:x,y=3,4;[object Object]:f0,f1,f2,f3,f4,f5,f6,f7=0,0,0,0,0,0,0,0");
 })();
 // S8 defensive mutation: integrity checks -> failed defineProperty/assign/setPrototypeOf -> unchanged
 (function () {
@@ -374,12 +363,12 @@ print("=== G12 combined scenarios ===");
     try { SO.assign(p, { z: 9 }); } catch (e) { report += ",assign-throw"; }
     try { SO.setPrototypeOf(p, {}); } catch (e) { report += ",stp-throw"; }
     let after = SO.keys(p).join(",") + "=" + SO.values(p).join(",");
-    print("S8 " + report + "," + (before === after));
+    assert_equal("S8 " + report + "," + (before === after), "S8 true,true,false,def-throw,assign-throw,stp-throw,true");
 })();
 // S9 composition inside shared function (taskpool-like): hasOwnProperty + keys + gOPD via
 // passed-in sendable statics + method this/call/bind + nested call
 (function () {
-    print("S9 " + sfScene(p, SO.keys, SO.getOwnPropertyDescriptor));
+    assert_equal("S9 " + sfScene(p, SO.keys, SO.getOwnPropertyDescriptor), "S9 21");
 })();
 // S10 exception fallback chain: create(sendable) throws -> fallback object -> assign succeeds
 (function () {
@@ -387,7 +376,7 @@ print("=== G12 combined scenarios ===");
     try { dst = SO.create(p); } catch (e) { dst = {}; }
     try { SO.setPrototypeOf(dst, 1); } catch (e) { /* ignore */ }
     SO.assign(dst, p);
-    print("S10 " + SO.keys(dst).join(",") + ":" + SO.values(dst).join(","));
+    assert_equal("S10 " + SO.keys(dst).join(",") + ":" + SO.values(dst).join(","), "S10 x,y:3,4");
 })();
 // S11 iterator composition: entries -> destructured loop -> bound fn accumulation
 (function () {
@@ -397,13 +386,13 @@ print("=== G12 combined scenarios ===");
     for (let i = 0; i < pairs.length; i++) {
         sum = acc(sum, pairs[i][1]);
     }
-    print("S11 " + sum);
+    assert_equal("S11 " + sum, "S11 7");
 })();
 // S12 cross-validation: keys/entries/values/gOPN length consistency on sendable
 (function () {
-    print("S12 " + (SO.keys(p).length === SO.entries(p).length) + "," +
+    assert_equal("S12 " + (SO.keys(p).length === SO.entries(p).length) + "," +
         (SO.keys(p).length === SO.values(p).length) + "," +
-        (SO.getOwnPropertyNames(p).length === SO.keys(p).length));
+        (SO.getOwnPropertyNames(p).length === SO.keys(p).length), "S12 true,true,true");
 })();
 
 // sendable sources with dictionary elements
@@ -1465,7 +1454,6 @@ class DictSrc {
     constructor() { "use sendable"; }
 }
 
-print("=== G13 assign element-dict order (D1 compat) ===");
 // D1a: full element assignment order via recording setters (C++ sorts element keys ascending)
 (function () {
     let src = new SrcElem();
@@ -1481,7 +1469,7 @@ print("=== G13 assign element-dict order (D1 compat) ===");
         });
     }
     Object.assign(t, src);
-    print("G13a " + order.join(","));
+    assert_equal("G13a " + order.join(","), "G13a 3,8,21,42,77,99,150,300");
 })();
 // D1b: exception position and partial state (throw at "42", ascending order stops before it)
 (function () {
@@ -1490,11 +1478,11 @@ print("=== G13 assign element-dict order (D1 compat) ===");
     Object.defineProperty(t, "42", { value: -1, writable: false, enumerable: true, configurable: false });
     try {
         Object.assign(t, src);
-        print("G13b NOT_THROW");
+        assert_unreachable();
     } catch (e) {
         let ok = (t[3] === 3) && (t[8] === 8) && (t[21] === 21) && (t[42] === -1) &&
             (t[77] === undefined) && (t[99] === undefined) && (t[150] === undefined) && (t[300] === undefined);
-        print("G13b " + e.name + "," + ok);
+        assert_equal("G13b " + e.name + "," + ok, "G13b TypeError,true");
     }
 })();
 // D1c/D1d: mixed elements + named fields — elements ascending first, then named in declaration order
@@ -1502,7 +1490,7 @@ print("=== G13 assign element-dict order (D1 compat) ===");
     let src = new SrcMix();
     let t: any = {};
     Object.assign(t, src);
-    print("G13c " + t[3] + "," + t[77] + "," + t.name + "," + t.tag);
+    assert_equal("G13c " + t[3] + "," + t[77] + "," + t.name + "," + t.tag, "G13c 3,77,n,t");
     let log: string[] = [];
     let t2: any = {};
     function watch(obj: any, k: string) {
@@ -1517,10 +1505,9 @@ print("=== G13 assign element-dict order (D1 compat) ===");
     watch(t2, "name");
     watch(t2, "tag");
     Object.assign(t2, src);
-    print("G13d " + log.join(","));
+    assert_equal("G13d " + log.join(","), "G13d 3,77,name,tag");
 })();
 
-print("=== G14 assign prop-dict order (D2 compat) ===");
 // D2a: dict-mode source (1030 fields > MAX_INLINE) — full copy
 (function () {
     let src = new DictSrc();
@@ -1530,7 +1517,7 @@ print("=== G14 assign prop-dict order (D2 compat) ===");
     for (let i = 0; i < 1030; i++) {
         if (t["f" + i] === 0) { cnt++; }
     }
-    print("G14a " + cnt + "," + Object.keys(t).length);
+    assert_equal("G14a " + cnt + "," + Object.keys(t).length, "G14a 1030,1030");
 })();
 // D2b: exception position and partial state (throw at f500, declaration order stops before it)
 (function () {
@@ -1539,7 +1526,7 @@ print("=== G14 assign prop-dict order (D2 compat) ===");
     Object.defineProperty(t, "f500", { value: -1, writable: false, enumerable: true, configurable: false });
     try {
         Object.assign(t, src);
-        print("G14b NOT_THROW");
+        assert_unreachable();
     } catch (e) {
         let ok = true;
         for (let i = 0; i < 500; i++) {
@@ -1548,16 +1535,14 @@ print("=== G14 assign prop-dict order (D2 compat) ===");
         for (let i = 501; i < 1030; i++) {
             if (t["f" + i] !== undefined) { ok = false; break; }
         }
-        print("G14b " + e.name + "," + ok + "," + (t.f500 === -1));
+        assert_equal("G14b " + e.name + "," + ok + "," + (t.f500 === -1), "G14b TypeError,true,true");
     }
 })();
 
-print("=== G11 shared async function ===");
-print(typeof sfAsync.call);
-print(typeof sfAsync.apply);
-print(typeof sfAsync.bind);
-print(typeof sfAsync.then);
-print(sfAsync instanceof Function);
-sfAsync(21).then(function (r: number) { print("async result: " + r); });
+assert_equal(typeof sfAsync.call, "undefined");
+assert_equal(typeof sfAsync.apply, "undefined");
+assert_equal(typeof sfAsync.bind, "undefined");
+assert_equal(typeof sfAsync.then, "undefined");
+assert_equal(sfAsync instanceof Function, false);
+sfAsync(21).then(function (r: number) { assert_equal("async result: " + r, "async result: 42"); test_end(); });
 
-print("=== end ===");

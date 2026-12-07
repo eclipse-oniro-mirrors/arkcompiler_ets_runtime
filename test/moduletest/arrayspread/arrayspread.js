@@ -21,114 +21,114 @@
  */
 
 var a = [, 2];
-print([...a]);
-print([...a].hasOwnProperty(0));
+assert_equal("" + ([...a]), ",2");
+assert_true([...a].hasOwnProperty(0));
 function foo0() { return arguments.hasOwnProperty(0); }
-print(foo0(...a));
+assert_true(foo0(...a));
 a.__proto__.push(2);
-print([...a]);
+assert_equal("" + ([...a]), "2,2");
 a.__proto__.pop()
 
 //  ========================normal tests========================
-print("\n=== Basic Spread Tests ===");
+trace("\n=== Basic Spread Tests ===");
 var arr1 = [1, 2, 3];
-print([...arr1]);
-print([...arr1].length);
-print([...arr1][0]);
-print([...arr1][2]);
+assert_equal("" + ([...arr1]), "1,2,3");
+assert_equal("" + ([...arr1].length), "3");
+assert_equal("" + ([...arr1][0]), "1");
+assert_equal("" + ([...arr1][2]), "3");
 
 // Spread with empty array
-print("\n=== Empty Array Spread ===");
+trace("\n=== Empty Array Spread ===");
 var empty = [];
-print([...empty]);
-print([...empty].length);
+assert_equal("" + ([...empty]), "");
+assert_equal("" + ([...empty].length), "0");
 let spreadEmptyArr = [1, ...new Array(3), 1];
-print(JSON.stringify(spreadEmptyArr))
+assert_equal("" + (JSON.stringify(spreadEmptyArr)), "[1,null,null,null,1]");
 
 // Spread with single element
-print("\n=== Single Element Spread ===");
+trace("\n=== Single Element Spread ===");
 var single = [42];
-print([...single]);
-print([...single][0]);
+assert_equal("" + ([...single]), "42");
+assert_equal("" + ([...single][0]), "42");
 
 // Spread with undefined and null
-print("\n=== Undefined and Null Spread ===");
+trace("\n=== Undefined and Null Spread ===");
 var withUndefined = [1, undefined, 3];
-print([...withUndefined]);
-print([...withUndefined].length);
-print([...withUndefined][1]);
+assert_equal("" + ([...withUndefined]), "1,,3");
+assert_equal("" + ([...withUndefined].length), "3");
+assert_equal("" + ([...withUndefined][1]), "undefined");
 
 var withNull = [1, null, 3];
-print([...withNull]);
-print([...withNull][1]);
+assert_equal("" + ([...withNull]), "1,,3");
+assert_equal("" + ([...withNull][1]), "null");
 
 // Spread with mixed types
-print("\n=== Mixed Types Spread ===");
+trace("\n=== Mixed Types Spread ===");
 var mixed = [1, 'string', true, null, undefined, 3.14];
-print([...mixed]);
-print([...mixed].length);
-print([...mixed][1]);
-print([...mixed][2]);
-print([...mixed][4]);
+assert_equal("" + ([...mixed]), "1,string,true,,,3.14");
+assert_equal("" + ([...mixed].length), "6");
+assert_equal("" + ([...mixed][1]), "string");
+assert_true([...mixed][2]);
+assert_equal("" + ([...mixed][4]), "undefined");
 
 // Nested array spread
-print("\n=== Nested Array Spread ===");
+trace("\n=== Nested Array Spread ===");
 var nested = [[1, 2], [3, 4]];
-print([...nested]);
-print([...nested][0]);
-print([...nested][1]);
+assert_equal("" + ([...nested]), "1,2,3,4");
+assert_equal("" + ([...nested][0]), "1,2");
+assert_equal("" + ([...nested][1]), "3,4");
 
 var flat = [1, 2, 3];
 var nested2 = [0, ...flat, 4];
-print(nested2);
-print(nested2.length);
-print(nested2[0]);
-print(nested2[3]);
+assert_equal("" + (nested2), "0,1,2,3,4");
+assert_equal("" + (nested2.length), "5");
+assert_equal("" + (nested2[0]), "0");
+assert_equal("" + (nested2[3]), "3");
 
 // Multiple spread in one array
-print("\n=== Multiple Spread ===");
+trace("\n=== Multiple Spread ===");
 var arr2 = [5, 6];
 var arr3 = [7, 8];
 var combined = [...arr1, ...arr2, ...arr3];
-print(combined);
-print(combined.length);
-print(combined[4]);
-print(combined[6]);
+assert_equal("" + (combined), "1,2,3,5,6,7,8");
+assert_equal("" + (combined.length), "7");
+assert_equal("" + (combined[4]), "6");
+assert_equal("" + (combined[6]), "8");
 
 // Spread with literals
-print("\n=== Spread with Literals ===");
+trace("\n=== Spread with Literals ===");
 var withLiterals = [0, ...arr1, 4, 5];
-print(withLiterals);
-print(withLiterals.length);
+assert_equal("" + (withLiterals), "0,1,2,3,4,5");
+assert_equal("" + (withLiterals.length), "6");
 
 // Spread string
-print("\n=== String Spread ===");
+trace("\n=== String Spread ===");
 var str = "hello";
-print([...str]);
-print([...str].length);
-print([...str][0]);
-print([...str][4]);
+assert_equal("" + ([...str]), "h,e,l,l,o");
+assert_equal("" + ([...str].length), "5");
+assert_equal("" + ([...str][0]), "h");
+assert_equal("" + ([...str][4]), "o");
 
 var emptyStr = "";
-print([...emptyStr]);
-print([...emptyStr].length);
+assert_equal("" + ([...emptyStr]), "");
+assert_equal("" + ([...emptyStr].length), "0");
 
 // Spread with array-like objects (arguments)
-print("\n=== Array-like Spread ===");
+trace("\n=== Array-like Spread ===");
 function testArgs() {
-    print([...arguments]);
-    print([...arguments].length);
+    assert_equal("" + ([...arguments]), "1,2,3,4");
+    assert_equal("" + ([...arguments].length), "4");
 }
 testArgs(1, 2, 3, 4);
 
 // Spread in function calls
-print("\n=== Spread in Function Calls ===");
+trace("\n=== Spread in Function Calls ===");
 function sum(a, b, c) {
     return a + b + c;
 }
 var nums = [1, 2, 3];
-print(sum(...nums));
-print(sum(...[10, 20, 30]));
+assert_equal("" + (sum(...nums)), "6");
+assert_equal("" + (sum(...[10, 20, 30])), "60");
 
 function max() {
     var maxVal = arguments[0];
@@ -139,462 +139,543 @@ function max() {
     }
     return maxVal;
 }
-print(max(...[1, 5, 3, 9, 2]));
-print(max(...[100, 50, 75]));
+assert_equal("" + (max(...[1, 5, 3, 9, 2])), "9");
+assert_equal("" + (max(...[100, 50, 75])), "100");
 
 // Spread with Math methods
-print("\n=== Spread with Math ===");
-print(Math.max(...[1, 5, 3, 9, 2]));
-print(Math.min(...[1, 5, 3, 9, 2]));
+trace("\n=== Spread with Math ===");
+assert_equal("" + (Math.max(...[1, 5, 3, 9, 2])), "9");
+assert_equal("" + (Math.min(...[1, 5, 3, 9, 2])), "1");
 
 // Spread creating new array vs reference
-print("\n=== Spread Creates New Array ===");
+trace("\n=== Spread Creates New Array ===");
 var original = [1, 2, 3];
 var copied = [...original];
-print(copied);
+assert_equal("" + (copied), "1,2,3");
 copied[0] = 99;
-print(original);
-print(copied);
+assert_equal("" + (original), "1,2,3");
+assert_equal("" + (copied), "99,2,3");
 
 // Spread with holes
-print("\n=== Spread with Holes ===");
+trace("\n=== Spread with Holes ===");
 var withHoles = [1, , , 4];
-print([...withHoles]);
-print([...withHoles].length);
-print([...withHoles].hasOwnProperty(1));
-print([...withHoles].hasOwnProperty(2));
+assert_equal("" + ([...withHoles]), "1,,,4");
+assert_equal("" + ([...withHoles].length), "4");
+assert_true([...withHoles].hasOwnProperty(1));
+assert_true([...withHoles].hasOwnProperty(2));
 
 // Spread with push
-print("\n=== Spread with Push ===");
+trace("\n=== Spread with Push ===");
 var base = [1, 2];
 var toAdd = [3, 4];
 base.push(...toAdd);
-print(base);
-print(base.length);
+assert_equal("" + (base), "1,2,3,4");
+assert_equal("" + (base.length), "4");
 
 // Spread with unshift
-print("\n=== Spread with Unshift ===");
+trace("\n=== Spread with Unshift ===");
 var base2 = [3, 4];
 var toAdd2 = [1, 2];
 base2.unshift(...toAdd2);
-print(base2);
-print(base2.length);
+assert_equal("" + (base2), "1,2,3,4");
+assert_equal("" + (base2.length), "4");
 
 // Spread large arrays
-print("\n=== Large Array Spread ===");
+trace("\n=== Large Array Spread ===");
 var large = [];
 for (var i = 0; i < 100; i++) {
     large.push(i);
 }
 var spreadLarge = [...large];
-print(spreadLarge.length);
-print(spreadLarge[0]);
-print(spreadLarge[50]);
-print(spreadLarge[99]);
+assert_equal("" + (spreadLarge.length), "100");
+assert_equal("" + (spreadLarge[0]), "0");
+assert_equal("" + (spreadLarge[50]), "50");
+assert_equal("" + (spreadLarge[99]), "99");
 
 // Spread with array methods
-print("\n=== Spread with Array Methods ===");
+trace("\n=== Spread with Array Methods ===");
 var mapArr = [1, 2, 3, 4];
 var doubled = [...mapArr].map(x => x * 2);
-print(doubled);
-print(doubled.length);
+assert_equal("" + (doubled), "2,4,6,8");
+assert_equal("" + (doubled.length), "4");
 
 var filtered = [...mapArr].filter(x => x > 2);
-print(filtered);
-print(filtered.length);
+assert_equal("" + (filtered), "3,4");
+assert_equal("" + (filtered.length), "2");
 
 // Spread in array destructuring
-print("\n=== Spread in Destructuring ===");
+trace("\n=== Spread in Destructuring ===");
 var source = [1, 2, 3, 4, 5];
 var [first, second, ...rest] = source;
-print(first);
-print(second);
-print(rest);
-print(rest.length);
+assert_equal("" + (first), "1");
+assert_equal("" + (second), "2");
+assert_equal("" + (rest), "3,4,5");
+assert_equal("" + (rest.length), "3");
 
 // Spread with concat-like behavior
-print("\n=== Spread Concat ===");
+trace("\n=== Spread Concat ===");
 var part1 = [1, 2];
 var part2 = [3, 4];
 var part3 = [5, 6];
 var concatSpread = [...part1, ...part2, ...part3];
-print(concatSpread);
-print(concatSpread.length);
+assert_equal("" + (concatSpread), "1,2,3,4,5,6");
+assert_equal("" + (concatSpread.length), "6");
 
 // Spread with boolean values
-print("\n=== Boolean Spread ===");
+trace("\n=== Boolean Spread ===");
 var boolArr = [true, false, true];
-print([...boolArr]);
-print([...boolArr][0]);
-print([...boolArr][1]);
+assert_equal("" + ([...boolArr]), "true,false,true");
+assert_true([...boolArr][0]);
+assert_true(!([...boolArr][1]));
 
 // Spread with negative numbers
-print("\n=== Negative Numbers Spread ===");
+trace("\n=== Negative Numbers Spread ===");
 var negArr = [-1, -2, -3];
-print([...negArr]);
-print([...negArr][0]);
+assert_equal("" + ([...negArr]), "-1,-2,-3");
+assert_equal("" + ([...negArr][0]), "-1");
 
 // Spread with zero
-print("\n=== Zero Spread ===");
+trace("\n=== Zero Spread ===");
 var zeroArr = [0, 0, 0];
-print([...zeroArr]);
-print([...zeroArr][0]);
+assert_equal("" + ([...zeroArr]), "0,0,0");
+assert_equal("" + ([...zeroArr][0]), "0");
 
 // Spread with floating point
-print("\n=== Float Spread ===");
+trace("\n=== Float Spread ===");
 var floatArr = [1.1, 2.2, 3.3];
-print([...floatArr]);
-print([...floatArr][0]);
+assert_equal("" + ([...floatArr]), "1.1,2.2,3.3");
+assert_equal("" + ([...floatArr][0]), "1.1");
 
 // Spread with objects (if supported)
-print("\n=== Object Spread ===");
+trace("\n=== Object Spread ===");
 var objArr = [{a: 1}, {b: 2}];
-print([...objArr]);
-print([...objArr][0]);
+assert_equal("" + ([...objArr]), "[object Object],[object Object]");
+assert_equal("" + ([...objArr][0]), "[object Object]");
 
 // Spread with regex
-print("\n=== Regex Spread ===");
+trace("\n=== Regex Spread ===");
 var regexArr = [/test/g, /pattern/i];
-print([...regexArr]);
-print([...regexArr][0]);
+assert_equal("" + ([...regexArr]), "/test/g,/pattern/i");
+assert_equal("" + ([...regexArr][0]), "/test/g");
 
 // Spread empty multiple times
-print("\n=== Multiple Empty Spread ===");
+trace("\n=== Multiple Empty Spread ===");
 var empty1 = [];
 var empty2 = [];
 var emptyCombined = [...empty1, ...empty2];
-print(emptyCombined);
-print(emptyCombined.length);
+assert_equal("" + (emptyCombined), "");
+assert_equal("" + (emptyCombined.length), "0");
 
 // Spread with array containing arrays
-print("\n=== Array of Arrays Spread ===");
+trace("\n=== Array of Arrays Spread ===");
 var arrayOfArrays = [[1], [2], [3]];
-print([...arrayOfArrays]);
-print([...arrayOfArrays][0]);
-print([...arrayOfArrays][0][0]);
+assert_equal("" + ([...arrayOfArrays]), "1,2,3");
+assert_equal("" + ([...arrayOfArrays][0]), "1");
+assert_equal("" + ([...arrayOfArrays][0][0]), "1");
 
 // Spread preserving non-enumerable properties test
-print("\n=== Spread Properties ===");
+trace("\n=== Spread Properties ===");
 var arrWithProps = [1, 2, 3];
 arrWithProps.custom = 'property';
 var spreadArr = [...arrWithProps];
-print(spreadArr);
-print(spreadArr.custom);
+assert_equal("" + (spreadArr), "1,2,3");
+assert_equal("" + (spreadArr.custom), "undefined");
 
 // Spread with very long string
-print("\n=== Long String Spread ===");
+trace("\n=== Long String Spread ===");
 var longStr = "abcdefghijklmnopqrstuvwxyz";
-print([...longStr]);
-print([...longStr].length);
+assert_equal("" + ([...longStr]), "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z");
+assert_equal("" + ([...longStr].length), "26");
 
 // Spread with NaN and Infinity
-print("\n=== Special Numbers Spread ===");
+trace("\n=== Special Numbers Spread ===");
 var specialNums = [NaN, Infinity, -Infinity, 0];
-print([...specialNums]);
-print([...specialNums][0] === NaN);
-print([...specialNums][1]);
+assert_equal("" + ([...specialNums]), "NaN,Infinity,-Infinity,0");
+assert_true(!([...specialNums][0] === NaN));
+assert_equal("" + ([...specialNums][1]), "Infinity");
 
 // Spread duplicate values
-print("\n=== Duplicate Values Spread ===");
+trace("\n=== Duplicate Values Spread ===");
 var dupArr = [1, 2, 2, 3, 3, 3];
-print([...dupArr]);
-print([...dupArr].length);
+assert_equal("" + ([...dupArr]), "1,2,2,3,3,3");
+assert_equal("" + ([...dupArr].length), "6");
 
 // Spread modifying original shouldn't affect spread result
-print("\n=== Spread Independence ===");
+trace("\n=== Spread Independence ===");
 var originalArr = [1, 2, 3];
 var spreadResult = [...originalArr];
 originalArr.push(4);
-print(originalArr);
-print(spreadResult);
+assert_equal("" + (originalArr), "1,2,3,4");
+assert_equal("" + (spreadResult), "1,2,3");
 
 // Spread in array constructor context
-print("\n=== Spread in Array Context ===");
+trace("\n=== Spread in Array Context ===");
 var baseArr = [1, 2];
 var extended = [0, ...baseArr, 3, 4];
-print(extended);
-print(extended.length);
+assert_equal("" + (extended), "0,1,2,3,4");
+assert_equal("" + (extended.length), "5");
 
 // Spread with undefined elements
-print("\n=== Explicit Undefined Spread ===");
+trace("\n=== Explicit Undefined Spread ===");
 var undefExplicit = [undefined, undefined];
-print([...undefExplicit]);
-print([...undefExplicit].length);
-print([...undefExplicit][0]);
+assert_equal("" + ([...undefExplicit]), ",");
+assert_equal("" + ([...undefExplicit].length), "2");
+assert_equal("" + ([...undefExplicit][0]), "undefined");
 
 // Spread with array containing only one undefined
-print("\n=== Single Undefined Spread ===");
+trace("\n=== Single Undefined Spread ===");
 var singleUndef = [undefined];
-print([...singleUndef]);
-print([...singleUndef].length);
+assert_equal("" + ([...singleUndef]), "");
+assert_equal("" + ([...singleUndef].length), "1");
 
 // Spread after modifications
-print("\n=== Spread After Modification ===");
+trace("\n=== Spread After Modification ===");
 var modArr = [1];
 modArr.push(2);
 modArr.push(3);
-print([...modArr]);
-print([...modArr].length);
+assert_equal("" + ([...modArr]), "1,2,3");
+assert_equal("" + ([...modArr].length), "3");
 
 // Spread with sparse array
-print("\n=== Sparse Array Spread ===");
+trace("\n=== Sparse Array Spread ===");
 var sparse = new Array(5);
 sparse[0] = 1;
 sparse[4] = 5;
-print([...sparse]);
-print([...sparse].length);
-print([...sparse].hasOwnProperty(1));
-print([...sparse].hasOwnProperty(2));
+assert_equal("" + ([...sparse]), "1,,,,5");
+assert_equal("" + ([...sparse].length), "5");
+assert_true([...sparse].hasOwnProperty(1));
+assert_true([...sparse].hasOwnProperty(2));
 
 // Spread in return statement
-print("\n=== Spread in Return ===");
+trace("\n=== Spread in Return ===");
 function returnSpread() {
     var arr = [1, 2, 3];
     return [...arr];
 }
-print(returnSpread());
+assert_equal("" + (returnSpread()), "1,2,3");
 
 // Spread with different number types
-print("\n=== Different Number Types ===");
+trace("\n=== Different Number Types ===");
 var numTypes = [1, 1.5, -10, 0, 0.0, -0];
-print([...numTypes]);
-print([...numTypes].length);
+assert_equal("" + ([...numTypes]), "1,1.5,-10,0,0,0");
+assert_equal("" + ([...numTypes].length), "6");
 
 // Spread with array containing whitespace string
-print("\n=== Whitespace String Spread ===");
+trace("\n=== Whitespace String Spread ===");
 var wsArr = [' ', '\t', '\n'];
-print([...wsArr]);
-print([...wsArr].length);
-print([...wsArr][0]);
+assert_equal("" + ([...wsArr]), " ,\t,\n");
+assert_equal("" + ([...wsArr].length), "3");
+assert_equal("" + ([...wsArr][0]), " ");
 
 // Spread concatenation behavior
-print("\n=== Spread Concatenation ===");
+trace("\n=== Spread Concatenation ===");
 var a1 = [1, 2];
 var a2 = [3, 4];
 var a3 = [...a1, ...a2];
-print(a3);
-print(a3[0] === 1);
-print(a3[3] === 4);
+assert_equal("" + (a3), "1,2,3,4");
+assert_true(a3[0] === 1);
+assert_true(a3[3] === 4);
 
 // Spread order preservation
-print("\n=== Order Preservation ===");
+trace("\n=== Order Preservation ===");
 var ordered = [5, 4, 3, 2, 1];
-print([...ordered]);
-print([...ordered][0]);
-print([...ordered][4]);
+assert_equal("" + ([...ordered]), "5,4,3,2,1");
+assert_equal("" + ([...ordered][0]), "5");
+assert_equal("" + ([...ordered][4]), "1");
 
 // Spread with array containing boolean and null
-print("\n=== Boolean Null Spread ===");
+trace("\n=== Boolean Null Spread ===");
 var bnArr = [true, false, null, undefined];
-print([...bnArr]);
-print([...bnArr].length);
-print([...bnArr][2]);
+assert_equal("" + ([...bnArr]), "true,false,,");
+assert_equal("" + ([...bnArr].length), "4");
+assert_equal("" + ([...bnArr][2]), "null");
 
 // Spread with trailing comma
-print("\n=== Trailing Comma Spread ===");
+trace("\n=== Trailing Comma Spread ===");
 var trailing = [1, 2, 3,];
-print([...trailing]);
-print([...trailing].length);
+assert_equal("" + ([...trailing]), "1,2,3");
+assert_equal("" + ([...trailing].length), "3");
 
 // Spread with array methods chain
-print("\n=== Spread with Methods Chain ===");
+trace("\n=== Spread with Methods Chain ===");
 var chainArr = [1, 2, 3, 4, 5];
 var result1 = [...chainArr].map(x => x * 2).filter(x => x > 4);
-print(result1);
-print(result1.length);
+assert_equal("" + (result1), "6,8,10");
+assert_equal("" + (result1.length), "3");
 
 // Spread in conditional context
-print("\n=== Conditional Spread ===");
+trace("\n=== Conditional Spread ===");
 var cond = true;
 var arrA = [1, 2];
 var arrB = [3, 4];
 var conditional = cond ? [...arrA] : [...arrB];
-print(conditional);
-print(conditional.length);
+assert_equal("" + (conditional), "1,2");
+assert_equal("" + (conditional.length), "2");
 
 // Spread with array iteration
-print("\n=== Spread Iteration ===");
+trace("\n=== Spread Iteration ===");
 var iterArr = [10, 20, 30];
 var spreadIter = [...iterArr];
 for (var i = 0; i < spreadIter.length; i++) {
     if (i === 0 || i === spreadIter.length - 1) {
-        print(spreadIter[i]);
+        trace(spreadIter[i]);
     }
 }
 
 // Spread with slice-like behavior
-print("\n=== Spread Slice ===");
+trace("\n=== Spread Slice ===");
 var fullArr = [1, 2, 3, 4, 5];
 var firstTwo = [...fullArr.slice(0, 2)];
 var lastTwo = [...fullArr.slice(3)];
-print(firstTwo);
-print(lastTwo);
+assert_equal("" + (firstTwo), "1,2");
+assert_equal("" + (lastTwo), "4,5");
 
 // Spread type coercion
-print("\n=== Type Coercion Spread ===");
+trace("\n=== Type Coercion Spread ===");
 var strNum = "123";
 var numSpread = [...strNum];
-print(numSpread);
-print(typeof numSpread[0]);
+assert_equal("" + (numSpread), "1,2,3");
+assert_equal("" + (typeof numSpread[0]), "string");
 
 // Spread with array containing expressions
-print("\n=== Expression Spread ===");
+trace("\n=== Expression Spread ===");
 var x = 10;
 var y = 20;
 var exprArr = [x + y, x * y, x - y];
-print([...exprArr]);
-print([...exprArr][0]);
+assert_equal("" + ([...exprArr]), "30,200,-10");
+assert_equal("" + ([...exprArr][0]), "30");
 
 // Spread with empty-like values
-print("\n=== Empty-like Spread ===");
+trace("\n=== Empty-like Spread ===");
 var emptyLike = [0, "", false, null, undefined];
-print([...emptyLike]);
-print([...emptyLike].length);
+assert_equal("" + ([...emptyLike]), "0,,false,,");
+assert_equal("" + ([...emptyLike].length), "5");
 
 // Spread cloning depth
-print("\n=== Shallow Clone ===");
+trace("\n=== Shallow Clone ===");
 var originalDeep = [[1], [2], [3]];
 var cloned = [...originalDeep];
 cloned[0][0] = 99;
-print(originalDeep[0][0]);
-print(cloned[0][0]);
+assert_equal("" + (originalDeep[0][0]), "99");
+assert_equal("" + (cloned[0][0]), "99");
 
 // Spread with array length property
-print("\n=== Spread Length ===");
+trace("\n=== Spread Length ===");
 var lenTest = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-print([...lenTest].length);
-print([...lenTest, 11].length);
+trace([...lenTest].length);
+trace("" + [...lenTest + " " + 11].length);
 
 // Spread in various positions
-print("\n=== Spread Positions ===");
+trace("\n=== Spread Positions ===");
 var start = [1, 2];
 var middle = [3, 4];
 var end = [5, 6];
 var allPositions = [...start, ...middle, ...end];
-print(allPositions);
-print(allPositions.length);
+assert_equal("" + (allPositions), "1,2,3,4,5,6");
+assert_equal("" + (allPositions.length), "6");
 
 // Spread with array containing only one element repeated
-print("\n=== Repeated Element Spread ===");
+trace("\n=== Repeated Element Spread ===");
 var repeated = [1, 1, 1, 1];
-print([...repeated]);
-print([...repeated].length);
+assert_equal("" + ([...repeated]), "1,1,1,1");
+assert_equal("" + ([...repeated].length), "4");
 
 // Spread with reversed array
-print("\n=== Reversed Spread ===");
+trace("\n=== Reversed Spread ===");
 var normal = [1, 2, 3];
 var reversed = normal.reverse();
-print([...reversed]);
+assert_equal("" + ([...reversed]), "3,2,1");
 
 // Spread with sorted array
-print("\n=== Sorted Spread ===");
+trace("\n=== Sorted Spread ===");
 var unsorted = [3, 1, 2];
 unsorted.sort();
-print([...unsorted]);
+assert_equal("" + ([...unsorted]), "1,2,3");
 
 // Spread with join behavior
-print("\n=== Spread Join ===");
+trace("\n=== Spread Join ===");
 var toJoin = ['a', 'b', 'c'];
 var spreadJoin = [...toJoin].join('-');
-print(spreadJoin);
+assert_equal("" + (spreadJoin), "a-b-c");
 
 // Spread with indexed access
-print("\n=== Indexed Access ===");
+trace("\n=== Indexed Access ===");
 var idxArr = [100, 200, 300];
 var spreadIdx = [...idxArr];
-print(spreadIdx[0]);
-print(spreadIdx[1]);
-print(spreadIdx[2]);
+assert_equal("" + (spreadIdx[0]), "100");
+assert_equal("" + (spreadIdx[1]), "200");
+assert_equal("" + (spreadIdx[2]), "300");
 
 // Spread with array containing truthy/falsy values
-print("\n=== Truthy/Falsy Spread ===");
+trace("\n=== Truthy/Falsy Spread ===");
 var tfArr = [1, 0, "hello", "", {}, []];
-print([...tfArr]);
-print([...tfArr].length);
+assert_equal("" + ([...tfArr]), "1,0,hello,,[object Object],");
+assert_equal("" + ([...tfArr].length), "6");
 
 // Spread prototype chain
-print("\n=== Prototype Chain Spread ===");
+trace("\n=== Prototype Chain Spread ===");
 var protoArr = [1, 2, 3];
 Array.prototype.customProp = 'custom';
 var spreadProto = [...protoArr];
-print(spreadProto.hasOwnProperty('customProp'));
+assert_true(!(spreadProto.hasOwnProperty('customProp')));
 
 // Spread with constructor
-print("\n=== Constructor Spread ===");
+trace("\n=== Constructor Spread ===");
 var arr = [1, 2, 3];
-print(arr.constructor === Array);
-print([...arr].constructor === Array);
+assert_true(arr.constructor === Array);
+assert_true([...arr].constructor === Array);
 
 // Spread with toString
-print("\n=== Spread ToString ===");
+trace("\n=== Spread ToString ===");
 var toStrArr = [1, 2, 3];
-print([...toStrArr].toString());
+assert_equal("" + ([...toStrArr].toString()), "1,2,3");
 
 // Spread with valueOf
-print("\n=== Spread ValueOf ===");
+trace("\n=== Spread ValueOf ===");
 var valArr = [1, 2, 3];
-print([...valArr].valueOf());
+assert_equal("" + ([...valArr].valueOf()), "1,2,3");
 
 // Spread with isArray
-print("\n=== IsArray Spread ===");
+trace("\n=== IsArray Spread ===");
 var isArrTest = [1, 2, 3];
-print(Array.isArray([...isArrTest]));
+assert_true(Array.isArray([...isArrTest]));
 
 // Spread with instanceof
-print("\n=== Instanceof Spread ===");
+trace("\n=== Instanceof Spread ===");
 var instArr = [1, 2, 3];
-print([...instArr] instanceof Array);
+assert_true([...instArr] instanceof Array);
 
 // Spread final tests
-print("\n=== Final Spread Tests ===");
+trace("\n=== Final Spread Tests ===");
 var finalArr = [1, 2, 3];
 var finalSpread = [...finalArr, 4, 5, 6];
-print(finalSpread);
-print(finalSpread.length);
-print(finalSpread[finalSpread.length - 1]);
+assert_equal("" + (finalSpread), "1,2,3,4,5,6");
+assert_equal("" + (finalSpread.length), "6");
+assert_equal("" + (finalSpread[finalSpread.length - 1]), "6");
 
-print("\n=== Primitive Spread Tests ===");
+trace("\n=== Primitive Spread Tests ===");
 // string spread with array
 try {
     let arr = ["Hello", " ", "World", "!"];
     "ArkTS ".concat(...arr);
-    print("success");
+    trace("success");
 } catch (e) {
-    print("Error:", e);
+    trace("" + "Error:" + " " + e);
 }
 
 // number spread with array
 try {
     let number = 123;
     number.toFixed(...[2]);
-    print("success");
+    trace("success");
 } catch (e) {
-    print("Error:", e);
+    trace("" + "Error:" + " " + e);
 }
 
 // bigint spread with array
 try {
     let bigInt = 1234n;
     bigInt.toString(...[]);
-    print("success");
+    trace("success");
 } catch (e) {
-    print("Error:", e);
+    trace("" + "Error:" + " " + e);
 }
 
 // boolean spread with array
 try {
     let bool = true;
     bool.toString(...[]);
-    print("success");
+    trace("success");
 } catch (e) {
-    print("Error:", e);
+    trace("" + "Error:" + " " + e);
 }
 
 // symbol spread with array
 try {
     let symbol = Symbol("test");
     symbol.toString(...[]);
-    print("success");
+    trace("success");
 } catch (e) {
-    print("Error:", e);
+    trace("" + "Error:" + " " + e);
 }
+assert_trace([
+  "\n=== Basic Spread Tests ===",
+  "\n=== Empty Array Spread ===",
+  "\n=== Single Element Spread ===",
+  "\n=== Undefined and Null Spread ===",
+  "\n=== Mixed Types Spread ===",
+  "\n=== Nested Array Spread ===",
+  "\n=== Multiple Spread ===",
+  "\n=== Spread with Literals ===",
+  "\n=== String Spread ===",
+  "\n=== Array-like Spread ===",
+  "\n=== Spread in Function Calls ===",
+  "\n=== Spread with Math ===",
+  "\n=== Spread Creates New Array ===",
+  "\n=== Spread with Holes ===",
+  "\n=== Spread with Push ===",
+  "\n=== Spread with Unshift ===",
+  "\n=== Large Array Spread ===",
+  "\n=== Spread with Array Methods ===",
+  "\n=== Spread in Destructuring ===",
+  "\n=== Spread Concat ===",
+  "\n=== Boolean Spread ===",
+  "\n=== Negative Numbers Spread ===",
+  "\n=== Zero Spread ===",
+  "\n=== Float Spread ===",
+  "\n=== Object Spread ===",
+  "\n=== Regex Spread ===",
+  "\n=== Multiple Empty Spread ===",
+  "\n=== Array of Arrays Spread ===",
+  "\n=== Spread Properties ===",
+  "\n=== Long String Spread ===",
+  "\n=== Special Numbers Spread ===",
+  "\n=== Duplicate Values Spread ===",
+  "\n=== Spread Independence ===",
+  "\n=== Spread in Array Context ===",
+  "\n=== Explicit Undefined Spread ===",
+  "\n=== Single Undefined Spread ===",
+  "\n=== Spread After Modification ===",
+  "\n=== Sparse Array Spread ===",
+  "\n=== Spread in Return ===",
+  "\n=== Different Number Types ===",
+  "\n=== Whitespace String Spread ===",
+  "\n=== Spread Concatenation ===",
+  "\n=== Order Preservation ===",
+  "\n=== Boolean Null Spread ===",
+  "\n=== Trailing Comma Spread ===",
+  "\n=== Spread with Methods Chain ===",
+  "\n=== Conditional Spread ===",
+  "\n=== Spread Iteration ===",
+  "10",
+  "30",
+  "\n=== Spread Slice ===",
+  "\n=== Type Coercion Spread ===",
+  "\n=== Expression Spread ===",
+  "\n=== Empty-like Spread ===",
+  "\n=== Shallow Clone ===",
+  "\n=== Spread Length ===",
+  "10",
+  "23",
+  "\n=== Spread Positions ===",
+  "\n=== Repeated Element Spread ===",
+  "\n=== Reversed Spread ===",
+  "\n=== Sorted Spread ===",
+  "\n=== Spread Join ===",
+  "\n=== Indexed Access ===",
+  "\n=== Truthy/Falsy Spread ===",
+  "\n=== Prototype Chain Spread ===",
+  "\n=== Constructor Spread ===",
+  "\n=== Spread ToString ===",
+  "\n=== Spread ValueOf ===",
+  "\n=== IsArray Spread ===",
+  "\n=== Instanceof Spread ===",
+  "\n=== Final Spread Tests ===",
+  "\n=== Primitive Spread Tests ===",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+]);;
+test_end();

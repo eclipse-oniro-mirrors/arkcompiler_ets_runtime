@@ -21,9 +21,9 @@
 {
     let arr1 = new Array(1023);
     let arr2 = new Array(1023);
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
-    print(ArkTools.isStableJsArray(arr2.__proto__));
+    assert_true(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr2));
+    assert_true(!(ArkTools.isStableJsArray(arr2.__proto__)));
 }
 
 
@@ -36,8 +36,8 @@
     let arr1 = new Array(1023);
     let arr2 = new Array(1023);
     arr1.__proto__ = arr2;
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(ArkTools.isStableJsArray(arr2));
 }
 
 /*
@@ -47,8 +47,8 @@
 {
     let arr1 = new Array(1026);
     let arr2 = new Array(1026);
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(!(ArkTools.isStableJsArray(arr2)));
 }
 
 /*
@@ -63,10 +63,10 @@
     let arr2 = new MyArray(1023);
     let arr3 = arr1.concat(arr2);
     let arr4 = new Array(1023);
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
-    print(ArkTools.isStableJsArray(arr3));
-    print(ArkTools.isStableJsArray(arr4));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(!(ArkTools.isStableJsArray(arr2)));
+    assert_true(!(ArkTools.isStableJsArray(arr3)));
+    assert_true(ArkTools.isStableJsArray(arr4));
 }
 
 /*
@@ -81,10 +81,10 @@
     let arr2 = new MyArray();
     let arr3 = arr1.concat();
     let arr4 = new Array();
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
-    print(ArkTools.isStableJsArray(arr3));
-    print(ArkTools.isStableJsArray(arr4));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(!(ArkTools.isStableJsArray(arr2)));
+    assert_true(!(ArkTools.isStableJsArray(arr3)));
+    assert_true(ArkTools.isStableJsArray(arr4));
 }
 
 /*
@@ -99,10 +99,10 @@
     let arr2 = new MyArray(1, 2, 3, 4, 5);
     let arr3 = arr1.concat();
     let arr4 = new Array(1, 2, 3, 4, 5);
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
-    print(ArkTools.isStableJsArray(arr3));
-    print(ArkTools.isStableJsArray(arr4));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(!(ArkTools.isStableJsArray(arr2)));
+    assert_true(!(ArkTools.isStableJsArray(arr3)));
+    assert_true(ArkTools.isStableJsArray(arr4));
 }
 
 /*
@@ -111,17 +111,17 @@
  */
 {
     let arr1 = new Array(1023);
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
     arr1.__proto__.fill(233, 0, 0);
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
     arr1.__proto__.fill();
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
     arr1.__proto__.push();
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
     arr1.__proto__.unshift();
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
     arr1.__proto__.splice();
-    print(ArkTools.isStableJsArray(arr1));
+    assert_true(ArkTools.isStableJsArray(arr1));
 }
 
 /*
@@ -132,7 +132,8 @@
     let arr1 = new Array(1023);
     let arr2 = new Array(1023);
     arr1.__proto__.push(1);
-    print(ArkTools.isStableJsArray(arr1.__proto__));
-    print(ArkTools.isStableJsArray(arr1));
-    print(ArkTools.isStableJsArray(arr2));
+    assert_true(!(ArkTools.isStableJsArray(arr1.__proto__)));
+    assert_true(!(ArkTools.isStableJsArray(arr1)));
+    assert_true(!(ArkTools.isStableJsArray(arr2)));
 }
+test_end();

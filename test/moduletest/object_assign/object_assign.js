@@ -99,8 +99,10 @@
     });
     try {
         Object.assign(target, { a: 2 });
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true); // true（in strict mode）
+        assert_true(e instanceof TypeError); // true（in strict mode）
     }
 }
 // Testcase10: handling cases while properties were store in elements field and elemnts field is in dictionary mode.

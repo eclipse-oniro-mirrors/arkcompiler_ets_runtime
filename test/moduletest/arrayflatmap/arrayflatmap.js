@@ -22,13 +22,13 @@
 {
     let arr = [1, , 2, , 3];
     let res = arr.flatMap(x => [x]);
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), "[1,2,3]");
 }
 {
     let arr = new Array(3000);
     arr[200] = 1;
     let res = arr.flatMap(x => [x]);
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), "[1]");
 }
 {
     class MyArray extends Array {
@@ -38,7 +38,7 @@
     }
     const wannabe = new MyArray();
     const result = wannabe.flatMap(x => [x, x]);
-    print(result instanceof MyArray);
+    assert_true(result instanceof MyArray);
 }
 
 var arr1 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -52,9 +52,9 @@ function testFunction(element, index, array) {
 for (let i = 0; i < 10; i++) arr2[i] = i;
 
 var result1 = arr1.flatMap(testFunction);
-print(result1);
+assert_equal(result1.join(","), "1,1,1,3,9,4,16,5,25");
 var result2 = arr2.flatMap(testFunction);
-print(result2);
+assert_equal(result2.join(","), "1,1,1,3,9,4,16,5,25");
 
 var arr3 = [0, 1, , , 4, , 6, 7, 8, 9];
 arr3.__proto__.push(0);
@@ -71,7 +71,7 @@ function testFunction(element, index, array) {
         return [element, element * element];
 }
 var result3 = arr3.flatMap(testFunction);
-print(result3);
+assert_equal(result3.join(","), "1,1,1,3,9,4,16");
 arr3.__proto__.pop(0);
 arr3.__proto__.pop(1);
 arr3.__proto__.pop(2);
@@ -79,7 +79,7 @@ arr3.__proto__.pop(3);
 
 let arr4 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 var result4 = arr4.flatMap(testFunction);
-print(result4);
+assert_equal(result4.join(","), "1,1,1,3,9,4,16,5,25");
 
 let arr = [1,,,,,5];
 let res = arr.flatMap((x)=>{
@@ -88,14 +88,14 @@ let res = arr.flatMap((x)=>{
     Object.defineProperty(ret,2000,{value:x+3});
     return ret;
 })
-print(res);
-print(res.length)
+assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
+assert_equal(res.length, 8)
 
 // stable array without proxy
 {
     let arr = [[1, 2], [3, 4]]
     let res = arr.flatMap(x => x);
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -104,7 +104,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -113,7 +113,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,4,5");
 }
 
 {
@@ -122,7 +122,7 @@ print(res.length)
         arr.length = 10
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -131,7 +131,7 @@ print(res.length)
         arr.length = 3
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -147,7 +147,7 @@ print(res.length)
         idx++;
         return x;
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,15");
 }
 
 {
@@ -159,7 +159,7 @@ print(res.length)
         }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 {
@@ -171,7 +171,7 @@ print(res.length)
         }
         return x
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[1,2,{"a":1},7,8]');
 }
 
 {
@@ -179,7 +179,7 @@ print(res.length)
     let res = arr.flatMap(x => {
         return { arr: x }
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[{"arr":[1,2]},{"arr":[3,4]}]');
 }
 
 {
@@ -188,14 +188,14 @@ print(res.length)
         arr = { a: 1 }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 // stable array with proxy
 {
     let arr = [ new Proxy([1, 2], {}), new Proxy([3, 4], {}) ];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -204,7 +204,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -213,7 +213,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,4,5");
 }
 
 {
@@ -222,7 +222,7 @@ print(res.length)
         arr.length = 10
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -231,7 +231,7 @@ print(res.length)
         arr.length = 3
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -247,7 +247,7 @@ print(res.length)
         idx ++;
         return x;
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,15");
 }
 
 {
@@ -259,7 +259,7 @@ print(res.length)
         }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 {
@@ -271,7 +271,7 @@ print(res.length)
         }
         return x
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[1,2,{"a":1},7,8]');
 }
 
 {
@@ -279,7 +279,7 @@ print(res.length)
     let res = arr.flatMap(x => {
         return { arr: x }
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[{"arr":[1,2]},{"arr":[3,4]}]');
 }
 
 {
@@ -288,7 +288,7 @@ print(res.length)
         arr = { a: 1 }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -300,7 +300,7 @@ print(res.length)
     }
     let arr = [ new Proxy([1, 2], handler), new Proxy([3, 4], handler) ];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -312,7 +312,7 @@ print(res.length)
     }
     let arr = [ new Proxy([1, 2, 3], handler), new Proxy([4, 5, 6], handler) ];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,4");
 }
 
 {
@@ -327,7 +327,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,0,0,0,3,4,0,0,0,0");
 }
 
 {
@@ -342,7 +342,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,7");
 }
 
 // unstable array without proxy
@@ -350,7 +350,7 @@ print(res.length)
     let arr = [[1, 2], [3, 4]]
     arr.__proto__ = [];
     let res = arr.flatMap(x => x);
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -360,7 +360,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -370,7 +370,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,4,5");
 }
 
 {
@@ -380,7 +380,7 @@ print(res.length)
         arr.length = 10
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 {
     let arr = [[1, 2], [3, 4], 5, 6, 7]
@@ -389,7 +389,7 @@ print(res.length)
         arr.length = 3
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -406,7 +406,7 @@ print(res.length)
         idx ++;
         return x;
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,15");
 }
 
 {
@@ -419,7 +419,7 @@ print(res.length)
         }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 {
@@ -432,7 +432,7 @@ print(res.length)
         }
         return x
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[1,2,{"a":1},7,8]');
 }
 
 {
@@ -441,7 +441,7 @@ print(res.length)
     let res = arr.flatMap(x => {
         return { arr: x }
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[{"arr":[1,2]},{"arr":[3,4]}]');
 }
 
 {
@@ -451,7 +451,7 @@ print(res.length)
         arr = { a: 1 }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -460,7 +460,7 @@ print(res.length)
         arr.__proto__ = [];
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -469,7 +469,7 @@ print(res.length)
         x.__proto__ = [];
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -482,7 +482,7 @@ print(res.length)
         }
         return x
     });
-    print(res); // [1, 2, 3, 4, 5, 6, 7, 8]
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 // unstable array with proxy
@@ -490,7 +490,7 @@ print(res.length)
     let arr = [ new Proxy([1, 2], {}), new Proxy([3, 4], {}) ];
     arr.__proto__ = [];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -500,7 +500,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -510,7 +510,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,4,5");
 }
 
 {
@@ -520,7 +520,7 @@ print(res.length)
         arr.length = 10
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -530,7 +530,7 @@ print(res.length)
         arr.length = 3
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5");
 }
 
 {
@@ -547,7 +547,7 @@ print(res.length)
         idx ++;
         return x;
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,15");
 }
 
 {
@@ -560,7 +560,7 @@ print(res.length)
         }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 {
@@ -573,7 +573,7 @@ print(res.length)
         }
         return x
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[1,2,{"a":1},7,8]');
 }
 
 {
@@ -582,7 +582,7 @@ print(res.length)
     let res = arr.flatMap(x => {
         return { arr: x }
     });
-    print(JSON.stringify(res));
+    assert_equal(JSON.stringify(res), '[{"arr":[1,2]},{"arr":[3,4]}]');
 }
 
 {
@@ -592,7 +592,7 @@ print(res.length)
         arr = { a: 1 }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -601,7 +601,7 @@ print(res.length)
         arr.__proto__ = [];
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -610,7 +610,7 @@ print(res.length)
         x.__proto__ = [];
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -623,7 +623,7 @@ print(res.length)
     let arr = [ new Proxy([1, 2], handler), new Proxy([3, 4], handler) ];
     arr.proto = [];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,2,0,3,4,0");
 }
 
 {
@@ -636,7 +636,7 @@ print(res.length)
     let arr = [ new Proxy([1, 2, 3], handler), new Proxy([4, 5, 6], handler) ];
     arr.proto = [];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,4");
 }
 
 {
@@ -652,7 +652,7 @@ print(res.length)
         x.push(0)
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,0,0,0,0,3,4,0,0,0,0");
 }
 
 {
@@ -668,7 +668,7 @@ print(res.length)
         x.pop()
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,7");
 }
 
 {
@@ -680,7 +680,7 @@ print(res.length)
     }
     let arr = [ new Proxy([1, 2], handler), new Proxy([3, 4], handler) ];
     let res = arr.flatMap(x=>x);
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4");
 }
 
 {
@@ -693,15 +693,17 @@ print(res.length)
         }
         return x
     });
-    print(res);
+    assert_equal(res.join(","), "1,2,3,4,5,6,7,8");
 }
 
 {
     let arr = [1,2,3,4]
+    let logA = [];
     arr.flatMap((e,index,target)=>{
-      print(typeof index,'number')
+      logA.push(`${typeof index} number`)
       return e;
     })
+    assert_equal(logA.join(","), "number number,number number,number number,number number");
 }
 
 {
@@ -710,19 +712,22 @@ print(res.length)
             super(...args);
             return new Proxy(this,{
                 get(target, prop, receiver) {
-                    print("get",prop,typeof prop);
+                    logB.push(`get ${prop} ${typeof prop}`);
                     return Reflect.get(target, prop, receiver);
                 },
                 set(target, prop, value, receiver) {
-                    print("set",prop,value);
+                    logB.push(`set ${prop} ${value}`);
                     return Reflect.set(target, prop, value, receiver);
                 }
             })
         }
     }
+    let logB = [];
     let arr = new myArray(1,2,3,4);
     arr.flatMap((e,index,target)=>{
-        print("flatMap",typeof index,'number')
+        logB.push(`flatMap ${typeof index} number`)
         return e;
     });
+    assert_equal(logB.join(","), "get flatMap string,get length string,get constructor string,get 0 string,flatMap number number,get 1 string,flatMap number number,get 2 string,flatMap number number,get 3 string,flatMap number number");
 }
+test_end();

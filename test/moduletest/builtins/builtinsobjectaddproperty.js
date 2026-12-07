@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  * @tc.require: 
  */
-print("builtins object add property begin");
+trace("builtins object add property begin");
 var object = {
     "aa": "aa",
     "bb": "bb",
@@ -34,6 +34,7 @@ for (var i = 0; i < 1100; i++) {
     object[str + i] = str;
 }
 
-print(Reflect.ownKeys(object).length);
+trace(Reflect.ownKeys(object).length);
 // Expected output: 1106
-print("builtins object add property end");
+trace("builtins object add property end");
+test_end();

@@ -196,7 +196,7 @@ function testBooleanValueOf() {
     const bool = true;
     for (let i = 0; i < 100; i++) {
         let res = bool.valueOf();
-        assert_equal(res, true);
+        assert_true(res);
     }
 }
 testBooleanValueOf();
@@ -262,7 +262,7 @@ function testBooleanObjectWrapper() {
         let res1 = boolObj.toString();
         let res2 = boolObj.valueOf();
         assert_equal(res1, "true");
-        assert_equal(res2, true);
+        assert_true(res2);
     }
 }
 testBooleanObjectWrapper();

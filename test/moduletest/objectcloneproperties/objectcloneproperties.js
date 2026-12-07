@@ -43,4 +43,5 @@ var arrLike = {
     toString() {return 'obj4';}
 };
 actual = [].flatMap.call(arrLike, fn);
-print(actual);
+assert_equal(actual.join(","), "obj1,0,0,obj3,obj4");
+test_end();

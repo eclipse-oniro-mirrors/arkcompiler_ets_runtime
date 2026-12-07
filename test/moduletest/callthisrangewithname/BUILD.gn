@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("callthisrangewithname") {
+host_moduletest_assert_action("callthisrangewithname") {
   es2abc_extra_args = [ "--enable-callable-name" ]
   deps = []
 }

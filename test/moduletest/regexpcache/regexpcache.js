@@ -180,7 +180,7 @@ assert_equal(split_res1, split_res2);
     }
 
     const allCorrect = results.every(r => r === 100);
-    assert_equal(allCorrect, true);
+    assert_true(allCorrect);
     print("Lines 1716 & 2071 - Large string caching: " + allCorrect);
 }
 
@@ -208,7 +208,7 @@ assert_equal(split_res1, split_res2);
     const splitCorrect = splitResults.every(r => r === 7);
     const mixedCorrect = execCorrect && splitCorrect;
 
-    assert_equal(mixedCorrect, true);
+    assert_true(mixedCorrect);
     print("Lines 1716 & 2071 - Mixed operations: " + mixedCorrect);
 }
 

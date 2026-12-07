@@ -14,12 +14,12 @@
  */
 
 {
-    print("====Test 0: start====");
+    trace("====Test 0: start====");
     function Print(obj) {
         for (let i in obj) {
-            print(i);
+            trace(i);
         }
-        print();
+        trace("");
     }
     class A{
 
@@ -42,15 +42,15 @@
     Print(b);
     Print(b);
 
-    print("=====Test 0: end=====");
+    trace("=====Test 0: end=====");
 }
 
 {
     function Print(obj) {
         for (let i in obj) {
-            print(i);
+            trace(i);
         }
-        print();
+        trace("");
     }
     class A{
 
@@ -65,14 +65,14 @@
     let b2 = new B();
     let b3 = new B();
     
-    print("====Test 1: start====");
+    trace("====Test 1: start====");
     Print(b1);
     b2.p = 1;
     Print(b2);
     b3[1] = 1;
     b3[2] = 1;
     Print(b3);
-    print("=====Test 1: end=====");
+    trace("=====Test 1: end=====");
     
     
     B.prototype.z = 1;
@@ -81,7 +81,7 @@
         b1.z;
     }
 
-    print("====Test 2: start====");
+    trace("====Test 2: start====");
     Print(b1);
     delete B.prototype.u;
     Print(b1);
@@ -89,47 +89,47 @@
     Print(b3);
     for (let i in b1) {
         delete A.prototype.o;
-        print(i);
+        trace(i);
     }
-    print();
-    print("=====Test 2: end=====");
+    trace("");
+    trace("=====Test 2: end=====");
 
-    print("====Test 3: start====");
+    trace("====Test 3: start====");
     Print(b1);
     Print(b2);
     Print(b3);
     Print(b1);
     Print(b2);
     Print(b3);
-    print("=====Test 3: end=====");
+    trace("=====Test 3: end=====");
 
-    print("====Test 4: start====");
+    trace("====Test 4: start====");
     Print(b1);
     Print(b2);
     Print(b3);
     Print(b1);
     Print(b2);
     Print(b3);
-    print("=====Test 4: end=====");
+    trace("=====Test 4: end=====");
 
 
     A.prototype[6] = 1;
-    print("====Test 5: start====");
+    trace("====Test 5: start====");
     Print(b1);
     Print(b2);
     Print(b3);
-    print("=====Test 5: end=====");
+    trace("=====Test 5: end=====");
 
     B.prototype[5] = 1;
-    print("====Test 6: start====");
+    trace("====Test 6: start====");
     Print(b1);
     Print(b2);
     Print(b3);
-    print("=====Test 6: end=====");
+    trace("=====Test 6: end=====");
 }
 
 {
-    print("====Test 7: start====");
+    trace("====Test 7: start====");
     class A{
 
     }
@@ -142,36 +142,36 @@
     let c = new C();
     c.x = 1;
     for (let i in c) {
-        print(i);
+        trace(i);
     }
     A.prototype.y = 1;
     for (let i in c) {
-        print(i);
+        trace(i);
     }
-    print("=====Test 7: end=====");
+    trace("=====Test 7: end=====");
 }
 
 {
-    print("====Test 8: start====");
+    trace("====Test 8: start====");
     class A{
     }
     let a = new A();
     for (let i = 0; i < 2; i++) {
         for (let j in a) {
-            print(j);
+            trace(j);
         }
     }
     a.x = 1;
     delete a.x;
     for (let i = 0; i < 2; i++) {
         for (let j in a) {
-            print(j);
+            trace(j);
         }
     }
-    print("=====Test 8: end=====");
+    trace("=====Test 8: end=====");
 }
 {
-    print("====Test 9: start====");
+    trace("====Test 9: start====");
     class A{
     }
     let a = new A();
@@ -180,21 +180,21 @@
     a.__proto__ = 1;
     for (let i = 0; i < 2; i++) {
         for (let j in a) {
-            print(j);
+            trace(j);
         }
     }
     a.z = 3;
     a.__proto__ = "test";
     for (let i = 0; i < 2; i++) {
         for (let j in a) {
-            print(j);
+            trace(j);
         }
     }
-    print("=====Test 9: end=====");
+    trace("=====Test 9: end=====");
 }
 
 {
-    print("====Test 10: start====");
+    trace("====Test 10: start====");
     class A {}
     class B extends A {}
     let b = new B();
@@ -203,11 +203,187 @@
     A.prototype.z = 1;
     for (let i = 0; i < 2; i++) {
         for (let j in b) {
-            print(j);
+            trace(j);
             if (i == 1) {
               delete A.prototype.z;
             }
         }
     }
-    print("=====Test 10: end=====");
+    trace("=====Test 10: end=====");
 }
+assert_trace([
+  "====Test 0: start====",
+  "x",
+  "y",
+  "",
+  "x",
+  "y",
+  "",
+  "x",
+  "y",
+  "z",
+  "",
+  "x",
+  "y",
+  "z",
+  "",
+  "=====Test 0: end=====",
+  "====Test 1: start====",
+  "u",
+  "v",
+  "o",
+  "",
+  "p",
+  "u",
+  "v",
+  "o",
+  "",
+  "1",
+  "2",
+  "u",
+  "v",
+  "o",
+  "",
+  "=====Test 1: end=====",
+  "====Test 2: start====",
+  "u",
+  "v",
+  "z",
+  "o",
+  "",
+  "v",
+  "z",
+  "o",
+  "",
+  "p",
+  "v",
+  "z",
+  "o",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "o",
+  "",
+  "v",
+  "z",
+  "",
+  "=====Test 2: end=====",
+  "====Test 3: start====",
+  "v",
+  "z",
+  "",
+  "p",
+  "v",
+  "z",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "",
+  "v",
+  "z",
+  "",
+  "p",
+  "v",
+  "z",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "",
+  "=====Test 3: end=====",
+  "====Test 4: start====",
+  "v",
+  "z",
+  "",
+  "p",
+  "v",
+  "z",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "",
+  "v",
+  "z",
+  "",
+  "p",
+  "v",
+  "z",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "",
+  "=====Test 4: end=====",
+  "====Test 5: start====",
+  "v",
+  "z",
+  "6",
+  "",
+  "p",
+  "v",
+  "z",
+  "6",
+  "",
+  "1",
+  "2",
+  "v",
+  "z",
+  "6",
+  "",
+  "=====Test 5: end=====",
+  "====Test 6: start====",
+  "5",
+  "v",
+  "z",
+  "6",
+  "",
+  "p",
+  "5",
+  "v",
+  "z",
+  "6",
+  "",
+  "1",
+  "2",
+  "5",
+  "v",
+  "z",
+  "6",
+  "",
+  "=====Test 6: end=====",
+  "====Test 7: start====",
+  "x",
+  "x",
+  "y",
+  "=====Test 7: end=====",
+  "====Test 8: start====",
+  "=====Test 8: end=====",
+  "====Test 9: start====",
+  "x",
+  "y",
+  "x",
+  "y",
+  "x",
+  "y",
+  "z",
+  "x",
+  "y",
+  "z",
+  "=====Test 9: end=====",
+  "====Test 10: start====",
+  "x",
+  "y",
+  "z",
+  "x",
+  "y",
+  "=====Test 10: end=====",
+]);;
+test_end();

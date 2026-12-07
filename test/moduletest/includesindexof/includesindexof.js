@@ -56,8 +56,8 @@ AssertTrue(array4.includes(9.0));
 var sample = [42.0000000, 0, 1, NaN];
 AssertTrue(sample.includes(-0));
 AssertTrue(sample.includes(42));
-print(sample.indexOf(-0));
-print(sample.indexOf(42));
+assert_equal(sample.indexOf(-0), 1);
+assert_equal(sample.indexOf(42), 0);
 
 var toStrObj = {
     toString: function() {
@@ -67,8 +67,8 @@ var toStrObj = {
 var one = 1;
 var _float = -(4 / 3);
 var a = new Array(false, undefined, null, "0", toStrObj, -1.3333333333333, "str", -0, true, +0, one, 1, 0, false, _float, -(4 / 3));
-print(a.indexOf(0));
-print([-0].indexOf(+0));
+assert_equal(a.indexOf(0), 7);
+assert_equal([-0].indexOf(+0), 0);
 
 AssertTrue([1, 2, 3].includes(2));
 AssertFalse([1, 2, 3].includes(4));
@@ -94,52 +94,52 @@ AssertTrue([12, 13].includes(12, -2));
 
 
 const arr3 = [true, false, 0, 1];
-print(arr3.indexOf(true) === 0);
-print(arr3.indexOf(false) === 1);
+assert_true(arr3.indexOf(true) === 0);
+assert_true(arr3.indexOf(false) === 1);
 
 const arr4 = [NaN, 1, 2, 3];
-print(arr4.indexOf(NaN) === 0);
+assert_true(!(arr4.indexOf(NaN) === 0));
 
 const arr5 = [undefined, 1, 2, 3];
-print(arr5.indexOf(undefined) === 0);
-print(arr5.indexOf(null) === 0);
+assert_true(arr5.indexOf(undefined) === 0);
+assert_true(!(arr5.indexOf(null) === 0));
 
 const arr7 = [];
-print(arr7.indexOf(1) === -1);
+assert_true(arr7.indexOf(1) === -1);
 
 const arr9 = [1, 2, 3, 1, 4];
-print(arr9.indexOf(1) === 0,);
+assert_true(arr9.indexOf(1) === 0);
 
 const arr10 = [{ id: 1 }, { id: 2 }];
 const obj1 = { id: 2 };
-print(arr10.indexOf(obj1) === -1);
+assert_true(arr10.indexOf(obj1) === -1);
 
 const arr11 = [{ id: 1 }, { id: 2 }];
 const obj2 = { id: 2 };
-print(arr11.indexOf({ id: 2 }) === -1);
+assert_true(arr11.indexOf({ id: 2 }) === -1);
 
 const arr12 = [undefined, 1, 2, 3];
-print(arr12.indexOf(undefined) === 0);
+assert_true(arr12.indexOf(undefined) === 0);
 
 const arr13 = [null, 1, 2, 3];
-print(arr13.indexOf(null) === 0);
+assert_true(arr13.indexOf(null) === 0);
 
 const arr14 = [1, 2, 3, 4, 5];
-print(arr14.indexOf(3, 2) === 2);
-print(arr14.indexOf(1, 2) === -1);
+assert_true(arr14.indexOf(3, 2) === 2);
+assert_true(arr14.indexOf(1, 2) === -1);
 
 const largeArr = new Array(1000).fill(0).concat(1);
-print(largeArr.indexOf(1) === 1000);
+assert_true(largeArr.indexOf(1) === 1000);
 
 const arr15 = [0, '0', false];
-print(arr15.indexOf('0') === 1);
-print(arr15.indexOf(0) === 0);
-print(arr15.indexOf(false) === 2);
+assert_true(arr15.indexOf('0') === 1);
+assert_true(arr15.indexOf(0) === 0);
+assert_true(arr15.indexOf(false) === 2);
 
 const arr16 = ['', 'apple', 'banana'];
-print(arr16.indexOf('') === 0);
+assert_true(arr16.indexOf('') === 0);
 
 const arr17 = ['', ,];
-print(arr17.indexOf(undefined) === 0);
-print(arr17.indexOf() === 0);
-
+assert_true(!(arr17.indexOf(undefined) === 0));
+assert_true(!(arr17.indexOf() === 0));
+test_end();

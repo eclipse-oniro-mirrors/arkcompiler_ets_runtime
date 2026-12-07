@@ -31,7 +31,7 @@
         uint32Array.with(1, 20);
         uint32Array.toSorted();
     }
-    print("Test runs successfully!");
+    assert_equal("Test runs successfully!", "Test runs successfully!");
 }
 
 // This case aims to check while proto was modified, type conversion of the newly generated typed array works normally.
@@ -41,5 +41,6 @@
     uint32Array[63] = 0x8fffffff;
     let float32Array = new Float32Array([12.3333, 1.777]);
     uint32Array.__proto__ = float32Array;
-    print(uint32Array.slice(-2));
+    assert_equal(uint32Array.slice(-2).join(","), "2415919104,2415919104");
 }
+test_end();

@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 let x = new String('old');
 
@@ -30,7 +30,8 @@ x.__proto__ = {
 };
 
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(!(isValid));
 
 let result = 'got ' + x;
-print(result === 'got new');
+assert_true(result === 'got new');
+test_end();

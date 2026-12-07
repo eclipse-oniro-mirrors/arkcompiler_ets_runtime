@@ -21,6 +21,6 @@
  */
 export class LazyLogForDynamicModule {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

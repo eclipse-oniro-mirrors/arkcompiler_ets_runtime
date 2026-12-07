@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 class SPoint {
     x: number = 1;
@@ -36,15 +35,15 @@ function loadNotFound(obj) {
     for (let i = 0; i < 2000; ++i) { r = obj.nosuch; }
     return r;
 }
-print("nf before gc: " + loadNotFound(sp));
-print("nf ic before gc: " + ArkTools.getICState(loadNotFound, 1, 0));
-print("gc: " + ArkTools.forceFullGC());
-print("gc: " + ArkTools.forceFullGC());
-print("gc: " + ArkTools.forceFullGC());
-print("gc: " + ArkTools.forceFullGC());
-print("gc: " + ArkTools.forceFullGC());
-print("nf after gc: " + loadNotFound(sp));
-print("nf ic after gc: " + ArkTools.getICState(loadNotFound, 1, 0));
+assert_equal(loadNotFound(sp), undefined);
+assert_equal(ArkTools.getICState(loadNotFound, 1, 0), "mono");
+ArkTools.forceFullGC();
+ArkTools.forceFullGC();
+ArkTools.forceFullGC();
+ArkTools.forceFullGC();
+ArkTools.forceFullGC();
+assert_equal(loadNotFound(sp), undefined);
+assert_equal(ArkTools.getICState(loadNotFound, 1, 0), "mono");
 
 // Scenario 2: prototype IC (getter on proto) survives full GCs
 class SG {
@@ -58,11 +57,11 @@ function loadGetter(obj) {
     for (let i = 0; i < 2000; ++i) { r = obj.gx; }
     return r;
 }
-print("getter before gc: " + loadGetter(sg));
-print("getter ic before gc: " + ArkTools.getICState(loadGetter, 1, 0));
+assert_equal(loadGetter(sg), 7);
+assert_equal(ArkTools.getICState(loadGetter, 1, 0), "mono");
 for (let i = 0; i < 5; ++i) { ArkTools.forceFullGC(); }
-print("getter after gc: " + loadGetter(sg));
-print("getter ic after gc: " + ArkTools.getICState(loadGetter, 1, 0));
+assert_equal(loadGetter(sg), 7);
+assert_equal(ArkTools.getICState(loadGetter, 1, 0), "mono");
 
 // Scenario 3: JSSharedArray element load/store IC survives full GCs
 function loadElem(arr) {
@@ -74,22 +73,22 @@ function storeElem(arr, v) {
     for (let i = 0; i < 2000; ++i) { arr[0] = v; }
 }
 storeElem(sarr, 9);
-print("elem before gc: " + loadElem(sarr));
-print("elem load ic before gc: " + ArkTools.getICState(loadElem, 1, 2));
-print("elem store ic before gc: " + ArkTools.getICState(storeElem, 1, 3));
+assert_equal(loadElem(sarr), 9);
+assert_equal(ArkTools.getICState(loadElem, 1, 2), "mono");
+assert_equal(ArkTools.getICState(storeElem, 1, 3), "mono");
 for (let i = 0; i < 5; ++i) { ArkTools.forceFullGC(); }
 storeElem(sarr, 11);
-print("elem after gc: " + loadElem(sarr));
-print("elem load ic after gc: " + ArkTools.getICState(loadElem, 1, 2));
-print("elem store ic after gc: " + ArkTools.getICState(storeElem, 1, 3));
+assert_equal(loadElem(sarr), 11);
+assert_equal(ArkTools.getICState(loadElem, 1, 2), "mono");
+assert_equal(ArkTools.getICState(storeElem, 1, 3), "mono");
 
 // Cross-check semantics after GC: not-found still undefined, store contract still on
 try {
     sarr[1] = {};
-    print("contract after gc: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("contract after gc throws TypeError: " + (e instanceof TypeError));
+    assert_true(e instanceof TypeError);
 }
-print("oob read after gc: " + (sarr[5] === undefined));
+assert_true(sarr[5] === undefined);
 
-print("normal func gc survival over");
+test_end();

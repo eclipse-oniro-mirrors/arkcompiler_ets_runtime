@@ -26,12 +26,15 @@
   trySet(proxy);
   try {
     trySet(proxy2)
+  
+    assert_unreachable();
   } catch (error) {
-    print(error instanceof TypeError);
+    assert_true(error instanceof TypeError);
   }
 })();
 
 const options = { cause: 'a cause' };
 const proxy = new Proxy(options, { get: () => 'proxied cause'});
 const err = Error('message', proxy);
-print(err.cause);
+assert_equal(err.cause, "proxied cause");
+test_end();

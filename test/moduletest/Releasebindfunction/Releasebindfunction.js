@@ -33,7 +33,7 @@
     } catch (error) {
         haserr = true;
     }
-    assert_equal(haserr, true);
+    assert_true(haserr);
 }
 
 test_end();

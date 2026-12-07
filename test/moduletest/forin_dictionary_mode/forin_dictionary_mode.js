@@ -36,10 +36,15 @@ let own = {
 delete own.b
 own.__proto__ = parent
 
+let keys1 = [];
 for (let i in parent) {
-    print(i)
+    keys1.push(i);
 }
-print("=============")
+assert_equal(keys1.join(","), "1,c,b");
+
+let keys2 = [];
 for (let i in own) {
-    print(i)
+    keys2.push(i);
 }
+assert_equal(keys2.join(","), "1,a,c,b");
+test_end();

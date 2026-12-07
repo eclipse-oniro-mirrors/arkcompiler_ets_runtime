@@ -25,12 +25,12 @@ function map() {
 }
 array.__proto__.push(5);
 var narr = map();
-print(JSON.stringify(Object.getOwnPropertyDescriptor(narr, 0)));
-print(narr[0], 6);
+assert_equal(JSON.stringify(Object.getOwnPropertyDescriptor(narr, 0)), "{\"value\":6,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal(narr[0] + " " + 6, "6 6");
 
 let arr=new Array(10);
 map=arr.map(()=>{});
-print(map.at(9));
+assert_equal(map.at(9), undefined);
 
 // Species constructor is used to create []
 // So not should use ElementAccessor::Set (elements.length == 0)
@@ -42,7 +42,7 @@ var a = [1, 2, 3, 4, 5];
 a.constructor = {};
 a.constructor[Symbol.species] = Ctor;
 var result = a.map(function() {});
-print(result == instance);
+assert_true(result == instance);
 {
   const v1 = new BigInt64Array();
   const v2 = [65537,-1,4096,-9007199254740990,-268435456,6,-29705,128,-6];
@@ -51,7 +51,7 @@ print(result == instance);
       return f3;
   }
   let a = v2.map(f3());
-  print(a.length)
+  assert_equal(a.length, 8)
 }
 
 {
@@ -60,31 +60,31 @@ print(result == instance);
     Object.defineProperty(Array.prototype, '8',{value: 42, writable :false });
     return 8;
   })
-  print(v0)
+  assert_equal(v0.join(","), "0,1,2,3,4,5,6,7,8,9,10")
 }
 
 {
   const arr1 = [1, 2, 3, '4', 5];
   const result1 = arr1.map(item => typeof item === 'string' ? parseInt(item) : item * 2);
-  print(result1); // [2, 4, 6, 4, 10]
+  assert_equal(result1.join(","), "2,4,6,4,10"); // [2, 4, 6, 4, 10]
 
   const arr2 = [1, 2, 3];
   const result2 = arr2.map(num => Array(num).fill(num));
-  print(result2); // [[1], [2, 2], [3, 3, 3]]
+  assert_equal(result2.join(","), "1,2,2,3,3,3"); // [[1], [2, 2], [3, 3, 3]]
 
   const arr3 = [1, 2, 3, 4];
   const result3 = arr3.map(num => {
     if (num === 3) return undefined;
     return num;
   }).filter(item => item !== undefined);
-  print(result3); // [1, 2, 4]
+  assert_equal(result3.join(","), "1,2,4"); // [1, 2, 4]
 
   const arr4 = [1, 2, 3, 4, 5];
   const result4 = arr4.map((num, index, array) => {
     if (index === 2) array.push(6);
     return num * 2;
   });
-  print(result4); // [2, 4, 6, 8, 10]
+  assert_equal(result4.join(","), "2,4,6,8,10"); // [2, 4, 6, 8, 10]
 }
 
 {
@@ -95,5 +95,6 @@ print(result == instance);
   }
   arr.constructor = { [Symbol.species]: Species };
   arr.map(x => x);
-  print(arr.length);
+  assert_equal(arr.length, 5);
 }
+test_end();

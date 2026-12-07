@@ -17,9 +17,10 @@ let intmax = 2147483647;
 let negone = -1;
 let intmin = negone - intmax;
 let negintmin = -intmin;
-print(intmin);
-print(negintmin);
+assert_equal(intmin, -2147483648);
+assert_equal(negintmin, 2147483648);
 
 let doublezero = 0 * 0.1;
-print(1 / doublezero);
-print(1 / -doublezero);
+assert_equal(1 / doublezero, Infinity);
+assert_equal(1 / -doublezero, -Infinity);
+test_end();

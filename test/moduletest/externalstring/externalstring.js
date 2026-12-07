@@ -206,7 +206,7 @@ function testExternalStringForSpecialCharacters(isCompressed) {
         // 4) Illegal encoding
         const illegalEncoding = "\udc04";
         let extIllegalEncoding = ArkTools.createCachedExternalString(illegalEncoding);
-        assert_equal(extIllegalEncoding.isWellFormed(), false);
+        assert_true(!(extIllegalEncoding.isWellFormed()));
     }
 }
 testExternalStringForSpecialCharacters(true);

@@ -21,23 +21,25 @@
  */
 
 let greeting = "                    Hello World!  ";
-print(greeting);
-print(greeting.trim());
+assert_equal(greeting, "                    Hello World!  ");
+assert_equal(greeting.trim(), "Hello World!");
 
 let fooStr = "foo    ";
-print(fooStr);
-print(fooStr.trim());
+assert_equal(fooStr, "foo    ");
+assert_equal(fooStr.trim(), "foo");
 
 let barStr = "    bar";
-print(barStr);
-print(barStr.trim());
+assert_equal(barStr, "    bar");
+assert_equal(barStr.trim(), "bar");
 
 let chinese = "     我，是一个中文句子    我前面有一些空格，我中间有一些空格。     我后面也有一些空格。          ";
-print(chinese);
-print(chinese.trim());
+assert_equal(chinese, "     我，是一个中文句子    我前面有一些空格，我中间有一些空格。     我后面也有一些空格。          ");
+assert_equal(chinese.trim(), "我，是一个中文句子    我前面有一些空格，我中间有一些空格。     我后面也有一些空格。");
 
 let a = "a    assseeeeeeeeeeddddddd"
 let c = a.substring(1, 20);
 let d = c.substring(2, 20);
-print(d);
-print(d.trim())
+assert_equal(d, "  assseeeeeeeeeed");
+assert_equal(d.trim(), "assseeeeeeeeeed");
+
+test_end();

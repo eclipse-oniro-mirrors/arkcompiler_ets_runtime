@@ -20,12 +20,9 @@
  * @tc.require: issueI5RC2C
  */
 export function aaa() {
-    print("E func");
 }
-print("this is E");
 import('./H').then(ns => {
-    print(ns.h);
+    assert_equal(ns.h, "H");
 }).then().catch((err) => {
-    print(err);
 }
 );

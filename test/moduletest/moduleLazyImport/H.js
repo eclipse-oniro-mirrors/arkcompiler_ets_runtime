@@ -21,4 +21,3 @@
  */
 
 export let h = "H";
-print("this is H");

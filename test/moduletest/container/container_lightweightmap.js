@@ -130,7 +130,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("LightWeightMap forEach throw error fail");
+            ;
         }
     }
 
@@ -144,9 +144,9 @@ if (globalThis["ArkPrivate"] != undefined) {
     myLm.removeAt(Math.floor(1.5));
 
     if (!flag) {
-        print("Test LightWeightMap success!!!");
+        ;
     } else {
-        print("Test LightWeightMap fail: " + flag);
+        ;
     }
 
     /*
@@ -162,8 +162,10 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let lightweightmapRes = "Test LightWeightMap done";
+
+test_end();

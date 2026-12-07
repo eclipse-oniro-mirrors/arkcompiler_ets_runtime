@@ -21,6 +21,4 @@
  */
 
 module.exports.fun = function foo5 () {
-    print("foo5");
 };
-print("this is C_Cjs")

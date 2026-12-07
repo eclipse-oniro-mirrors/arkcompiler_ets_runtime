@@ -21,5 +21,4 @@ var LongBits  = util.LongBits;
 
 Writer.int64 = function write_uint64(value) {
 	LongBits.from(value);
-	print('write_uint64 success=======');
 }

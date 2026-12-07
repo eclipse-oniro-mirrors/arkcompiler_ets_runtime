@@ -26,7 +26,7 @@
     return array.pop();
   }
   array.__proto__.push(6);
-  print(pop());
+  assert_equal(pop(), 6);
 })();
 
 /*
@@ -41,7 +41,8 @@ function testSetCapacity() {
   for (let i = 0; i < 10000; i++) {
       arr.push(i);
   }
-  print("Test completed");
+  assert_equal("Test completed", "Test completed");
 }
 
 testSetCapacity();
+test_end();

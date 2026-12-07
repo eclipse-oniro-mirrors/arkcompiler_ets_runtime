@@ -25,10 +25,12 @@ class C37 {
 const v40 = new C37();
 try {
 v40.constructor(v40, v34, C37, v40);
+
+assert_unreachable();
 } catch(e45) {
 const v46 = e45.toString;
 const v50 = v46.call(v34);
-print(v50);
+assert_equal("" + (v50), "TypeError");
 }
 
 let msg = [];
@@ -61,11 +63,11 @@ for (let i = 1; i < 2; i++) {
 }
 
 for(let i=0;i<funcs.length;i++){
-    print("********************************")
+    trace("********************************")
     msg_cnt = 0;
     idx=0;
     runNearStackLimit(funcs[i])
-    print(msg[msg_cnt-1]);
+    trace(msg[msg_cnt-1]);
 }
 
 // Be sure to put this case at the end because this case will change prototype of error constructor
@@ -82,7 +84,15 @@ Object.defineProperty(ReferenceError.prototype, "constructor", {
     value: "x"
 })
 try {
-    print(x13)
+    trace(x13)
 } catch (e) {
-    print(e.name)
+    trace(e.name)
 }
+assert_trace([
+  "********************************",
+  "idx11 is not defined",
+  "********************************",
+  "idx11 is not defined",
+  "ReferenceError",
+]);;
+test_end();

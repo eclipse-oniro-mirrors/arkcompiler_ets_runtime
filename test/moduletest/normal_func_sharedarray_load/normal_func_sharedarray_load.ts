@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 let sarr = new SendableArray(1, 2, 3);
 
@@ -31,8 +30,8 @@ function loadElem(arr) {
     for (let i = 0; i < 2000; ++i) { r = arr[0]; }
     return r;
 }
-print("elem value: " + loadElem(sarr));
-print("elem ic: " + ArkTools.getICState(loadElem, 1, 2));
+assert_equal(loadElem(sarr), 1);
+assert_equal(ArkTools.getICState(loadElem, 1, 2), "mono");
 
 // AC-3.3: out-of-bounds read returns undefined via slow path (behavior kept)
 function loadElemByVar(arr, k) {
@@ -40,7 +39,7 @@ function loadElemByVar(arr, k) {
     for (let i = 0; i < 2000; ++i) { r = arr[k]; }
     return r;
 }
-print("oob read: " + loadElemByVar(sarr, 5));
-print("inbounds byvar: " + loadElemByVar(sarr, 1));
+assert_equal(loadElemByVar(sarr, 5), undefined);
+assert_equal(loadElemByVar(sarr, 1), 2);
 
-print("normal func sharedarray load over");
+test_end();

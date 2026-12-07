@@ -24,6 +24,6 @@ export class LazyLogForPromiseRejectExecutor {
         "use sendable";
     }
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

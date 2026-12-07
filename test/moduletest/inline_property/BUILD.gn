@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("inline_property") {
+host_moduletest_assert_action("inline_property") {
   src_postfix = "ts"
   deps = []
 }

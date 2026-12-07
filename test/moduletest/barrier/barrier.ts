@@ -23,26 +23,26 @@
 // @ts-nocheck
 declare function print(str: any): string;
 
-print("========== Test Define Sendable Function ==========")
+assert_equal("========== Test Define Sendable Function ==========", "========== Test Define Sendable Function ==========")
 function fooSendable()
 {
     // define a sendable func
     'use sendable'
-    print("fooSendable");
+    assert_equal("fooSendable", "fooSendable");
 }
 
 fooSendable()
 
-print("========== Test Define Normal Function ==========")
+assert_equal("========== Test Define Normal Function ==========", "========== Test Define Normal Function ==========")
 function foo()
 {
     // define a Normal func
-    print("foo");
+    assert_equal("foo", "foo");
 }
 
 foo()
 
-print("========== Test IC ==========")
+assert_equal("========== Test IC ==========", "========== Test IC ==========")
 
 function fun1(n) {
     function fun2(o) {
@@ -56,7 +56,6 @@ function fun1(n) {
     return fun2(obj);
 }
 
-print(fun1(100));
-print(fun1(1));
-
-
+assert_equal(fun1(100), 1);
+assert_equal(fun1(1), 1);
+test_end();

@@ -21,55 +21,47 @@
  */
 
 import('./B.js').then((m) => {
-    print("import success 1");
     m.b;
 }).catch((e) => {
-    print("first, " + e.toString());
+    assert_equal("first, " + e.toString(), "first, ReferenceError: b is not initialized");
 })
 
 // test same file
 import('./B.js').then((m) => {
-    print("import success 2");
     m.b;
 }).catch((e) => {
-    print("same file, " + e.toString());
+    assert_equal("same file, " + e.toString(), "same file, ReferenceError: b is not initialized");
 })
 
 // test child file
 import('./A.js').then((m) => {
-    print("import success 3");
     m.a;
 }).catch((e) => {
-    print("child file, " + e.toString());
+    assert_equal("child file, " + e.toString(), "child file, ReferenceError: b is not initialized");
 })
 
 // test parent file
 import('./C.js').then((m) => {
-    print("import success 4");
     m.a;
 }).catch((e) => {
-    print("parent file, " + e.toString());
+    assert_equal("parent file, " + e.toString(), "parent file, ReferenceError: b is not initialized");
 })
 
 // test other file
 import('./E.js').then((m) => {
-    print("import success 5");
     m.d;
 }).catch((e) => {
-    print("other file, " + e.toString());
+    assert_equal("other file, " + e.toString(), "other file, ReferenceError: b is not initialized");
 })
 
 // shared module first
 import('./importShared1.js').then((m) => {
-    print("import success 6");
     m.importShared1;
 }).catch((e) => {
-    print("shared module first import, " + e.toString());
 })
 
 // shared module get stored error
 import('./importShared2.js').then((m) => {
-    print("import success 7");
     m.fooA();
 }).catch((e) => {
     print("shared module, " + e.toString());
@@ -77,7 +69,6 @@ import('./importShared2.js').then((m) => {
 
 // shared module get child error
 import('./importSharedChild.js').then((m) => {
-    print("import success 8");
     m.fooA();
 }).catch((e) => {
     print("shared module child, " + e.toString());
@@ -85,8 +76,8 @@ import('./importSharedChild.js').then((m) => {
 
 // multi level
 import('./multiLevel1.js').then((m) => {
-    print("import success 9");
     m.mulA();
 }).catch((e) => {
-    print("multi level, " + e.toString());
+    assert_equal("multi level, " + e.toString(), "multi level, ReferenceError: b is not initialized");
 })
+test_end();

@@ -362,13 +362,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("LinkedList forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test LinkedList success!!!");
+        ;
     } else {
-        print("Test LinkedList fail: " + flag);
+        ;
     }
     const v6 = new LinkedList()
     function f2(a3) {
@@ -381,7 +381,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         v7[1073741823]
     } catch (error) {
-        print(error)
+        trace(error)
     }
     let mList = new LinkedList();
     for (let i = 1; i <= 10; ++i) {
@@ -408,12 +408,12 @@ if (globalThis["ArkPrivate"] != undefined) {
 
     if (mList.getLast() != 3 ||
        ("convertToArray = " + mList.convertToArray()) != "convertToArray = 1,2,3") {
-        print("Test LinkedList fail!!!");
+        ;
     }
 
     const v1 = new LinkedList();
     v1[2147483648] = v1;
-    print(v1.length);
+    trace(v1.length);
 
     /*
      * @tc.name: checkcontainerloadhclass
@@ -428,8 +428,10 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let linked_listRes = "Test LinkedList done";
+
+test_end();

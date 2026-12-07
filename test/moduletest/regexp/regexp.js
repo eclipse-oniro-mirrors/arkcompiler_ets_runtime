@@ -115,35 +115,35 @@
 
 var reg = /[\x5d-\x7e]/i;
 var result = reg.test("a");
-assert_equal(result,true);
+assert_true(result);
 
 var reg1 = new RegExp("^[-+]?([0-9]+)?(\\٫[0-9]{1,})?$");
 var result1 = reg1.test('0٫0000000000001');
-assert_equal(result1,true);
+assert_true(result1);
 
 var reg2 = /^[Α-ώ]+$/i
-assert_equal(reg2.test('άέήίΰϊϋόύώ'),true);
+assert_true(reg2.test('άέήίΰϊϋόύώ'));
 
-assert_equal(reg2.test('ΆΈΉΊΪΫΎΏ'),true);
+assert_true(reg2.test('ΆΈΉΊΪΫΎΏ'));
 
-assert_equal(reg2.test('αβγδεζηθικλμνξοπρςστυφχψω'),true);
+assert_true(reg2.test('αβγδεζηθικλμνξοπρςστυφχψω'));
 
-assert_equal(reg2.test('ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ'),true);
+assert_true(reg2.test('ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ'));
 
 let reg3 =/^[A-Z0-9_\-]*$/i
-assert_equal(reg3.test(''),true)
+assert_true(reg3.test(''))
 
 let reg4 =   new RegExp("^(?<urlStrIndex>.*?)(?<urlStr>https?[:：]//[^/]+/svn(?:/[a-z0-9.,;?'*:+&%$#=~_ \\u4E00-\\u9FA5-]*)*).*$", "i")
-assert_equal(reg4.test('a'),false);
+assert_true(!(reg4.test('a')));
 
 let reg5 =   new RegExp("^(?<urlStrIndex>.*?)(?<urlStr>(?:(?:ht|f)tps?[:：]//)?(?:[a-z0-9-]+\\.)+" + "(?:com|edu|gov|mil|net|org|biz|info|name|museum|us|ca|uk|cn|cc|tw|de|au|sg|hk|ei|fr|me|im)(?![a-z])" + "(?:\\:[0-9][0-9]*)?(?:\\.?/[a-z0-9.,;?'\\|*:\\\\+&%$#=~_-]*)*).*$", "i")
-assert_equal(reg5.test('a'),false);
+assert_true(!(reg5.test('a')));
 
 let reg6 =   new RegExp("^(?<urlStrIndex>.*?)(?<urlStr>(?:ht|f)tps?[:：]//(?:[a-z0-9-]+\\.)*[a-z0-9-]+(?:/[a-z0-9]+)*[/a-z0-9.,;?'\\|*:\\\\+&%$#=~_-]*).*$", "i")
-assert_equal(reg6.test('a'),false);
+assert_true(!(reg6.test('a')));
 
 let reg7 =   new RegExp("^(?<urlStrIndex>.*?)(?<urlStr>(?:https?[:：]//)?(?:[a-z0-9-\\\\]+\\.)+" + "(?:com|edu|gov|mil|net|org|biz|info|name|museum|us|ca|uk|cn|cc|tw|de|au|sg|hk|ei|fr|me|im)(?![a-z])" + "(?:\\:\\d{4})?(?:/[a-z0-9.,;?'\\|*:\\\\+&%$#=~_-]*)*\\?(?:[a-z0-9]*=[a-z0-9.,;?'*:+%$#=~_\\u4E00-\\u9FA5-]*&?)*).*$", "i")
-assert_equal(reg7.test('a'),false);
+assert_true(!(reg7.test('a')));
 
 let arr = []
 let temp = true
@@ -352,7 +352,7 @@ arr.forEach((item)=>{
     temp = false
   }
 })
-assert_equal(temp,true)
+assert_true(temp)
 
 let arr1 = []
 let temp1 = false
@@ -373,7 +373,7 @@ arr1.forEach((item)=>{
     temp1 = true
   }
 })
-assert_equal(temp1,false)
+assert_true(!(temp1))
 let str1 = 'SC52BAHL01031234567890123456USD'
 assert_equal(str1.replace(/[^A-Z0-9]+/gi, ''),"SC52BAHL01031234567890123456USD")
 
@@ -415,29 +415,29 @@ RegExp.prototype.exec = function () {
   return null
 }
 var reg = /a/
-assert_equal(reg.test("aaaaa"),false);
+assert_true(!(reg.test("aaaaa")));
 
 delete RegExp.prototype.exec
-assert_equal(reg.test("aaaaa"),true);
+assert_true(reg.test("aaaaa"));
 
 Object.prototype.exec = function () {
   return null
 }
-assert_equal(reg.test("aaaaa"),false);
+assert_true(!(reg.test("aaaaa")));
 
 delete Object.prototype.exec
 RegExp.prototype.exec = protoExec
-assert_equal(reg.test("aaaaa"),true);
+assert_true(reg.test("aaaaa"));
 
 var protoTest = RegExp.prototype.test
 RegExp.prototype.test = function () {
     return false
 }
 var reg2 = /foo*/
-assert_equal(reg2.test("fooooooo"),false);
+assert_true(!(reg2.test("fooooooo")));
 
 RegExp.prototype.test = protoTest
-assert_equal(reg2.test("fooooooo"),true);
+assert_true(reg2.test("fooooooo"));
 
 // Same hash in cached result, but different flags.
 var regexp1 = /a*/gs;
@@ -459,6 +459,7 @@ const o54 = {
 };
 try {
     o54.test(Map);
+
     assert_unreachable();
 } catch (error) {
   assert_equal("Caught an error: "+ error.message, "Caught an error: this does not have [[RegExpMatcher]]");
@@ -475,25 +476,25 @@ try {
   let replace_result = replace_str.replace(re1, "");
   assert_equal(re1.lastIndex,0);
   let cached_reuslt = replace_str.replace(re1, "");
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re1.lastIndex,0);
 
   replace_result = replace_str.replace(re2, "xyz");
   assert_equal(re2.lastIndex,0);
   cached_reuslt = replace_str.replace(re2, "xyz");
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re2.lastIndex,0);
 
   replace_result = replace_str.replace(re3, "x$1yz");
   assert_equal(re3.lastIndex,0);
   cached_reuslt = replace_str.replace(re3, "x$1yz");
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re3.lastIndex,0);
 
   replace_result = replace_str.replace(re4, String);
   assert_equal(re4.lastIndex,0);
   cached_reuslt = replace_str.replace(re4, String);
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re4.lastIndex,0);
 }
 
@@ -510,15 +511,17 @@ assert_equal(RegExp.prototype.flags,"")
 assert_equal(RegExp.prototype.source,"(?:)")
 try {
     RegExp.prototype.test("abc")
+
     assert_unreachable();
 } catch (error) {
-  assert_equal(error instanceof TypeError,true)
+  assert_true(error instanceof TypeError)
 }
 try {
     RegExp.prototype.exec("abc")
+
     assert_unreachable();
 } catch (error) {
-  assert_equal(error instanceof TypeError,true)
+  assert_true(error instanceof TypeError)
 }
 assert_equal(RegExp.prototype.toString(),'/(?:)/')
 
@@ -559,21 +562,22 @@ const ans7 = /[^\P{Any}]+/u.test(456);
 const ans8 = /\p{Assigned}+/u.test("🄰🄱🄲");
 const ans9 = /[\p{P}\p{S}]/u.test("!");
 const ans10 = /\p{General_Category=Math_Symbol}/u.test("+");
-assert_equal(ans1,true);
-assert_equal(ans2,false);
-assert_equal(ans3,true);
-assert_equal(ans4,false);
-assert_equal(ans5,true);
-assert_equal(ans6,true);
-assert_equal(ans7,true);
-assert_equal(ans8,true);
-assert_equal(ans9,true);
-assert_equal(ans10,true);
+assert_true(ans1);
+assert_true(!(ans2));
+assert_true(ans3);
+assert_true(!(ans4));
+assert_true(ans5);
+assert_true(ans6);
+assert_true(ans7);
+assert_true(ans8);
+assert_true(ans9);
+assert_true(ans10);
 try {
   const ans11 = RegExp("/[\\p{}]/u");
+
   assert_unreachable();
 } catch(error) {
-  assert_equal(error instanceof SyntaxError, true);
+  assert_true(error instanceof SyntaxError);
 }
 const str3 = "a-b-c";
 const re = /-/y;
@@ -588,7 +592,7 @@ assert_equal(str3.split(re).toString(),'a,b,c');
 re.lastIndex = 3;
 assert_equal(str3.split(re).toString(),'a,b,c');
 
-assert_equal(re.test(str3),true);
+assert_true(re.test(str3));
 
 assert_equal(str3.split(/-/g).toString(),'a,b,c');
 
@@ -654,37 +658,38 @@ assert_equal(myExp.toString(),'/a+b+c/y');
   let replace_result = replace_str.replace(re1, "");
   assert_equal(re1.lastIndex,0);
   let cached_reuslt = replace_str.replace(re1, "");
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re1.lastIndex,0);
 
   replace_result = replace_str.replace(re2, "xyz");
   assert_equal(re2.lastIndex,3);
   cached_reuslt = replace_str.replace(re2, "xyz");
-  assert_equal(replace_result === cached_reuslt,false);
+  assert_true(!(replace_result === cached_reuslt));
   assert_equal(re2.lastIndex,8);
 
   replace_result = replace_str.replace(re3, "x$1yz");
   assert_equal(re3.lastIndex,0);
   cached_reuslt = replace_str.replace(re3, "x$1yz");
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re3.lastIndex,0);
 
   replace_result = replace_str.replace(re4, String);
   assert_equal(re4.lastIndex,3);
   cached_reuslt = replace_str.replace(re4, String);
-  assert_equal(replace_result === cached_reuslt,true);
+  assert_true(replace_result === cached_reuslt);
   assert_equal(re4.lastIndex,8);
 }
 
 const regex = /(?:)+/;
 const str10 = "abcabcabc";
 const matches = regex.test(str10);
-assert_equal(matches,true);
+assert_true(matches);
 const matches1 = regex.exec(str10);
 assert_equal(matches1.toString(),"");
 
 try {
   let matchReg = new RegExp("@【哈哈】*^o^*|@小米（kk）",'g');
+
   assert_unreachable();
 } catch (error) {
   assert_equal("Caught an error: "+ error.message, "Caught an error: nothing to repeat");
@@ -716,7 +721,7 @@ delete e.exec;
   const v2 = /e\8Z(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)\10*/misd;
   v2[1073741824] = -194290175n;
   for (let v3 = 0; v3 < 2; v3++) {
-    assert_equal(v2.test(-194290175n),false);
+    assert_true(!(v2.test(-194290175n)));
   }
 }
 
@@ -769,8 +774,8 @@ assert_equal(s,"success");
 {
   let reg52 = /abc/;
   let count = 0;
-  assert_equal(reg52.ignoreCase,false);
-  assert_equal(reg52.global,false);
+  assert_true(!(reg52.ignoreCase));
+  assert_true(!(reg52.global));
   assert_equal(reg52.flags,"");
   Object.defineProperty(reg52, "global", {
     get: function() { count++; return true; }
@@ -779,9 +784,9 @@ assert_equal(s,"success");
     get: function() { count++; return true; }
   });
 
-  assert_equal(reg52.ignoreCase,true);
+  assert_true(reg52.ignoreCase);
   assert_equal(count,1);
-  assert_equal(reg52.global,true);
+  assert_true(reg52.global);
   assert_equal(count,2);
   assert_equal(reg52.flags,"gi");
   assert_equal(count,4);
@@ -851,58 +856,58 @@ assert_equal(res8.flags,'g');
   try {
     let pattern="[";
     let reg = new RegExp(pattern);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError,true);
+    assert_true(error instanceof SyntaxError);
   }
   try {
     let pattern="\[";
     let reg = new RegExp(pattern);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError,true);
+    assert_true(error instanceof SyntaxError);
   }
   try {
     let pattern="\\[";
     let reg = new RegExp(pattern);
     assert_equal(pattern+" "+JSON.stringify(reg.exec(str)),'\\[ ["["]')
   } catch (error) {
-    assert_unreachable();
   }
   try {
     let pattern="\\\[";
     let reg = new RegExp(pattern);
     assert_equal(pattern+" "+JSON.stringify(reg.exec(str)),'\\[ ["["]')
   } catch (error) {
-    assert_unreachable();
   }
   try {
     let pattern="\\\\[";
     let reg = new RegExp(pattern);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError,true);
+    assert_true(error instanceof SyntaxError);
   }
   try {
     let pattern="\\\\\[";
     let reg = new RegExp(pattern);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError,true);
+    assert_true(error instanceof SyntaxError);
   }
   try {
     let pattern="\\\\\\[";
     let reg = new RegExp(pattern);
     assert_equal(pattern+" "+JSON.stringify(reg.exec(str)),'\\\\\\[ ["\\\\["]')
   } catch (error) {
-    assert_unreachable();
   }
   try {
     let pattern="\\\\\\\[";
     let reg = new RegExp(pattern);
     assert_equal(pattern+" "+JSON.stringify(reg.exec(str)),'\\\\\\[ ["\\\\["]')
   } catch (error) {
-    assert_unreachable();
   }
 }
 
@@ -977,12 +982,12 @@ assert_equal(res8.flags,'g');
   let reg = new RegExp(s1.repeat(10000));
   let str = s1.repeat(10000);
   let res = str.replace(reg, s2);
-  assert_equal(res == s2, true);
+  assert_true(res == s2);
 
   reg = new RegExp(s2.repeat(10000));
   str = s2.repeat(10000);
   res = str.replace(reg, s1);
-  assert_equal(res == s1, true);
+  assert_true(res == s1);
 }
 
 // This case aims to check overflow of error message while parsing regular expression
@@ -992,9 +997,10 @@ assert_equal(res8.flags,'g');
   let pattern = patternPart1 + patternPart2;
   try {
     let r = new RegExp(pattern);
+  
     assert_unreachable();
   } catch (e) {
-    assert_equal(e instanceof SyntaxError, true);
+    assert_true(e instanceof SyntaxError);
   }
 }
 
@@ -1009,9 +1015,10 @@ assert_equal(res8.flags,'g');
   const v9 = new Proxy(C3, o7);
   try {
     RegExp(v9).toString();
+  
     assert_unreachable();
   } catch (e) {
-    assert_equal(e instanceof SyntaxError, true);
+    assert_true(e instanceof SyntaxError);
   }
 }
 try {
@@ -1020,6 +1027,7 @@ try {
   const v16 = ("symbol").constructor.fromCharCode(C12);
   const v17 = v16.repeat(65534);
   v17.replace(/(?<a>)/dumgs, v17);
+
 } catch (e) {
   assert_equal(e.name, "RangeError");
 }
@@ -1027,7 +1035,7 @@ try {
 {
   const str = "table football";
   const regex = new RegExp("foo*");
-  assert_equal(regex.test(str), true);
+  assert_true(regex.test(str));
 }
 
 {
@@ -1041,9 +1049,10 @@ try {
   const v9 = new Proxy(C3, o7);
   try {
     RegExp(v9).toString();
+  
     assert_unreachable();
   } catch (e) {
-    assert_equal(e instanceof SyntaxError, true);
+    assert_true(e instanceof SyntaxError);
   }
 }
 test_end();

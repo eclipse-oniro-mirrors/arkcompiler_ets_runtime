@@ -23,32 +23,36 @@
 let func = (item, index) => `${index}_${JSON.stringify(item)}`;
 
 let array1 = [1, 2, 3, 4, 5];
+let out1 = [];
 array1.forEach((item, index) => {
-    print(func(item, index));
+    out1.push(func(item, index));
 });
+assert_equal(out1.join(","), "0_1,1_2,2_3,3_4,4_5");
 
 let array2 = [1, 2, 3, 4];
+let out2 = [];
 array2.forEach((item, index) => {
     array2.pop();
-    print(func(item, index));
+    out2.push(func(item, index));
 });
+assert_equal(out2.join(","), "0_1,1_2");
 
 let array3 = new Array(10);
 array3.forEach((item, index) => {
     func(item, index);
 });
-print("test arrayforeach success!!!");
 
 let array4 = new Array(1024);
 array4.forEach((item, index) => {
     func(item, index);
 });
-print("test arrayforeach success!!!");
 
 try {
     [].forEach(1.1);
+
+    assert_unreachable();
 } catch (e) {
-    print("CallbackFn is not callable")
+    assert_true(e instanceof TypeError);
 }
 
 var callCnt1 = 0;
@@ -57,7 +61,7 @@ function callbackfn1(val, idx, obj)
 {
   callCnt1++;
 }
-print(callCnt1)
+assert_equal(callCnt1, 0);
 
 var arr1 = [1, 2, , 4, 5];
 arr1.forEach(callbackfn1);
@@ -74,7 +78,7 @@ var arr2 = new Array(10);
 arr2[1] = 1;
 arr2[2] = 2;
 arr2.forEach(callbackfn2);
-print(callCnt2)
+assert_equal(callCnt2, 2);
 
 var callCnt3 = 0;
 
@@ -86,7 +90,7 @@ function callbackfn3(val, idx, obj)
 var arr3 = new Array(10);
 arr3[1] = undefined;
 arr3.forEach(callbackfn3);
-print(callCnt3)
+assert_equal(callCnt3, 1);
 
 {
     let arr = [];
@@ -96,16 +100,18 @@ print(callCnt3)
         elem[0] = 0;
         arr.pop();
     })
-    print("success")
 }
 
 {
     let arr = new Array(5)
     arr.fill(1);
+    let outIdx = [];
     arr.forEach((elem, idx) => {
-        print(idx)
+        outIdx.push(idx);
         if (idx == 2) {
-            delete arr[3] // trans to dictionary mode
+            delete arr[3]
         }
     })
+    assert_equal(outIdx.join(","), "0,1,2,4");
 }
+test_end();

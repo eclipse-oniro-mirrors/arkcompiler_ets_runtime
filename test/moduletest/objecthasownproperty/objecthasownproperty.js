@@ -36,18 +36,18 @@ function fn() {
 var obj = new fn();
 var str6 = str.substring(0, 20);
 obj[str6] = "hao5";
-print(obj.hasOwnProperty("大家"));
-print(obj.hasOwnProperty("wodehaoxiongdi"));
-print(obj.hasOwnProperty("回家好好slsa"));
-print(obj.hasOwnProperty("wodehaoxiongdi回家好好slsa"));
-print(obj.hasOwnProperty("wodehaoxiongdijiarenmeng"));
-print(obj.hasOwnProperty("wodehaoxiongditianti"));
+assert_true(obj.hasOwnProperty("大家"));
+assert_true(obj.hasOwnProperty("wodehaoxiongdi"));
+assert_true(obj.hasOwnProperty("回家好好slsa"));
+assert_true(obj.hasOwnProperty("wodehaoxiongdi回家好好slsa"));
+assert_true(obj.hasOwnProperty("wodehaoxiongdijiarenmeng"));
+assert_true(obj.hasOwnProperty("wodehaoxiongditianti"));
 
 var arr = new Array(4);
 arr[0] = 3;
-print(arr.hasOwnProperty("0"));
-print(arr.hasOwnProperty("1"));
-print(arr.hasOwnProperty("wodehaoxiongdi"));
+assert_true(arr.hasOwnProperty("0"));
+assert_true(!(arr.hasOwnProperty("1")));
+assert_true(!(arr.hasOwnProperty("wodehaoxiongdi")));
 
 Object.defineProperty(Array.prototype, "new1", {
     value:37,
@@ -55,14 +55,14 @@ Object.defineProperty(Array.prototype, "new1", {
 });
 
 var arr1 = new Array(4);
-print(arr1.new1);
-print(arr1.hasOwnProperty("0"));
-print(arr1.hasOwnProperty("new1"));
+assert_equal(arr1.new1, 37);
+assert_true(!(arr1.hasOwnProperty("0")));
+assert_true(!(arr1.hasOwnProperty("new1")));
 
 var k = 5;
-print(str5.hasOwnProperty("t"));
-print(str5.hasOwnProperty("wode"));
-print(k.hasOwnProperty("t"));
+assert_true(!(str5.hasOwnProperty("t")));
+assert_true(!(str5.hasOwnProperty("wode")));
+assert_true(!(k.hasOwnProperty("t")));
 
 var person = {name: "hhh"};
 var proxy = new Proxy(person, {
@@ -74,14 +74,16 @@ var proxy = new Proxy(person, {
         }
     }
 });
-print(proxy.name);
-print(proxy.age);
-print(proxy.hasOwnProperty('name'));
-print(proxy.hasOwnProperty('age'));
+assert_equal(proxy.name, "hhh");
+assert_equal(proxy.message, "cuowu");
+assert_equal(proxy.age, "cuowu");
+assert_true(proxy.hasOwnProperty('name'));
+assert_true(!(proxy.hasOwnProperty('age')));
 
 let obj2 = {};
 obj2.property1 = 12;
 // is not intern string branch and not found in intern string table
-print(obj2.hasOwnProperty(String.fromCodePoint("")));
+assert_true(!(obj2.hasOwnProperty(String.fromCodePoint(""))));
 // is not intern string branch and found in intern string table
-print(obj2.hasOwnProperty(String.fromCodePoint(123)));
+assert_true(!(obj2.hasOwnProperty(String.fromCodePoint(123))));
+test_end();

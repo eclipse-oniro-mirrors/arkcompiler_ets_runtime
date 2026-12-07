@@ -25,4 +25,5 @@ var str2 = Date.parse('2010-08-04')
 var timer1 = new Date(str1)
 var timer2 = new Date(str2)
 
-print(timer1 > timer2)
+assert_true(timer1 > timer2)
+test_end();

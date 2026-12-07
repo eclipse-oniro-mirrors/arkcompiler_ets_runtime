@@ -20,6 +20,4 @@
  * @tc.require: issueI5RC2C
  */
 export function func1() {
-    print("F func");
 }
-print("this is F");

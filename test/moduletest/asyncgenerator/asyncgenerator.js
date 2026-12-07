@@ -21,4 +21,6 @@
  */
 
 var string = "async generator start"
-print(string)
+assert_equal(string, "async generator start")
+
+test_end();

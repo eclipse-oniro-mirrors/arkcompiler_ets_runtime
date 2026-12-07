@@ -34,9 +34,9 @@
     regex.lastIndex = 0;
     results.push(regex.test("abc123def"));
 
-    assert_equal(results[0], true);
-    assert_equal(results[1], false);
-    assert_equal(results[2], true);
+    assert_true(results[0]);
+    assert_true(!(results[1]));
+    assert_true(results[2]);
 }
 
 {
@@ -56,9 +56,9 @@
     regex.lastIndex = 12;
     results.push(regex.test(str));
 
-    assert_equal(results[0], true);
-    assert_equal(results[1], false);
-    assert_equal(results[2], true);
+    assert_true(results[0]);
+    assert_true(!(results[1]));
+    assert_true(results[2]);
 }
 
 {
@@ -73,10 +73,10 @@
     results.push(regex1.test(str)); // true, lastIndex=7 (continues from 3)
     results.push(regex2.test(str)); // true, lastIndex=7 (continues from 3)
 
-    assert_equal(results[0], true);
-    assert_equal(results[1], true);
-    assert_equal(results[2], true);
-    assert_equal(results[3], true);
+    assert_true(results[0]);
+    assert_true(results[1]);
+    assert_true(results[2]);
+    assert_true(results[3]);
 }
 
 test_end();

@@ -31,17 +31,17 @@ for (let i = 300; i > 0; --i) {
     res = [] instanceof F;
     if (i == 150) {
         if (res) {
-            print("instanceoficsuccess");
+            trace("instanceoficsuccess");
         } else {
-            print("instanceoficfailse");
+            trace("instanceoficfailse");
         }
         F[Symbol.hasInstance] = function() { return false };
     }
     if (i == 140) {
         if (!res) {
-            print("instanceoficsuccess");
+            trace("instanceoficsuccess");
         } else {
-            print("instanceoficfailse");
+            trace("instanceoficfailse");
         }
     }
 }
@@ -53,7 +53,7 @@ for (let index = 0; index <= 30; index++) {
     }
 }
 
-print("test success")
+trace("test success")
 
 for (let index = 0; index <= 30; index++) {
     function foo() {
@@ -66,16 +66,16 @@ for (let index = 0; index <= 30; index++) {
     }
     foo();
 }
-print("test success")
+trace("test success")
 
 // Test instanceof when hasInstance is modified uncallable
 var instanceObj = {
     [Symbol.hasInstance]: 1.1
 }
 try {
-    print({} instanceof instanceObj);
+    trace({} instanceof instanceObj);
 } catch (e) {
-    print("CallbackFn is not callable");
+    trace("CallbackFn is not callable");
 }
 
 // Test instanceof if constructor's prototype has been modified
@@ -85,6 +85,16 @@ function function_prototype_changed() {
 try {
     function_prototype_changed.prototype = 5;
     Array instanceof function_prototype_changed;
+
+    assert_unreachable();
 } catch (e) {
-    print(e.name)
+    assert_equal("" + (e.name), "TypeError");
 }
+assert_trace([
+  "instanceoficsuccess",
+  "instanceoficsuccess",
+  "test success",
+  "test success",
+  "CallbackFn is not callable",
+]);;
+test_end();

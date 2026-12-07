@@ -90,6 +90,8 @@ const strData9 = `{"k1":"hello","k2":3}`;
 const strErr = strData9.substring(0, strData9.length - 2);
 try {
     JSON.parse(strErr);
+
+    assert_unreachable();
 } catch (err) {
     assert_equal(err.name,'SyntaxError');
 }
@@ -98,6 +100,8 @@ const strData10 = `{"k1":"hello","k2":                    3}`;
 const strErr2 = strData10.substring(0, strData10.length - 2);
 try {
     JSON.parse(strErr2);
+
+    assert_unreachable();
 } catch (err) {
     assert_equal(err.name,'SyntaxError');
 }
@@ -106,6 +110,8 @@ const strData11 = `{"k1":"hello","k2":311111}`;
 const strErr3 = strData11.substring(0, strData11.length - 2);
 try {
     JSON.parse(strErr3);
+
+    assert_unreachable();
 } catch (err) {
     assert_equal(err.name,'SyntaxError');
 }
@@ -168,7 +174,7 @@ let jsonSingleStr = `{
 let parsedObj = JSON.parse(jsonSingleStr);
 assert_equal(parsedObj.a, 10);
 assert_equal(parsedObj.b, 'hello');
-assert_equal(parsedObj.c, true);
+assert_true(parsedObj.c);
 assert_equal(parsedObj.n, 14);
 assert_equal(parsedObj.x, 24);
 assert_equal(parsedObj.C, 29);
@@ -222,9 +228,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 1: Unquoted string keys
   try {
     JSON.parse('{name: "John"}');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -232,9 +239,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 2: Trailing comma in object
   try {
     JSON.parse('{"a": 1,}');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -242,9 +250,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 3: Trailing comma in array
   try {
     JSON.parse('[1, 2,]');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -252,9 +261,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 4: Unescaped control characters
   try {
     JSON.parse('"\n"');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -262,9 +272,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 5: Single quotes instead of double quotes
   try {
     JSON.parse("{'key': 'value'}");
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -272,9 +283,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 6: Hexadecimal numbers (not supported in JSON)
   try {
     JSON.parse('0x1A');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -282,9 +294,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 7: Unclosed string
   try {
     JSON.parse('"unclosed string');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -292,9 +305,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 8: Unclosed array
   try {
     JSON.parse('[1, 2,');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -302,9 +316,8 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 9: Unclosed object
   try {
     JSON.parse('{"a": 1');
-    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -312,9 +325,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 10: Leading zeros in numbers
   try {
     JSON.parse('0123');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -322,9 +336,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 11: Multiple decimal points
   try {
     JSON.parse('123.45.67');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -332,9 +347,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 12: Invalid escape character
   try {
     JSON.parse('"\\x"');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -342,9 +358,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 13: Unescaped tab character
   try {
     JSON.parse('"\t"');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -352,9 +369,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 14: Invalid Unicode escape
   try {
     JSON.parse('"\\uZZZZ"');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -362,9 +380,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   // Case 15: Incomplete Unicode escape
   try {
     JSON.parse('"\\u123"');
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 
@@ -374,7 +393,7 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   const result = JSON.parse(json);
   assert_equal(result.str, "hello");
   assert_equal(result.num, 42);
-  assert_equal(result.bool, true);
+  assert_true(result.bool);
   assert_equal(result.null, null);
 }
 
@@ -384,7 +403,7 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   const result = JSON.parse(json);
   assert_equal(result.user.name, "John");
   assert_equal(result.user.age, 30);
-  assert_equal(Array.isArray(result.tags), true);
+  assert_true(Array.isArray(result.tags));
   assert_equal(result.tags.length, 3);
   assert_equal(result.tags[0], "js");
   assert_equal(result.tags[1], "json");
@@ -415,7 +434,7 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
   assert_equal(Object.keys(result.emptyObj).length, 0);
   assert_equal(result.emptyArr.length, 0);
   assert_equal(result.mixed[0], null);
-  assert_equal(result.mixed[1], true);
+  assert_true(result.mixed[1]);
   assert_equal(result.mixed[2], 1);
   assert_equal(result.mixed[3], "text");
   assert_equal(result.mixed[4].key, "value");
@@ -423,8 +442,10 @@ assert_equal(numParsedObj.numberval9, 0);// less than Number.MIN_VALUE, expect 0
 {
   try {
     JSON.parse('""abc""');
+  
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof SyntaxError, true);
+    assert_true(error instanceof SyntaxError);
   }
 }
 

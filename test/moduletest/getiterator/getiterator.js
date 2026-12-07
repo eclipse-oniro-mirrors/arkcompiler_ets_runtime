@@ -38,9 +38,9 @@
 
     mapPrototype[iteratorSymbol] = customMapIterator;
     let myMap = new Map([['key1', 'value1'], ['key2', 'value2']]);
-    print("Testing methods affected by map Symbol.iterator:");
+    trace("Testing methods affected by map Symbol.iterator:");
     for (let item of myMap) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -56,7 +56,7 @@
         return {
             next: function () {
                 if (valueIndex < 2) {
-                    print(valueIndex);
+                    trace(valueIndex);
                     let value = setValues.next();
                     valueIndex++;
                     // 将元素重复两次返回，与标准不同
@@ -71,9 +71,9 @@
     setPrototype[iteratorSymbol] = customSetIterator;
     let mySet = new Set(['value1', 'value2']);
 
-    print("Testing methods affected by set Symbol.iterator:");
+    trace("Testing methods affected by set Symbol.iterator:");
     for (let item of mySet) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -103,9 +103,9 @@
     arrayPrototype[iteratorSymbol] = customArrayIterator;
     let myArray = ['value1', 'value2'];
 
-    print("Testing methods affected by array Symbol.iterator:");
+    trace("Testing methods affected by array Symbol.iterator:");
     for (let item of myArray) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -125,7 +125,7 @@
         return {
             next: function () {
                 if (entryIndex < 2) {
-                    print("CustomMapInherit");
+                    trace("CustomMapInherit");
                     let entry = mapEntries.next();
                     entryIndex++;
                     // 这里只返回键，与标准的返回键值对不同
@@ -139,10 +139,10 @@
     let CustomMapPrototype = Object.getPrototypeOf(new CustomMapInherit());
     let iteratorSymbol = Symbol.iterator;
     CustomMapPrototype[iteratorSymbol] = customMapIterator;
-    print("Testing methods affected by map Symbol.iterator (inherited way):");
+    trace("Testing methods affected by map Symbol.iterator (inherited way):");
     let customMap = new CustomMapInherit([['key1', 'value1'], ['key2', 'value2']]);
     for (let item of customMap) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -160,7 +160,7 @@
         return {
             next: function () {
                 if (valueIndex < 2) {
-                    print("CustomSetInherit");
+                    trace("CustomSetInherit");
                     let value = setValues.next();
                     valueIndex++;
                     // 将元素重复两次返回，与标准不同（这里可按需调整返回逻辑，保持或修改重复行为等）
@@ -174,10 +174,10 @@
     let CustomSetPrototype = Object.getPrototypeOf(new CustomSetInherit());
     let iteratorSymbol = Symbol.iterator;
     CustomSetPrototype[iteratorSymbol] = customSetIterator;
-    print("Testing methods affected by custom Set Symbol.iterator (inherited way):");
+    trace("Testing methods affected by custom Set Symbol.iterator (inherited way):");
     let customSet = new CustomSetInherit(['value1', 'value2']);
     for (const item of customSet) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -195,7 +195,7 @@
         return {
             next: function () {
                 if (index < array.length) {
-                    print("CustomArrayInherit");
+                    trace("CustomArrayInherit");
                     let value = array[array.length - 1 - index];
                     index++;
                     return { done: false, value: value };
@@ -208,10 +208,10 @@
     let CustomArrayPrototype = Object.getPrototypeOf(new CustomArrayInherit());
     let iteratorSymbol = Symbol.iterator;
     CustomArrayPrototype[iteratorSymbol] = customArrayIterator;
-    print("Testing methods affected by custom Array Symbol.iterator (inherited way):");
+    trace("Testing methods affected by custom Array Symbol.iterator (inherited way):");
     let customArray = new CustomArrayInherit('value1', 'value2');
     for (const item of customArray) {
-        print(item);
+        trace(item);
     }
 }
 
@@ -222,6 +222,35 @@
     try {
         let myC2 = new c2();
     } catch (error) {
-        print(error);
+        trace(error);
     }
 }
+assert_trace([
+  "Testing methods affected by map Symbol.iterator:",
+  "key1",
+  "key2",
+  "Testing methods affected by set Symbol.iterator:",
+  "0",
+  "value1,value1",
+  "1",
+  "value2,value2",
+  "Testing methods affected by array Symbol.iterator:",
+  "value2",
+  "value1",
+  "Testing methods affected by map Symbol.iterator (inherited way):",
+  "CustomMapInherit",
+  "key2",
+  "CustomMapInherit",
+  "key1",
+  "Testing methods affected by custom Set Symbol.iterator (inherited way):",
+  "CustomSetInherit",
+  "value2,value2",
+  "CustomSetInherit",
+  "value1,value1",
+  "Testing methods affected by custom Array Symbol.iterator (inherited way):",
+  "CustomArrayInherit",
+  "value1",
+  "CustomArrayInherit",
+  "value2",
+]);;
+test_end();

@@ -21,6 +21,6 @@
  */
 export class LazyObjectForPromiseResolve {
     print() {
-        print("LazyObjectForPromiseResolve print");
+        trace("LazyObjectForPromiseResolve print");
     }
 }

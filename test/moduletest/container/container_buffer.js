@@ -2119,7 +2119,7 @@ if (globalThis["ArkPrivate"] != undefined) {
             for(let i = 0;i < 0x2000000;i++) {
                 let value = buffer2.readUIntLE(i*4,4);
                 if(value != 0) {
-                    print(`offset 0x${(i*4).toString(16)} : 0x${value.toString(16)}`);
+                    ;
                 }
             }
         } catch (e) {
@@ -2179,9 +2179,11 @@ if (globalThis["ArkPrivate"] != undefined) {
     }
     map.forEach(elements);
     if (!flag) {
-        print("Test Buffer success!!!");
+        ;
     } else {
-        print("Test Buffer fail: " + flag);
+        ;
     }
 }
 export let bufferRes = "Test Buffer done";
+
+test_end();

@@ -34,39 +34,39 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print();
+trace("");
 
 function foo0 () {
-    print("jscall 0 and native call1");
+    trace("jscall 0 and native call1");
 }
 
 function foo1 (a) {
-    print("jscall 1 and native call2", a);
+    trace("" + "jscall 1 and native call2" + " " + a);
 }
 
 function foo2 (a, b) {
-    print("jscall 2 and native call3" ,a ,b);
+    trace("" + "jscall 2 and native call3" + " " + a + " " + b);
 }
 
 function foo3 (a, b, c) {
-    print("jscall 3 and native callirange", a, b, c);
+    trace("" + "jscall 3 and native callirange" + " " + a + " " + b + " " + c);
 }
 
 function foo4 (a, b, c, d) {
-    print("jscallirange and native callirange", a, b, c, d);
+    trace("" + "jscallirange and native callirange" + " " + a + " " + b + " " + c + " " + d);
 }
 
 var obj = {
     member : 1,
     bar: function () {
-        print(this.member);
+        trace(this.member);
     },
     get type() {
         return this.member;
     },
     set type(n) {
         this.member = n;
-        print("setter", this.member);
+        trace("" + "setter" + " " + this.member);
     }
 }
 foo0();
@@ -76,19 +76,19 @@ foo3(1, 2, 3);
 foo4(1, 2, 3, 4);
 obj.bar();
 if (Number.isNaN(5) == false) {
-    print("native callithisrange");
+    trace("native callithisrange");
 }
 
 function Foo(x) {
-    print("newobj", x);
+    trace("" + "newobj" + " " + x);
 }
 var a = new Foo(2);
-print(a);
+trace(a);
 var b = new String("newobj native");
-print(b);
+trace(b);
 
 obj.type = 555;
-print("getter", obj.type);
+trace("" + "getter" + " " + obj.type);
 
 function test_func7(f) {
     function t() {
@@ -117,14 +117,14 @@ try {
     var v1 = test_func7(() => {
         return f1(1, 2);
     });
-    print(v1);
+    trace(v1);
 } catch (e) {
-    print(e);
+    trace(e);
 }
 
 function prototypeCallTest(...arr) {
-    print(this);
-    print(arr);
+    trace(this);
+    trace(arr);
 }
 
 prototypeCallTest.call(0);
@@ -135,9 +135,38 @@ prototypeCallTest.call(0, 1, 2, 3, 4);
 
 var x = [];
 x[new Number(0)] = 0;
-print(x[0]);
+trace(x[0]);
 
 const reg = /bar/;
 
 reg[Symbol.match] = false;
-print('/bar/'.startsWith(reg));
+trace('/bar/'.startsWith(reg));
+assert_trace([
+  "",
+  "jscall 0 and native call1",
+  "jscall 1 and native call2 1",
+  "jscall 2 and native call3 1 2",
+  "jscall 3 and native callirange 1 2 3",
+  "jscallirange and native callirange 1 2 3 4",
+  "1",
+  "native callithisrange",
+  "newobj 2",
+  "[object Object]",
+  "newobj native",
+  "setter 555",
+  "getter 555",
+  "undefined",
+  "0",
+  "",
+  "0",
+  "1",
+  "0",
+  "1,2",
+  "0",
+  "1,2,3",
+  "0",
+  "1,2,3,4",
+  "0",
+  "true",
+]);;
+test_end();

@@ -13,7 +13,8 @@
  * limitations under the License.
  */
 
-print(escape("&"))
-print(escape('你好'))
-print(unescape("%26"))
-print(unescape('%u4F60%u597D'))
+assert_equal(escape("&"), "%26")
+assert_equal(escape('你好'), "%u4F60%u597D")
+assert_equal(unescape("%26"), "&")
+assert_equal(unescape('%u4F60%u597D'), "你好")
+test_end();

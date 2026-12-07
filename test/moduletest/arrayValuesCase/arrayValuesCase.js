@@ -25,8 +25,13 @@ const array1 = ['a', 'b', 'c'];
 const iterator1 = array1.values();
 
 for (const value of iterator1) {
-	  print(value);
+	  trace(value);
 }
+assert_trace([
+  "a",
+  "b",
+  "c",
+]);;
 const arrayLike = {
 	  length: 3,
 	  0: "a",
@@ -34,33 +39,60 @@ const arrayLike = {
 	  2: "c",
 };
 for (const entry of Array.prototype.values.call(arrayLike)) {
-	  print(entry);
+	  trace(entry);
 }
+assert_trace([
+  "a",
+  "b",
+  "c",
+]);;
 for (const element of [, "a"].values()) {
-	  print(element);
+	  trace(element);
 }
+assert_trace([
+  undefined,
+  "a",
+]);;
 const arr = ["a", "b", "c", "d", "e"];
 const iterator = arr.values();
-print(iterator.next().value); // "a"
+assert_equal(iterator.next().value, "a");
 arr[1] = "n";
-print(iterator.next().value); // "n"
+assert_equal(iterator.next().value, "n");
 const array = ["a", "b", "c", "d", "e"];
 const values = array.values();
 for (const letter of values) {
-	  print(letter);
+	  trace(letter);
 	  if (letter === "b") {
 		      break;
 		    }
 }
+assert_trace([
+  "a",
+  "b",
+]);;
 for (const letter of values) {
-	  print(letter);
+	  trace(letter);
 }
+assert_trace([
+  "c",
+  "d",
+  "e",
+]);;
 
 const arr1 = ["a", "b", "c", "d", "e"];
 const values1 = arr1.values();
 for (const letter of values1) {
-	  print(letter);
+	  trace(letter);
 }
+assert_trace([
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+]);;
 for (const letter of values1) {
-	  print(letter);
+	  trace(letter);
 }
+assert_trace([]);
+test_end();

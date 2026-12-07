@@ -26,32 +26,36 @@ const o11 = {
 } 
 try {
     o11[[o]] = []
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
 }
 
 try {
     var a = 1;
     a();
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     var arr = [0];
     arr.length = 10000000000;
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     e.name;
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof ReferenceError, true);
+    assert_true(e instanceof ReferenceError);
 }
 
 test_end();

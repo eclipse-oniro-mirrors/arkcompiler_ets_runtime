@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 class SBox {
     n: number = 0;
@@ -36,19 +35,19 @@ function storeElem(arr, v) {
     for (let i = 0; i < 2000; ++i) { arr[0] = v; }
 }
 storeElem(sarr, 9);
-print("store applied: " + (sarr[0] === 9));
-print("store ic: " + ArkTools.getICState(storeElem, 1, 3));
+assert_true(sarr[0] === 9);
+assert_equal(ArkTools.getICState(storeElem, 1, 3), "mono");
 
 // AC-3.4: out-of-bounds store throws via slow path (no auto-grow). The existing error
 // is a ContainerError BusinessError (RANGE_ERROR class, name "BusinessError", message
 // "The value of index is out of range."), not a RangeError instance — asserted as-is.
 try {
     sarr[5] = 1;
-    print("oob store: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("oob store throws Error: " + (e instanceof Error));
-    print("oob store err name: " + e.name);
-    print("oob store msg ok: " + (e.message.indexOf("out of range") >= 0));
+    assert_true(e instanceof Error);
+    assert_equal(e.name, "BusinessError");
+    assert_true(e.message.indexOf("out of range") >= 0);
 }
 
 // AC-3.5: value contract on the IC hit path — warm with a legal value, then store
@@ -59,9 +58,9 @@ function storeValue(arr, v) {
 storeValue(sarr, 1);
 try {
     storeValue(sarr, {});
-    print("contract: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("contract throws TypeError: " + (e instanceof TypeError));
+    assert_true(e instanceof TypeError);
 }
 
 // AC-3.2 (shared object value half): a sendable instance satisfies the value
@@ -69,7 +68,7 @@ try {
 // store takes the generic slow path (which accepts it: elements use the NONE
 // field type and the instance is JSShared) — the answer is what is asserted.
 storeValue(sarr, sbox);
-print("store shared obj ok: " + (sarr[1] === sbox));
+assert_true(sarr[1] === sbox);
 
 // AC-1.3 (conflict-complete form): warm the site into element MONO (also crosses the
 // PTI creation threshold), then a not-found named miss at the same by-value site
@@ -78,11 +77,11 @@ function accessByKey(o, k) {
     return o[k];
 }
 for (let i = 0; i < 100; ++i) { accessByKey(sarr, 0); }
-print("mix elem: " + accessByKey(sarr, 0));
-print("mix notfound: " + accessByKey(sarr, "nosuch"));
-print("mix elem after: " + accessByKey(sarr, 0));
+assert_equal(accessByKey(sarr, 0), 9);
+assert_equal(accessByKey(sarr, "nosuch"), undefined);
+assert_equal(accessByKey(sarr, 0), 9);
 // Site is ldobjbyvalue slot 0 (no-loop function shape, es2abc 2026-09-18), ICKind 2 = LoadIC
-print("mix site ic: " + ArkTools.getICState(accessByKey, 0, 2));
+assert_equal(ArkTools.getICState(accessByKey, 0, 2), "mega");
 
 // F1 regression (review-2): capacity-slack window. push grows the elements capacity
 // with slack (highGrowth 2x) while length only covers written slots; a store into a
@@ -95,18 +94,18 @@ function storeWin(arr, idx, v) {
     for (let i = 0; i < 2000; ++i) { arr[idx] = v; }
 }
 storeWin(grown, 0, 42); // distill the site mono (same loop shape as storeElem → slot 1)
-print("window site ic: " + ArkTools.getICState(storeWin, 1, 3));
+assert_equal(ArkTools.getICState(storeWin, 1, 3), "mono");
 try {
     storeWin(grown, 5, 7); // 5 ∈ [length=4, capacity): Hole slot → must throw
-    print("window store: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("window store throws Error: " + (e instanceof Error));
-    print("window store err name: " + e.name);
-    print("window store msg ok: " + (e.message.indexOf("out of range") >= 0));
+    assert_true(e instanceof Error);
+    assert_equal(e.name, "BusinessError");
+    assert_true(e.message.indexOf("out of range") >= 0);
 }
-print("window site ic after: " + ArkTools.getICState(storeWin, 1, 3));
-print("window length kept: " + (grown.length === 4));
-print("window slot clean: " + (grown[5] === undefined));
-print("window warm kept: " + (grown[0] === 42));
+assert_equal(ArkTools.getICState(storeWin, 1, 3), "mega");
+assert_true(grown.length === 4);
+assert_true(grown[5] === undefined);
+assert_true(grown[0] === 42);
 
-print("normal func sharedarray store over");
+test_end();

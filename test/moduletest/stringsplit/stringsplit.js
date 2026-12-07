@@ -22,8 +22,10 @@
 
 try {
     ("X").split("00QP", -32297n);
+
+    assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 // Test String.prototype.split and cache
@@ -34,43 +36,43 @@ const longTwoBytesString = new Array(200).fill("\u0426\u0427\u0428\u0429\u0430")
 let res1 = shortString.split('');
 let res2 = shortString.split('');
 assert_equal(res1.length,17)
-assert_equal(res1.length == res2.length,true);
-assert_equal(res1[0] == res2[0],true);
+assert_true(res1.length == res2.length);
+assert_true(res1[0] == res2[0]);
 let res3 = longString.split('');
 let res4 = longString.split('');
 assert_equal(res3.length,1200)
-assert_equal(res3.length == res4.length,true);
-assert_equal(res3[0] == res4[0],true);
+assert_true(res3.length == res4.length);
+assert_true(res3[0] == res4[0]);
 let res5 = shortTwoBytesString.split('');
 let res6 = shortTwoBytesString.split('');
 assert_equal(res5.length,9)
-assert_equal(res5.length == res6.length,true);
-assert_equal(res5[0] == res6[0],true);
+assert_true(res5.length == res6.length);
+assert_true(res5[0] == res6[0]);
 let res7 = longTwoBytesString.split('');
 let res8 = longTwoBytesString.split('');
 assert_equal(res7.length,1000)
-assert_equal(res7.length == res8.length,true);
-assert_equal(res7[0] == res8[0],true);
+assert_true(res7.length == res8.length);
+assert_true(res7[0] == res8[0]);
 let res9 = shortString.split('a');
 let res10 = shortString.split('a');
 assert_equal(res9.length,10)
-assert_equal(res9.length == res10.length,true);
-assert_equal(res9[0] == res10[0],true);
+assert_true(res9.length == res10.length);
+assert_true(res9[0] == res10[0]);
 let res11 = longString.split('a');
 let res12 = longString.split('a');
 assert_equal(res11.length,201)
-assert_equal(res11.length == res12.length,true);
-assert_equal(res11[0] == res12[0],true);
+assert_true(res11.length == res12.length);
+assert_true(res11[0] == res12[0]);
 let res13 = shortTwoBytesString.split('\u0429');
 let res14 = shortTwoBytesString.split('\u0429');
 assert_equal(res13.length,7)
-assert_equal(res13.length == res14.length,true);
-assert_equal(res13[0] == res14[0],true);
+assert_true(res13.length == res14.length);
+assert_true(res13[0] == res14[0]);
 let res15 = longTwoBytesString.split('\u0429');
 let res16 = longTwoBytesString.split('\u0429');
 assert_equal(res15.length,201)
-assert_equal(res15.length == res16.length,true);
-assert_equal(res15[0] == res16[0],true);
+assert_true(res15.length == res16.length);
+assert_true(res15[0] == res16[0]);
 
 // Test split string is tree string
 var a = "12345678910"

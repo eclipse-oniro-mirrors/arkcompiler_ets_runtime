@@ -25,7 +25,7 @@
     var index = a.findIndex(function(val){
         return val === undefined;
     });
-    print(index);
+    assert_equal(index, 2);
 })();
 
 (function () {
@@ -35,7 +35,7 @@
       return array1.findIndex(v => v > 0);
     }
     array1.__proto__.push(6);
-    print(findIndex())
+    assert_equal(findIndex(), 0);
 })();
 
 {
@@ -50,7 +50,7 @@
         a6();
         return a6;
     }
-    try { v3.findIndex(f4);} catch (err) { print(err)};
+    try { v3.findIndex(f4);assert_unreachable(); } catch (err) { assert_equal(err.toString(), "TypeError: 0 is not callable") };
 }
 
 const findIndexTestCases = [
@@ -60,7 +60,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x === 3;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 2
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3,4]}] Result: 2');
     },
 
     () => {
@@ -69,7 +69,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x === 5;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: -1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3,4]},{"value":4,"index":3,"array":[1,2,3,4]}] Result: -1');
     },
 
     () => {
@@ -78,34 +78,34 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: -1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [] Result: -1');
     },
 
     () => {
         let log = [];
         const result = [false, 0, ''].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return !x; // 查找第一个 falsy 值
+            return !x;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 0
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":false,"index":0,"array":[false,0,""]}] Result: 0');
     },
 
     () => {
         let log = [];
         const result = [1, 2, 3, 4].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return x > 2; // 第一个大于 2 的元素
+            return x > 2;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 2
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3,4]}] Result: 2');
     },
 
     () => {
         let log = [];
         const result = [null, 1, 2].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return x !== null && x !== undefined; // 查找非 null 和 undefined 的值
+            return x !== null && x !== undefined;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":null,"index":0,"array":[null,1,2]},{"value":1,"index":1,"array":[null,1,2]}] Result: 1');
     },
 
     () => {
@@ -113,37 +113,37 @@ const findIndexTestCases = [
         let arr = [1, 2, 3];
         const result = arr.findIndex((x, i, arrRef) => {
             log.push({ value: x, index: i, array: [...arrRef] });
-            if (i === 1) arrRef.push(4); // 修改数组
+            if (i === 1) arrRef.push(4);
             return x === 3;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 2
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]},{"value":3,"index":2,"array":[1,2,3,4]}] Result: 2');
     },
 
     () => {
         let log = [];
         const result = [NaN, 1, 2].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return !isNaN(x); // 查找第一个非 NaN 元素
+            return !isNaN(x);
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":null,"index":0,"array":[null,1,2]},{"value":1,"index":1,"array":[null,1,2]}] Result: 1');
     },
 
     () => {
         let log = [];
         const result = [1, 2, 3].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return false; // 所有值都不满足条件
+            return false;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: -1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]},{"value":3,"index":2,"array":[1,2,3]}] Result: -1');
     },
 
     () => {
         let log = [];
         const result = [1, 2, 3].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return true; // 第一个元素匹配
+            return true;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 0
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3]}] Result: 0');
     },
 
     () => {
@@ -151,18 +151,18 @@ const findIndexTestCases = [
         const context = { value: 3 };
         const result = [1, 2, 3, 4].findIndex(function(x, i, arr) {
             log.push({ value: x, index: i, array: [...arr] });
-            return x === this.value; // 使用 this 进行比较
+            return x === this.value;
         }, context);
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 2
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3,4]}] Result: 2');
     },
 
     () => {
         let log = [];
         const result = [{ id: 1 }, { id: 2 }].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return x.id === 2; // 查找 id 为 2 的对象
+            return x.id === 2;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":{"id":1},"index":0,"array":[{"id":1},{"id":2}]},{"value":{"id":2},"index":1,"array":[{"id":1},{"id":2}]}] Result: 1');
     },
 
     () => {
@@ -170,10 +170,10 @@ const findIndexTestCases = [
         let obj = { x: 1 };
         const result = [obj, obj].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            x.x++; // 修改对象属性
-            return x.x > 1; // 查找对象属性大于 1
+            x.x++;
+            return x.x > 1;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 0
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":{"x":2},"index":0,"array":[{"x":2},{"x":2}]}] Result: 0');
     },
 
     () => {
@@ -182,7 +182,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x === 1;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: -1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [] Result: -1');
     },
 
 
@@ -191,19 +191,19 @@ const findIndexTestCases = [
         let arr = [1, 2, 3];
         const result = arr.findIndex((x, i, arrRef) => {
             log.push({ value: x, index: i, array: [...arrRef] });
-            if (i === 1) arrRef.splice(1, 1, 4); // 修改数组
-            return x === 4; // 查找新元素 4
+            if (i === 1) arrRef.splice(1, 1, 4);
+            return x === 4;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]},{"value":3,"index":2,"array":[1,4,3]}] Result: -1');
     },
 
     () => {
         let log = [];
         const result = [[1], [2], [3]].findIndex((x, i, arr) => {
             log.push({ value: x, index: i, array: [...arr] });
-            return x[0] === 2; // 查找数组中嵌套数组值为 2 的索引
+            return x[0] === 2;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":[1],"index":0,"array":[[1],[2],[3]]},{"value":[2],"index":1,"array":[[1],[2],[3]]}] Result: 1');
     },
 
     () => {
@@ -212,7 +212,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x < 0;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 3
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":1,"index":0,"array":[1,2,3,-1,5]},{"value":2,"index":1,"array":[1,2,3,-1,5]},{"value":3,"index":2,"array":[1,2,3,-1,5]},{"value":-1,"index":3,"array":[1,2,3,-1,5]}] Result: 3');
     },
 
     () => {
@@ -221,7 +221,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x === 'banana';
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":"apple","index":0,"array":["apple","banana","cherry"]},{"value":"banana","index":1,"array":["apple","banana","cherry"]}] Result: 1');
     },
 
     () => {
@@ -230,7 +230,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x.name === 'Bob';
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 1
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":{"name":"Alice"},"index":0,"array":[{"name":"Alice"},{"name":"Bob"}]},{"value":{"name":"Bob"},"index":1,"array":[{"name":"Alice"},{"name":"Bob"}]}] Result: 1');
     },
 
     () => {
@@ -239,7 +239,7 @@ const findIndexTestCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x.age === 30;
         });
-       print("Log:", JSON.stringify(log), "Result:", JSON.stringify(result)); // Result: 0
+       assert_equal(`Log: ${JSON.stringify(log)} Result: ${JSON.stringify(result)}`, 'Log: [{"value":{"age":30},"index":0,"array":[{"age":30},{"age":25},{"age":30}]}] Result: 0');
     },
 
     () => {
@@ -252,12 +252,11 @@ const findIndexTestCases = [
             count++;
             return e === 3;
         });
-        print("Count:", count, "Result:", result);
+        assert_equal(`Count: ${count} Result: ${result}`, 'Count: 3 Result: -1');
     },
 ];
 
 findIndexTestCases.forEach((test, i) => {
-   print(`FindIndex Test case ${i + 1}:`);
     test();
-   print('---');
 });
+test_end();

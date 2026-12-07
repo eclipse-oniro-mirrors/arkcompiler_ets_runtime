@@ -88,4 +88,5 @@ let rsa4096Key = new Uint8Array([
   0x03, 0x7c, 0x0e, 0xf5, 0x51, 0xca, 0xd9,
 ]);
 
-print(rsa4096Key.length);
+assert_equal(rsa4096Key.length, 1047);
+test_end();

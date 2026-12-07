@@ -21,6 +21,6 @@
  */
 export class LazyLogForLazyGenerator {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

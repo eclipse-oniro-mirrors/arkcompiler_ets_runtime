@@ -807,6 +807,9 @@ try {
     v58.forEach();
 } catch (err) {
     errorCount1++;
+
+
+
 }
 assert_equal(errorCount1, 3);
 
@@ -1728,6 +1731,7 @@ const testCases = [
             var vee = ve[item];
             Array.prototype.push.call(vee[item],[,,]);
         }
+        assert_unreachable();
     } catch(e) { errorStr = e.toString(); }
     assert_equal(errorStr, 'TypeError: Cannot convert a UNDEFINED value to a JSObject');
 }
@@ -2077,6 +2081,8 @@ var arr_push = [];
 Object.defineProperty(arr_push, "length", { writable : false});
 try {
     arr_push.push(3);
+
+    assert_unreachable();
 } catch (e) {
     assert_true(e instanceof TypeError);
 }
@@ -2205,6 +2211,8 @@ assert_equal(sliceArray.slice(1, 10), [1,2,3,4,5]);
         for (const item of nonArrayIterator) {
             throw new Error();
         }
+    
+        assert_unreachable();
     } catch (error) {
         if (error instanceof TypeError) {
             assert_true(true);

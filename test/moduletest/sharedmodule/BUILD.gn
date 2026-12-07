@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("sharedmodule") {
+host_moduletest_assert_action("sharedmodule") {
   deps = []
   entry_point = "--entry-point=sharedmodule"
   is_merge = true

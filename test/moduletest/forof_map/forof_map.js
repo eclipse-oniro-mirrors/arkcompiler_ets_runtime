@@ -37,15 +37,15 @@ const combinedMap = new Map([
 ]);
 
 for (const key of combinedMap.keys()) {
-  print(key);
+  trace(key);
 }
 
 for (const value of combinedMap.values()) {
-  print(value);
+  trace(value);
 }
 
 for (const entries of combinedMap.entries()) {
-  print(entries);
+  trace(entries);
 }
 
 let keyIterator = combinedMap.keys();
@@ -53,18 +53,18 @@ let valueIterator = combinedMap.values();
 let entriesIterator = combinedMap.entries();
 
 combinedMap.set("ark_stringKey", "ark_stringValueUpdated");
-print(valueIterator.next().value);
+trace(valueIterator.next().value);
 
 combinedMap.delete("ark_stringKey");
-print(keyIterator.next().value);
+trace(keyIterator.next().value);
 
-print(entriesIterator.next().value);
-print(entriesIterator.next().value);
+trace(entriesIterator.next().value);
+trace(entriesIterator.next().value);
 
 // update map when getting iterator next
 let iterResult;
 while (!(iterResult = entriesIterator.next()).done) {
-    print(iterResult.value);
+    trace(iterResult.value);
     
     if (iterResult.value[0] == undefined) {
         combinedMap.clear();
@@ -89,7 +89,7 @@ const newMap = new MyMap([
 ]);
 
 for (let value of newMap.values()) {
-    print(value);
+    trace(value);
     if (value == 'updatepoint1') {
         // refore updatepoint1
         newMap.set(2, 3); 
@@ -101,4 +101,54 @@ for (let value of newMap.values()) {
         newMap.delete(6);
     }
 }
-
+assert_trace([
+  "ark_stringKey",
+  "1",
+  "true",
+  "[object Object]",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "-Infinity",
+  "/ark_regexKey/",
+  "[object Map]",
+  "[object Set]",
+  "1,2,3",
+  "ark_unicodeKey \ud83d\udd11",
+  "ark_stringValue",
+  "ark_numberValue",
+  "ark_booleanValue",
+  "ark_objectValue",
+  "ark_nullValue",
+  "ark_undefinedValue",
+  "ark_NaNValue",
+  "ark_infinityValue",
+  "ark_negativeInfinityValue",
+  "ark_regexValue",
+  "ark_mapValue",
+  "ark_setValue",
+  "ark_arrayValue",
+  "ark_unicodeValue \ud83d\ude00",
+  "ark_stringKey,ark_stringValue",
+  "1,ark_numberValue",
+  "true,ark_booleanValue",
+  "[object Object],ark_objectValue",
+  ",ark_nullValue",
+  ",ark_undefinedValue",
+  "NaN,ark_NaNValue",
+  "Infinity,ark_infinityValue",
+  "-Infinity,ark_negativeInfinityValue",
+  "/ark_regexKey/,ark_regexValue",
+  "[object Map],ark_mapValue",
+  "[object Set],ark_setValue",
+  "1,2,3,ark_arrayValue",
+  "ark_unicodeKey \ud83d\udd11,ark_unicodeValue \ud83d\ude00",
+  "ark_stringValueUpdated",
+  "1",
+  "1,ark_numberValue",
+  "true,ark_booleanValue",
+  "[object Object],ark_objectValue",
+  ",ark_nullValue",
+]);;
+test_end();

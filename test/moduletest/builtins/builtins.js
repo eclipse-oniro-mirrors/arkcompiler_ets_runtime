@@ -20,4 +20,6 @@
  * @tc.require: issueI5NO8G
  */
 var string = "builtins test start"
-print(string)
+assert_true(true)
+
+test_end();

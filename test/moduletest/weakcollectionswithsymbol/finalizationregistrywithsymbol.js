@@ -31,8 +31,10 @@ fr.register(ss, "symbol 2", Symbol.matchAll);
 
 try {
     fr.register(Symbol.for("symbol2"), "symbol 2");
+
+    assert_unreachable();
 } catch (err) {
-    assert_equal(err instanceof TypeError, true);
+    assert_true(err instanceof TypeError);
 }
 
 fr.unregister(Symbol.match);

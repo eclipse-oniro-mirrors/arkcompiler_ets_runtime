@@ -130,7 +130,7 @@ function testArrayPrototypeMethodCall() {
         let res1 = arr.indexOf(1);
         let res2 = arr.includes(4);
         assert_equal(res1, 1);
-        assert_equal(res2, true);
+        assert_true(res2);
     }
 }
 testArrayPrototypeMethodCall();
@@ -323,8 +323,8 @@ function testArrayIsArray() {
     for (let i = 0; i < 100; i++) {
         let res1 = Array.isArray(arr);
         let res2 = Array.isArray(obj);
-        assert_equal(res1, true);
-        assert_equal(res2, false);
+        assert_true(res1);
+        assert_true(!(res2));
     }
 }
 testArrayIsArray();

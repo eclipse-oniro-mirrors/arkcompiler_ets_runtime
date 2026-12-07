@@ -23,9 +23,10 @@
 try {
     let obj={__proto__:Uint16Array.prototype}
     obj.filter(obj);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 test_end();

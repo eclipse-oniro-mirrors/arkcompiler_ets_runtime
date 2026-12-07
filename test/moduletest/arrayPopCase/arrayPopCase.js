@@ -22,13 +22,14 @@
 
 const plants = ['broccoli', 'cauliflower', 'cabbage', 'kale', 'tomato'];
 
-print(plants.pop());
+assert_equal(plants.pop(), "tomato");
 // Expected output: "tomato"
 
-print(plants);
+assert_equal(plants.join(","), "broccoli,cauliflower,cabbage,kale");
 // Expected output: Array ["broccoli", "cauliflower", "cabbage", "kale"]
 
 plants.pop();
 
-print(plants);
+assert_equal(plants.join(","), "broccoli,cauliflower,cabbage");
 // Expected output: Array ["broccoli", "cauliflower", "cabbage"]
+test_end();

@@ -24,18 +24,25 @@ function foo(arg1, arg2) {
     this.arg2 = arg2
 }
 var p = new foo("arg1", "arg2")
-print(p.arg1 === "arg1" && p.arg2 === "arg2")
+assert_true(p.arg1 === "arg1" && p.arg2 === "arg2");
 
 const bind_func = Array.prototype.shift.bind();
 try {
     new bind_func(1, ...[1, 2, 3]);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
+    assert_equal("" + (e.name), "TypeError");
 }
 function func() {
     func.prototype = "hello"
 }
 for (let i = 0; i < 2; i++) {
     let obj = new func();
-    print(Object.getPrototypeOf(obj))
+    trace(Object.getPrototypeOf(obj))
 }
+assert_trace([
+  "[object Object]",
+  "[object Object]",
+]);;
+test_end();

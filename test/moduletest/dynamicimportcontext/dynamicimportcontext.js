@@ -27,17 +27,18 @@ const objB = {
 
 function dynamic_import_context1() {
     import(objA).then(moduleValue => {
-        print(moduleValue.testArray.length);
+        assert_equal(moduleValue.testArray.length, 0);
         moduleValue.testArray.push(1);
-        print(moduleValue.testArray.length);
+        assert_equal(moduleValue.testArray.length, 1);
     })
 }
 
 function dynamic_import_context2() {
     import(objB).then(moduleValue => {
-        print(moduleValue.testArray.length);
+        assert_equal(moduleValue.testArray.length, 0);
     })
 }
 
 dynamic_import_context1();
 dynamic_import_context2();
+test_end();

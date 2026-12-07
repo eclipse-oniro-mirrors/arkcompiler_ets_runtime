@@ -17,5 +17,6 @@ function foo(x, y, z) {
 }
 
 let f = foo.bind(foo, 1, 2, 3, 4, 5, 6, 7, 8, 9);
-print(f.length);
-print(f.toString());
+assert_equal(f.length, 0);
+assert_equal(f.toString(), "function () { [native code] }");
+test_end();

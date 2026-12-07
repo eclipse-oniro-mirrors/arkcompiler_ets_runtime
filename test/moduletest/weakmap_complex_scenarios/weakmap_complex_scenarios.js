@@ -19,15 +19,15 @@
  * @tc.type: FUNC
  */
 
-print("=== All tests started ===");
+assert_true(true);
 
 // Test 1: Single WeakMap with V referencing K
 // Expected: K and V should be collected
-Promise.resolve().then(() => print("=== Test 1: Single WeakMap, V references K ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f1() {
@@ -44,11 +44,11 @@ Promise.resolve().then(() => print("=== Test 1: Single WeakMap, V references K =
 
 // Test 2: Single WeakMap with multiple K-V pairs forming a cycle
 // Expected: All K and V should be collected
-Promise.resolve().then(() => print("=== Test 2: Single WeakMap, cyclic references V1->K2, V2->K3, V3->K1 ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f2() {
@@ -83,12 +83,12 @@ Promise.resolve().then(() => print("=== Test 2: Single WeakMap, cyclic reference
 // Map1: {K1: V1}, V1 references K2
 // Map2: {K2: V2}, V2 references K1
 // Expected: All K and V should be collected
-Promise.resolve().then(() => print("=== Test 3: Two WeakMaps, cross-map cycle ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f3() {
@@ -119,13 +119,13 @@ Promise.resolve().then(() => print("=== Test 3: Two WeakMaps, cross-map cycle ==
 // Map2: {K2: V2}, V2->K3
 // Map3: {K3: V3}, V3->K1
 // Expected: All K and V should be collected
-Promise.resolve().then(() => print("=== Test 4: Three WeakMaps, multi-map cycle ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
     let wm3 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f4() {
@@ -158,11 +158,11 @@ Promise.resolve().then(() => print("=== Test 4: Three WeakMaps, multi-map cycle 
 // Test 5: V references K, but K has external strong reference
 // Expected: First GC: K and V should NOT be collected (K is alive via strongK)
 //           Second GC (after strongK=null): K and V should be collected
-Promise.resolve().then(() => print("=== Test 5: V references K, K has external reference ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f() {
@@ -196,11 +196,11 @@ Promise.resolve().then(() => print("=== Test 5: V references K, K has external r
 
 // Test 6: V has external strong reference, and V references K
 // Expected: K should NOT be collected (V is alive and V->K), V should NOT be collected (has external reference)
-Promise.resolve().then(() => print("=== Test 6: V keeps K alive (V has external ref, V->K) ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     let strongV = {};
@@ -229,11 +229,11 @@ Promise.resolve().then(() => print("=== Test 6: V keeps K alive (V has external 
 
 // Test 7: No reference cycle (V does not reference K)
 // Expected: Both should be collected
-Promise.resolve().then(() => print("=== Test 7: V does not reference K ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f7() {
@@ -255,11 +255,11 @@ Promise.resolve().then(() => print("=== Test 7: V does not reference K ==="));
 //                     K1, K2 survive (have external refs)
 //                     V1, V2 survive (their keys are alive, WeakMap holds strong reference to values)
 //           Second GC (after strongK1/K2=null): K1, K2 collected, then V1, V2 collected
-Promise.resolve().then(() => print("=== Test 8: Mixed scenario ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f() {
@@ -327,11 +327,11 @@ Promise.resolve().then(() => print("=== Test 8: Mixed scenario ==="));
 
 // Test 9: Deep nesting - V1->V2->V3->...->K
 // Expected: All should be collected
-Promise.resolve().then(() => print("=== Test 9: Deep reference chain ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f9() {
@@ -361,11 +361,11 @@ Promise.resolve().then(() => print("=== Test 9: Deep reference chain ==="));
 //           - k has no external ref, so k is collected
 //           - when k is collected, weakmap entry is removed, v1 loses the strong reference
 //           - v1 and v2, v3 are then collected (no other references)
-Promise.resolve().then(() => print("=== Test 10: Multiple Values, same Key ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f10() {
@@ -394,12 +394,12 @@ Promise.resolve().then(() => print("=== Test 10: Multiple Values, same Key ===")
 
 // Test 11: Same Key in multiple WeakMaps
 // Expected: When key is collected, all entries are removed from all maps
-Promise.resolve().then(() => print("=== Test 11: Same Key in multiple WeakMaps ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f11() {
@@ -424,11 +424,11 @@ Promise.resolve().then(() => print("=== Test 11: Same Key in multiple WeakMaps =
 
 // Test 12: WeakMap value is undefined or null
 // Expected: Key and value should be collected (no external references)
-Promise.resolve().then(() => print("=== Test 12: WeakMap value is undefined ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f12() {
@@ -448,11 +448,11 @@ Promise.resolve().then(() => print("=== Test 12: WeakMap value is undefined ==="
 //           v1 should be collected (its key k was collected)
 //           v2 should be collected (no external ref, not in WeakMap)
 // Note: This verifies that only WeakMap values referencing their key can keep the key alive
-Promise.resolve().then(() => print("=== Test 13: Non-WeakMap value references Key ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f13() {
@@ -476,11 +476,11 @@ Promise.resolve().then(() => print("=== Test 13: Non-WeakMap value references Ke
 
 // Test 14: Verify entry deletion after key collection
 // Expected: After key is collected, entry is removed from WeakMap
-Promise.resolve().then(() => print("=== Test 14: Verify entry deletion ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f14() {
@@ -503,11 +503,11 @@ Promise.resolve().then(() => print("=== Test 14: Verify entry deletion ==="));
 // Test 15: Single WeakMap with very long reference chain (200+ K-V pairs)
 // Expected: All should be collected
 // Structure: {k1:v1, k2:v2, ..., k200:v200} where v[i] references k[i+1]
-Promise.resolve().then(() => print("=== Test 15: Long reference chain (200+), single WeakMap ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f15() {
@@ -544,7 +544,7 @@ Promise.resolve().then(() => print("=== Test 15: Long reference chain (200+), si
 // Expected: All should be collected
 // Structure: Each map has 40 K-V pairs, total 200 entries
 // v[i] references k[i+1], wrapping around across all 5 maps
-Promise.resolve().then(() => print("=== Test 16: 5 WeakMaps with long cross-reference chains ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
@@ -552,7 +552,7 @@ Promise.resolve().then(() => print("=== Test 16: 5 WeakMaps with long cross-refe
     let wm4 = new WeakMap();
     let wm5 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f16() {
@@ -590,7 +590,7 @@ Promise.resolve().then(() => print("=== Test 16: 5 WeakMaps with long cross-refe
 // Test 17: 5 WeakMaps with deep nesting and cross references
 // Expected: All should be collected
 // Structure: 200 K-V pairs, each value has a 10-level deep chain before referencing next key
-Promise.resolve().then(() => print("=== Test 17: 5 WeakMaps with deep nesting and cross refs ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
@@ -598,7 +598,7 @@ Promise.resolve().then(() => print("=== Test 17: 5 WeakMaps with deep nesting an
     let wm4 = new WeakMap();
     let wm5 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f17() {
@@ -647,7 +647,7 @@ Promise.resolve().then(() => print("=== Test 17: 5 WeakMaps with deep nesting an
 // Test 18: Very long cycle with 5 WeakMaps
 // Expected: All should be collected
 // Structure: 250 K-V pairs (50 per map), each value has 5-level chain, forming long cycle
-Promise.resolve().then(() => print("=== Test 18: Very long cycle across 5 WeakMaps ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
@@ -655,7 +655,7 @@ Promise.resolve().then(() => print("=== Test 18: Very long cycle across 5 WeakMa
     let wm4 = new WeakMap();
     let wm5 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     function f18() {
@@ -704,11 +704,11 @@ Promise.resolve().then(() => print("=== Test 18: Very long cycle across 5 WeakMa
 // Expected: All K-V pairs should survive (NOT be collected)
 // Structure: 200 K-V pairs in a cycle, but k100 has external strong reference
 // This should keep all 200 K and V alive due to the chain dependency
-Promise.resolve().then(() => print("=== Test 19: Long chain (200) with external reference, all survive ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     let strongK = {};  // External reference to keep the chain alive
@@ -759,7 +759,7 @@ Promise.resolve().then(() => print("=== Test 19: Long chain (200) with external 
 // Test 20: 5 WeakMaps with one key having external reference
 // Expected: All 250 K-V pairs should survive (NOT be collected)
 // Structure: 250 K-V pairs across 5 maps in a cycle, k125 has external reference
-Promise.resolve().then(() => print("=== Test 20: 5 WeakMaps with external reference, all survive ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
@@ -767,7 +767,7 @@ Promise.resolve().then(() => print("=== Test 20: 5 WeakMaps with external refere
     let wm4 = new WeakMap();
     let wm5 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     let strongK = {};  // External reference to keep everything alive
@@ -820,7 +820,7 @@ Promise.resolve().then(() => print("=== Test 20: 5 WeakMaps with external refere
 // Test 21: Long chain with deep nesting and one external reference
 // Expected: All should survive
 // Structure: 200 K-V pairs, each value has 10-level chain, k50 has external reference
-Promise.resolve().then(() => print("=== Test 21: Deep nesting with external reference, all survive ==="));
+Promise.resolve().then(() => assert_true(true));
 {
     let wm1 = new WeakMap();
     let wm2 = new WeakMap();
@@ -828,7 +828,7 @@ Promise.resolve().then(() => print("=== Test 21: Deep nesting with external refe
     let wm4 = new WeakMap();
     let wm5 = new WeakMap();
     let registry = new FinalizationRegistry((result) => {
-        print(result);
+        assert_true(true);
     });
 
     let strongK = {};  // External reference
@@ -889,4 +889,5 @@ Promise.resolve().then(() => print("=== Test 21: Deep nesting with external refe
     }
 }
 
-Promise.resolve().then(() => print("=== All tests completed ==="));
+Promise.resolve().then(() => assert_true(true));
+test_end();

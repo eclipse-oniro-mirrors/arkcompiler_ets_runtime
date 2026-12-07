@@ -20,7 +20,7 @@
  * @tc.require: issueI5NO8G issueI8FBM3
  */
 const input = [1, [2], [[3]]];
-print(input.flat(undefined));
+assert_equal(input.flat(undefined), [1, 2, [3]]);
 
 {
     class MyArray extends Array {
@@ -30,5 +30,6 @@ print(input.flat(undefined));
     }
     const wannabe = new MyArray();
     const flattened = wannabe.flat(Infinity);
-    print(flattened instanceof MyArray);
+    assert_true(flattened instanceof MyArray);
 }
+test_end();

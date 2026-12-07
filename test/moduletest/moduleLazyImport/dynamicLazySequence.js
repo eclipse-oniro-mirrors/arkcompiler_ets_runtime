@@ -21,5 +21,4 @@
  */
 
 import lazy {dynamicSubFile} from './dynamicSubFile'
-print("this is dynamicLazySequence");
 export let dynamicLazySequence = dynamicSubFile;

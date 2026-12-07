@@ -23,7 +23,7 @@ for (let i = 0; i < 20; i++) {
         res1 = false;
     }
 }
-assert_equal(res1, true);
+assert_true(res1);
 
 let res2 = true;
 for (let i = 0; i < 20; i++) {
@@ -35,7 +35,7 @@ for (let i = 0; i < 20; i++) {
         res2 = false;
     }
 }
-assert_equal(res2, true);
+assert_true(res2);
 
 let res3 = true;
 for (let i = 0; i < 20; i++) {
@@ -47,7 +47,7 @@ for (let i = 0; i < 20; i++) {
         res3 = false;
     }
 }
-assert_equal(res3, true);
+assert_true(res3);
 
 {
     let arr1 = new Uint8Array(512);
@@ -61,7 +61,7 @@ assert_equal(res3, true);
     }
     arr2.__proto__ = arr1;
     let newArr = arr2.map(myFunc);
-    assert_equal(newArr instanceof Uint8Array, true);
+    assert_true(newArr instanceof Uint8Array);
 }
 
 {
@@ -146,7 +146,7 @@ assert_equal(res3, true);
     } catch (e) {
         hasException = true;
     }
-    assert_equal(hasException, true);
+    assert_true(hasException);
     assert_equal(callCount, 1);
 }
 

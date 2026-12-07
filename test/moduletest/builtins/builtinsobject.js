@@ -19,18 +19,20 @@
  * @tc.type: FUNC
  * @tc.require: 
  */
-print("builtins object begin");
+trace("builtins object begin");
 const object1 = {
     prop: 'exists'
 };
   
-print(Object.hasOwn(object1, 'prop'));
+trace(Object.hasOwn(object1, 'prop'));
 // Expected output: true
   
-print(Object.hasOwn(object1, 'toString'));
+trace(Object.hasOwn(object1, 'toString'));
 // Expected output: false
   
-print(Object.hasOwn(object1, 'undeclaredPropertyValue'));
+trace(Object.hasOwn(object1, 'undeclaredPropertyValue'));
 // Expected output: false
 
-print("builtins object end");
+trace("builtins object end");
+
+test_end();

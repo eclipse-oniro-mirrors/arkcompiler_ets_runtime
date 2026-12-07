@@ -24,5 +24,6 @@ import { Merge } from './A.js'
 import { merge } from './A.js'
 var m = new Merge("a")
 m.test();
-print(a);
+assert_equal(a, "hello merge abc");
 merge();
+test_end();

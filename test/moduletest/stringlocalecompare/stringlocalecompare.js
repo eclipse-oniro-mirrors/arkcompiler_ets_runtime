@@ -64,7 +64,7 @@ function testLocaleCompare() {
     testCases.forEach(testCase => {
         // default locale is en-US
         const result = testCase.str1.localeCompare(testCase.str2);
-        print(result);
+        trace(result);
     });
     const testCasesUni = [
         // UTF8 v.s. UTF16
@@ -79,8 +79,49 @@ function testLocaleCompare() {
     ];
     testCasesUni.forEach(testCase => {
         const result = testCase.str1.localeCompare(testCase.str2, 'en-US');
-        print(result);
+        trace(result);
     });
   }
   testLocaleCompare();
-
+assert_trace([
+  "0",
+  "-1",
+  "1",
+  "-1",
+  "1",
+  "1",
+  "-1",
+  "1",
+  "1",
+  "0",
+  "-1",
+  "1",
+  "0",
+  "0",
+  "0",
+  "-1",
+  "0",
+  "0",
+  "-1",
+  "1",
+  "0",
+  "0",
+  "-1",
+  "1",
+  "0",
+  "0",
+  "1",
+  "1",
+  "0",
+  "0",
+  "0",
+  "1",
+  "0",
+  "1",
+  "-1",
+  "-1",
+  "1",
+  "1",
+  "0",
+]);
+test_end();

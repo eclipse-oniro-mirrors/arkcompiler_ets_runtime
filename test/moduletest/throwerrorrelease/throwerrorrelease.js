@@ -27,6 +27,9 @@ this.minimumFractionDigits = 5.1000848328408265;
 `;
 try {
     const v41 = v36.replaceAll(0, v29);
+
+    assert_unreachable();
 } catch (e) {
-    print(e);
+    assert_equal(e.toString(), "RangeError: Invalid string length");
 }
+test_end();

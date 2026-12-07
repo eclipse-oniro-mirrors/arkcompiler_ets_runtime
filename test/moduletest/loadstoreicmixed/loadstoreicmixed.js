@@ -114,7 +114,7 @@ function testTogglePattern() {
         let current = obj.flag;
         obj.flag = !current;
     }
-    assert_equal(obj.flag, true);
+    assert_true(obj.flag);
 }
 testTogglePattern();
 
@@ -289,7 +289,7 @@ function testMemoization() {
     }
     let result = fib(20);
     assert_equal(result, 6765);
-    assert_equal(memo.calls < 20, true);
+    assert_true(memo.calls < 20);
 }
 testMemoization();
 

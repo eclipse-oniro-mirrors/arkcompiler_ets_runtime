@@ -20,7 +20,7 @@ function foo() {
                 return Object.create(this);
             },
             test() {
-                print("log test");
+                assert_equal("log test", "log test");
             }
         }
         if (i == 0) {
@@ -33,3 +33,4 @@ function foo() {
 ArkTools.forceFullGC();
 foo()
 ArkTools.forceFullGC();
+test_end();

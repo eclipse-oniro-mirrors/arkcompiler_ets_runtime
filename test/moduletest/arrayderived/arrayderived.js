@@ -25,27 +25,27 @@ function testConstructorEffect() {
 
     // Array.prototype.concat
     let result = custom.concat([4, 5]);
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.map
     result = custom.map(x => x * 2);
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.filter
     result = custom.filter(x => x > 1);
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.slice
     result = custom.slice(1);
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.flatMap
     result = custom.flatMap(x => [x, x * 2]);
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.flat
     result = custom.flat();
-    assert_equal(result instanceof CustomArray, true);
+    assert_true(result instanceof CustomArray);
 }
 
 function testArrayprototypechange() {

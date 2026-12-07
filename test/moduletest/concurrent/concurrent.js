@@ -22,7 +22,9 @@
  function foo() {
     "use concurrent"
     var a = 1
-    print(a)
+    assert_true(true)
 }
 
-print(foo.name)
+assert_equal("" + (foo.name), "foo");
+;;
+test_end();

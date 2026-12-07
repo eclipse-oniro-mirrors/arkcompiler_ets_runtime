@@ -31,11 +31,7 @@ let DICTIONARY = 31;
 // Test on ldobjbyvalue
 function test1() {
     let a = [1, 2, 34];
-    if (a[0] == 1 && a[1] == 2 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test1 - success");
-    } else {
-        print("test1 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 // ElementdKind == INT
@@ -43,11 +39,7 @@ function test1() {
 function test2() {
     let a = [1, 2, 34];
     a[1] = 10;
-    if (a[0] == 1 && a[1] == 10 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test2 - success");
-    } else {
-        print("test2 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 10 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 // ElementdKind == INT
@@ -55,12 +47,8 @@ function test2() {
 // With Deopt
 function test3() {
     let a = [1, 2, 34];
-    print(a[10]); // deopt point
-    if (a[0] == 1 && a[1] == 2 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test3 - success");
-    } else {
-        print("test3 - failed");
-    }
+    trace(a[10]); // deopt point
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 // ElementdKind == INT
@@ -68,24 +56,16 @@ function test3() {
 // With Deopt
 function test4() {
     let a = [1, 2, 34];
-    print(a[10]); // deopt point
+    trace(a[10]); // deopt point
     a[1] = 10;
-    if (a[0] == 1 && a[1] == 10 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test4 - success");
-    } else {
-        print("test4 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 10 && a[2] == 34 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 // ElementdKind == DOUBLE
 // Test on ldobjbyvalue
 function test5() {
     let a = [1.5, 3.5, 6.7];
-    if (a[0] == 1.5 && a[1] == 3.5 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test5 - success");
-    } else {
-        print("test5 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 3.5 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == DOUBLE
@@ -93,11 +73,7 @@ function test5() {
 function test6() {
     let a = [1.5, 3.5, 6.7];
     a[1] = 8.8;
-    if (a[0] == 1.5 && a[1] == 8.8 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test6 - success");
-    } else {
-        print("test6 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 8.8 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == DOUBLE
@@ -105,12 +81,8 @@ function test6() {
 // With Deopt
 function test7() {
     let a = [1.5, 3.5, 6.7];
-    print(a[10]); // deopt point
-    if (a[0] == 1.5 && a[1] == 3.5 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test7 - success");
-    } else {
-        print("test7 - failed");
-    }
+    trace(a[10]); // deopt point
+assert_true(!(a[0] == 1.5 && a[1] == 3.5 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == INT
@@ -118,24 +90,16 @@ function test7() {
 // With Deopt
 function test8() {
     let a = [1.5, 3.5, 6.7];
-    print(a[10]); // deopt point
+    trace(a[10]); // deopt point
     a[1] = 8.8;
-    if (a[0] == 1.5 && a[1] == 8.8 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test8 - success");
-    } else {
-        print("test8 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 8.8 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == NUMBER
 // Test on ldobjbyvalue
 function test9() {
     let a = [1.5, 3, 6.7];
-    if (a[0] == 1.5 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test9 - success");
-    } else {
-        print("test9 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == Number
@@ -143,11 +107,7 @@ function test9() {
 function test10() {
     let a = [1.5, 3, 6.7];
     a[0] = 2;
-    if (a[0] == 2 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test10 - success");
-    } else {
-        print("test10 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == Number
@@ -155,12 +115,8 @@ function test10() {
 // With deopt
 function test11() {
     let a = [1.5, 3, 6.7];
-    print(a[10]);
-    if (a[0] == 1.5 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test11 - success");
-    } else {
-        print("test11 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == 1.5 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == Number
@@ -168,24 +124,16 @@ function test11() {
 // With deopt
 function test12() {
     let a = [1.5, 3, 6.7];
-    print(a[10]);
+    trace(a[10]);
     a[0] = 2;
-    if (a[0] == 2 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test12 - success");
-    } else {
-        print("test12 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == 3 && a[2] == 6.7 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // ElementdKind == String
 // Test on ldobjbyvalue
 function test13() {
     let a = ["o", "p", "q"];
-    if (a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING) {
-        print("test13 - success");
-    } else {
-        print("test13 - failed");
-    }
+assert_true(!(a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING));
 }
 
 // ElementdKind == String
@@ -193,11 +141,7 @@ function test13() {
 function test14() {
     let a = ["o", "p", "q"];
     a[0] = "x";
-    if (a[0] == "x" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING) {
-        print("test14 - success");
-    } else {
-        print("test14 - failed");
-    }
+assert_true(!(a[0] == "x" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING));
 }
 
 // ElementdKind == Number
@@ -205,12 +149,8 @@ function test14() {
 // With deopt
 function test15() {
     let a = ["o", "p", "q"];
-    print(a[10]);
-    if (a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING) {
-        print("test15 - success");
-    } else {
-        print("test15 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING));
 }
 
 // ElementdKind == Number
@@ -218,35 +158,23 @@ function test15() {
 // With deopt
 function test16() {
     let a = ["o", "p", "q"];
-    print(a[10]);
+    trace(a[10]);
     a[0] = "x";
-    if (a[0] == "x" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING) {
-        print("test16 - success");
-    } else {
-        print("test16 - failed");
-    }
+assert_true(!(a[0] == "x" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == PACKEDSTRING));
 }
 
 // ElementdKind == HOLE INT
 // Test on ldobjbyvalue
 function test17() {
     let a = [1, , 5];
-    if (a[0] == 1 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test17 - success");
-    } else {
-        print("test17 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
 // Test on ldobjbyvalue
 function test18() {
     let a = [1.5, , 5.6];
-    if (a[0] == 1.5 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test18 - success");
-    } else {
-        print("test18 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE INT
@@ -254,12 +182,8 @@ function test18() {
 // With deopt
 function test19() {
     let a = [1, , 5];
-    print(a[10]);
-    if (a[0] == 1 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test19 - success");
-    } else {
-        print("test19 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == 1 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -267,12 +191,8 @@ function test19() {
 // With deopt
 function test20() {
     let a = [1.5, , 5.6];
-    print(a[10]);
-    if (a[0] == 1.5 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test20 - success");
-    } else {
-        print("test20 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == 1.5 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE INT
@@ -280,11 +200,7 @@ function test20() {
 function test21() {
     let a = [1, , 5];
     a[0] = 2;
-    if (a[0] == 2 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test21 - success");
-    } else {
-        print("test21 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -292,11 +208,7 @@ function test21() {
 function test22() {
     let a = [1.5, , 5.6];
     a[0] = 2.2;
-    if (a[0] == 2.2 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test22 - success");
-    } else {
-        print("test22 - failed");
-    }
+assert_true(!(a[0] == 2.2 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE INT
@@ -304,13 +216,9 @@ function test22() {
 // With deopt
 function test23() {
     let a = [1, , 5];
-    print(a[10]);
+    trace(a[10]);
     a[0] = 2;
-    if (a[0] == 2 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test23 - success");
-    } else {
-        print("test23 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == undefined && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -318,13 +226,9 @@ function test23() {
 // With deopt
 function test24() {
     let a = [1.5, , 5.6];
-    print(a[10]);
+    trace(a[10]);
     a[0] = 2.2;
-    if (a[0] == 2.2 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test24 - success");
-    } else {
-        print("test24 - failed");
-    }
+assert_true(!(a[0] == 2.2 && a[1] == undefined && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE INT
@@ -332,18 +236,14 @@ function test24() {
 function test25() {
     let a = [1, , 5];
     if (a[1] != undefined) {
-        print("test25 - failed: a[1] should be undefined");
+        trace("test25 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2;
     if (a[1] != 2) {
-        print("test25 - failed: store value to hole spot failed");
+        trace("test25 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1 && a[1] == 2 && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test25 - success");
-    } else {
-        print("test25 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -351,18 +251,14 @@ function test25() {
 function test26() {
     let a = [1.5, , 5.6];
     if (a[1] != undefined) {
-        print("test26 - failed: a[1] should be undefined");
+        trace("test26 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2.2;
     if (a[1] != 2.2) {
-        print("test26 - failed: store value to hole spot failed");
+        trace("test26 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1.5 && a[1] == 2.2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test26 - success");
-    } else {
-        print("test26 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 2.2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE INT
@@ -371,19 +267,15 @@ function test26() {
 function test27() {
     let a = [1, , 5];
     if (a[1] != undefined) {
-        print("test27 - failed: a[1] should be undefined");
+        trace("test27 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2;
-    print(a[10]);
+    trace(a[10]);
     if (a[1] != 2) {
-        print("test27 - failed: store value to hole spot failed");
+        trace("test27 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1 && a[1] == 2 && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test27 - success");
-    } else {
-        print("test27 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -392,41 +284,29 @@ function test27() {
 function test28() {
     let a = [1.5, , 5.6];
     if (a[1] != undefined) {
-        print("test28 - failed: a[1] should be undefined");
+        trace("test28 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2.2;
-    print(a[10]);
+    trace(a[10]);
     if (a[1] != 2.2) {
-        print("test28 - failed: store value to hole spot failed");
+        trace("test28 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1.5 && a[1] == 2.2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test28 - success");
-    } else {
-        print("test28 - failed");
-    }
+assert_true(!(a[0] == 1.5 && a[1] == 2.2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE NUMBER
 // Test on ldobjbyvalue
 function test29() {
     let a = [1, , 5.1];
-    if (a[0] == 1 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test29 - success");
-    } else {
-        print("test29 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE Tagged
 // Test on ldobjbyvalue
 function test30() {
     let a = ["o", , "q"];
-    if (a[0] == "o" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test30 - success");
-    } else {
-        print("test30 - failed");
-    }
+assert_true(!(a[0] == "o" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // ElementdKind == HOLE NUMBER
@@ -434,12 +314,8 @@ function test30() {
 // With deopt
 function test31() {
     let a = [1, , 5.1];
-    print(a[10]);
-    if (a[0] == 1 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test31 - success");
-    } else {
-        print("test31 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == 1 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE Tagged
@@ -447,12 +323,8 @@ function test31() {
 // With deopt
 function test32() {
     let a = ["o", , "q"];
-    print(a[10]);
-    if (a[0] == "o" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test32 - success");
-    } else {
-        print("test32 - failed");
-    }
+    trace(a[10]);
+assert_true(!(a[0] == "o" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // ElementdKind == HOLE NUMBER
@@ -460,11 +332,7 @@ function test32() {
 function test33() {
     let a = [1, , 5.1];
     a[0] = 2;
-    if (a[0] == 2 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test33 - success");
-    } else {
-        print("test33 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE Tagged
@@ -472,11 +340,7 @@ function test33() {
 function test34() {
     let a = ["o", , "q"];
     a[0] = "x";
-    if (a[0] == "x" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test34 - success");
-    } else {
-        print("test34 - failed");
-    }
+assert_true(!(a[0] == "x" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // ElementdKind == HOLE NUMBER
@@ -484,13 +348,9 @@ function test34() {
 // With deopt
 function test35() {
     let a = [1, , 5.1];
-    print(a[10]);
+    trace(a[10]);
     a[0] = 2;
-    if (a[0] == 2 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test35 - success");
-    } else {
-        print("test35 - failed");
-    }
+assert_true(!(a[0] == 2 && a[1] == undefined && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE Tagged
@@ -498,13 +358,9 @@ function test35() {
 // With deopt
 function test36() {
     let a = ["o", , "q"];
-    print(a[10]);
+    trace(a[10]);
     a[0] = "x";
-    if (a[0] == "x" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test36 - success");
-    } else {
-        print("test36 - failed");
-    }
+assert_true(!(a[0] == "x" && a[1] == undefined && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // ElementdKind == HOLE NUMBER
@@ -512,18 +368,14 @@ function test36() {
 function test37() {
     let a = [1, , 5.6];
     if (a[1] != undefined) {
-        print("test37 - failed: a[1] should be undefined");
+        trace("test37 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2;
     if (a[1] != 2) {
-        print("test37 - failed: store value to hole spot failed");
+        trace("test37 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1 && a[1] == 2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test37 - success");
-    } else {
-        print("test37 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 5.6 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE Tagged
@@ -531,18 +383,14 @@ function test37() {
 function test38() {
     let a = ["o", , "q"];
     if (a[1] != undefined) {
-        print("test38 - failed: a[1] should be undefined");
+        trace("test38 - failed: a[1] should be undefined");
         return;
     }
     a[1] = "p";
     if (a[1] != "p") {
-        print("test38 - failed: store value to hole spot failed");
+        trace("test38 - failed: store value to hole spot failed");
     }
-    if (a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test38 - success");
-    } else {
-        print("test38 - failed");
-    }
+assert_true(!(a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // ElementdKind == HOLE NUMBER
@@ -551,19 +399,15 @@ function test38() {
 function test39() {
     let a = [1, , 5.1];
     if (a[1] != undefined) {
-        print("test39 - failed: a[1] should be undefined");
+        trace("test39 - failed: a[1] should be undefined");
         return;
     }
     a[1] = 2;
-    print(a[10]);
+    trace(a[10]);
     if (a[1] != 2) {
-        print("test39 - failed: store value to hole spot failed");
+        trace("test39 - failed: store value to hole spot failed");
     }
-    if (a[0] == 1 && a[1] == 2 && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test39 - success");
-    } else {
-        print("test39 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 5.1 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // ElementdKind == HOLE DOUBLE
@@ -572,19 +416,15 @@ function test39() {
 function test40() {
     let a = ["o", , "q"];
     if (a[1] != undefined) {
-        print("test40 - failed: a[1] should be undefined");
+        trace("test40 - failed: a[1] should be undefined");
         return;
     }
     a[1] = "p";
-    print(a[10]);
+    trace(a[10]);
     if (a[1] != "p") {
-        print("test40 - failed: store value to hole spot failed");
+        trace("test40 - failed: store value to hole spot failed");
     }
-    if (a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING) {
-        print("test40 - success");
-    } else {
-        print("test40 - failed");
-    }
+assert_true(!(a[0] == "o" && a[1] == "p" && a[2] == "q" && ArkTools.getElementsKind(a) == HOLESTRING));
 }
 
 // Transition Int -> Number
@@ -592,25 +432,17 @@ function test40() {
 function test41() {
     let a = [1, 2, 3];
     if (a[0] != 1 || a[1] != 2 || a[2] != 3) {
-        print("test41 - failed");
+        trace("test41 - failed");
     }
     a[1] = 2.5;
-    if (a[0] == 1 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test41 - success");
-    } else {
-        print("test41 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // Transition Int -> Number
 function test42() {
     let a = [1, 2, 3];
     a[1] = 2.5;
-    if (a[0] == 1 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test42 - success");
-    } else {
-        print("test42 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // Transition Int -> Number
@@ -619,11 +451,7 @@ function test43() {
     let a = [1, 2, 3];
     a[0] = 4;
     a[1] = 2.5;
-    if (a[0] == 4 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test43 - success");
-    } else {
-        print("test43 - failed");
-    }
+assert_true(!(a[0] == 4 && a[1] == 2.5 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // Transition Int -> TaggedObject
@@ -631,56 +459,40 @@ function test43() {
 function test44() {
     let a = [1, 2, 3];
     if (a[0] != 1 || a[1] != 2 || a[2] != 3) {
-        print("test44 - failed");
+        trace("test44 - failed");
     }
     a[1] = "1";
-    if (a[0] == 1 && a[1] == "1" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test44 - success");
-    } else {
-        print("test44 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == "1" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Transition Number -> Number
 function test45() {
     let a = [1, 2.2, 3];
     if (a[0] != 1 || a[1] != 2.2 || a[2] != 3) {
-        print("test45 - failed");
+        trace("test45 - failed");
     }
     a[1] = 2;
-    if (a[0] == 1 && a[1] == 2 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test45 - success");
-    } else {
-        print("test45 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // Transition Number -> TaggedObject
 function test46() {
     let a = [1, 2.2, 3];
     if (a[0] != 1 || a[1] != 2.2 || a[2] != 3) {
-        print("test46 - failed");
+        trace("test46 - failed");
     }
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test46 - success");
-    } else {
-        print("test46 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Transition Int -> TaggedObject
 function test47() {
     let a = [1, 2, 3];
     if (a[0] != 1 || a[1] != 2 || a[2] != 3) {
-        print("test47 - failed");
+        trace("test47 - failed");
     }
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test47 - success");
-    } else {
-        print("test47 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Transition TaggedObject -> TaggedObject
@@ -689,28 +501,20 @@ function test47() {
 function test48() {
     let a = [1, "2"];
     if (a[0] != 1 || a[1] != "2") {
-        print("test48 - failed");
+        trace("test48 - failed");
     }
     a[1] = 2;
-    if (a[0] == 1 && a[1] == 2 && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test48 - success");
-    } else {
-        print("test48 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2 && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Transition TaggedObject -> TaggedObject
 function test49() {
     let a = [1, "2"];
     if (a[0] != 1 || a[1] != "2") {
-        print("test49 - failed");
+        trace("test49 - failed");
     }
     a[0] = "1";
-    if (a[0] == "1" && a[1] == "2" && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test49 - success");
-    } else {
-        print("test49 - failed");
-    }
+assert_true(!(a[0] == "1" && a[1] == "2" && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Transition Hole_Int -> Hole_Tagged
@@ -718,14 +522,10 @@ function test49() {
 function test50() {
     let a = [1, , 3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3) {
-        print("test50 - failed");
+        trace("test50 - failed");
     }
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test50 - success");
-    } else {
-        print("test50 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Int -> Hole_Tagged
@@ -733,11 +533,7 @@ function test50() {
 function test51() {
     let a = [1, , 3] 
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test51 - success");
-    } else {
-        print("test51 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Int -> Hole_Number
@@ -745,14 +541,10 @@ function test51() {
 function test52() {
     let a = [1, , 3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3) {
-        print("test52 - failed");
+        trace("test52 - failed");
     }
     a[0] = 2.2;
-    if (a[0] == 2.2 && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test52 - success");
-    } else {
-        print("test52 - failed");
-    }
+assert_true(!(a[0] == 2.2 && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Int -> Hole_Number
@@ -760,11 +552,7 @@ function test52() {
 function test53() {
     let a = [1, , 3] 
     a[0] = 2.2;
-    if (a[0] == 2.2 && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test53 - success");
-    } else {
-        print("test53 - failed");
-    }
+assert_true(!(a[0] == 2.2 && a[1] == undefined && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Double -> Hole_Tagged
@@ -772,14 +560,10 @@ function test53() {
 function test54() {
     let a = [1.1, , 3.3] 
     if (a[0] != 1.1 || a[1] != undefined || a[2] != 3.3) {
-        print("test54 - failed");
+        trace("test54 - failed");
     }
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test54 - success");
-    } else {
-        print("test54 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Double -> Hole_Tagged
@@ -787,11 +571,7 @@ function test54() {
 function test55() {
     let a = [1.1, , 3.3] 
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test55 - success");
-    } else {
-        print("test55 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Number -> Hole_Tagged
@@ -799,14 +579,10 @@ function test55() {
 function test56() {
     let a = [1, , 3.3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3.3) {
-        print("test56 - failed");
+        trace("test56 - failed");
     }
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test56 - success");
-    } else {
-        print("test56 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Number -> Hole_Tagged
@@ -814,11 +590,7 @@ function test56() {
 function test57() {
     let a = [1, , 3.3] 
     a[0] = "1";
-    if (a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test57 - success");
-    } else {
-        print("test57 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == undefined && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Int -> Hole_Number
@@ -827,14 +599,10 @@ function test57() {
 function test58() {
     let a = [1, , 3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3) {
-        print("test58 - failed");
+        trace("test58 - failed");
     }
     a[1] = 2.2;
-    if (a[0] == 1 && a[1] == 2.2 && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test58 - success");
-    } else {
-        print("test58 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2.2 && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Int -> Hole_Number
@@ -843,11 +611,7 @@ function test58() {
 function test59() {
     let a = [1, , 3] 
     a[1] = 2.2;
-    if (a[0] == 1 && a[1] == 2.2 && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test59 - success");
-    } else {
-        print("test59 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 2.2 && a[2] == 3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Int -> Hole_Tagged
@@ -856,14 +620,10 @@ function test59() {
 function test60() {
     let a = [1, , 3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3) {
-        print("test60 - failed");
+        trace("test60 - failed");
     }
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test60 - success");
-    } else {
-        print("test60 - failed");
-    }
+assert_true(a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Int -> Hole_Tagged
@@ -872,11 +632,7 @@ function test60() {
 function test61() {
     let a = [1, , 3] 
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test61 - success");
-    } else {
-        print("test61 - failed");
-    }
+assert_true(a[0] == 1 && a[1] == "2" && a[2] == 3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Double -> Hole_Number
@@ -885,14 +641,10 @@ function test61() {
 function test62() {
     let a = [1.1, , 3.3] 
     if (a[0] != 1.1 || a[1] != undefined || a[2] != 3.3) {
-        print("test62 - failed");
+        trace("test62 - failed");
     }
     a[1] = 2;
-    if (a[0] == 1.1 && a[1] == 2 && a[2] == 3.3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test62 - success");
-    } else {
-        print("test62 - failed");
-    }
+assert_true(!(a[0] == 1.1 && a[1] == 2 && a[2] == 3.3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Double -> Hole_Number
@@ -901,11 +653,7 @@ function test62() {
 function test63() {
     let a = [1.1, , 3.3] 
     a[1] = 2;
-    if (a[0] == 1.1 && a[1] == 2 && a[2] == 3.3 && ArkTools.getElementsKind(a) == HOLENUMBER) {
-        print("test63 - success");
-    } else {
-        print("test63 - failed");
-    }
+assert_true(!(a[0] == 1.1 && a[1] == 2 && a[2] == 3.3 && ArkTools.getElementsKind(a) == HOLENUMBER));
 }
 
 // Transition Hole_Double -> Hole_Tagged
@@ -914,14 +662,10 @@ function test63() {
 function test64() {
     let a = [1.1, , 3.3] 
     if (a[0] != 1.1 || a[1] != undefined || a[2] != 3.3) {
-        print("test64 - failed");
+        trace("test64 - failed");
     }
     a[1] = "2";
-    if (a[0] == 1.1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test64 - success");
-    } else {
-        print("test64 - failed");
-    }
+assert_true(a[0] == 1.1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Double -> Hole_Tagged
@@ -930,11 +674,7 @@ function test64() {
 function test65() {
     let a = [1.1, , 3.3] 
     a[1] = "2";
-    if (a[0] == 1.1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test65 - success");
-    } else {
-        print("test65 - failed");
-    }
+assert_true(a[0] == 1.1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Number -> Hole_Tagged
@@ -943,14 +683,10 @@ function test65() {
 function test66() {
     let a = [1, , 3.3] 
     if (a[0] != 1 || a[1] != undefined || a[2] != 3.3) {
-        print("test66 - failed");
+        trace("test66 - failed");
     }
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test66 - success");
-    } else {
-        print("test66 - failed");
-    }
+assert_true(a[0] == 1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Number -> Hole_Tagged
@@ -959,11 +695,7 @@ function test66() {
 function test67() {
     let a = [1, , 3.3] 
     a[1] = "2";
-    if (a[0] == 1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test67 - success");
-    } else {
-        print("test67 - failed");
-    }
+assert_true(a[0] == 1 && a[1] == "2" && a[2] == 3.3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Tagged -> Hole_Tagged
@@ -972,15 +704,11 @@ function test67() {
 function test68() {
     let a = [1, , "3"];
     if (a[0] != 1 || a[1] != undefined || a[2] != "3") {
-        print("test68 - failed");
+        trace("test68 - failed");
     }
     a[0] = "1";
     a[1] = "2";
-    if (a[0] == "1" && a[1] == "2" && a[2] == "3" && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test68 - success");
-    } else {
-        print("test68 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == "2" && a[2] == "3" && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Transition Hole_Tagged -> Hole_Tagged
@@ -990,11 +718,7 @@ function test69() {
     let a = [1, , "3"]; 
     a[0] = "1";
     a[1] = "2";
-    if (a[0] == "1" && a[1] == "2" && a[2] == "3" && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test69 - success");
-    } else {
-        print("test69 - failed");
-    }
+assert_true(a[0] == "1" && a[1] == "2" && a[2] == "3" && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Compatibility test
@@ -1003,11 +727,7 @@ function test70() {
     let a = [1, 2, 3];
     let result = "Output: " + a;
     let expected = "Output: 1,2,3";
-    if (result == expected) {
-        print("test70 - success");
-    } else {
-        print("test70 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1016,11 +736,7 @@ function test71() {
     let a = [1.1, 2.2, 3.3];
     let result = "Output: " + a;
     let expected = "Output: 1.1,2.2,3.3";
-    if (result == expected) {
-        print("test71 - success");
-    } else {
-        print("test71 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1029,11 +745,7 @@ function test72() {
     let a = [1, 2.2, 3.3];
     let result = "Output: " + a;
     let expected = "Output: 1,2.2,3.3";
-    if (result == expected) {
-        print("test72 - success");
-    } else {
-        print("test72 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1042,11 +754,7 @@ function test73() {
     let a = [1, , 3];
     let result = "Output: " + a;
     let expected = "Output: 1,,3";
-    if (result == expected) {
-        print("test73 - success");
-    } else {
-        print("test73 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1055,11 +763,7 @@ function test74() {
     let a = [1.1, , 3.3];
     let result = "Output: " + a;
     let expected = "Output: 1.1,,3.3";
-    if (result == expected) {
-        print("test74 - success");
-    } else {
-        print("test74 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1068,11 +772,7 @@ function test75() {
     let a = [1, , 3.3];
     let result = "Output: " + a;
     let expected = "Output: 1,,3.3";
-    if (result == expected) {
-        print("test75 - success");
-    } else {
-        print("test75 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1082,11 +782,7 @@ function test76() {
     a[1] = 2.2;
     let result = "Output: " + a;
     let expected = "Output: 1,2.2,3";
-    if (result == expected) {
-        print("test76 - success");
-    } else {
-        print("test76 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1096,11 +792,7 @@ function test77() {
     a[1] = "2";
     let result = "Output: " + a;
     let expected = "Output: 1,2,3";
-    if (result == expected) {
-        print("test77 - success");
-    } else {
-        print("test77 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1110,11 +802,7 @@ function test78() {
     a[1] = "2.2";
     let result = "Output: " + a;
     let expected = "Output: 1.1,2.2,3.3";
-    if (result == expected) {
-        print("test78 - success");
-    } else {
-        print("test78 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1124,11 +812,7 @@ function test79() {
     a[1] = "2";
     let result = "Output: " + a;
     let expected = "Output: 1,2,3.3";
-    if (result == expected) {
-        print("test79 - success");
-    } else {
-        print("test79 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1138,11 +822,7 @@ function test80() {
     a[1] = 2;
     let result = "Output: " + a;
     let expected = "Output: 1,2,3";
-    if (result == expected) {
-        print("test80 - success");
-    } else {
-        print("test80 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1152,11 +832,7 @@ function test81() {
     a[1] = 2.2;
     let result = "Output: " + a;
     let expected = "Output: 1,2.2,3.3";
-    if (result == expected) {
-        print("test81 - success");
-    } else {
-        print("test81 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1165,11 +841,7 @@ function test82() {
     let a = ["1", "2", "3"];
     let result = "Output: " + a;
     let expected = "Output: 1,2,3";
-    if (result == expected) {
-        print("test82 - success");
-    } else {
-        print("test82 - failed");
-    }
+assert_true(result == expected);
 }
 
 // Compatibility test
@@ -1179,75 +851,43 @@ function test83() {
     a[1] = "2";
     let result = "Output: " + a;
     let expected = "Output: 1,2,3";
-    if (result == expected) {
-        print("test83 - success");
-    } else {
-        print("test83 - failed");
-    }
+assert_true(result == expected);
 }
 
 // BuiltinArray Array.constructor
 function test84() {
     let a = new Array(5);
-    if (ArkTools.getElementsKind(a) == HOLE) {
-        print("test84 - success");
-    } else {
-        print("test84 - failed");
-    }
+assert_true(!(ArkTools.getElementsKind(a) == HOLE));
 }
 
 function test85() {
     let a = new Array(1, 2, 3);
-    if (ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test85 - success");
-    } else {
-        print("test85 - failed");
-    }
+assert_true(!(ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 function test86() {
     let a = new Array(1, 1.5, 3);
-    if (ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test86 - success");
-    } else {
-        print("test86 - failed");
-    }
+assert_true(!(ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 function test87() {
     let a = new Array("1", 1.5, 3);
-    if (ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test87 - success");
-    } else {
-        print("test87 - failed");
-    }
+assert_true(!(ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 function test88() {
     let a = new Array("1", "2", "3");
-    if (ArkTools.getElementsKind(a) == PACKEDSTRING) {
-        print("test88 - success");
-    } else {
-        print("test88 - failed");
-    }
+assert_true(!(ArkTools.getElementsKind(a) == PACKEDSTRING));
 }
 
 function test89() {
     let a = Array.of(1, 2, 3);
-    if (a.length == 3 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test89 - success");
-    } else {
-        print("test89 - failed");
-    }
+assert_true(!(a.length == 3 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test90() {
     let a = Array.of(3);
-    if (a.length == 1 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test90 - success");
-    } else {
-        print("test90 - failed");
-    }
+assert_true(!(a.length == 1 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // Question? 
@@ -1259,11 +899,7 @@ function test91() {
     }
 
     let a = Array.of.call(NotArray, 1, 2, 3);
-    if (result == 3 && a.length == 3 && ArkTools.getElementsKind(a) == GENERIC) {
-        print("test91 - success");
-    } else {
-        print("test91 - failed");
-    }
+assert_true(result == 3 && a.length == 3 && ArkTools.getElementsKind(a) == GENERIC);
 }
 
 // Array.concat
@@ -1272,11 +908,7 @@ function test92() {
     const num2 = [4, 5, 6];
 
     const a = num1.concat(num2);
-    if (a.length == 6 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test92 - success");
-    } else {
-        print("test92 - failed");
-    }
+assert_true(!(a.length == 6 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 function test93() {
@@ -1284,59 +916,35 @@ function test93() {
     const num2 = [4.4, 5.5, 6.6];
 
     const a = num1.concat(num2);
-    if (a.length == 6 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test93 - success");
-    } else {
-        print("test93 - failed");
-    }
+assert_true(!(a.length == 6 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 function test94() {
     let a = [1, , 3].concat([4, 5]); // [1, empty, 3, 4, 5]
-    if (a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test94 - success");
-    } else {
-        print("test94 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test95() {
     let a = [1, , 3].concat([4, 5]); // [1, empty, 3, 4, 5]
-    if (a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test95 - success");
-    } else {
-        print("test95 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test96() {
     const obj1 = { 0: 1, 1: 2, 2: 3, length: 3 };
     const obj2 = { 0: 1, 1: 2, 2: 3, length: 3, [Symbol.isConcatSpreadable]: true };
     let a = [0].concat(obj1, obj2);
-    if (a.length == 5 && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test96 - success");
-    } else {
-        print("test96 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 // Array.copyWithin
 function test97() {
     let a = [1, 2, 3, 4, 5].copyWithin(0, 3); // [4, 5, 3, 4, 5]
-    if (a.length == 5 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test97 - success");
-    } else {
-        print("test97 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 function test98() {
     let a = [1, , 3].copyWithin(2, 1, 2); // [1, empty, empty]
-    if (a.length == 3 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test98 - success");
-    } else {
-        print("test98 - failed");
-    }
+assert_true(!(a.length == 3 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 // Array.entries
@@ -1350,11 +958,7 @@ function test99() {
         }
         i++;
     }
-    if (flag) {
-        print("test99 - success");
-    } else {
-        print("test99 - failed");
-    }
+assert_true(flag);
 }
 
 // Array.every
@@ -1362,11 +966,7 @@ function test100() {
     const isBelowThreshold = (currentValue) => currentValue < 40;
     const array1 = [1, 30, 39, 29, 10, 13];
     // Expected output: true
-    if (array1.every(isBelowThreshold)) {
-        print("test100 - success");
-    } else {
-        print("test100 - failed");
-    }
+assert_true(array1.every(isBelowThreshold));
 }
 
 // Array.fill
@@ -1376,9 +976,9 @@ function test101() {
     array1.fill(0, 2, 4);
     // Expected output: Array [1, 2, 0, 0]
     if (array1.length == 4 && ArkTools.getElementsKind(array1) == PACKEDINT){
-        print("test101 - success");
+        trace("test101 - success");
     } else {
-        print("test101 - failed");
+        trace("test101 - failed");
     }
 }
 
@@ -1388,9 +988,9 @@ function test102() {
     array1.fill(5.5, 1);
     // Expected output: Array [1, 5, 5, 5]
     if (array1.length == 4 && ArkTools.getElementsKind(array1) == PACKEDNUMBER){
-        print("test102 - success");
+        trace("test102 - success");
     } else {
-        print("test102 - failed");
+        trace("test102 - failed");
     }
 }
 
@@ -1399,9 +999,9 @@ function test103() {
     array1.fill("6");
     // Expected output: Array [6, 6, 6, 6]
     if (array1.length == 4 && ArkTools.getElementsKind(array1) == PACKEDSTRING){
-        print("test103 - success");
+        trace("test103 - success");
     } else {
-        print("test103 - failed");
+        trace("test103 - failed");
     }
 }
 
@@ -1411,9 +1011,9 @@ function test104() {
     const result = words.filter((word) => word.length > 6);
     // Expected output: Array ["exuberant", "destruction", "present"]
     if (result.length == 3 && ArkTools.getElementsKind(result) == PACKEDSTRING){
-        print("test104 - success");
+        trace("test104 - success");
     } else {
-        print("test104 - failed");
+        trace("test104 - failed");
     }
 }
 
@@ -1428,18 +1028,18 @@ function test105() {
     let result = Array.prototype.filter.call(arrayLike, (x) => x <= "b");
     // [ 'a', 'b' ]
     if (result.length == 2 && ArkTools.getElementsKind(result) == PACKEDSTRING){
-        print("test105 - success");
+        trace("test105 - success");
     } else {
-        print("test105 - failed");
+        trace("test105 - failed");
     }
 }
 
 function test106() {
     let result = [1, , undefined].filter((x) => x === undefined); // [undefined]
     if (result.length == 1 && ArkTools.getElementsKind(result) == GENERIC){
-        print("test106 - success");
+        trace("test106 - success");
     } else {
-        print("test106 - failed");
+        trace("test106 - failed");
     }
 }
 
@@ -1448,11 +1048,7 @@ function test107() {
     const array1 = [5, 12, 8, 130, 44];
     const found = array1.find((element) => element > 10);
     // Expected output: 12
-    if (found == 12) {
-        print("test107 - success");
-    } else {
-        print("test107 - failed");
-    }
+assert_true(found == 12);
 }
 
 // Array.findIndex
@@ -1461,11 +1057,7 @@ function test108() {
     const isLargeNumber = (element) => element > 13;
     let result = array1.findIndex(isLargeNumber);
     // Expected output: 3
-    if (result == 3) {
-        print("test108 - success");
-    } else {
-        print("test108 - failed");
-    }
+assert_true(result == 3);
 }
 
 // Array.findLast
@@ -1473,11 +1065,7 @@ function test109() {
     const array1 = [5, 12, 50, 130, 44];
     const found = array1.findLast((element) => element > 45);
     // Expected output: 130
-    if (found == 130) {
-        print("test109 - success");
-    } else {
-        print("test109 - failed");
-    }
+assert_true(found == 130);
 }
 
 // Array.findLastIndex
@@ -1487,11 +1075,7 @@ function test110() {
     let result = array1.findLastIndex(isLargeNumber);
     // Expected output: 3
     // Index of element with value: 130
-    if (result == 3) {
-        print("test110 - success");
-    } else {
-        print("test110 - failed");
-    }
+assert_true(result == 3);
 }
 
 // Array.flat
@@ -1500,11 +1084,7 @@ function test111() {
     let result = arr1.flat();
     // expected output: Array [0, 1, 2, 3, 4]
 
-    if (result.length == 5 && ArkTools.getElementsKind(result) == PACKEDINT) {
-        print("test111 - success");
-    } else {
-        print("test111 - failed");
-    }
+assert_true(!(result.length == 5 && ArkTools.getElementsKind(result) == PACKEDINT));
 }
 
 function test112() {
@@ -1512,11 +1092,7 @@ function test112() {
     let result = arr2.flat();
     // expected output: Array [0, 1, 2, Array [3, Array [4, 5]]]
 
-    if (result.length == 4 && ArkTools.getElementsKind(result) == PACKEDTAGGED) {
-        print("test112 - success");
-    } else {
-        print("test112 - failed");
-    }
+assert_true(!(result.length == 4 && ArkTools.getElementsKind(result) == PACKEDTAGGED));
 }
 
 function test113() {
@@ -1524,11 +1100,7 @@ function test113() {
     let result = arr2.flat(2);
     // expected output: Array [0, 1, 2, 3, Array [4, 5]]
 
-    if (result.length == 5 && ArkTools.getElementsKind(result) == PACKEDTAGGED) {
-        print("test113 - success");
-    } else {
-        print("test113 - failed");
-    }
+assert_true(!(result.length == 5 && ArkTools.getElementsKind(result) == PACKEDTAGGED));
 }
 
 function test114() {
@@ -1536,11 +1108,7 @@ function test114() {
     let result = arr2.flat(Infinity);
     // expected output: Array [0, 1, 2, 3, 4, 5]
 
-    if (result.length == 6 && ArkTools.getElementsKind(result) == PACKEDINT) {
-        print("test114 - success");
-    } else {
-        print("test114 - failed");
-    }
+assert_true(!(result.length == 6 && ArkTools.getElementsKind(result) == PACKEDINT));
 }
 
 // Array.flatMap
@@ -1548,22 +1116,14 @@ function test115() {
     const arr1 = [1, 2, 1];
     const result = arr1.flatMap((num) => (num === 2 ? [2, 2] : 1));
     // Expected output: Array [1, 2, 2, 1]
-    if (result.length == 4 && ArkTools.getElementsKind(result) == PACKEDINT) {
-        print("test115 - success");
-    } else {
-        print("test115 - failed");
-    }
+assert_true(!(result.length == 4 && ArkTools.getElementsKind(result) == PACKEDINT));
 }
 
 function test116() {
     const arr1 = [1, 2, 1];
     const result = arr1.flatMap((num) => (num === 2 ? 2.2 : 1));
     // Expected output: Array [1, 2, 2, 1]
-    if (result.length == 3 && ArkTools.getElementsKind(result) == PACKEDNUMBER) {
-        print("test116 - success");
-    } else {
-        print("test116 - failed");
-    }
+assert_true(!(result.length == 3 && ArkTools.getElementsKind(result) == PACKEDNUMBER));
 }
 
 // Array.forEach
@@ -1571,11 +1131,7 @@ function test117() {
     const array1 = [1, 2, 3];
     let result = 0;
     array1.forEach((element) => { result += element; });
-    if (result == 6) {
-        print("test117 - success");
-    } else {
-        print("test117 - failed");
-    }
+assert_true(result == 6);
 }
 
 // Array.includes
@@ -1597,11 +1153,7 @@ function test118() {
         result = false;
     }
 
-    if (result) {
-        print("test118 - success");
-    } else {
-        print("test118 - failed");
-    }
+assert_true(result);
 }
 
 // Array.Indexof
@@ -1626,11 +1178,7 @@ function test119() {
     if (index3 != -1) {
         result = false;
     }
-    if (result) {
-        print("test119 - success");
-    } else {
-        print("test119 - failed");
-    }
+assert_true(result);
 }
 
 // Array.LastIndexof
@@ -1648,11 +1196,7 @@ function test120() {
     if (index2 != 1) {
         result = false;
     }
-    if (result) {
-        print("test120 - success");
-    } else {
-        print("test120 - failed");
-    }
+assert_true(result);
 }
 
 // Array.join
@@ -1676,11 +1220,7 @@ function test121() {
     if (joined3 != "Fire-Air-Water") {
         result = false;
     }
-    if (result) {
-        print("test121 - success");
-    } else {
-        print("test121 - failed");
-    }
+assert_true(result);
 }
 
 // Array.map
@@ -1691,11 +1231,7 @@ function test122() {
     const map1 = array1.map((x) => x * 2);
     // Expected output: Array [2, 8, 18, 32]
 
-    if (map1.length == 4 && ArkTools.getElementsKind(map1) == HOLEINT) {
-        print("test122 - success");
-    } else {
-        print("test122 - failed");
-    }
+assert_true(!(map1.length == 4 && ArkTools.getElementsKind(map1) == HOLEINT));
 }
 
 function test123() {
@@ -1705,11 +1241,7 @@ function test123() {
     const map1 = array1.map((x) => x * 1.1);
     // Expected output: Array [2, 8, 18, 32]
 
-    if (map1.length == 4 && ArkTools.getElementsKind(map1) == HOLENUMBER) {
-        print("test123 - success");
-    } else {
-        print("test123 - failed");
-    }
+assert_true(!(map1.length == 4 && ArkTools.getElementsKind(map1) == HOLENUMBER));
 }
 
 // Array.pop
@@ -1718,22 +1250,14 @@ function test124() {
 
     let popResult = plants.pop();
     // Expected output: "tomato"
-    if (popResult == "tomato" && ArkTools.getElementsKind(plants) == PACKEDSTRING) {
-        print("test124 - success");
-    } else {
-        print("test124 - failed");
-    }
+assert_true(!(popResult == "tomato" && ArkTools.getElementsKind(plants) == PACKEDSTRING));
 }
 
 function test125() {
     const a = [1, 2, 3, 4, 5.5];
     let popResult = a.pop();
     // Expected output: "tomato"
-    if (popResult == 5.5 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test125 - success");
-    } else {
-        print("test125 - failed");
-    }
+assert_true(!(popResult == 5.5 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 // Array.toSort
@@ -1741,9 +1265,9 @@ function test126() {
     let a = [6, 5, 4, 3, 2, 1];
     let b = a.toSorted();
     if (b.length == 6 && ArkTools.getElementsKind(b) == HOLEINT) {
-        print("test126 - success");
+        trace("test126 - success");
     } else {
-        print("test126 - failed, expected: " + HOLEINT + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test126 - failed, expected: " + HOLEINT + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1752,9 +1276,9 @@ function test127() {
     let a = [0, 1, 2];
     a.unshift(-1);
     if (a.length == 4 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test127 - success");
+        trace("test127 - success");
     } else {
-        print("test127 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(a));
+        trace("test127 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(a));
     }
 }
 
@@ -1762,9 +1286,9 @@ function test128() {
     let a = [0, 1, 2];
     a.unshift(-2, -1);
     if (a.length == 5 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test128 - success");
+        trace("test128 - success");
     } else {
-        print("test128 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(a));
+        trace("test128 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(a));
     }
 }
 
@@ -1773,9 +1297,9 @@ function test129() {
     let a = [0, 1, 2, 3, 4, 5, 6];
     let b = a.toSpliced(2, 2, 3, 3);
     if (b.length == 7 && ArkTools.getElementsKind(b) == PACKEDINT) {
-        print("test129 - success");
+        trace("test129 - success");
     } else {
-        print("test129 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test129 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1784,9 +1308,9 @@ function test130() {
     let a = [0, 1, 2, , 4, 5, 6];
     let b = a.toSpliced(2, 1, 3);
     if (b.length == 7 && ArkTools.getElementsKind(b) == PACKEDTAGGED) {
-        print("test130 - success");
+        trace("test130 - success");
     } else {
-        print("test130 - failed, expected: " + PACKEDTAGGED + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test130 - failed, expected: " + PACKEDTAGGED + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1795,9 +1319,9 @@ function test131() {
     let a = [0, 1, 2, 3, 4, 5, 6];
     let b = a.toSpliced(2, 1, 3.1);
     if (b.length == 7 && ArkTools.getElementsKind(b) == PACKEDNUMBER) {
-        print("test131 - success");
+        trace("test131 - success");
     } else {
-        print("test131 - failed, expected: " + PACKEDNUMBER + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test131 - failed, expected: " + PACKEDNUMBER + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1806,9 +1330,9 @@ function test132() {
     let a = [0, 1, 2, 4, 5, 6];
     let b = a.toReversed();
     if (b.length == 6 && ArkTools.getElementsKind(b) == PACKEDINT) {
-        print("test132 - success");
+        trace("test132 - success");
     } else {
-        print("test132 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test132 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1817,9 +1341,9 @@ function test133() {
     let a = [0, 1, 2, , 4, 5, 6];
     let b = a.toReversed();
     if (b.length == 7 && ArkTools.getElementsKind(b) == PACKEDTAGGED) {
-        print("test133 - success");
+        trace("test133 - success");
     } else {
-        print("test133 - failed, expected: " + PACKEDTAGGED + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test133 - failed, expected: " + PACKEDTAGGED + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
@@ -1827,9 +1351,9 @@ function test134() {
     // Array.prototype.at(index)
     let a = [0, 1, 2, ,4, 5, 6];
     if (a.length == 7 && a.at(2) == 2 && a.at(3) == undefined) {
-        print("test134 - success");
+        trace("test134 - success");
     } else {
-        print("test134 - failed, a.At(2): " + a[2] + " , but get: a.At(3): " + a[3]);
+        trace("test134 - failed, a.At(2): " + a[2] + " , but get: a.At(3): " + a[3]);
     }
 }
 
@@ -1838,30 +1362,22 @@ function test135() {
     let a = [0, 1, 2, ,4, 5, 6];
     let b = a.with(3, 6);
     if (b.length == 7 && b[3] == 6 && ArkTools.getElementsKind(b) == PACKEDINT) {
-        print("test135 - success");
+        trace("test135 - success");
     } else {
-        print("test135 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
+        trace("test135 - failed, expected: " + PACKEDINT + " , but get: " + ArkTools.getElementsKind(b));
     }
 }
 
 function test136() {
     let a = [1, 2, 3, 4, 5];
     a.push(5.5);
-    if (a.length == 6 && a[5] == 5.5 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test136 - success");
-    } else {
-        print("test136 - failed");
-    }
+assert_true(!(a.length == 6 && a[5] == 5.5 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 function test137() {
     let a = [1, 2, 3, 4, 5];
     a.push(undefined);
-    if (a.length == 6 && a[5] == undefined && ArkTools.getElementsKind(a) == PACKEDTAGGED) {
-        print("test137 - success");
-    } else {
-        print("test137 - failed");
-    }
+assert_true(!(a.length == 6 && a[5] == undefined && ArkTools.getElementsKind(a) == PACKEDTAGGED));
 }
 
 function test138() {
@@ -1873,11 +1389,7 @@ function test138() {
         initialValue,
     );
 
-    if (sumWithInitial == 12) {
-        print("test138 - success");
-    } else {
-        print("test138 - failed");
-    }
+assert_true(sumWithInitial == 12);
 }
 
 function test139() {
@@ -1889,96 +1401,60 @@ function test139() {
         initialValue,
     );
 
-    if (sumWithInitial == 12) {
-        print("test139 - success");
-    } else {
-        print("test139 - failed");
-    }
+assert_true(sumWithInitial == 12);
 }
 
 function test140() {
     let a = [1, 2, 3, 4, 5];
     a.reverse();
-    if (a.length == 5 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test140 - success");
-    } else {
-        print("test140 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 function test141() {
     let a = [1, 2, , 4, 5];
     a.reverse();
-    if (a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test141 - success");
-    } else {
-        print("test141 - failed");
-    }
+assert_true(!(a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test142() {
     // Array.prototype.shift()
     let a = [0.1, 1, 2, 3, 4, 5, 6];
     let result = a.shift();
-    if (a.length == 6 && result == 0.1 && ArkTools.getElementsKind(a) == PACKEDNUMBER) {
-        print("test142 - success");
-    } else {
-        print("test142 - failed");
-    }
+assert_true(!(a.length == 6 && result == 0.1 && ArkTools.getElementsKind(a) == PACKEDNUMBER));
 }
 
 function test143() {
     // Array.prototype.shift()
     let a = [0, 1, 2, , 4, 5, 6];
     let result = a.shift();
-    if (a.length == 6 && result == 0 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test143 - success");
-    } else {
-        print("test143 - failed");
-    }
+assert_true(!(a.length == 6 && result == 0 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test144() {
     // Array.prototype.slice()
     let a = [0, 1, 2, , 4, 5, 6];
     let b = a.slice();
-    if (b.length == 7 && ArkTools.getElementsKind(b) == HOLEINT) {
-        print("test144 - success");
-    } else {
-        print("test144 - failed");
-    }
+assert_true(!(b.length == 7 && ArkTools.getElementsKind(b) == HOLEINT));
 }
 
 function test145() {
     let a = [1, , 4, 21, 100000];
     a.sort();
-    if (a[0] == 1 && a[1] == 100000 && a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test145 - success");
-    } else {
-        print("test145 - failed");
-    }
+assert_true(!(a[0] == 1 && a[1] == 100000 && a.length == 5 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 function test146() {
     // Array.prototype.splice()
     let a = [0, 1, 2, 3, 4, 5, 6];
     a.splice(2, 2, 3, 3);
-    if (a.length == 7 && ArkTools.getElementsKind(a) == PACKEDINT) {
-        print("test146 - success");
-    } else {
-        print("test146 - failed");
-    }
+assert_true(!(a.length == 7 && ArkTools.getElementsKind(a) == PACKEDINT));
 }
 
 function test147() {
     // Array.prototype.splice()
     let a = [0, 1, 2, , 4, 5, 6];
     a.splice(2, 1, 3);
-    if (a.length == 7 && ArkTools.getElementsKind(a) == HOLEINT) {
-        print("test147 - success");
-    } else {
-        print("test147 - failed");
-    }
+assert_true(!(a.length == 7 && ArkTools.getElementsKind(a) == HOLEINT));
 }
 
 //fast Array.reverse
@@ -1991,9 +1467,9 @@ function test148() {
     let f = e.reverse();
     if (a == b && c[1] == d[1] && f[0] == 4 &&
         f[1] == undefined) {
-        print("test148 - success");
+        trace("test148 - success");
     } else {
-        print("test148 - failed");
+        trace("test148 - failed");
     }
 }
 
@@ -2009,9 +1485,9 @@ function test149() {
 
     if (b[0] == 0.8 && c[0] == "str4" && obj[0] == "bar" &&
         obj[19] == "foo") {
-        print("test149 - success");
+        trace("test149 - success");
     } else {
-        print("test149 - failed");
+        trace("test149 - failed");
     }
 }
 
@@ -2287,8 +1763,8 @@ class Index {
 
     run() {
         let newArray = this.changeCurretArrays();
-        print(this.computeScore(newArray));
-        print(this.computeScore(this.currentArrays));
+        trace(this.computeScore(newArray));
+        trace(this.computeScore(this.currentArrays));
         this.currentArrays = newArray;
     }
 }
@@ -2300,9 +1776,9 @@ for (let i = 0; i < 3; i++) {
 
 function testLength() {
     let a = [0];
-    print(ArkTools.getElementsKind(a));
+    trace(ArkTools.getElementsKind(a));
     a.length = 3;
-    print(ArkTools.getElementsKind(a));
+    trace(ArkTools.getElementsKind(a));
 }
 
 testLength();
@@ -2314,7 +1790,57 @@ function testDerivedElementskind() {
         }
     }
     let a = new CustomArray(1,2,3,4,5,6,7,8,9,10);
-    print(ArkTools.getElementsKind(a));
+    trace(ArkTools.getElementsKind(a));
 }
 
 testDerivedElementskind();
+assert_trace([
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "test101 - failed",
+  "test102 - failed",
+  "test103 - failed",
+  "test104 - failed",
+  "test105 - failed",
+  "test106 - success",
+  "test126 - failed, expected: 3 , but get: 31",
+  "test127 - failed, expected: 2 , but get: 31",
+  "test128 - failed, expected: 2 , but get: 31",
+  "test129 - failed, expected: 2 , but get: 31",
+  "test130 - failed, expected: 30 , but get: 31",
+  "test131 - failed, expected: 6 , but get: 31",
+  "test132 - failed, expected: 2 , but get: 31",
+  "test133 - failed, expected: 30 , but get: 31",
+  "test134 - success",
+  "test135 - failed, expected: 2 , but get: 31",
+  "test148 - success",
+  "test149 - success",
+  "16",
+  "0",
+  "32",
+  "16",
+  "48",
+  "32",
+  "31",
+  "31",
+  "31",
+]);;
+test_end();

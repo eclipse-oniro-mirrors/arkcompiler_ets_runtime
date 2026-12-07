@@ -22,22 +22,31 @@
 
 for (let i = 0; i < 2; i++) {
     let str = "abc"
+    let keys1 = [];
     for (let j in str) {
-        print(j)
+        keys1.push(j);
     }
+    assert_equal(keys1.join(","), "0,1,2");
 
     let num = 123
+    let keys2 = [];
     for (let j in num) {
-        print(j)
+        keys2.push(j);
     }
+    assert_equal(keys2.join(","), "");
 
     let boolv = false
+    let keys3 = [];
     for (let j in boolv) {
-        print(j)
+        keys3.push(j);
     }
+    assert_equal(keys3.join(","), "");
 
     let symbol = Symbol.iterator
+    let keys4 = [];
     for (let j in symbol) {
-        print(j)
+        keys4.push(j);
     }
+    assert_equal(keys4.join(","), "");
 }
+test_end();

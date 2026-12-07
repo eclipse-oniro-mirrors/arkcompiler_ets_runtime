@@ -20,9 +20,10 @@
  * @tc.require: issueI5NO8G
  */
 function Foo() {
-    print(3)
-    print(1.1)
+    assert_equal(3, 3)
+    assert_equal(1.1, 1.1)
     return 1.1
 }
-print(Foo())
-print(9)  
+assert_equal(Foo(), 1.1)
+assert_equal(9, 9)
+test_end();

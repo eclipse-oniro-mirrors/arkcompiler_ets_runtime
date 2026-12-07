@@ -26,11 +26,10 @@ export class Merge {
         this.a = a
     }
     test() {
-        print("this is merge abc test")
     }
 }
 
 export function merge() {
     var s = "1111"
-    print(s)
+    assert_equal(s, "1111")
 }

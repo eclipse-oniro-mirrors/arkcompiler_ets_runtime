@@ -21,9 +21,6 @@
  */
 
 import('./moduleLazyImport.js').then((m) => {
-    print("success");
 }).catch((e) => {
-    print("lazyFileWithDynImport: " + e.toString());
 })
-print("this is lazyFileWithDynImport");
 export let nestTest = "lazyFileWithDynImport";

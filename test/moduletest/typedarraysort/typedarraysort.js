@@ -28,9 +28,11 @@ Int8Array
     arr[2]=3;
     try {
         arr.sort(null);
+    
+        assert_unreachable();
     } catch (error) {
         assert_equal(ctr.name,"Int8Array");
-        assert_equal(error instanceof TypeError, true);
+        assert_true(error instanceof TypeError);
     }
 })
 

@@ -30,7 +30,7 @@ let addProxy = new Proxy(add, {
 })
 
 for (var a = 1; a < 4; a++) {
-    print(addProxy(a, 12345 * a) == add(12345 * a, a))
+    assert_true(addProxy(a, 12345 * a) == add(12345 * a, a))
 }
 
 class EmployeeEntity {
@@ -38,14 +38,14 @@ class EmployeeEntity {
 let obj = new Proxy(EmployeeEntity,{});
 let arr = [obj];
 let set = new Set(arr);
-print(set.has(obj));
+assert_true(set.has(obj));
 
 const a1 = [-122934378, 536870889, -4294967295, -8, 11];
 const a2 = {
 };
 const a3 = new Proxy(a1, a2);
 Object.freeze(a3);
-print(Object.isFrozen(a3));
+assert_true(Object.isFrozen(a3));
 
 // CreateObjectWithExcludedKeysDealWithProxy
 const v0 = {
@@ -53,14 +53,14 @@ const v0 = {
 };
 const v5 = new Proxy(v0, {});
 const {...v1} = v5;
-print(v5.value);
-print(v1.value);
-print(v0.value);
+assert_equal(v5.value, "name");
+assert_equal(v1.value, "name");
+assert_equal(v0.value, "name");
 const arr2 = [1, 2, 3];
 const handler = {};
 const proxy = new Proxy(arr2, handler);
 const arr3 = proxy.constructor(1, 2, 3, 4);
-print(arr3);
+assert_equal(arr3.join(","), "1,2,3,4");
 
 function Target() {}
 var handler1 = {
@@ -70,7 +70,7 @@ var handler1 = {
 };
 var P = new Proxy(Target, handler1);
 new P(1, 1.1);
-print(JSON.stringify(P));
+assert_equal(JSON.stringify(P), undefined);
 
 try {
     const v0 = /\011+/iyd;
@@ -78,7 +78,6 @@ try {
     const v5 = new Proxy({}, {});
     new v5(...v2);
 } catch (e) {
-    print("constructor is fail");
 }
 const v3 = new Uint8ClampedArray(WeakMap);
 const o3 = {
@@ -86,13 +85,15 @@ const o3 = {
 const v6 = new Proxy(v3, o3);
 try {
     new WeakMap([v6]);
+
+    assert_unreachable();
 } catch (error) {
-    print(error.name);
+    assert_equal(error.name, "TypeError");
 }
 
 let arr1 = new Array;
 let pro1 = new Proxy(arr1, {});
-print(Object.prototype.toString.call(pro1));
+assert_equal(Object.prototype.toString.call(pro1), "[object Array]");
 
 
 {
@@ -107,8 +108,10 @@ print(Object.prototype.toString.call(pro1));
     }
     try {
         new F4();
+    
+        assert_unreachable();
     } catch (error) {
-        print(error);
+        assert_equal(error.toString(), "TypeError: function.toString() target is incompatible object");
     }
 }
 class C9{};
@@ -120,11 +123,10 @@ class C4 extends v4 {
   }
 }
 new C4();
-print("test proxy constructor success!")
 
 var proxyHandler = {};
 var object = new Proxy({}, proxyHandler);
-print(Object.prototype.isPrototypeOf.call(object, object));
+assert_true(!(Object.prototype.isPrototypeOf.call(object, object)));
 
 {
   function f0() {
@@ -135,8 +137,10 @@ print(Object.prototype.isPrototypeOf.call(object, object));
 
   try{
      let  v11 = new Proxy(C1);
+  
+     assert_unreachable();
   }catch(err) {
-    print(err)
+     assert_equal(err.toString(), "TypeError: ProxyCreate: handler is not Object");
   }
 }
 
@@ -144,7 +148,6 @@ const v7 = new Proxy(Reflect, Reflect);
 const v9 = new Proxy(v7, Reflect);
 for (const v10 in v9) {
 }
-print("test proxy getPrototype success!");
 
 {
     try {
@@ -168,8 +171,10 @@ print("test proxy getPrototype success!");
         f27[Symbol.species] = f30;
         v26.constructor = f27;
         v26.flat();
+    
+        assert_unreachable();
     } catch (err) {
-        print(err.name);
+        assert_equal(err.name, "TypeError");
     }
 }
 
@@ -200,8 +205,10 @@ print("test proxy getPrototype success!");
     logs.__proto__ = [];
     try {
         logs.push();
+    
+        assert_unreachable();
     } catch (e) {
-        print(e)
+        assert_equal(e.toString(), "RangeError: Stack overflow!");
     }
 }
 
@@ -211,9 +218,10 @@ print("test proxy getPrototype success!");
         Object.seal(arr);
         let px = new Proxy(arr,{});
         px.length = 1;
-        print("test fail");
+    
+        assert_unreachable();
     } catch (error) {
-        print(error.name)
+        assert_equal(error.name, "TypeError");
     }
 }
 
@@ -226,7 +234,9 @@ print("test proxy getPrototype success!");
     const obj = new Ctor();
     for (let i = 0; i < 10000; i++) {
         if (i == 5000) {
-            print(obj.byteOffset)
+            assert_equal(obj.byteOffset, undefined);
         }
     }
 }
+
+test_end();

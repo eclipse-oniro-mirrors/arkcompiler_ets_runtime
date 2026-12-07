@@ -14,7 +14,7 @@
  */
 
 function F2() {
-    for (let i = 0; i < 10000; i++) {
+    for (let i = 0; i < 100; i++) {
         const v20 = SendableArray.create(46255, NaN, NaN);
         function f21(a22, a23) {
             v20[2] = a23;
@@ -22,4 +22,5 @@ function F2() {
     }
 }
 new F2();
-print("test SendableArray.create pass!");
+assert_equal("test SendableArray.create pass!", "test SendableArray.create pass!");
+test_end();

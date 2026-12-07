@@ -28,7 +28,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 // First from() builds the elements on the spot (a plain shared TaggedArray);
 // the same-string second from() hits the result cache and attaches the shared
@@ -43,22 +42,22 @@ function storeSlot(arr, v) {
     for (let i = 0; i < 2000; ++i) { arr[0] = v; }
 }
 storeSlot(first, 1);
-print("warm ic: " + ArkTools.getICState(storeSlot, 1, 3));
+assert_equal(ArkTools.getICState(storeSlot, 1, 3), "mono");
 
 // Store into the COW-backed array through the warmed site: the hit path sees
 // COW elements and deopts (result Hole, no fast-path write to the template);
 // the slow path performs the store. The site stays mono — the re-distillation
 // of the same hclass is a mode-merge no-op.
 storeSlot(cached, 9);
-print("cow store applied: " + (cached[0] === 9));
-print("cow site ic kept: " + ArkTools.getICState(storeSlot, 1, 3));
+assert_true(cached[0] === 9);
+assert_equal(ArkTools.getICState(storeSlot, 1, 3), "mono");
 
 // A repeated store keeps deopting to the same slow-path semantics: the value
 // still lands and the site does not degrade. This deopt-loop is by design
 // until the independent slow-path COW-copy fix lands.
 storeSlot(cached, 11);
-print("cow store repeat: " + (cached[0] === 11));
-print("cow site ic final: " + ArkTools.getICState(storeSlot, 1, 3));
+assert_true(cached[0] === 11);
+assert_equal(ArkTools.getICState(storeSlot, 1, 3), "mono");
 
 // The load side of the same COW array is read-only and unaffected: the READ
 // protocol bounds check plus a plain element read.
@@ -69,6 +68,6 @@ function loadSlot(arr) {
     for (let i = 0; i < 2000; ++i) { r = arr[1]; }
     return r;
 }
-print("cow load: " + loadSlot(cached));
+assert_equal(loadSlot(cached), "b");
 
-print("normal func sharedarray cow over");
+test_end();

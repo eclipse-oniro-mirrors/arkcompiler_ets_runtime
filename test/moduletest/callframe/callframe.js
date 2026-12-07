@@ -80,26 +80,27 @@ function foo8() {
     return arguments;
 }
 
-print(foo0(1,2,3));
-print(foo1(1,2,3));  // 'this' is undefined in strict mode
-print(foo2(1,2,3));
-print(foo3(1,2,3));
-print(foo4(1,2,3));
-print(foo5(1,2,3));  // 'this' is undefined in strict mode
-print(foo6(1,2,3));
-print(foo7(1,2,3));
-print(new foo0(1,2,3).a);
-print(new foo1(1,2,3).a);
-print(new foo2(1,2,3).a);
-print(new foo3(1,2,3).a);
-print(new foo4(1,2,3).a);
-print(new foo5(1,2,3).a);
-print(new foo6(1,2,3).a);
-print(new foo7(1,2,3).a);
-print("arguments");
+assert_equal(foo0(1,2,3), 1);
+assert_equal(foo1(1,2,3), 1);  // 'this' is undefined in strict mode
+assert_equal(foo2(1,2,3), 1);
+assert_equal(foo3(1,2,3), 1);
+assert_equal(foo4(1,2,3), 3);
+assert_equal(foo5(1,2,3), 1);  // 'this' is undefined in strict mode
+assert_equal(foo6(1,2,3), 3);
+assert_equal(foo7(1,2,3), 3);
+assert_equal(new foo0(1,2,3).a, undefined);
+assert_equal(new foo1(1,2,3).a, 1);
+assert_equal(new foo2(1,2,3).a, undefined);
+assert_equal(new foo3(1,2,3).a, 1);
+assert_equal(new foo4(1,2,3).a, undefined);
+assert_equal(new foo5(1,2,3).a, 3);
+assert_equal(new foo6(1,2,3).a, undefined);
+assert_equal(new foo7(1,2,3).a, 3);
+assert_equal("arguments", "arguments");
 var arg = foo8(1,2,3);
-print(arg.length);
-print(arg[0]);
-print(arg[1]);
-print(arg[2]);
-print(arg[3]);
+assert_equal(arg.length, 3);
+assert_equal(arg[0], 1);
+assert_equal(arg[1], 2);
+assert_equal(arg[2], 3);
+assert_equal(arg[3], undefined);
+test_end();

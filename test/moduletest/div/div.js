@@ -21,4 +21,5 @@
  */
 
 var num1 = (1 << 31) / -1;
-print(num1);
+assert_equal(num1, 2147483648);
+test_end();

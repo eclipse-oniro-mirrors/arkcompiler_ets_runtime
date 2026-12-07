@@ -27,12 +27,12 @@
         Array.prototype.slice.apply(arr, [2, length]);
         arr.splice(length, 2, 127, undefined, 127, undefined);
     }
-    print(arr.length);
+    assert_equal(arr.length, 4);
 }
 
 var holey_array = [1, 2, 3, 4, 5,,,,,,];
-print(holey_array.slice(6, 7)[0]);
-print(holey_array.slice(2, 3)[0]);
+assert_equal(holey_array.slice(6, 7)[0], undefined);
+assert_equal(holey_array.slice(2, 3)[0], 3);
 
 (function() {
     var array = [,];
@@ -41,7 +41,7 @@ print(holey_array.slice(2, 3)[0]);
 	}
 	array.__proto__.push(5);
 	var narr = slice();
-	print(Object.getOwnPropertyDescriptor(narr, 0));
+	assert_equal(Object.getOwnPropertyDescriptor(narr, 0).toString(), "[object Object]");
 })();
 
 
@@ -67,4 +67,5 @@ function f0() {
     v7.bind();
 }
 runNearStackLimit(f0);
-print("runNearStackLimit test success!");
+assert_equal("runNearStackLimit test success!", "runNearStackLimit test success!");
+test_end();

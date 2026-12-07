@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (c) 2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,18 +20,19 @@ function createArray(len) {
 let arr = createArray(10);
 let a1 = createArray(23.2);
 let a2 = createArray();
-print(arr);
-print(a1);
-print(a2.length);
+assert_equal(arr.join(","), ",,,,,,,,,");
+assert_equal(a1.join(","), ",,,,,,,,,,,,,,,,,,,,,,");
+assert_equal(a2.length, 0);
 const v1 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const v4 = Int8Array.from(v1, v5 => v5.charCodeAt(0));
 Object.defineProperty(v4, "length", {
     value: 0
 });
-print(String.fromCharCode.apply(null, v4));
+assert_equal(String.fromCharCode.apply(null, v4), "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
 
 function f0(a, b) {
-    print(a, b);
+    assert_equal(a, undefined);
+    assert_equal(b, undefined);
 }
 
 let v38;
@@ -44,7 +45,6 @@ function f2() {
 f2(1, 2);
 f0.apply(null, v38);
 
-// undefined
 try {
     const v3 = new ArrayBuffer(17);
 
@@ -66,11 +66,12 @@ try {
 
     const v16 = new F4();
     F4(v16, v3);
+
+    assert_unreachable();
 } catch (error) {
-    print(error.name)
+    assert_equal(error.name, undefined);
 }
 
-// undefined
 try {
     const v3 = [100, Int8Array];
     const v6 = new ArrayBuffer(13);
@@ -94,22 +95,28 @@ try {
     const v19 = new F7();
     F7(v19, v6);
     JSON.stringify(6, v3);
+
+    assert_unreachable();
 } catch (error) {
-    print(error.name)
+    assert_equal(error.name, undefined);
 }
 
-print(Function.name);
-print(Function.length);
-print(Function.prototype.name);
-print(Function.prototype.length);
+assert_equal(Function.name, "Function");
+assert_equal(Function.length, 1);
+assert_equal(Function.prototype.name, "");
+assert_equal(Function.prototype.length, 0);
 
+let fnKeys = [];
 for (let key in Function) {
-    print(key);
+    fnKeys.push(key);
 }
+assert_equal(fnKeys.length, 0);
 
+let protoKeys = [];
 for (let key in Function.prototype) {
-    print(key);
+    protoKeys.push(key);
 }
+assert_equal(protoKeys.length, 0);
 
 var backup_apply = Function.prototype.apply;
 Function.prototype.constructor = 1;
@@ -120,51 +127,67 @@ Function.prototype.toString = 1;
 
 try{
    Function.name = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 try{
    Function.length = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 try{
    Function.prototype = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 try{
    Function.prototype.name = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 try{
    Function.prototype.length = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 try{
    Function.prototype.caller = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Under strict mode, 'caller' and 'arguments' properties must not be accessed.");
 }
 
 try{
    Function.prototype.arguments = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Under strict mode, 'caller' and 'arguments' properties must not be accessed.");
 }
 
 
 try{
    Function.prototype[Symbol.hasInstance] = 1;
+
+   assert_unreachable();
 } catch(e) {
-   print(e);
+   assert_equal(e.toString(), "TypeError: Cannot assign to read only property");
 }
 
 Function.prototype.apply = backup_apply;
@@ -172,12 +195,15 @@ Function.prototype.apply = backup_apply;
 let a3 = [1, 2, 3];
 function func1(a, b, c, d) {
     arguments.length = 100;
-    func2.apply(null, arguments, 0, 0); // c interpreter
+    func2.apply(null, arguments, 0, 0);
 }
 function func2(a) {
-    print(a.length);
+    assert_equal(a.length, 3);
+    let out = [];
     for (let i = 0; i < a.length; ++i) {
-        print(a[i]);
+        out.push(a[i]);
     }
+    assert_equal(out.join(","), "1,2,3");
 }
 func1(a3);
+test_end();

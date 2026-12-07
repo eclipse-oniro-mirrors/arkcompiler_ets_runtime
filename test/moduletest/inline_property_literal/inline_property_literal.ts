@@ -1040,4 +1040,5 @@ let obj = {
 for(let i = 0 ;i < 5000; i++) {
     let x=obj.p1022;
 }
-print("Test inline_property_literal succ!")
+assert_equal("Test inline_property_literal succ!", "Test inline_property_literal succ!")
+test_end();

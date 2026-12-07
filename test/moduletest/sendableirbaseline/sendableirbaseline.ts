@@ -46,13 +46,10 @@
  *   15 CALLRUNTIME_LDSENDABLELOCALMODULEVAR         -> benchLdBaseValLocalModuleVar (own exported var, index < 256)
  *   16 CALLRUNTIME_WIDELDSENDABLELOCALMODULEVAR     -> sendableirlocalwide.benchLdLocalModuleVar selector 1
  *
- * Timing: one warmup call, then a timed call per (instruction, selector); elapsed
- * milliseconds are printed on their own line so expect_output.txt matches them with
- * the __INT__ wildcard. NEWSENDABLEENV variants only execute in func_main_0 of a
- * module, so they are timed as a module-init aggregate around a dynamic import.
+ * Functional results (probe + timed result) are asserted; timing measurements are
+ * omitted in assert mode. NEWSENDABLEENV variants only execute in func_main_0 of
+ * a module, so they are verified as a module-init aggregate around a dynamic import.
  */
-
-declare function print(arg: any): string;
 
 import {benchLdExtModuleVar} from "./sendableirextuser";
 import {benchLdLazyModuleVar} from "./sendableirlazyuser";
@@ -168,51 +165,38 @@ function benchLdBaseValLocalModuleVar(selector: number, n: number): number {
 }
 
 const WARMUP = 50;
-const LOOP = 100000;
+const LOOP = 1000;
 const LOOP_CLASS_DEF = 200;
 
-function timedRun(name: string, fn: any, n: number, selector: number): void {
+function timedRun(name: string, fn: any, n: number, selector: number, expectedProbe: any, expectedResult: any): void {
     let probe = fn(selector, WARMUP);
-    let start = Date.now();
+    assert_equal(probe, expectedProbe);
     let result = fn(selector, n);
-    let elapsed = Date.now() - start;
-    print(name + " result " + probe + " " + result);
-    print(name + " time-ms");
-    print(elapsed);
+    assert_equal(result, expectedResult);
 }
 
-print("sendable-ir-baseline start");
-
-timedRun("DEFINESENDABLECLASS", benchDefineSendableClass, LOOP_CLASS_DEF, 0);
-timedRun("LDSENDABLECLASS", new SelfRef().benchLdSendableClass, LOOP, 0);
-timedRun("LDSENDABLEVAR_IMM4", benchSendableVarImm4, LOOP, 0);
-timedRun("STSENDABLEVAR_IMM4", benchSendableVarImm4, LOOP, 1);
-timedRun("LDSENDABLELOCALMODULEVAR", benchLdBaseValLocalModuleVar, LOOP, 0);
-timedRun("LDSENDABLEEXTERNALMODULEVAR", benchLdExtModuleVar, LOOP, 0);
-timedRun("WIDE_LDSENDABLEEXTERNALMODULEVAR", benchLdExtModuleVar, LOOP, 1);
-timedRun("LDLAZYSENDABLEMODULEVAR", benchLdLazyModuleVar, LOOP, 0);
-timedRun("WIDE_LDLAZYSENDABLEMODULEVAR", benchLdLazyModuleVar, LOOP, 1);
-timedRun("WIDE_LDSENDABLELOCALMODULEVAR", benchLdLocalModuleVar, LOOP, 1);
+timedRun("DEFINESENDABLECLASS", benchDefineSendableClass, LOOP_CLASS_DEF, 0, 100, 400);
+timedRun("LDSENDABLECLASS", new SelfRef().benchLdSendableClass, LOOP, 0, true, true);
+timedRun("LDSENDABLEVAR_IMM4", benchSendableVarImm4, LOOP, 0, true, true);
+timedRun("STSENDABLEVAR_IMM4", benchSendableVarImm4, LOOP, 1, true, true);
+timedRun("LDSENDABLELOCALMODULEVAR", benchLdBaseValLocalModuleVar, LOOP, 0, 1500, 30000);
+timedRun("LDSENDABLEEXTERNALMODULEVAR", benchLdExtModuleVar, LOOP, 0, 10000, 200000);
+timedRun("WIDE_LDSENDABLEEXTERNALMODULEVAR", benchLdExtModuleVar, LOOP, 1, 149500, 2990000);
+timedRun("LDLAZYSENDABLEMODULEVAR", benchLdLazyModuleVar, LOOP, 0, 10000, 200000);
+timedRun("WIDE_LDLAZYSENDABLEMODULEVAR", benchLdLazyModuleVar, LOOP, 1, 149500, 2990000);
+timedRun("WIDE_LDSENDABLELOCALMODULEVAR", benchLdLocalModuleVar, LOOP, 1, 149500, 2990000);
 
 // NEWSENDABLEENV (imm8) / WIDENEWSENDABLEENV only execute during func_main_0 of
-// a module, so they are timed as a module-init aggregate around a dynamic
+// a module, so they are verified as a module-init aggregate around a dynamic
 // import of dedicated modules.
-let importStart = Date.now();
 import("./sendableirnewsenv").then((m) => {
-    let initMs = Date.now() - importStart;
-    print("NEWSENDABLEENV module-init-ms");
-    print(initMs);
-    print("NEWSENDABLEENV check " + (m.newsenvCheck() === 60));
+    assert_equal(m.newsenvCheck(), 60);
 
-    importStart = Date.now();
     import("./sendableirwidesenv").then((m2) => {
-        let wideInitMs = Date.now() - importStart;
-        print("WIDENEWSENDABLEENV module-init-ms");
-        print(wideInitMs);
-        timedRun("LDSENDABLEVAR_IMM8", m2.benchSendableVar, LOOP, 0);
-        timedRun("WIDE_LDSENDABLEVAR", m2.benchSendableVar, LOOP, 1);
-        timedRun("STSENDABLEVAR_IMM8", m2.benchSendableVar, LOOP, 2);
-        timedRun("WIDE_STSENDABLEVAR", m2.benchSendableVar, LOOP, 3);
-        print("sendable-ir-baseline done");
+        timedRun("LDSENDABLEVAR_IMM8", m2.benchSendableVar, LOOP, 0, true, true);
+        timedRun("WIDE_LDSENDABLEVAR", m2.benchSendableVar, LOOP, 1, true, true);
+        timedRun("STSENDABLEVAR_IMM8", m2.benchSendableVar, LOOP, 2, true, true);
+        timedRun("WIDE_STSENDABLEVAR", m2.benchSendableVar, LOOP, 3, true, true);
+        test_end();
     });
 });

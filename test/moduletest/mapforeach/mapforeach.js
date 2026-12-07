@@ -34,8 +34,10 @@ assert_equal(JSON.stringify(objkeys1), '["k:",0,"v:","41","k:","key","v:","\\"va
 try {
     let nonCallable = new Person();
     map.forEach(nonCallable);
+
+    assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
 }
 
 test_end();

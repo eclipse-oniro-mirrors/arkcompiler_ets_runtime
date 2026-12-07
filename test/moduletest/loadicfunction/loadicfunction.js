@@ -257,7 +257,7 @@ function testFunctionCallerProperty() {
     } catch (e) {
         errorThrown = true;
     }
-    assert_equal(errorThrown, true);
+    assert_true(errorThrown);
 }
 testFunctionCallerProperty();
 
@@ -327,7 +327,7 @@ function testFunctionSymbolHasInstance() {
     const obj = new Foo();
     for (let i = 0; i < 100; i++) {
         let res = obj instanceof Foo;
-        assert_equal(res, true);
+        assert_true(res);
     }
 }
 testFunctionSymbolHasInstance();

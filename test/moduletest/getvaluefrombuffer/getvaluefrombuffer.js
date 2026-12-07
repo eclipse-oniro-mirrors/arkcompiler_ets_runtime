@@ -28,7 +28,7 @@
     v1[1] = 0xffff0000;
     let v2 = new Float64Array(v0);
     Array.prototype.push.apply(v0, v2);
-    assert_equal(Number.isNaN(v2[0]), true);
+    assert_true(Number.isNaN(v2[0]));
 }
 
 test_end();

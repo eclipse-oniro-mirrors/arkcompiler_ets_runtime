@@ -23,7 +23,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 // Two-level sendable inheritance chain.
 class Parent {
@@ -58,14 +57,14 @@ function loadInheritedMethod(o) {
     for (let i = 0; i < 2000; ++i) { r = o.pmethod; }
     return r;
 }
-print("child inherited method found: " + (loadInheritedMethod(child) !== undefined));
-print("child inherited method ic: " + ArkTools.getICState(loadInheritedMethod, 1, 0));
+assert_true(loadInheritedMethod(child) !== undefined);
+assert_equal(ArkTools.getICState(loadInheritedMethod, 1, 0), "mono");
 
 // AC-I2: the same method is callable and this-binding works through the hit path.
-print("inherited method call: " + child.pmethod());
+assert_equal(child.pmethod(), 42);
 
 // AC-I3: proto method two links up (GrandChild -> Child -> Parent).
-print("grand inherited method call: " + grand.pmethod());
+assert_equal(grand.pmethod(), 42);
 
 // AC-I4: proto getter through inheritance (accessor on Parent.prototype).
 function loadInheritedGetter(o) {
@@ -73,12 +72,12 @@ function loadInheritedGetter(o) {
     for (let i = 0; i < 2000; ++i) { r = o.pget; }
     return r;
 }
-print("child inherited getter: " + loadInheritedGetter(child));
-print("child inherited getter ic: " + ArkTools.getICState(loadInheritedGetter, 1, 0));
+assert_equal(loadInheritedGetter(child), 7);
+assert_equal(ArkTools.getICState(loadInheritedGetter, 1, 0), "mono");
 
 // AC-I5: proto setter through inheritance writes the parent-declared instance field.
 for (let i = 0; i < 2000; ++i) { child.pset = 5; }
-print("inherited setter field: " + child.pf);
+assert_equal(child.pf, 5);
 
 // AC-I6: not-found on a shared instance distills NON_EXIST (sealed chain, stable answer).
 function loadMissingOnChild(o) {
@@ -86,15 +85,15 @@ function loadMissingOnChild(o) {
     for (let i = 0; i < 2000; ++i) { r = o.nosuch; }
     return r;
 }
-print("child not-found: " + loadMissingOnChild(child));
-print("child not-found ic: " + ArkTools.getICState(loadMissingOnChild, 1, 0));
+assert_equal(loadMissingOnChild(child), undefined);
+assert_equal(ArkTools.getICState(loadMissingOnChild, 1, 0), "mono");
 
 // AC-I7: own field store/load on the child (S_FIELD + SSharedBit hit chain).
 function storeChildField(o, v) {
     for (let i = 0; i < 2000; ++i) { o.cf = v; }
     return o.cf;
 }
-print("child own field store/load: " + storeChildField(child, 11));
+assert_equal(storeChildField(child, 11), 11);
 
 // AC-I8: parent-declared field through the child instance (layout inherited from
 // Parent's hclass; the child's own hclass mono match covers it).
@@ -102,7 +101,7 @@ function storeInheritedField(o, v) {
     for (let i = 0; i < 2000; ++i) { o.pf = v; }
     return o.pf;
 }
-print("child inherited field via store: " + storeInheritedField(child, 33));
+assert_equal(storeInheritedField(child, 33), 33);
 
 // AC-I9: mixed receivers at one site - Child and Parent have different hclasses,
 // the site goes mono -> poly; both answers stay correct.
@@ -111,14 +110,15 @@ function loadMixedProto(o) {
     for (let i = 0; i < 2000; ++i) { r = o.pmethod; }
     return r;
 }
-print("mixed site first (parent): " + (loadMixedProto(parent) !== undefined));
-print("mixed site second (child): " + (loadMixedProto(child) !== undefined));
-print("mixed site ic: " + ArkTools.getICState(loadMixedProto, 1, 0));
+assert_true(loadMixedProto(parent) !== undefined);
+assert_true(loadMixedProto(child) !== undefined);
+assert_equal(ArkTools.getICState(loadMixedProto, 1, 0), "poly");
 
 // AC-I10: grandchild own field + inherited method in the same loop body - two sites
 // live at once, both hit.
 let sink = 0;
 for (let i = 0; i < 2000; ++i) { grand.gf = i; sink = grand.pmethod(); }
-print("grand combined: " + (grand.gf === 1999) + " " + (sink === 42));
+assert_true(grand.gf === 1999);
+assert_true(sink === 42);
 
-print("normal func inheritance ic over");
+test_end();

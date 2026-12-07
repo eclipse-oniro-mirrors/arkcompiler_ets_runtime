@@ -35,91 +35,121 @@ let x = {
 try {
     let a = new A();
     a.b();
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let a = new A();
     a.test().b();
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b();
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     let b = new A();
     b.b(1);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let b = new A();
     b.test().b(1);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b(1);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     let b = new A();
     b.b(1, "a");
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let b = new A();
     b.test().b(1, "a");
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b(1, "a");
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     let b = new A();
     b.b(1, "a", 2);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let b = new A();
     b.test().b(1, "a", 2);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b(1, "a", 2);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     let b = new A();
     b.b(1, "a", 2, 3);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let b = new A();
     b.test().b(1, "a", 2, 3);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b(1, "a", 2, 3);
+
+    assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 
 try {
@@ -137,8 +167,10 @@ try {
         101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
         111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
         121, 122, 123, 124, 125, 126, 127, 128);
+
+        assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     let b = new A();
@@ -155,8 +187,10 @@ try {
         101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
         111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
         121, 122, 123, 124, 125, 126, 127, 128);
+
+        assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
 try {
     x.b(1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
@@ -172,6 +206,9 @@ try {
         101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
         111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
         121, 122, 123, 124, 125, 126, 127, 128);
+
+        assert_unreachable();
 } catch (e) {
-    print(e.message);
+    assert_true(e instanceof TypeError);
 }
+test_end();

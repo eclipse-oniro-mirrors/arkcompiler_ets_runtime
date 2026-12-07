@@ -158,16 +158,20 @@ function arrayInit(array, value) {
     // startArg int convert exception
     arrayInit(array1, 1);
     array1.fill(-1, 1n);
+  
+    assert_unreachable();
   } catch (e) {
-    assert_equal(e.message.includes("Cannot convert a BigInt value to a number"), true);
+    assert_true(e.message.includes("Cannot convert a BigInt value to a number"));
   }
 
   try {
     // endArg int convert exception
     arrayInit(array1, 1);
     array1.fill(-1, 0, 1n);
+  
+    assert_unreachable();
   } catch (e) {
-    assert_equal(e.message.includes("Cannot convert a BigInt value to a number"), true);
+    assert_true(e.message.includes("Cannot convert a BigInt value to a number"));
   }
 
   try {
@@ -182,8 +186,10 @@ function arrayInit(array, value) {
       }
     });
     proxyArray.fill(-1, 0, 1);
+  
+    assert_unreachable();
   } catch (e) {
-    assert_equal(e.message.includes("Cannot convert a BigInt value to a number"), true);
+    assert_true(e.message.includes("Cannot convert a BigInt value to a number"));
   }
 
 }
@@ -236,8 +242,10 @@ function arrayInit(array, value) {
   }
   try {
     test();
+  
+    assert_unreachable();
   } catch (err) {
-    assert_equal(err instanceof TypeError, true);
+    assert_true(err instanceof TypeError);
   };
 }
 

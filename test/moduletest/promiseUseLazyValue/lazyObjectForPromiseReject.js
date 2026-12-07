@@ -21,6 +21,6 @@
  */
 export class LazyObjectForPromiseReject {
     print() {
-        print("LazyObjectForPromiseReject print");
+        trace("LazyObjectForPromiseReject print");
     }
 }

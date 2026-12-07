@@ -1254,7 +1254,7 @@ var handler98 = {
     }
 };
 var proxy98 = new Proxy(target98, handler98);
-assert_equal(proxy98.metadata.created, true);
+assert_true(proxy98.metadata.created);
 assert_equal(proxy98.metadata.length, 3);
 
 var target99 = [1, 2, 3];
@@ -2344,7 +2344,7 @@ var handler175 = {
 var proxy175 = new Proxy(target175, handler175);
 assert_equal(proxy175[0], 1);
 assert_equal(proxy175[1], 'string');
-assert_equal(proxy175[2], true);
+assert_true(proxy175[2]);
 assert_equal(proxy175[3], null);
 assert_equal(proxy175[4], undefined);
 assert_equal(proxy175[5].a, 1);
@@ -3400,7 +3400,7 @@ var handler246 = {
 var proxy246 = new Proxy(target246, handler246);
 assert_equal(proxy246.getString, 'string value');
 assert_equal(proxy246.getNumber, 42);
-assert_equal(proxy246.getBoolean, true);
+assert_true(proxy246.getBoolean);
 assert_equal(proxy246.getObject.a, 1);
 assert_equal(proxy246.getArray[0], 1);
 assert_equal(typeof proxy246.getFunction, 'function');
@@ -4338,7 +4338,7 @@ var t514 = [1, 2, 3];
 var h514 = { setPrototypeOf(t, p) { return Reflect.setPrototypeOf(t, p); } };
 var p514 = new Proxy(t514, h514);
 Object.setPrototypeOf(p514, { test: true });
-assert_equal(Object.getPrototypeOf(p514).test, true);
+assert_true(Object.getPrototypeOf(p514).test);
 
 var t515 = [1, 2, 3, 4, 5];
 var h515 = {
@@ -6170,7 +6170,7 @@ var h321 = {
     }
 };
 var p321 = new Proxy(t321, h321);
-assert_equal(p321[Symbol.unscopables][0], true);
+assert_true(p321[Symbol.unscopables][0]);
 
 var t322 = [1, 2, 3];
 var h322 = {
@@ -10192,3 +10192,5 @@ assert_equal(combos1420.length, 6);
 
 print('All tests completed successfully!');
 
+
+test_end();

@@ -19,21 +19,21 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print("builtins ir start");
+trace("builtins ir start");
 var str1 = "wpydejkl";
-print(str1.charCodeAt(1.231));
-print(str1.charCodeAt(undefined));
-print(str1.charCodeAt(new Date()));
-print(str1.charCodeAt(14));
-print(str1.charCodeAt(3));
-print(str1.indexOf("wpy"));
-print(str1.indexOf("py", 0));
-print(str1.indexOf("py", 5));
-print(str1.indexOf("hhh", 0));
-print(str1.indexOf("hjs", 19));
-print(str1.indexOf("jk", 3));
-print(str1.indexOf(undefined));
-print(str1.indexOf(null));
+trace(str1.charCodeAt(1.231));
+trace(str1.charCodeAt(undefined));
+trace(str1.charCodeAt(new Date()));
+trace(str1.charCodeAt(14));
+trace(str1.charCodeAt(3));
+trace(str1.indexOf("wpy"));
+trace(str1.indexOf("py", 0));
+trace(str1.indexOf("py", 5));
+trace(str1.indexOf("hhh", 0));
+trace(str1.indexOf("hjs", 19));
+trace(str1.indexOf("jk", 3));
+trace(str1.indexOf(undefined));
+trace(str1.indexOf(null));
 var person = {
 fullName: function(city, country) {
     return this.firstName + " " + this.lastName + "," + city + "," + country;
@@ -44,7 +44,7 @@ firstName:"Bill",
 lastName: "Gates"
 }
 var a = new Uint32Array([1,2]);
-print(person.fullName.apply(person1, a));
+trace(person.fullName.apply(person1, a));
 // xxxConstructor
 var a = {
     test() {
@@ -63,18 +63,19 @@ var obj = {
     date: Date,
     bool: Boolean
 };
-print(obj.number(1));
-print(obj.number(1, 2));
-print(obj.number(1, 2, 3));
-print(obj.number(1, 2, 3, 4));
-print(obj.number([1]));
-print(obj.number([1, 2]));
+trace(obj.number(1));
+trace(obj.number(1, 2));
+trace(obj.number(1, 2, 3));
+trace(obj.number(1, 2, 3, 4));
+trace(obj.number([1]));
+trace(obj.number([1, 2]));
 obj.date(0);
 obj.date(0, 1);
 obj.date(0, 1, 2);
 obj.date(0, 1, 2, 3);
-print(obj.bool(0));
-print(obj.bool(0, 1));
-print(obj.bool(0, 1, 2));
-print(obj.bool(0, 1, 2, 3));
-print("builtins ir end");
+trace(obj.bool(0));
+trace(obj.bool(0, 1));
+trace(obj.bool(0, 1, 2));
+trace(obj.bool(0, 1, 2, 3));
+trace("builtins ir end");
+test_end();

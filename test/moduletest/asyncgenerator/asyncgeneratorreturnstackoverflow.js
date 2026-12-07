@@ -19,15 +19,16 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print("asyncgenerator return stackoverflow start");
 async function* asyncGen() {}
 const asyncIt = asyncGen();
 function trigger(cb) {
   function recursion() {
     try {
       return recursion();
+    
+      assert_unreachable();
     } catch (err) {
-      print(err);
+      assert_true(err instanceof RangeError);
       return cb();
     }
   }
@@ -35,4 +36,4 @@ function trigger(cb) {
 }
 
 trigger(() => asyncIt.return(1));
-print("asyncgenerator return stackoverflow end");
+test_end();

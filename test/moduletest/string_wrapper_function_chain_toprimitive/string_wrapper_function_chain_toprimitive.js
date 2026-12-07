@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 function MyString() {}
 MyString.prototype[Symbol.toPrimitive] = function() {
@@ -30,8 +30,9 @@ MyString.__proto__ = MyMiddle.prototype;
 MyMiddle.__proto__ = String.prototype;
 
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(!(isValid));
 
 let x = new MyString('old');
 let result = 'got ' + x;
-print(result === 'got new');
+assert_true(result === 'got new');
+test_end();

@@ -25,9 +25,10 @@ let nextBak = v3.__proto__["next"];
 v3.__proto__["next"] = null;
 try {
     Uint8Array.from(v2);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 v3.__proto__["next"] = nextBak;
 

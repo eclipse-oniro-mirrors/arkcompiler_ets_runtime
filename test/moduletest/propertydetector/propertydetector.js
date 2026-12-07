@@ -20,51 +20,52 @@
  * @tc.require: issueI83B0E
  */
 
-print(ArkTools.isRegExpFlagsDetectorValid())
+assert_true(ArkTools.isRegExpFlagsDetectorValid())
 Object.defineProperty(RegExp.prototype, 'flags', {
   get: function () {
     return undefined;
   }
 });
-print(ArkTools.isRegExpFlagsDetectorValid())
+assert_true(!(ArkTools.isRegExpFlagsDetectorValid()))
 
 let str = '这是一段原始文本,"3c这要替换4d"!';
 let regexp = /([0-9])([a-z])/g
 let newStr1 = str.replace(regexp, "$1" );
-print(newStr1)
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_equal(newStr1, "这是一段原始文本,\"3这要替换4\"!")
+assert_true(ArkTools.isRegExpReplaceDetectorValid())
 
 let p = RegExp.prototype
 let unused = p[Symbol.replace]
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_true(ArkTools.isRegExpReplaceDetectorValid())
 
 p["replace"] = function () {return "abc"}
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_true(ArkTools.isRegExpReplaceDetectorValid())
 
 regexp.__proto__ = {}
 let newStr2 = str.replace(regexp, "$2" );
-print(newStr2)
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_equal(newStr2, "这是一段原始文本,\"3c这要替换4d\"!")
+assert_true(!(ArkTools.isRegExpReplaceDetectorValid()))
 
 // resume regexp.__proto__
 regexp.__proto__ = p
 p[Symbol.replace] = function () {return "aaa"}
 let newStr3 = str.replace(regexp, "$3" );
-print(newStr3)
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_equal(newStr3, "aaa")
+assert_true(!(ArkTools.isRegExpReplaceDetectorValid()))
 
 p[Symbol.replace] = function () {return 4}
 let newStr4 = str.replace( /([0-9])([a-z])/g,"$4" );
-print(newStr4)
-print(ArkTools.isRegExpReplaceDetectorValid())
+assert_equal(newStr4, 4)
+assert_true(!(ArkTools.isRegExpReplaceDetectorValid()))
 
-print(ArkTools.isNumberStringNotRegexpLikeDetectorValid());
+assert_true(ArkTools.isNumberStringNotRegexpLikeDetectorValid());
 String.prototype[Symbol.matchAll] = function () {return "aaa"}
-print(ArkTools.isNumberStringNotRegexpLikeDetectorValid());
+assert_true(!(ArkTools.isNumberStringNotRegexpLikeDetectorValid()));
 
 for (let i = 0; i < 15; i++) {
   let __proto__ = ['a', 'b'];
   0x3fffffff.__proto__.__proto__ = [1, 2, 3];
   __proto__.var06 = 1;
 }
-print("RegisterOnProtoChain success");
+assert_equal("RegisterOnProtoChain success", "RegisterOnProtoChain success");
+test_end();

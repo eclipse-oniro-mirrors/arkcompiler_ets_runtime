@@ -17,7 +17,7 @@
 {
     let reg = /\u{10428}/ui;
     let res = reg.test("\u{10400}");
-    assert_equal(res, true);
+    assert_true(res);
 }
 
 test_end();

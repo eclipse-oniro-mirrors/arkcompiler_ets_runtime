@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 class MyNotString {
  [Symbol.toPrimitive]() {
@@ -29,14 +29,15 @@ class MyNotString {
 
 let x = new MyNotString();
 let result = 'got ' + x;
-print(result === 'got new');
+assert_true(result === 'got new');
 
 // Setting the toPrimitive symbol in a class unrelated to string wrappers won't
 // invalidate the protector.
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 // Also creating normal string wrappers won't invalidate the protector.
 new String("nothing");
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
+test_end();

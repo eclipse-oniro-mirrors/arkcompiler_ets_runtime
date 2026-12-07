@@ -26,7 +26,7 @@
   
     function SetAndPrintLoad(loader, id) {
       let load = loader[REGISTRY][id];
-      print("id: " + id + " - load: "+ load);
+      trace("id: " + id + " - load: "+ load);
       if (loader[REGISTRY][id] == undefined) {
           loader[REGISTRY][id] = id;
       } else {
@@ -44,3 +44,34 @@
         }
     }
 }
+assert_trace([
+  "id: 12345678 - load: undefined",
+  "id: 1234567891 - load: undefined",
+  "id: 9999999999 - load: undefined",
+  "id: 135 - load: undefined",
+  "id: 0 - load: undefined",
+  "id: abc - load: undefined",
+  "id: cba - load: undefined",
+  "id: 12345678 - load: 12345678",
+  "id: 1234567891 - load: 1234567891",
+  "id: 9999999999 - load: 9999999999",
+  "id: 135 - load: 135",
+  "id: 0 - load: 0",
+  "id: abc - load: abc",
+  "id: cba - load: cba",
+  "id: 12345678 - load: undefined",
+  "id: 1234567891 - load: undefined",
+  "id: 9999999999 - load: undefined",
+  "id: 135 - load: undefined",
+  "id: 0 - load: undefined",
+  "id: abc - load: undefined",
+  "id: cba - load: undefined",
+  "id: 12345678 - load: 12345678",
+  "id: 1234567891 - load: 1234567891",
+  "id: 9999999999 - load: 9999999999",
+  "id: 135 - load: 135",
+  "id: 0 - load: 0",
+  "id: abc - load: abc",
+  "id: cba - load: cba",
+]);;
+test_end();

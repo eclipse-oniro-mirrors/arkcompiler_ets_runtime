@@ -30,25 +30,25 @@ function assertDictionaryElements(obj, expected) {
         obj[i] = i;
     }
     obj.named = 42;
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
     delete obj[1];
     assert_equal(obj[1], undefined);
     assert_equal(obj[2], 2);
     assert_equal(obj.named, 42);
-    assert_equal(ArkTools.hasFastProperties(obj), false);
+    assert_true(!(ArkTools.hasFastProperties(obj)));
     assertDictionaryElements(obj, true);
 }
 
 {
     let arr = new Array(8).fill(0);
     arr.named = 42;
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     delete arr[1];
     assert_equal(arr.length, 8);
     assert_equal(arr[1], undefined);
     assert_equal(arr[2], 0);
     assert_equal(arr.named, 42);
-    assert_equal(ArkTools.hasFastProperties(arr), false);
+    assert_true(!(ArkTools.hasFastProperties(arr)));
     assertDictionaryElements(arr, true);
 }
 

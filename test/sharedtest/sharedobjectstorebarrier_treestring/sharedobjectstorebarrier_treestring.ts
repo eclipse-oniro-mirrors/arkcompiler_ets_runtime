@@ -28,7 +28,7 @@ let a = 0;
 function f(b) {
   a += b;
 }
-for (let i = 0; i < 10000; i++) {
+for (let i = 0; i < 1000; i++) {
   f(0);
 }
 

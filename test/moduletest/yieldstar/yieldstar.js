@@ -31,12 +31,12 @@ function *foo2() {
 var p = foo2()
 var a = p.next()
 assert_equal(a.value,1);
-assert_equal(a.done, false);
+assert_true(!(a.done));
 var b = p.next()
 assert_equal(b.value, 2);
-assert_equal(b.done, false);
+assert_true(!(b.done));
 var c = p.next()
 assert_equal(c.value, undefined);
-assert_equal(c.done, true);
+assert_true(c.done);
 
 test_end();

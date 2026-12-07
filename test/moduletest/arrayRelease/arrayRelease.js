@@ -29,9 +29,12 @@
         Array.prototype.fill.call(obj, str);
         let res = Array.prototype.join.call(obj);
         assert_equal(res.length, 65536 * 65536);
+    
+        assert_unreachable();
     }
     catch (e) {
         assert_equal(e.name, "RangeError");
+        assert_equal(e.message, "Invalid string length");
     }
 }
 
@@ -40,8 +43,11 @@
         let arr = new Array(47237);
         arr.fill(0);
         arr.join("*".repeat(94473))
+    
+        assert_unreachable();
     } catch (e) {
         assert_equal(e.name, "RangeError");
+        assert_equal(e.message, "Invalid string length");
     }
 }
 
@@ -49,8 +55,11 @@
     try {
         let arr = new Uint8Array(47237);
         arr.join("*".repeat(94473))
+    
+        assert_unreachable();
     } catch (e) {
         assert_equal(e.name, "RangeError");
+        assert_equal(e.message, "Invalid string length");
     }
 }
 

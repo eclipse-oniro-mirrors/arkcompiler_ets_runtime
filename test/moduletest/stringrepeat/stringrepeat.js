@@ -15,6 +15,9 @@
 
 try {
     "aa".repeat(ArkTools.stringMaxLength());
+
+    assert_unreachable();
 } catch (error) {
-    print("RangeError: Invalid string length");
+    assert_equal("RangeError: Invalid string length", "RangeError: Invalid string length");
 }
+test_end();

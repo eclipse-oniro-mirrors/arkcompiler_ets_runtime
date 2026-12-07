@@ -20,7 +20,7 @@
  */
 
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 class MyString extends String {
   [Symbol.toPrimitive]() {
@@ -29,4 +29,5 @@ class MyString extends String {
 }
 
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(!(isValid));
+test_end();

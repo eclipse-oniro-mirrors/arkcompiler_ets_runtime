@@ -33,8 +33,10 @@
     let view1 = new BigInt64Array(buf1);
     try {
         Atomics.wait(view1, 0, 0x41414141);
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 }
 
@@ -43,8 +45,10 @@
     let view2 = new BigInt64Array(buf2);
     try {
         Atomics.wait(view2, 0, {});
+    
+        assert_unreachable();
     } catch(e) {
-        assert_equal(e instanceof SyntaxError, true);
+        assert_true(e instanceof SyntaxError);
     }
 }
 
@@ -69,7 +73,7 @@
     Atomics.add(view, 0, evil);
     Atomics.compareExchange(view, 0, 0n, evil);
     done = true;
-    assert_equal(done, true);
+    assert_true(done);
 }
 
 /*

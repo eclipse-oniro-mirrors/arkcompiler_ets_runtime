@@ -29,17 +29,17 @@ import {strA, strB, numberC, booleanD,foo} from "./string"
 export class A {
     constructor(){
         'use sendable'
-        print("A")
     }
 }
 
 new A();
-print(numberC);
-print(booleanD);
+assert_equal(numberC, 100);
+assert_true(!booleanD);
 import('./func').then(ns => {
-    print(ns.h);
+    assert_unreachable();
 }).then().catch((err) => {
-    print(err);
+    assert_equal(err.toString(), "SyntaxError: Export non-shared object from shared-module, module name is :func");
+    test_end();
 }
 )
 

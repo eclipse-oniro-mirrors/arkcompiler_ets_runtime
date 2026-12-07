@@ -26,11 +26,9 @@ var zip = "zip"
 export {str, apple, zip}
 export {str as tmp}
 export function f() {
-    print("load function f()");
 }
 
 const add = (a, b) => {
-    print('add');
     return a + b;
 };
 export { add };

@@ -27,7 +27,7 @@
     let f64 = new Float64Array(buf);
     let i32 = new Int32Array(buf);
     f64[0] = NaN;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     // canonical NaN: low 32 bits = 0x00000000, high 32 bits = 0x7FF80000
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
@@ -42,7 +42,7 @@
     // signaling NaN: 0xFFF7000000000001
     i32[0] = 0x00000001;
     i32[1] = 0xFFF70000;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(f64[0].toString(), "NaN");
 }
 
@@ -56,10 +56,10 @@
     let f64 = new Float64Array(buf);
     i32[0] = 0x00000001; // mantissa_low
     i32[1] = 0xFFF70000; // sign=1, exponent=0x7FF, mantissa_high with quiet bit=0 -> signaling NaN
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
 
     f64[0] = NaN;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     // After store, buffer should have canonical NaN bits
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
@@ -71,7 +71,7 @@
     let f32 = new Float32Array(buf);
     let i32 = new Int32Array(buf);
     f32[0] = NaN;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     // canonical float32 NaN: 0x7FC00000 = 2143289344
     assert_equal(i32[0], 2143289344);
 }
@@ -83,7 +83,7 @@
     let f32 = new Float32Array(buf);
     // signaling NaN for float32: 0x7FBFFFFF
     i32[0] = 0x7FBFFFFF;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     assert_equal(f32[0].toString(), "NaN");
 }
 
@@ -94,10 +94,10 @@
     let f32 = new Float32Array(buf);
     // NaN with payload: 0x7F800001
     u32[0] = 0x7F800001;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
 
     f32[0] = NaN;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     // After store, buffer should have canonical NaN bits
     assert_equal(u32[0], 2143289344);
 }
@@ -108,7 +108,7 @@
     let dv = new DataView(buf);
     let i32 = new Int32Array(buf);
     dv.setFloat64(0, NaN, true);
-    assert_equal(Number.isNaN(dv.getFloat64(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat64(0, true)));
     // canonical NaN bits (little-endian)
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
@@ -120,7 +120,7 @@
     let dv = new DataView(buf);
     let i32 = new Int32Array(buf);
     dv.setFloat64(0, NaN, false);
-    assert_equal(Number.isNaN(dv.getFloat64(0, false)), true);
+    assert_true(Number.isNaN(dv.getFloat64(0, false)));
     // DataView writes BE bytes: 7F F8 00 00 | 00 00 00 00
     // Int32Array reads in native LE: i32[0] = LE(7F F8 00 00) = 0x0000F87F = 63615
     assert_equal(i32[0], 63615);
@@ -133,7 +133,7 @@
     let dv = new DataView(buf);
     let i32 = new Int32Array(buf);
     dv.setFloat32(0, NaN, true);
-    assert_equal(Number.isNaN(dv.getFloat32(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat32(0, true)));
     assert_equal(i32[0], 2143289344);
 }
 
@@ -143,7 +143,7 @@
     let dv = new DataView(buf);
     let i32 = new Int32Array(buf);
     dv.setFloat32(0, NaN, false);
-    assert_equal(Number.isNaN(dv.getFloat32(0, false)), true);
+    assert_true(Number.isNaN(dv.getFloat32(0, false)));
     // DataView writes BE bytes: 7F C0 00 00
     // Int32Array reads in native LE: i32[0] = LE(7F C0 00 00) = 0x0000C07F = 49279
     assert_equal(i32[0], 49279);
@@ -157,7 +157,7 @@
     // signaling NaN: 0x7FF0000000000001
     i32[0] = 0x00000001;
     i32[1] = 0x7FF00000;
-    assert_equal(Number.isNaN(dv.getFloat64(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat64(0, true)));
     assert_equal(dv.getFloat64(0, true).toString(), "NaN");
 }
 
@@ -167,7 +167,7 @@
     let i32 = new Int32Array(buf);
     let dv = new DataView(buf);
     i32[0] = 0x7FBFFFFF;
-    assert_equal(Number.isNaN(dv.getFloat32(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat32(0, true)));
 }
 
 // ==================== DataView setInt32 with NaN -> 0 ====================
@@ -186,7 +186,7 @@
     v1[1] = 0xffff0000;
     let v2 = new Float64Array(v0);
     Array.prototype.push.apply(v0, v2);
-    assert_equal(Number.isNaN(v2[0]), true);
+    assert_true(Number.isNaN(v2[0]));
 }
 
 // ==================== Float64Array.set() with NaN ====================
@@ -195,7 +195,7 @@
     let dst = new Float64Array(3);
     dst.set(src);
     assert_equal(dst[0], 1.0);
-    assert_equal(Number.isNaN(dst[1]), true);
+    assert_true(Number.isNaN(dst[1]));
     assert_equal(dst[2], 3.0);
 }
 
@@ -205,7 +205,7 @@
     let dst = new Float32Array(3);
     dst.set(src);
     assert_equal(dst[0], 1.0);
-    assert_equal(Number.isNaN(dst[1]), true);
+    assert_true(Number.isNaN(dst[1]));
     assert_equal(dst[2], 3.0);
 }
 
@@ -215,7 +215,7 @@
     let f64 = new Float64Array(sab);
     let i32 = new Int32Array(sab);
     f64[0] = NaN;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
 }
@@ -226,7 +226,7 @@
     let f32 = new Float32Array(sab);
     let i32 = new Int32Array(sab);
     f32[0] = NaN;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     assert_equal(i32[0], 2143289344);
 }
 
@@ -239,7 +239,7 @@
     // signaling NaN: 0xFFF7000000000001
     i32[0] = 0x00000001;
     i32[1] = 0xFFF70000;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(f64[0].toString(), "NaN");
 }
 
@@ -250,15 +250,15 @@
     let i32 = new Int32Array(buf);
 
     f64[0] = 0/0;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
 
     f64[1] = Infinity - Infinity;
-    assert_equal(Number.isNaN(f64[1]), true);
+    assert_true(Number.isNaN(f64[1]));
 
     f64[2] = Math.sqrt(-1);
-    assert_equal(Number.isNaN(f64[2]), false);
+    assert_true(!(Number.isNaN(f64[2])));
 }
 
 // ==================== Float32Array NaN via arithmetic -> canonical ====================
@@ -268,14 +268,14 @@
     let i32 = new Int32Array(buf);
 
     f32[0] = 0/0;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     assert_equal(i32[0], 2143289344);
 
     f32[1] = Infinity - Infinity;
-    assert_equal(Number.isNaN(f32[1]), true);
+    assert_true(Number.isNaN(f32[1]));
 
     f32[2] = Math.sqrt(-1);
-    assert_equal(Number.isNaN(f32[2]), true);
+    assert_true(Number.isNaN(f32[2]));
 }
 
 // ==================== Cross-type read: Int32Array -> Float64Array (impure NaN) ====================
@@ -285,7 +285,7 @@
     let f64 = new Float64Array(buf);
     i32[0] = -5;
     i32[1] = -5;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(f64[0].toString(), "NaN");
 }
 
@@ -294,7 +294,7 @@
     let f64 = new Float64Array([1.0, NaN, 3.0]);
     let reversed = f64.toReversed();
     assert_equal(reversed[0], 3.0);
-    assert_equal(Number.isNaN(reversed[1]), true);
+    assert_true(Number.isNaN(reversed[1]));
     assert_equal(reversed[2], 1.0);
 }
 
@@ -303,7 +303,7 @@
     let f32 = new Float32Array([1.0, NaN, 3.0]);
     let reversed = f32.toReversed();
     assert_equal(reversed[0], 3.0);
-    assert_equal(Number.isNaN(reversed[1]), true);
+    assert_true(Number.isNaN(reversed[1]));
     assert_equal(reversed[2], 1.0);
 }
 
@@ -311,26 +311,26 @@
 {
     let f64_from = Float64Array.from([1.0, NaN, 3.0]);
     assert_equal(f64_from[0], 1.0);
-    assert_equal(Number.isNaN(f64_from[1]), true);
+    assert_true(Number.isNaN(f64_from[1]));
     assert_equal(f64_from[2], 3.0);
 
     let f64_of = Float64Array.of(NaN, 1.0, NaN);
-    assert_equal(Number.isNaN(f64_of[0]), true);
+    assert_true(Number.isNaN(f64_of[0]));
     assert_equal(f64_of[1], 1.0);
-    assert_equal(Number.isNaN(f64_of[2]), true);
+    assert_true(Number.isNaN(f64_of[2]));
 }
 
 // ==================== Float32Array.from / Float32Array.of with NaN ====================
 {
     let f32_from = Float32Array.from([1.0, NaN, 3.0]);
     assert_equal(f32_from[0], 1.0);
-    assert_equal(Number.isNaN(f32_from[1]), true);
+    assert_true(Number.isNaN(f32_from[1]));
     assert_equal(f32_from[2], 3.0);
 
     let f32_of = Float32Array.of(NaN, 1.0, NaN);
-    assert_equal(Number.isNaN(f32_of[0]), true);
+    assert_true(Number.isNaN(f32_of[0]));
     assert_equal(f32_of[1], 1.0);
-    assert_equal(Number.isNaN(f32_of[2]), true);
+    assert_true(Number.isNaN(f32_of[2]));
 }
 
 // ==================== Float64Array fill with NaN -> canonical bits ====================
@@ -338,7 +338,7 @@
     let f64 = new Float64Array(3);
     let i32 = new Int32Array(f64.buffer);
     f64.fill(NaN);
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
     assert_equal(i32[0], 0);
     assert_equal(i32[1], 2146959360);
 }
@@ -348,7 +348,7 @@
     let f32 = new Float32Array(3);
     let i32 = new Int32Array(f32.buffer);
     f32.fill(NaN);
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
     assert_equal(i32[0], 2143289344);
 }
 
@@ -362,7 +362,7 @@
     f64[3] = 2.5;
     let sub = f64.subarray(1, 3);
     assert_equal(sub[0], 1.5);
-    assert_equal(Number.isNaN(sub[1]), true);
+    assert_true(Number.isNaN(sub[1]));
 }
 
 // ==================== Float32Array slice with NaN ====================
@@ -374,7 +374,7 @@
     f32[2] = 3.0;
     let sliced = f32.slice(0, 3);
     assert_equal(sliced[0], 1.0);
-    assert_equal(Number.isNaN(sliced[1]), true);
+    assert_true(Number.isNaN(sliced[1]));
     assert_equal(sliced[2], 3.0);
 }
 
@@ -387,22 +387,22 @@
     // Pattern 1: canonical quiet NaN
     i32[0] = 0x00000000;
     i32[1] = 0x7FF80000;
-    assert_equal(Number.isNaN(f64[0]), true);
+    assert_true(Number.isNaN(f64[0]));
 
     // Pattern 2: signaling NaN
     i32[2] = 0x00000001;
     i32[3] = 0x7FF00000;
-    assert_equal(Number.isNaN(f64[1]), true);
+    assert_true(Number.isNaN(f64[1]));
 
     // Pattern 3: negative NaN
     i32[4] = 0x00000000;
     i32[5] = 0xFFF80000;
-    assert_equal(Number.isNaN(f64[2]), true);
+    assert_true(Number.isNaN(f64[2]));
 
     // Pattern 4: NaN with max payload
     i32[6] = 0xFFFFFFFF;
     i32[7] = 0x7FFFFFFF;
-    assert_equal(Number.isNaN(f64[3]), true);
+    assert_true(Number.isNaN(f64[3]));
 }
 
 // ==================== Multiple impure NaN patterns for Float32 -> all read as NaN ====================
@@ -413,36 +413,36 @@
 
     // canonical quiet NaN
     i32[0] = 0x7FC00000;
-    assert_equal(Number.isNaN(f32[0]), true);
+    assert_true(Number.isNaN(f32[0]));
 
     // signaling NaN
     i32[1] = 0x7F800001;
-    assert_equal(Number.isNaN(f32[1]), true);
+    assert_true(Number.isNaN(f32[1]));
 
     // negative NaN
     i32[2] = 0xFFC00000;
-    assert_equal(Number.isNaN(f32[2]), true);
+    assert_true(Number.isNaN(f32[2]));
 
     // NaN with max payload
     i32[3] = 0x7FBFFFFF;
-    assert_equal(Number.isNaN(f32[3]), true);
+    assert_true(Number.isNaN(f32[3]));
 
     // NaN with max payload (all bits set except sign+exp top)
     i32[4] = 0x7FFFFFFF;
-    assert_equal(Number.isNaN(f32[4]), true);
+    assert_true(Number.isNaN(f32[4]));
 
     // negative NaN with max payload
     i32[5] = 0xFFFFFFFF;
-    assert_equal(Number.isNaN(f32[5]), true);
+    assert_true(Number.isNaN(f32[5]));
 }
 
 // ==================== Float64Array map producing NaN -> canonical bits ====================
 {
     let f64 = new Float64Array([1.0, -1.0, 4.0]);
     let mapped = f64.map(x => Math.sqrt(-Math.abs(x)));
-    assert_equal(Number.isNaN(mapped[0]), true);
-    assert_equal(Number.isNaN(mapped[1]), true);
-    assert_equal(Number.isNaN(mapped[2]), true);
+    assert_true(Number.isNaN(mapped[0]));
+    assert_true(Number.isNaN(mapped[1]));
+    assert_true(Number.isNaN(mapped[2]));
     // verify canonical bits
     let i32 = new Int32Array(mapped.buffer);
     assert_equal(i32[0], 0);
@@ -455,7 +455,7 @@
     let dv = new DataView(buf);
     let u8 = new Uint8Array(buf);
     dv.setFloat64(0, NaN, true);
-    assert_equal(Number.isNaN(dv.getFloat64(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat64(0, true)));
     // canonical NaN LE bytes: 00 00 00 00 00 00 F8 7F
     assert_equal(u8[0], 0);
     assert_equal(u8[1], 0);
@@ -473,7 +473,7 @@
     let dv = new DataView(buf);
     let u8 = new Uint8Array(buf);
     dv.setFloat64(0, NaN, false);
-    assert_equal(Number.isNaN(dv.getFloat64(0, false)), true);
+    assert_true(Number.isNaN(dv.getFloat64(0, false)));
     // canonical NaN BE bytes: 7F F8 00 00 00 00 00 00
     assert_equal(u8[0], 127);
     assert_equal(u8[1], 248);
@@ -491,7 +491,7 @@
     let dv = new DataView(buf);
     let u8 = new Uint8Array(buf);
     dv.setFloat32(0, NaN, true);
-    assert_equal(Number.isNaN(dv.getFloat32(0, true)), true);
+    assert_true(Number.isNaN(dv.getFloat32(0, true)));
     // canonical NaN LE bytes: 00 00 C0 7F
     assert_equal(u8[0], 0);
     assert_equal(u8[1], 0);
@@ -505,7 +505,7 @@
     let dv = new DataView(buf);
     let u8 = new Uint8Array(buf);
     dv.setFloat32(0, NaN, false);
-    assert_equal(Number.isNaN(dv.getFloat32(0, false)), true);
+    assert_true(Number.isNaN(dv.getFloat32(0, false)));
     // canonical NaN BE bytes: 7F C0 00 00
     assert_equal(u8[0], 127);
     assert_equal(u8[1], 192);

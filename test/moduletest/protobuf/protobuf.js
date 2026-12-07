@@ -16,4 +16,5 @@
 var write = require("./write.js");
 
 write.int64('11');
+test_end();
 

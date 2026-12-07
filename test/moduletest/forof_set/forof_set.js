@@ -36,35 +36,35 @@ let comBinedSet = new Set([
 ]);
 
 for (const key of comBinedSet.keys()) {
-    print(key);
+    trace(key);
 }
 
 for (const value of comBinedSet.values()) {
-    print(value);
+    trace(value);
 }
 
 for (const entry of comBinedSet.entries()) {
-    print(entry);
+    trace(entry);
 }
 
 let keyIterator = comBinedSet.keys();
 let valueIterator = comBinedSet.values();
 let entriesIterator = comBinedSet.entries();
 
-print(keyIterator.next().value);
-print(keyIterator.next().done);
+trace(keyIterator.next().value);
+trace(keyIterator.next().done);
 
-print(valueIterator.next().value);
-print(valueIterator.next().done);
+trace(valueIterator.next().value);
+trace(valueIterator.next().done);
 
 while (!entriesIterator.next().done) {
 }
-print(entriesIterator.next().value);
+trace(entriesIterator.next().value);
 
 let iterResult;
 // start point is [true]
 while (!(iterResult = keyIterator.next()).done) {
-    print(iterResult.value);
+    trace(iterResult.value);
     if (Object.is(iterResult.value, NaN)) {
         // update comBinedSet
         comBinedSet.delete(true);
@@ -74,7 +74,7 @@ while (!(iterResult = keyIterator.next()).done) {
     if (iterResult.value == Infinity) {
         // check combinedSet
         if (!comBinedSet.has(true)) {
-            print("[true] is deleted");
+            trace("[true] is deleted");
         }
     }
 }
@@ -92,8 +92,71 @@ const newSet = new MySet([
 ]);
 
 for (let value of newSet.values()) {
-    print(value);
+    trace(value);
     if (value == 2) {
         break;
     }
 }
+assert_trace([
+  "ark_stringValue",
+  "1",
+  "true",
+  "[object Object]",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "-Infinity",
+  "/ark_regexValue/",
+  "[object Map]",
+  "[object Set]",
+  "2",
+  "ark_unicodeValue \ud83d\ude00",
+  "ark_stringValue",
+  "1",
+  "true",
+  "[object Object]",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "-Infinity",
+  "/ark_regexValue/",
+  "[object Map]",
+  "[object Set]",
+  "2",
+  "ark_unicodeValue \ud83d\ude00",
+  "ark_stringValue,ark_stringValue",
+  "1,1",
+  "true,true",
+  "[object Object],[object Object]",
+  ",",
+  ",",
+  "NaN,NaN",
+  "Infinity,Infinity",
+  "-Infinity,-Infinity",
+  "/ark_regexValue/,/ark_regexValue/",
+  "[object Map],[object Map]",
+  "[object Set],[object Set]",
+  "2,2",
+  "ark_unicodeValue \ud83d\ude00,ark_unicodeValue \ud83d\ude00",
+  "ark_stringValue",
+  "false",
+  "ark_stringValue",
+  "false",
+  "undefined",
+  "true",
+  "[object Object]",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "[true] is deleted",
+  "-Infinity",
+  "/ark_regexValue/",
+  "[object Map]",
+  "[object Set]",
+  "2",
+  "new_key",
+]);;
+test_end();

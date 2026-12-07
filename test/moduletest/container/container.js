@@ -34,20 +34,64 @@ import {stackRes} from './container_stack'
 import {treemapRes} from './container_treemap'
 import {treesetRes} from './container_treeset'
 import {vectorRes} from './container_vector'
-print(arraylistRes);
-print(bufferRes);
-print(dequeRes);
-print(hashmapRes);
-print(hashsetRes);
-print(lightweightmapRes);
-print(lightweightsetRes);
-print(linked_listRes);
-print(listRes);
-print(plainarrayRes);
-print(queueRes);
-print(stackRes);
-print(treemapRes);
-print(treesetRes);
-print(vectorRes);
+trace(arraylistRes);
+trace(bufferRes);
+trace(dequeRes);
+trace(hashmapRes);
+trace(hashsetRes);
+trace(lightweightmapRes);
+trace(lightweightsetRes);
+trace(linked_listRes);
+trace(listRes);
+trace(plainarrayRes);
+trace(queueRes);
+trace(stackRes);
+trace(treemapRes);
+trace(treesetRes);
+trace(vectorRes);
 var string = "container test end"
-print(string);
+trace(string);
+
+assert_trace([
+  "true",
+  "BusinessError: Container is empty",
+  "BusinessError: Container is empty",
+  "BusinessError: The forEach method cannot be bound",
+  "{}",
+  "BusinessError: Container is empty",
+  "0",
+  "BusinessError: The forEach method cannot be bound",
+  "BusinessError: The forEach method cannot be bound",
+  "BusinessError: The forEach method cannot be bound",
+  "BusinessError: Container is empty",
+  "0",
+  "BusinessError: The forEach method cannot be bound",
+  "BusinessError: Container is empty",
+  "0",
+  "6",
+  "BusinessError: Container is empty",
+  "BusinessError: Container is empty",
+  "BusinessError: The forEach method cannot be bound",
+  "BusinessError: Container is empty",
+  "BusinessError: Container is empty",
+  "100",
+  "TreeSet is not defined",
+  "226,195,156,20",
+  "Test ArrayList",
+  "Test Buffer done",
+  "Test Deque done",
+  "Test hashmap done",
+  "Test hashset done",
+  "Test LightWeightMap done",
+  "Test LightWeightSet done",
+  "Test LinkedList done",
+  "Test List done",
+  "Test PlainArray done",
+  "Test Queue done",
+  "Test Stack done",
+  "Test TreeMap done",
+  "Test TreeSet done",
+  "Test Vector done",
+  "container test end",
+]);
+test_end();

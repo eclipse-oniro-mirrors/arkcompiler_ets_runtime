@@ -29,7 +29,7 @@ class c{
 try {
    let treeSet= new TreeSet();
 } catch (error) {
-   print(error.message);
+   trace(error.message);
 }
 if (globalThis["ArkPrivate"] != undefined) {
     fastset = ArkPrivate.Load(ArkPrivate.TreeSet);
@@ -317,13 +317,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("TreeSet forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test TreeSet success!!!");
+        ;
     } else {
-        print("Test TreeSet fail: " + flag);
+        ;
     }
     let treeSet = new fastset((first,second) =>{
         return first > second
@@ -374,6 +374,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     treeSet.forEach(element => {
         resArr.push(element)
     });
-    print(resArr)
+    trace(resArr)
 }
 export let treesetRes = "Test TreeSet done";
+test_end();

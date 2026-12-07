@@ -26,103 +26,70 @@ var p1 = Promise.reject(1357);
 var p2 = Promise.resolve(2468);
 var p3 = Promise.race([p1, p2]);
 p3.then(
-    (value) => {
-        print("resolve");
-        print(value);
+    () => {
+        assert_unreachable();
     },
     (value) => {
-        print("reject");
-        print(value);
+        assert_equal(value, 1357);
     }
 )
 
 p3.catch((value) => {
-    print("catch");
-    print(value);
+    assert_equal(value, 1357);
 })
 
 var p4 = Promise.all([p, p2]);
-p4.then(
-    (value) => {
-        print("resolve");
-        print(value);
-    },
-    (value) => {
-        print("reject");
-        print(value);
-    }
-)
+p4.then((value) => {
+    assert_equal(value.join(","), "1479,2468");
+})
 
 const original = Promise.resolve(33);
 const cast = Promise.resolve(original);
 cast.then((value) => {
-  print(`value:${value}`);
+    assert_equal(value, 33);
 });
-print(`original === cast ? ${original === cast}`);
-
-function testCase(description, testFn) {
-    print(`test:${description}`);
-    try {
-        testFn();
-        print("success");
-    } catch (error) {
-        console.error(`fail: ${error.message}`);
-    }
-}
+assert_true(original === cast);
 
 async function checkResolved(promise, expected) {
     const result = await promise;
-    if (result !== expected) {
-        throw new Error(`expected ${expected}，actual ${result}`);
-    }
+    assert_equal(result, expected);
 }
 
 async function checkRejected(promise, expectedError) {
     try {
         await promise;
-        throw new Error("Expected promise rejected, but actually resolved");
+        assert_unreachable();
     } catch (error) {
-        if (error !== expectedError && error.message !== expectedError.message) {
-            throw new Error(`expected ${expectedError}，actual ${error}`);
-        }
+        assert_equal(error, expectedError);
     }
 }
 
-
 async function runTests() {
-    testCase("1", async () => {
-        const original = Promise.resolve("original");
-        await checkResolved(Promise.resolve(original), "original");
-    });
+    const original = Promise.resolve("original");
+    await checkResolved(Promise.resolve(original), "original");
 
-    testCase("2", async () => {
-        const rejected = Promise.reject("error");
-        await checkRejected(Promise.resolve(rejected), "error");
-    });
+    const rejected = Promise.reject("error");
+    await checkRejected(Promise.resolve(rejected), "error");
 
-    testCase("3", async () => {
-        const thenable = {
-            then: function(resolve) {
-                resolve("thenable");
-            }
-        };
-        await checkResolved(Promise.resolve(thenable), "thenable");
-    });
+    const thenable = {
+        then: function(resolve) {
+            resolve("thenable");
+        }
+    };
+    await checkResolved(Promise.resolve(thenable), "thenable");
 
-    testCase("4", async () => {
-        const result = Promise.resolve(10)
-            .then(x => x * 2)
-            .then(x => x + 5);
-        await checkResolved(result, 25);
-    });
-
-    testCase("5", async () => {
-        const asyncAdd = (a, b) =>
-            new Promise(resolve => setTimeout(() => resolve(a + b), 10));
-        const result = Promise.resolve(10)
-            .then(x => asyncAdd(x, 5))
-            .then(x => asyncAdd(x, 3));
-        await checkResolved(result, 18);
-    });
+    const result = Promise.resolve(10)
+        .then(x => x * 2)
+        .then(x => x + 5);
+    await checkResolved(result, 25);
 }
 runTests();
+
+const asyncAdd = (a, b) =>
+    new Promise(resolve => setTimeout(() => resolve(a + b), 10));
+Promise.resolve(10)
+    .then(x => asyncAdd(x, 5))
+    .then(x => asyncAdd(x, 3))
+    .then(r5 => assert_equal(r5, 18));
+
+test_end();

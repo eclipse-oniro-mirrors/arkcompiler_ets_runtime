@@ -22,7 +22,7 @@ import lazy { LazyLogForLazyModule } from "./lazyLogForLazyModule"
  */
 export class LazyLogForPromiseThen {
     static log(str) {
-        print(str);
+        trace(str);
         new Promise((resolve) => {
             LazyLogForLazyModule.log("Promise in LazyLogForPromiseThen executor")
             resolve();
@@ -32,7 +32,7 @@ export class LazyLogForPromiseThen {
             LazyLogForLazyModule.log("Promise in LazyLogForPromiseThen finally")
         })
         import("./dynamicImportModule").then((value) => {
-            print(value.str)
+            trace(value.str)
         })
         LazyLogForLazyModule.log("LazyLogForPromiseThen log end");
     }

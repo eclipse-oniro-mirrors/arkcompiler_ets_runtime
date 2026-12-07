@@ -26,7 +26,6 @@ async function* gen() {
 }
 
 const a = gen();
-print("asyncgenerator return start");
-a.next().then((res) => print(res.value));        // { value: 1, done: false }
-a.return('foo').then((res) => print(res.value)); // { value: "foo", done: true }
-print("asyncgenerator return end");
+a.next().then((res) => assert_equal(res.value, 1));
+a.return('foo').then((res) => assert_equal(res.value, "foo"));
+test_end();

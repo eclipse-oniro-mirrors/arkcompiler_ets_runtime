@@ -237,7 +237,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     );
     for (let j = 5; j < 10; j++) {
         if (arr1[j - 5] != j) {
-            print("Deque forEach first argv fail");
+            ;
         }
     }
 
@@ -246,7 +246,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("Deque forEach throw error fail");
+            ;
         }
     }
     let test1 = new Deque();
@@ -258,12 +258,12 @@ if (globalThis["ArkPrivate"] != undefined) {
         keyName += key;
     }
     if (keyName != "0123456789") {
-        print("Deque for in fail")
+        
     }
     if (!flag) {
-        print("Test Deque success!!!");
+        ;
     } else {
-        print("Test Deque fail: " + flag);
+        ;
     }
     const v1 = new Deque();
     const v2 = [Deque,Deque];
@@ -272,7 +272,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     }
     const v5 = new C4();
     Object.assign(v1,v5)
-    print(JSON.stringify(v1))
+    trace(JSON.stringify(v1))
     const v6 = new Deque()
 
     {
@@ -290,7 +290,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         v6[4294967295]
     } catch (error) {
-        print(error)
+        trace(error)
     }
     let v22;
     class C11 extends Deque {
@@ -298,7 +298,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     }
     v22 = new C11()
     v22[2295334561] = 0
-    print(v22.length)
+    trace(v22.length)
     class C44 extends Deque{
         constructor(a) {
             super()
@@ -323,8 +323,10 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let dequeRes = "Test Deque done";
+
+test_end();

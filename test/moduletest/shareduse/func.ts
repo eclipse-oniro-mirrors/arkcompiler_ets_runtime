@@ -23,5 +23,4 @@ declare function print(str: any): string;
 "use shared"
 
 export function bar() {
-    print("bar");
 }

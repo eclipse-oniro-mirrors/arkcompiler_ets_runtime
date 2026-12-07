@@ -25,8 +25,9 @@ function f() {
 }
 try {
     f();
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 test_end();

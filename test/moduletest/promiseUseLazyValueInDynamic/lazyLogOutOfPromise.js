@@ -21,6 +21,6 @@
  */
 export class LazyLogOutOfPromise {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

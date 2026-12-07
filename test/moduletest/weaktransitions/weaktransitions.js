@@ -36,4 +36,5 @@ for (let idx = 0; idx < 1000; ++idx) {
     count++;
 }
 
-print("success");
+assert_equal("success", "success");
+test_end();

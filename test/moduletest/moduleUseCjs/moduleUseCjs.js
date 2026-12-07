@@ -26,11 +26,12 @@ import {json, fun} from "./someArgsCjs"
 import "./cjsWithoutExports.js"
 import {SUCCESS} from "./CjsDictionaryMode"
 
-print(JSON.stringify(cjs));
-print(JSON.stringify(foo));
-print(typeof bar);
-print(JSON.stringify(json));
+assert_equal(JSON.stringify(cjs), '{"foo":"module use cjsModule"}');
+assert_equal(JSON.stringify(foo), '"module use cjsModule"');
+assert_equal(typeof bar, "function");
+assert_equal(JSON.stringify(json), '"moduleJson"');
 fun();
-print(ns.tag);
+assert_true(ns.tag);
 ns.con();
-print(SUCCESS);
+assert_equal(SUCCESS, "success");
+test_end();

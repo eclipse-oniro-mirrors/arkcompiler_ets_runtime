@@ -22,13 +22,11 @@
 
 import ss from './D_Cjs'
 import lazy {b} from './B'
-print("this is A");
-print(JSON.stringify(ss));
+assert_equal(JSON.stringify(ss), '{"foo":"module use cjsModule"}');
 export class A {
     static myMethod() {
-        print('static');
     }
     myMethod() {
-        print('instance', b);
+        assert_equal("instance " + b, "instance 3");
     }
 }

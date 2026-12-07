@@ -22,5 +22,5 @@
 let data = require("./2.json")
 
 module.exports.fun = function foo1 () {
-    print(data.name);
+    assert_equal(data.name, "cjsJsonFile");
 };

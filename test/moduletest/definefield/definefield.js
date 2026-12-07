@@ -16,12 +16,12 @@ class A {
 	x = 1;
 }
 const a = new A();
-print(a.x);
+assert_equal(a.x, 1);
 
 class B {
 	'use sendable'
 	x = 1;
 }
 const b = new B();
-print(b.x);
-
+assert_equal(b.x, 1);
+test_end();

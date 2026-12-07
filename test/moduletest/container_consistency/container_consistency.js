@@ -15,12 +15,6 @@
 
 // Compare only C interpreter container indexed access with existing ASM behavior.
 // Shared native forEach behavior must remain unchanged.
-function assertEqual(actual, expected, label) {
-    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-        throw new Error(label + ": " + JSON.stringify(actual) + " != " + JSON.stringify(expected));
-    }
-}
-
 function create(name) {
     const Constructor = ArkPrivate.Load(ArkPrivate[name]);
     const object = name === "BitVector" || name === "FastBuffer" ? new Constructor(2) : new Constructor();
@@ -36,27 +30,27 @@ for (const name of ["ArrayList", "Vector", "List", "LinkedList", "PlainArray", "
     "BitVector", "FastBuffer"]) {
     const object = create(name);
     object[0] = 1;
-    assertEqual(object[0], 1, name + " constant index read/write");
+    assert_equal(object[0], 1);
     for (const key of [0, 0.0]) {
         object[key] = 0;
-        assertEqual(object[key], 0, name + " dynamic index read/write " + typeof key);
+        assert_equal(object[key], 0);
         object[key] = 1;
-        assertEqual(object[0], 1, name + " dynamic write updates existing slot " + typeof key);
+        assert_equal(object[0], 1);
     }
 
     // ASM distinguishes dynamic string keys from numeric indexed access.
     const stringKey = "0";
     const stringValue = ["ArrayList", "Vector", "Queue", "Deque", "Stack"].includes(name) ? 1 : undefined;
-    assertEqual(object[stringKey], stringValue, name + " dynamic string read");
+    assert_equal(object[stringKey], stringValue);
     let stringWriteError;
     try {
         object[stringKey] = 0;
+        assert_unreachable();
     } catch (exception) {
         stringWriteError = exception;
     }
-    assertEqual(stringWriteError !== undefined, true, name + " dynamic string write throws");
-    assertEqual(stringWriteError.name, "TypeError", name + " dynamic string write error type");
-    assertEqual(object[0], 1, name + " dynamic string write preserves existing slot");
+    assert_equal(stringWriteError.name, "TypeError");
+    assert_equal(object[0], 1);
 
     // Out-of-range writes must follow ASM's property slow path and must not grow the container.
     const index = 100;
@@ -67,8 +61,8 @@ for (const name of ["ArrayList", "Vector", "List", "LinkedList", "PlainArray", "
     } catch (exception) {
         threw = true;
     }
-    assertEqual(threw, true, name + " out-of-range write did not grow container");
-    assertEqual(object[0], 1, name + " out-of-range write preserves existing slot");
+    assert_equal(threw, true);
+    assert_equal(object[0], 1);
 }
 
 // Dynamic INT32_MAX keys use the property slow path in both interpreters.
@@ -79,21 +73,21 @@ for (const name of ["ArrayList", "Vector"]) {
     let error;
     try {
         object[maxIndex];
+        assert_unreachable();
     } catch (exception) {
         error = exception;
     }
-    assertEqual(error !== undefined, true, name + " dynamic INT32_MAX throws");
-    assertEqual(error.name, name === "ArrayList" ? "BusinessError" : "RangeError", name + " dynamic INT32_MAX");
+    assert_equal(error.name, name === "ArrayList" ? "BusinessError" : "RangeError");
 }
 
 // Object.assign shares native property helpers and must keep their existing behavior.
 for (const name of ["ArrayList", "Vector", "List", "LinkedList", "PlainArray", "Queue", "Deque", "Stack"]) {
     const object = create(name);
-    assertEqual(Object.assign(object, {"0": 17}) === object, true, name + " Object.assign identity");
-    assertEqual(object[0], 17, name + " Object.assign updates existing slot");
+    assert_equal(Object.assign(object, {"0": 17}) === object, true);
+    assert_equal(object[0], 17);
     if (["ArrayList", "Vector", "Queue", "Deque", "Stack"].includes(name)) {
         const copy = Object.assign({}, object);
-        assertEqual(copy[0], 17, name + " Object.assign reads existing slot");
+        assert_equal(copy[0], 17);
     }
 }
 // Range calls bypass the ASM fast builtin and must keep the original native behavior.
@@ -114,7 +108,7 @@ for (const name of ["Stack", "PlainArray"]) {
                 else object.add(2, 44);
             }
         });
-        assertEqual(visited, [42, 43], name + " native forEach preserves initial range");
+        assert_equal(visited, [42, 43]);
     }
 }
 // Match FastBuffer.swap16/32/64: C multiplication previously produced Double-tagged indices.
@@ -136,13 +130,13 @@ for (const width of [2, 4, 8]) {
     reverseBufferBytes(buffer, width);
     for (let index = 0; index < buffer.length; index++) {
         const expected = Math.floor(index / width) * width + width - (index % width);
-        assertEqual(buffer[index], expected, "FastBuffer swap" + width * 8 + " index " + index);
+        assert_equal(buffer[index], expected);
     }
     // Exercise the same operations after the C interpreter has allocated IC feedback.
     for (let repeat = 0; repeat < 1000; repeat++) reverseBufferBytes(buffer, width);
     for (let index = 0; index < buffer.length; index++) {
         const expected = Math.floor(index / width) * width + width - (index % width);
-        assertEqual(buffer[index], expected, "FastBuffer warm swap" + width * 8 + " index " + index);
+        assert_equal(buffer[index], expected);
     }
 }
-print("container consistency success");
+test_end();

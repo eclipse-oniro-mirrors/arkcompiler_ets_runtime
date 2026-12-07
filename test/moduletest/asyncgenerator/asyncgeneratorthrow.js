@@ -23,15 +23,16 @@ async function* g() {
   while (true) {
     try {
       yield 3;
+    
+      assert_unreachable();
     } catch (e) {
-      print(e);
+      assert_equal(e.toString(), "Error: async generator wrong");
     }
   }
 }
 
 const it = g();
-print("asyncgenerator throw start");
-it.next(1).then((res) => print(res.value)); // { value: 3, done: false }
-it.throw(new Error('async generator wrong')) // async generator wrong
-  .then((res) => print(res.value)); // { value: 3, done: false }
-print("asyncgenerator throw end"); 
+it.next(1).then((res) => assert_equal(res.value, 3));
+it.throw(new Error('async generator wrong'))
+  .then((res) => assert_equal(res.value, 3));
+test_end();

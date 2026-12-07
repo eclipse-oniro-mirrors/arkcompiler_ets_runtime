@@ -104,14 +104,18 @@
     aa.length = 4294967296; // 2 ^ 32 (max array length + 1)
     try {
         Array.prototype.join.call(aa,bb)
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 
     try {
         Object.getOwnPropertyDescriptors(Array(1e9).join('c'))
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof RangeError, true);
+        assert_true(e instanceof RangeError);
     }
 }
 
@@ -157,7 +161,7 @@
     };
     const arr_join = [element, ,'c'];
     let res = "abc" == arr_join.join('');
-    assert_equal(res, true);
+    assert_true(res);
 
     const v9 = new Int16Array(128);
     const v10 = new Int8Array(128);

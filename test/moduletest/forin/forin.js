@@ -26,10 +26,12 @@ Object.defineProperty(arrayLong, "2", {
     value:"ggg",
     writable:true
 })
+let keys1 = [];
 for (const key in arrayLong) {
-    print(key);
+    keys1.push(key);
     delete arrayLong[2];
 }
+assert_equal(keys1.join(","), "1,wode");
 
 Object.defineProperty(arrayLong, "3", {
     configurable:true,
@@ -37,8 +39,9 @@ Object.defineProperty(arrayLong, "3", {
     value:"ggg",
     writable:true
 })
+let keys2 = [];
 for (const key in arrayLong) {
-    print(key);
+    keys2.push(key);
     Object.defineProperty(arrayLong, "3", {
         configurable:true,
         enumerable:false,
@@ -46,6 +49,7 @@ for (const key in arrayLong) {
         writable:true
     })
 }
+assert_equal(keys2.join(","), "1,3,wode");
 
 Object.defineProperty(arrayLong, "4", {
     configurable:true,
@@ -53,8 +57,9 @@ Object.defineProperty(arrayLong, "4", {
     value:"ggg",
     writable:true
 })
+let keys3 = [];
 for (const key in arrayLong) {
-    print(key);
+    keys3.push(key);
     Object.defineProperty(arrayLong, "4", {
         configurable:true,
         enumerable:true,
@@ -63,6 +68,7 @@ for (const key in arrayLong) {
     })
     arrayLong.sss = "fds";
 }
+assert_equal(keys3.join(","), "1,wode");
 
 const targetObj = {
     _secret: 'easily scared',
@@ -86,31 +92,39 @@ const proxy_has = new Proxy(targetObj, {
     }
 })
 
+let keys4 = [];
 for (const key in proxy_has) {
-    print(key);
+    keys4.push(key);
     delete proxy_has.eyeCount;
 }
+assert_equal(keys4.join(","), "_secret");
 
 var view = new Int16Array(3);
 view[1] = 23;
 view[2] = 45;
 view[3] = 67;
 view.hhh = "wode";
+let keys5a = [];
 for (const key in view) {
-    print(key);
+    keys5a.push(key);
 }
+assert_equal(keys5a.join(","), "0,1,2,hhh");
+let keys5b = [];
 for (const key in view) {
-    print(key);
+    keys5b.push(key);
     delete view.hhh;
 }
+assert_equal(keys5b.join(","), "0,1,2");
 
 try {
     const obj = {};
     obj.getOwnPropertyDescriptor = {};
     const proxy = new Proxy(new Array(100), obj);
     for (const i in proxy) {}
+
+    assert_unreachable();
 } catch (err) {
-    print(err instanceof TypeError);
+    assert_true(err instanceof TypeError);
 }
 
 // PoC testcase
@@ -123,8 +137,10 @@ try {
     for (const v in proxy) {
     
     }
+
+    assert_unreachable();
 } catch (err) {
-    print(err instanceof TypeError);
+    assert_true(err instanceof TypeError);
 }
 
 // decrease array length test
@@ -139,8 +155,8 @@ for (let idx in arr) {
     res.push(arr[idx]);
     count++;
 }
-print(res);
-print(count);
+assert_equal(res.join(","), "1,2");
+assert_equal(count, 2);
 
 let res2 = [];
 const arr2 = [1, 2, 3, 4]
@@ -153,8 +169,8 @@ for (let idx in arr2) {
     res2.push(arr2[idx]);
     count2++;
 }
-print(res2);
-print(count2);
+assert_equal(res2.join(","), "1,2,3");
+assert_equal(count2, 3);
 
 // EnumCacheAll not Valid
 let makeKey = function () {};
@@ -169,15 +185,15 @@ for (let i in targets) {
     Object.defineProperty(candidate, makeKey(), {});
     for (let k in scratch) {}
 }
-print("EnumCacheAll not Valid success")
 
 // Redefine testcast
 Object.prototype.prop0 = 0;
 let obj = {prop1:1,prop2:2};
 Object.defineProperty(obj,
     'prop0', { enumerable: false, configurable: true, value: 0 });
-for (var p in obj)
-    print(p);
-
-
-
+let keys11 = [];
+for (var p in obj) {
+    keys11.push(p);
+}
+assert_equal(keys11.join(","), "prop1,prop2");
+test_end();

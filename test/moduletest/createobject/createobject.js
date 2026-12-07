@@ -36,18 +36,57 @@ let originObject = {
   800: "800",
   900: "900",
   func1: function(a) {
-    print(a);
+    trace(a);
   },
   func2: function(a, b) {
-    print(a + b);
+    trace(a + b);
   }
 }
 
 Object.keys(originObject).forEach(
   function(key) {
-      print(key);
-      print(originObject[key]);
+      trace(key);
+      trace(originObject[key]);
   }
 );
 originObject.func1("wode");
 originObject.func2("wode", 5);
+assert_trace([
+  "0",
+  "lighter",
+  "1",
+  "normal",
+  "2",
+  "regular",
+  "3",
+  "medium",
+  "4",
+  "bold",
+  "5",
+  "bolder",
+  "100",
+  "100",
+  "200",
+  "200",
+  "300",
+  "300",
+  "400",
+  "400",
+  "500",
+  "500",
+  "600",
+  "600",
+  "700",
+  "700",
+  "800",
+  "800",
+  "900",
+  "900",
+  "func1",
+  "Cannot get source code",
+  "func2",
+  "Cannot get source code",
+  "wode",
+  "wode5",
+]);;
+test_end();

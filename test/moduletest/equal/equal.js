@@ -20,8 +20,11 @@
  * @tc.require: issueI5NO8G
  */
 var arr = [null, undefined, 0, "", 0n, false, Symbol(0), []];
+let out = [];
 for (let i = 0; i < arr.length; i++) {
     for (let j = 0; j < arr.length; j++){
-        print(arr[i] == arr[j]);
+        out.push(arr[i] == arr[j]);
     }
 }
+assert_equal(out.join("\n"), "true\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue");
+test_end();

@@ -26,17 +26,17 @@
         enumerable: false
     });
     let k = Object.keys(a);
-    print(k.length);
+    assert_equal(k.length, 0);
     a.y = 2;
     k = Object.keys(a);
-    print(k);
+    assert_equal(k.join(","), "y");
 })();
   
 (function() {
     const a = {x:1, y:2};
     let k = Object.keys(a);
-    print(k[0]);
-    print(k[1]);
+    assert_equal(k[0], "x");
+    assert_equal(k[1], "y");
 })();
 
 let obj = {
@@ -47,16 +47,16 @@ let obj = {
     d: undefined,
     d: "str",
 }
-print(Object.keys(obj));
+assert_equal(Object.keys(obj), ["10","a","c","d"]);
 
 (function() {
     let obj = {
         '0': { x: 12, y: 24 },
         '1000000': { x: 1, y: 2 }
     };
-    print(Object.keys(obj));
-    print(Object.keys(obj[0]));
-    print(Object.keys(obj[1000000]));
+    assert_equal(Object.keys(obj), ["0","1000000"]);
+    assert_equal(Object.keys(obj[0]), ["x","y"]);
+    assert_equal(Object.keys(obj[1000000]), ["x","y"]);
 
     var o = {
         1: 1,
@@ -71,27 +71,28 @@ print(Object.keys(obj));
     };
     let o1 = {1024: true};
     let o2 = {1024: 1024};
-    print(Object.keys(o));
-    print(Object.keys(o1));
-    print(Object.keys(o2));
+    assert_equal(Object.keys(o), ["1","2","3","4","5","6","7","8","9"]);
+    assert_equal(Object.keys(o1), ["1024"]);
+    assert_equal(Object.keys(o2), ["1024"]);
 })();
 
 const firstname = Symbol("firstname");
 var object = { wode:1, wode1:2, wode2:3, wod38:4, wode4:5, wodejn5:6, wode6:7, wode7:8, wewnde8:9, wode9:10, wode10:11, wfde11:12, w32de12:13, u231mk3:14, [firstname]:"symmmm"};
-print(object[firstname]);
-print(object.u231mk3);
-print(object.wodejn5);
-print(object.wewnde8);
-print(object.wode10);
-print(object.u231mk3);
-print(object[firstname]);
-print(object.hhh);
-print(object.hhh);
+assert_equal(object[firstname], "symmmm");
+assert_equal(object.u231mk3, 14);
+assert_equal(object.wodejn5, 6);
+assert_equal(object.wewnde8, 9);
+assert_equal(object.wode10, 11);
+assert_equal(object.u231mk3, 14);
+assert_equal(object[firstname], "symmmm");
+assert_equal(object.hhh, undefined);
+assert_equal(object.hhh, undefined);
 Object.defineProperty(object, "deffff", {
     value: object.wode4,
     writable:false,
     enumerable:true
 })
-print(object.deffff);
+assert_equal(object.deffff, 5);
 object.fff = "haode";
-print(object.fff);
+assert_equal(object.fff, "haode");
+test_end();

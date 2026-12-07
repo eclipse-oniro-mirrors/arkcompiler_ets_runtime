@@ -35,8 +35,9 @@ function test2()
     const invalidHandler = { get: 'not a function' };
     const proxy = new Proxy({}, invalidHandler); // throw TypeError
     assert_equal(proxy.price, undefined);
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test2();
@@ -57,8 +58,9 @@ function test3()
   });
   try {
     proxy.key;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test3();
@@ -70,7 +72,7 @@ function test4()
   Object.defineProperty(target, 'key', {
     set() {
     },
-    configurable: false 
+    configurable: false
   });
   const proxy = new Proxy(target, {
     get(target, prop) {
@@ -79,8 +81,9 @@ function test4()
   });
   try {
     proxy.key;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test4();
@@ -102,7 +105,7 @@ function test5()
   try {
     proxy.key;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test5();
@@ -120,7 +123,7 @@ function test6()
   try {
     proxy.key;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test6();
@@ -141,8 +144,9 @@ function test7()
   });
   try {
     proxy.length;
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true); // true
+    assert_true(error instanceof TypeError); // true
   }
 }
 test7();
@@ -164,7 +168,7 @@ function test8()
   try {
     proxy.length;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test8();
@@ -184,7 +188,7 @@ function test9()
   try {
     proxy.length;
   } catch (error) {
-    assert_equal(error instanceof TypeError, false); // false
+    assert_true(!(error instanceof TypeError)); // false
   }
 }
 test9();
@@ -196,9 +200,10 @@ function test10()
   handler.__proto__ = new Proxy(target, handler);
   try {
     handler.__proto__ = new Proxy(target, handler);
+    assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof RangeError, true);
-    print(error);
+    assert_true(error instanceof RangeError);
+    assert_equal(error.toString(), "RangeError: Stack overflow!");
   }
 }
 test10();

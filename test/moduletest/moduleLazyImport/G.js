@@ -22,4 +22,3 @@
 import lazy {fun} from './C_Cjs'
 export {fun};
 fun();
-print("this is G");

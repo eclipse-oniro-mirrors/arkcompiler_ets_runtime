@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("sendablebuiltinsir") {
+host_moduletest_assert_action("sendablebuiltinsir") {
   deps = []
   entry_point = "--entry-point=sendablebuiltinsir"
   is_module = true

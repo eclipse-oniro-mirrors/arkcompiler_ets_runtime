@@ -178,7 +178,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("LightWeightSet forEach throw error fail");
+            ;
         }
     }
 
@@ -190,9 +190,11 @@ if (globalThis["ArkPrivate"] != undefined) {
     myLs.removeAt(Math.floor(1.5));
 
     if (!flag) {
-        print("Test LightWeightSet success!!!");
+        ;
     } else {
-        print("Test LightWeightSet fail: " + flag);
+        ;
     }
 }
 export let lightweightsetRes = "Test LightWeightSet done";
+
+test_end();

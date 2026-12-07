@@ -26,5 +26,6 @@
     Reflect.defineProperty(uint16arr, ('toString'), set);
     let arr = uint16arr.subarray(31);
     arr.toString();
-    print("Test runs successfully!");
+    assert_equal("Test runs successfully!", "Test runs successfully!");
 }
+test_end();
