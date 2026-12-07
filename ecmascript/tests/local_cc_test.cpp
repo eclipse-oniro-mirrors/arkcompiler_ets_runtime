@@ -723,6 +723,7 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotSpacePrepareEvacuateWithPendingRegionTes
     EXPECT_NE(address, 0U);
     EXPECT_EQ(space.GetRegionCount(), 1U);
 
+    space.SelectCSet();
     space.PrepareEvacuation();
     space.MergeToGCRegions();
     space.ReclaimFromRegions();
@@ -733,6 +734,7 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotSpaceGCObjectTest)
 {
     constexpr size_t slotSize = SlotSpaceConfig::SLOT_STEP_SIZE * 2;
     TestSpecializedSlotSpace space(heap_, slotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
+    space.SelectCSet();
     space.PrepareEvacuation();
     auto [address, bufferSize] = space.AllocateBufferSync();
     EXPECT_NE(address, 0U);
@@ -748,6 +750,7 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotSpaceGCBufferAllocationTest)
 {
     constexpr size_t slotSize = SlotSpaceConfig::SLOT_STEP_SIZE * 2;
     TestSpecializedSlotSpace space(heap_, slotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
+    space.SelectCSet();
     space.PrepareEvacuation();
 
     auto [first, firstBufferSize] = space.AllocateBufferSync();
@@ -768,6 +771,7 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotSpaceSweepReusesFreeSlotTest)
 {
     constexpr size_t slotSize = SlotSpaceConfig::SLOT_STEP_SIZE * 2;
     TestSpecializedSlotSpace space(heap_, slotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
+    space.SelectCSet();
     space.PrepareEvacuation();
     auto [liveAddress, bufferSize] = space.AllocateBufferSync();
     EXPECT_NE(liveAddress, 0U);
@@ -791,7 +795,9 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotTlabAllocatorTest)
     constexpr size_t otherSlotSize = SlotSpaceConfig::SLOT_STEP_SIZE * 4;
     TestSpecializedSlotSpace space(heap_, slotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
     TestSpecializedSlotSpace otherSpace(heap_, otherSlotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
+    space.SelectCSet();
     space.PrepareEvacuation();
+    otherSpace.SelectCSet();
     otherSpace.PrepareEvacuation();
     SpecializedSlotTlabAllocator allocator(&space);
 
@@ -826,6 +832,7 @@ HWTEST_F_L0(LocalCCTest, SpecializedSlotTlabAllocatorAccountingTest)
     constexpr size_t workNodeCount = 3;
     constexpr size_t slotPerNode = 4;
     TestSpecializedSlotSpace space(heap_, slotSize, DEFAULT_REGION_SIZE, DEFAULT_REGION_SIZE);
+    space.SelectCSet();
     space.PrepareEvacuation();
     EXPECT_EQ(space.GetHeapObjectSize(), 0U);
 

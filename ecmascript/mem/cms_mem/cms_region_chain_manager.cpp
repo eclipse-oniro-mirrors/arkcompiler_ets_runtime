@@ -221,4 +221,5 @@ void CMSRegionChainManager::PrepareCompact(std::vector<Region *> &pendingReclaim
     recordRegion_ = nullptr;
     usableSlotFreeList_.clear();
 }
+
 }  // namespace panda::ecmascript
