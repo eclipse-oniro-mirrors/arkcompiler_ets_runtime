@@ -1467,7 +1467,8 @@ bool DFXJSNApi::SourceMapTranslateUrlPosition(std::string &url, int &line, int &
 std::string DFXJSNApi::SourceMapTranslateBySourceMap(const std::string &stackStr, bool useInitStatus)
 {
     if (useInitStatus) {
-        return ecmascript::SourceMap::GetInstance().TranslateStackTraceWithStatus(stackStr);
+        std::string result = ecmascript::SourceMap::GetInstance().TranslateStackTraceWithStatus(stackStr);
+        return result.empty() ? stackStr : result;
     }
     return ecmascript::SourceMap::GetInstance().TranslateBySourceMap(stackStr);
 }
@@ -1509,7 +1510,7 @@ void DFXJSNApi::GetMainThreadStackTrace(const EcmaVM *vm, std::string &stackTrac
         }
     }
     if (!stackTraceStr.empty()) {
-        stackTraceStr = ecmascript::SourceMap::GetInstance().TranslateStackTraceWithStatus(stackTraceStr);
+        stackTraceStr = DFXJSNApi::SourceMapTranslateBySourceMap(stackTraceStr);
     }
 }
 
