@@ -7197,37 +7197,10 @@ void StubBuilder::CheckInstanceofTarget(GateRef glue, GateRef target, Label *tar
         result->WriteVariable(Exception());
         Jump(exit);
     }
+    Bind(targetIsEcmaObject);
 }
 
-void StubBuilder::InstanceofPopulate(GateRef glue, GateRef object, GateRef target, GateRef profileTypeInfo,
-                                     GateRef slotId, Label *exit, Variable *result)
-{
-    result->WriteVariable(CallRuntime(glue, RTSTUB_ID(InstanceofIC),
-                                      { object, target, profileTypeInfo, IntToTaggedInt(slotId) }));
-    Jump(exit);
-}
-
-void StubBuilder::InstanceofExecuteSingleSlot(GateRef glue, GateRef object, GateRef target,
-                                              ProfileOperation callback, Label *exit, Variable *result,
-                                              Variable *customHandler)
-{
-    auto env = GetEnvironment();
-    Label icHitBuiltin(env);
-    Label icCustom(env);
-    InstanceofGenericResolve(glue, target, &icHitBuiltin, &icCustom, exit, result, customHandler);
-    Bind(&icHitBuiltin);
-    {
-        result->WriteVariable(OrdinaryHasInstance(glue, target, object));
-        Jump(exit);
-    }
-    Bind(&icCustom);
-    {
-        InstanceofCustomCall(glue, target, object, customHandler, result, exit, callback);
-    }
-}
-
-GateRef StubBuilder::InstanceOfSingleSlot(
-    GateRef glue, GateRef object, GateRef target, GateRef profileTypeInfo, GateRef slotId, ProfileOperation callback)
+GateRef StubBuilder::InstanceOfSingleSlot(GateRef glue, GateRef object, GateRef target, ProfileOperation callback)
 {
     auto env = GetEnvironment();
     Label entry(env);
@@ -7237,37 +7210,19 @@ GateRef StubBuilder::InstanceOfSingleSlot(
     Label exit(env);
 
     Label targetIsEcmaObject(env);
+    callback.ProfileInstanceof(target);
     CheckInstanceofTarget(glue, target, &targetIsEcmaObject, &exit, &result);
-    Bind(&targetIsEcmaObject);
+    Label icHitBuiltin(env);
+    Label icCustom(env);
+    InstanceofGenericResolve(glue, target, &icHitBuiltin, &icCustom, &exit, &result, &customHandler);
+    Bind(&icHitBuiltin);
     {
-        Label icPopulate(env);
-        Label icMegaGeneric(env);
-        Label feedbackCheck(env);
-        BRANCH(TaggedIsUndefined(profileTypeInfo), &icMegaGeneric, &feedbackCheck);
-        Bind(&feedbackCheck);
-        {
-            GateRef firstValue = GetICSlot(glue, profileTypeInfo, slotId);
-            Label slotUninit(env);
-            Label slotNotUninit(env);
-            BRANCH(TaggedIsUndefined(firstValue), &slotUninit, &slotNotUninit);
-            Bind(&slotUninit);
-            {
-                callback.TryPreDump();
-                Jump(&icPopulate);
-            }
-            Bind(&slotNotUninit);
-            Label slotNotHole(env);
-            BRANCH(TaggedIsHole(firstValue), &icMegaGeneric, &slotNotHole);
-            Bind(&slotNotHole);
-            Label slotWeak(env);
-            BRANCH(TaggedIsWeak(firstValue), &slotWeak, &icPopulate);
-            Bind(&slotWeak);
-            BRANCH(Equal(LoadObjectFromWeakRef(firstValue), target), &icMegaGeneric, &icPopulate);
-        }
-        Bind(&icPopulate);
-        InstanceofPopulate(glue, object, target, profileTypeInfo, slotId, &exit, &result);
-        Bind(&icMegaGeneric);
-        InstanceofExecuteSingleSlot(glue, object, target, callback, &exit, &result, &customHandler);
+        result = OrdinaryHasInstance(glue, target, object);
+        Jump(&exit);
+    }
+    Bind(&icCustom);
+    {
+        InstanceofCustomCall(glue, target, object, &customHandler, &result, &exit, callback);
     }
     Bind(&exit);
     auto ret = *result;

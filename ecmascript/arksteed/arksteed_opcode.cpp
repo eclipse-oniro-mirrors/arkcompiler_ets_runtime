@@ -882,6 +882,13 @@ void TypedArrayDoubleLoadElementVertex::SetValueLocationConstraints()
     SetTemporariesNeeded(2);  // 2: data-pointer and element-load scratches
 }
 
+void LoadFunctionPrototypeVertex::SetValueLocationConstraints()
+{
+    DefineAsRegister(this);
+    UseRegister(Arg(FUNCTION_INDEX));
+    SetTemporariesNeeded(1);
+}
+
 void LoadPrototypeFromNonJSProxyObjectVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);

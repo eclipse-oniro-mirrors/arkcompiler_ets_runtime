@@ -1,0 +1,3 @@
+directInitial=0
+directAfterReplace=1
+directAfterCompile=1

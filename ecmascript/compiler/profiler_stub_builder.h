@@ -103,6 +103,7 @@ public:
         GateRef glue, SlotIDInfo slotInfo, GateRef func, GateRef constructor, GateRef profileTypeInfo);
     void ProfileCreateObject(
         GateRef glue, SlotIDInfo slotInfo, GateRef func, GateRef newObj, GateRef profileTypeInfo);
+    void ProfileInstanceof(GateRef glue, SlotIDInfo slotInfo, GateRef target, GateRef profileTypeInfo);
     void ProfileBranch(GateRef glue, SlotIDInfo slotInfo, GateRef func, GateRef profileTypeInfo, bool isTrue);
     void ProfileGetIterator(
         GateRef glue, SlotIDInfo slotInfo, GateRef func, GateRef iterator, GateRef profileTypeInfo);
@@ -130,6 +131,7 @@ private:
     static constexpr size_t LOW_WORD_OFFSET = 1;
 
     void TryPreDumpInner(GateRef glue, GateRef func, GateRef profileTypeInfo);
+    void RecordInstanceofInitialTarget(GateRef glue, GateRef target, Variable *feedback);
 
     GateRef GetSlotID(const SlotIDInfo &slotInfo);
     GateRef IsProfileTypeInfoDumped(GateRef profileTypeInfo);

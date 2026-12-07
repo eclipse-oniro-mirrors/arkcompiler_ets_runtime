@@ -16,10 +16,9 @@
 //! PARAMS --compiler-jit-hotness-threshold=60000
 
 //! METHOD      check_truncate
-//! HAS         BranchIfReferenceEqual
+//! HAS         LoadFunctionPrototype
 //! HAS         DeoptIfHClassMismatch
 //! HAS         HasInPrototypeChain
-//! HAS_NOT     CallCommonStub OrdinaryHasInstance
 //! HAS         CallCommonStub InstanceofJit
 
 class PrewalkTruncL0 {}

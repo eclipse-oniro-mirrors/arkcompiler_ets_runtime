@@ -217,6 +217,75 @@ void ProfilerStubBuilder::ProfileCreateObject(
     env->SubCfgExit();
 }
 
+void ProfilerStubBuilder::RecordInstanceofInitialTarget(GateRef glue, GateRef target, Variable *feedback)
+{
+    auto env = GetEnvironment();
+    Label exit(env);
+    Label recordFunction(env);
+    Label targetIsHeapObject(env);
+
+    BRANCH(TaggedIsHeapObject(target), &targetIsHeapObject, &exit);
+    Bind(&targetIsHeapObject);
+    {
+        GateRef objectType = GetObjectType(LoadHClass(glue, target));
+        GateRef isFunction = Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::JS_FUNCTION)));
+        GateRef isFunctionBase = Int32Equal(objectType, Int32(static_cast<int32_t>(JSType::JS_FUNCTION_BASE)));
+        BRANCH(BitOr(isFunction, isFunctionBase), &recordFunction, &exit);
+    }
+    Bind(&recordFunction);
+    {
+        feedback->WriteVariable(env->GetBuilder()->CreateWeakRef(target));
+        Jump(&exit);
+    }
+    Bind(&exit);
+}
+
+void ProfilerStubBuilder::ProfileInstanceof(GateRef glue, SlotIDInfo slotInfo, GateRef target, GateRef profileTypeInfo)
+{
+    auto env = GetEnvironment();
+    Label subEntry(env);
+    env->SubCfgEntry(&subEntry);
+    Label exit(env);
+
+    Label profiler(env);
+    BRANCH(IsProfileTypeInfoHotAndValid(profileTypeInfo), &profiler, &exit);
+    Bind(&profiler);
+    {
+        Label icSlotValid(env);
+        Label slotUninit(env);
+        Label slotInit(env);
+        Label slotNotHole(env);
+        Label slotWeak(env);
+        Label updateSlot(env);
+
+        GateRef slotId = GetSlotID(slotInfo);
+        GateRef length = GetICLength(profileTypeInfo);
+        BRANCH(Int32LessThan(slotId, length), &icSlotValid, &exit);
+        Bind(&icSlotValid);
+        GateRef targetFeedback = GetICSlot(glue, profileTypeInfo, slotId);
+        DEFVARIABLE(feedback, VariableType::JS_ANY(), Hole());
+        BRANCH(TaggedIsUndefined(targetFeedback), &slotUninit, &slotInit);
+        Bind(&slotUninit);
+        {
+            RecordInstanceofInitialTarget(glue, target, &feedback);
+            Jump(&updateSlot);
+        }
+        Bind(&slotInit);
+        BRANCH(TaggedIsHole(targetFeedback), &exit, &slotNotHole);
+        Bind(&slotNotHole);
+        BRANCH(TaggedIsWeak(targetFeedback), &slotWeak, &updateSlot);
+        Bind(&slotWeak);
+        BRANCH(Equal(LoadObjectFromWeakRef(targetFeedback), target), &exit, &updateSlot);
+        Bind(&updateSlot);
+        {
+            SetICSlot(VariableType::JS_ANY(), glue, profileTypeInfo, slotId, *feedback);
+            Jump(&exit);
+        }
+    }
+    Bind(&exit);
+    env->SubCfgExit();
+}
+
 void ProfilerStubBuilder::ProfileCall(
     GateRef glue, SlotIDInfo slotInfo, GateRef func, GateRef target, GateRef profileTypeInfo)
 {
@@ -949,6 +1018,9 @@ void ProfilerStubBuilder::PGOProfiler(GateRef glue, GateRef func, GateRef profil
             break;
         case OperationType::CREATE_OBJECT:
             ProfileCreateObject(glue, slotIdInfo, func, values[0], profileTypeInfo);
+            break;
+        case OperationType::INSTANCEOF:
+            ProfileInstanceof(glue, slotIdInfo, values[0], profileTypeInfo);
             break;
         case OperationType::TRY_DUMP:
             TryDump(glue, func, profileTypeInfo);

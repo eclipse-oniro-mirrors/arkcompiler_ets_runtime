@@ -17,9 +17,11 @@
 
 //! METHOD      check_custom
 //! HAS         CallCommonStub InstanceofJit
+//! EXEC_COUNT  *check_custom 2
 
 //! METHOD      check_bound
 //! HAS         CallCommonStub InstanceofJit
+//! EXEC_COUNT  *check_bound 2
 
 class InstanceofCustomPoint {
     x: number;

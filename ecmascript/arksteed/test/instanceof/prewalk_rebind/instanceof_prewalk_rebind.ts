@@ -16,8 +16,11 @@
 //! PARAMS --compiler-jit-hotness-threshold=60000
 
 //! METHOD      check_rebind
-//! HAS         BranchIfReferenceEqual
-//! HAS         CallCommonStub InstanceofJit
+//! HAS         LoadFunctionPrototype
+//! HAS         DeoptIfReferenceNotEqual
+//! HAS_NOT     CallCommonStub InstanceofJit
+//! DEOPT_COUNT *Deoptimize* 1
+//! EXEC_COUNT  *check_rebind 2
 
 class PrewalkHealA {
     x: number;
@@ -37,8 +40,9 @@ class PrewalkHealB {
 
 // The target is a module-level binding: the compiler resolves it through the
 // lexical env slot into a constant function guarded by a reference check.
-// Reassigning the binding after compilation must fail the guard, deopt, and
-// follow the new target's semantics.
+// Reassigning the binding after compilation causes an identity mismatch at the
+// guard; eager deopt returns to the interpreter, which evaluates against the new
+// target and resamples feedback.
 let PrewalkHealTarget: Object = PrewalkHealA;
 
 function check_rebind(o: PrewalkHealA): number {
@@ -55,8 +59,8 @@ ArkTools.arkSteedCompileSync(check_rebind);
 
 print("hitA=" + check_rebind(new PrewalkHealA(4)));
 
-// Rebind the module slot to another class: the reference guard fails, the
-// optimized code deopts, and the interpreter evaluates against HealB.
+// Rebind the module slot to another class: the identity guard fails and eagerly
+// deoptimizes, then the interpreter evaluates against HealB.
 PrewalkHealTarget = PrewalkHealB;
 print("afterRebind=" + check_rebind(new PrewalkHealA(6)));
 print("reboundHit=" + check_rebind(new PrewalkHealB(8) as Object as PrewalkHealA));

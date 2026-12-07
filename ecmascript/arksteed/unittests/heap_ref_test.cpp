@@ -691,6 +691,22 @@ HWTEST_F_L0(ArkSteedHeapRefTest, DependenciesOwnRootsUntilInstallAndRevalidateAf
     EXPECT_FALSE(dependencies.PreInstall(thread_));
 }
 
+HWTEST_F_L0(ArkSteedHeapRefTest, InstanceofCtorProtoDoesNotCreateInitialHClass)
+{
+    auto prototype = JSFunction::NewJSFunctionPrototype(thread_, function_);
+    ASSERT_TRUE(function_->GetProtoOrHClass(thread_).IsECMAObject());
+    JSTaggedType before = function_->GetProtoOrHClass(thread_).GetRawData();
+    OnCompiler([&] {
+        ArkSteedHeapBroker::NoGCScope scope(broker_);
+        auto target = broker_->MakeObjectRef(function_);
+        ArkSteedObjectRef ctorProto;
+        EXPECT_TRUE(broker_->TryGetInstanceofCtorProto(target, &ctorProto));
+        EXPECT_TRUE(broker_->SameHeapObject(ctorProto, broker_->MakeObjectRef(prototype)));
+        EXPECT_EQ(function_->GetProtoOrHClass(thread_).GetRawData(), before);
+        EXPECT_TRUE(function_->GetProtoOrHClass(thread_).IsECMAObject());
+    });
+}
+
 HWTEST_F_L0(ArkSteedHeapRefTest, TypesAndCompilationOwnership)
 {
     auto string = vm_->GetFactory()->NewFromASCII("heap-ref");

@@ -1288,7 +1288,7 @@ DECLARE_ASM_HANDLER(HandleInstanceofImm8V8)
     GateRef globalEnv = GetCurrentGlobalEnv(glue, currentEnv);
     SetCurrentGlobalEnv(globalEnv);
     if (IsJitStub()) {
-        GateRef result = InstanceOfSingleSlot(glue, obj, target, profileTypeInfo, slotId, callback);
+        GateRef result = InstanceOfSingleSlot(glue, obj, target, callback);
         CHECK_PENDING_EXCEPTION(result, INT_PTR(INSTANCEOF_IMM8_V8));
     } else {
         GateRef result = InstanceOf(glue, obj, target, profileTypeInfo, slotId, callback);

@@ -3707,6 +3707,24 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<LoadSingleCharTableElementVert
 }
 
 template <>
+void ArkSteedCodeGenerator::VisitNonControlVertex<LoadFunctionPrototypeVertex>(
+    LoadFunctionPrototypeVertex *loadPrototype)
+{
+    auto dst = GetResultRegister(loadPrototype);
+    auto function = GetInputRegister(loadPrototype, LoadFunctionPrototypeVertex::FUNCTION_INDEX);
+    TemporaryRegisterScope scope(assembler_);
+    auto scratch = scope.Acquire();
+    Label done;
+    __ LoadField(dst, function, JSFunction::PROTO_OR_DYNCLASS_OFFSET);
+    __ JumpIfNotTaggedHeapObject(dst, scratch, &done);
+    __ LoadObjectType(scratch, dst);
+    __ Compare(scratch, static_cast<int32_t>(JSType::HCLASS));
+    __ JumpIf(Condition::NOT_EQUAL, &done);
+    __ LoadField(dst, dst, JSHClass::PROTOTYPE_OFFSET);
+    __ Bind(&done);
+}
+
+template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<LoadPrototypeFromNonJSProxyObjectVertex>(
     LoadPrototypeFromNonJSProxyObjectVertex *loadPrototype)
 {

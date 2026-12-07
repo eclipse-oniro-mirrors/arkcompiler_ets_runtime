@@ -6626,7 +6626,6 @@ struct GraphBuilder::BytecodeVisitor {
         BB *trueBlock {nullptr};
         BB *falseBlock {nullptr};
         BB *targetMismatchBlock {nullptr};
-        BB *prototypeMismatchBlock {nullptr};
         BB *doneBlock {nullptr};
     };
 
@@ -6654,20 +6653,15 @@ struct GraphBuilder::BytecodeVisitor {
             resultInputs.emplace_back(inlineResult);
         }
 
-        auto buildMismatchResult = [&]() {
-            enterBlock(currentBlock);
+        if (blocks.targetMismatchBlock != nullptr) {
+            enterBlock(blocks.targetMismatchBlock);
             CallCommonStubVertex *mismatchCall =
                 CommonStubCallWithICAndLazyDeopt(bcInfo, {object, target, GlobalEnv()}, CommonStubID::InstanceofJit);
             self->FinishBlockWithJump(currentBlock, blocks.doneBlock);
             resultInputs.emplace_back(mismatchCall);
-        };
-        currentBlock = blocks.targetMismatchBlock;
-        buildMismatchResult();
-        if (blocks.prototypeMismatchBlock != nullptr) {
-            currentBlock = blocks.prototypeMismatchBlock;
-            buildMismatchResult();
         }
 
+        ASSERT(!resultInputs.empty());
         enterBlock(blocks.doneBlock);
         compileInfoFacts_->OnSideEffect();
         ValueVertex *result = resultInputs.size() >= 2
@@ -6686,10 +6680,8 @@ struct GraphBuilder::BytecodeVisitor {
     struct InstanceofConstantTargetPlan {
         ArkSteedFunctionRef ctorFunc {};
         ArkSteedObjectRef ctorProto {};
-        ArkSteedObjectRef protoOrDyn {};
         ValueVertex *ctorFuncConstant {nullptr};
         ValueVertex *ctorProtoConstant {nullptr};
-        ValueVertex *protoOrDynConstant {nullptr};
         bool useConstantTarget {false};
     };
 
@@ -6701,14 +6693,12 @@ struct GraphBuilder::BytecodeVisitor {
             return false;
         }
         plan->ctorFunc = access.ctorFunc;
-        if (!broker->TryGetInstanceofCtorProto(access.ctorFunc, &plan->ctorProto, &plan->protoOrDyn)) {
+        if (!broker->TryGetInstanceofCtorProto(access.ctorFunc, &plan->ctorProto)) {
             return false;
         }
         plan->ctorFuncConstant = GetHeapConstant(plan->ctorFunc);
         plan->ctorProtoConstant = GetHeapConstant(plan->ctorProto);
-        plan->protoOrDynConstant = GetHeapConstant(plan->protoOrDyn);
-        plan->useConstantTarget = plan->ctorFuncConstant != nullptr && plan->ctorProtoConstant != nullptr &&
-                                  plan->protoOrDynConstant != nullptr;
+        plan->useConstantTarget = plan->ctorFuncConstant != nullptr && plan->ctorProtoConstant != nullptr;
         return plan->useConstantTarget;
     }
 
@@ -6772,24 +6762,11 @@ struct GraphBuilder::BytecodeVisitor {
     }
 
     HClassCheckResult BuildInstanceofConstantTargetGuards(uint32_t bcIndex, const InstanceofAccessInfo &access,
-                                                          const InstanceofInlineBlocks &blocks,
                                                           JSHClass *expectedHClass, ValueVertex *target,
                                                           const InstanceofConstantTargetPlan &plan,
                                                           ValueVertex **ctorProto)
     {
         *ctorProto = plan.ctorProtoConstant;
-        BB *constantTargetBlock = self->NewBlock();
-        self->FinishBlockWithBranch<BranchIfReferenceEqualVertex>(currentBlock, {target, plan.ctorFuncConstant},
-                                                                  constantTargetBlock, blocks.targetMismatchBlock);
-        currentBlock = constantTargetBlock;
-
-        auto *protoOrDyn = self->NewVertex<LoadTaggedFieldVertex>(compileInfoFacts_, currentBlock, {target},
-                                                                   JSFunction::PROTO_OR_DYNCLASS_OFFSET);
-        BB *constantProtoBlock = self->NewBlock();
-        self->FinishBlockWithBranch<BranchIfReferenceEqualVertex>(currentBlock, {protoOrDyn, plan.protoOrDynConstant},
-                                                                  constantProtoBlock, blocks.prototypeMismatchBlock);
-        currentBlock = constantProtoBlock;
-
         if (!access.canAssumeStableHClass) {
             HClassCheckResult checkResult =
                 BuildCheckSingleHClass(bcIndex, target, expectedHClass, access.ctorHClass, true, false);
@@ -6797,6 +6774,10 @@ struct GraphBuilder::BytecodeVisitor {
                 return checkResult;
             }
         }
+
+        BuildEagerDeoptIfReferenceNotEqual(target, plan.ctorFuncConstant, kungfu::DeoptType::KEYMISSMATCH);
+        auto *prototype = self->NewVertex<LoadFunctionPrototypeVertex>(currentBlock, {target});
+        BuildEagerDeoptIfReferenceNotEqual(prototype, plan.ctorProtoConstant, kungfu::DeoptType::KEYMISSMATCH);
         if (!access.canAssumeStableProtoChain) {
             BuildDeoptIfPrototypeChanged(bcIndex, target, true, false);
         }
@@ -6810,16 +6791,6 @@ struct GraphBuilder::BytecodeVisitor {
             return false;
         }
         return broker->SameHeapObject(lhs, rhs);
-    }
-
-    void BuildInstanceofTargetMismatchOnlyResult(CompileInfoFacts *entryFacts, InstanceofInlineBlocks &blocks,
-                                                 ValueVertex *object, ValueVertex *target, const BytecodeInfo *bcInfo)
-    {
-        if (currentBlock->GetControlVertex() == nullptr) {
-            self->FinishBlockWithJump(currentBlock, blocks.targetMismatchBlock);
-        }
-        blocks.doneBlock = self->NewBlock();
-        BuildInstanceofResult(entryFacts, blocks, nullptr, object, target, bcInfo);
     }
 
     ValueVertex *BuildInstanceofBody(const InstanceofInlinePlan &plan, const InstanceofLhsChainPlan &lhs,
@@ -6889,15 +6860,23 @@ struct GraphBuilder::BytecodeVisitor {
 
         InstanceofInlineBlocks blocks;
         CompileInfoFacts *entryFacts = compileInfoFacts_;
-        blocks.targetMismatchBlock = self->NewBlock();
-        blocks.targetMismatchBlock->SetDeferred(true);
-        blocks.prototypeMismatchBlock = self->NewBlock();
-        blocks.prototypeMismatchBlock->SetDeferred(true);
+        if (!plan.foldToConstantResult) {
+            blocks.targetMismatchBlock = self->NewBlock();
+            blocks.targetMismatchBlock->SetDeferred(true);
+        }
         ValueVertex *ctorProto = nullptr;
-        HClassCheckResult guardResult = BuildInstanceofConstantTargetGuards(bcIndex, access, blocks, expectedHClass,
+        HClassCheckResult guardResult = BuildInstanceofConstantTargetGuards(bcIndex, access, expectedHClass,
                                                                             target, constTarget, &ctorProto);
         if (guardResult != HClassCheckResult::SUCCESS) {
-            BuildInstanceofTargetMismatchOnlyResult(entryFacts, blocks, object, target, bcInfo);
+            if (blocks.targetMismatchBlock == nullptr) {
+                blocks.targetMismatchBlock = self->NewBlock();
+                blocks.targetMismatchBlock->SetDeferred(true);
+            }
+            if (currentBlock->GetControlVertex() == nullptr) {
+                self->FinishBlockWithJump(currentBlock, blocks.targetMismatchBlock);
+            }
+            blocks.doneBlock = self->NewBlock();
+            BuildInstanceofResult(entryFacts, blocks, nullptr, object, target, bcInfo);
             return true;
         }
 
@@ -13590,10 +13569,10 @@ GraphBuilder::BytecodeVisitor ArkSteedGraphBuilderTestAccess::MakeInstanceofTest
         .lazyGlobalEnv = builder->lazyGlobalEnv_,
         .blockInfo = blockInfo,
         .currentBlock = builder->BlockAt(1),
-        .lazyCatchBlock = nullptr,
+        .lazyCatchBlock = reinterpret_cast<BB *>(NO_CATCH_BLOCK_TAG),
         .compileInfoFacts_ = builder->CompileInfoFactsAt(1),
         .frameState = frameState,
-        .lazyCatchBlockInputs = nullptr,
+        .lazyCatchBlockInputs = reinterpret_cast<GraphBuilder::CatchBlockInputData *>(NO_CATCH_BLOCK_TAG),
         .currentBcInfo = bcInfo,
         .currentBcIndex = blockInfo->startBcIndex,
     };

@@ -20,6 +20,7 @@
 // population and later generic execution, not replaced by a TypeError.
 //! METHOD      check
 //! HAS         CallCommonStub InstanceofJit
+//! EXEC_COUNT_GE *check 1
 
 class GetterError extends Error {}
 

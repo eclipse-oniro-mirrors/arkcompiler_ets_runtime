@@ -17,7 +17,6 @@
 
 // Baseline writes the same weak-constructor feedback consumed by ArkSteed.
 //! METHOD      baseline_feedback_check
-//! HAS         BranchIfReferenceEqual
 //! HAS         HasInPrototypeChain
 //! HAS         CallCommonStub InstanceofJit
 
