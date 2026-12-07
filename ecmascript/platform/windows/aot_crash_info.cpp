@@ -16,6 +16,8 @@
 #include "ecmascript/platform/aot_crash_info.h"
 
 namespace panda::ecmascript {
+void RegisterCppCrashEscapeHandler() {}
+
 bool AotCrashInfo::IsAotEscapedOrNotInEnableList(EcmaVM *vm, const std::string &bundleName) const
 {
     (void)vm;

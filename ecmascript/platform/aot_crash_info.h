@@ -27,6 +27,10 @@
 
 namespace panda::ecmascript {
 using AotCompilerPreprocessor = kungfu::AotCompilerPreprocessor;
+
+// write the compiler escape marker on cpp crash, call in EcmaVM::PostFork
+void RegisterCppCrashEscapeHandler();
+
 class AotCrashInfo {
 constexpr static const char *const AOT_ESCAPE_DISABLE = "ark.aot.escape.disable";
 constexpr static int AOT_CRASH_COUNT = 1;

@@ -177,4 +177,10 @@ HWTEST_F_L0(CrashTest, BuildCrashInfo)
     unlink(sanboxRealPath);
     rmdir(MockAotRuntimeInfo::SANBOX_DIR);
 }
+
+HWTEST_F_L0(CrashTest, RegisterCppCrashEscapeHandler)
+{
+    ASSERT_NO_FATAL_FAILURE(RegisterCppCrashEscapeHandler());
+    ASSERT_NO_FATAL_FAILURE(RegisterCppCrashEscapeHandler());
+}
 } // namespace panda::test

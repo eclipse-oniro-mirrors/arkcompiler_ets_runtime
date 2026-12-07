@@ -359,6 +359,7 @@ void EcmaVM::PostFork(const JSRuntimeOptions &option)
     if (option.IsBootSnapshotEscapeDisabled()) {
         ModulesSnapshotHelper::DisableSnapshotEscaper();
     }
+    RegisterCppCrashEscapeHandler();
     JSPandaFileManager::RegisterPFCheckCallback(this);
 }
 
