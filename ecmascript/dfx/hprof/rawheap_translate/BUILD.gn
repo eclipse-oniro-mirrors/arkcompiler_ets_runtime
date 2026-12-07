@@ -39,6 +39,10 @@ ohos_static_library("rawheap_translate_static") {
     "cJSON:cjson_static",
   ]
 
+  if (!ark_standalone_build) {
+    branch_protector_ret = "pac_ret"
+  }
+
   part_name = "ets_runtime"
   subsystem_name = "arkcompiler"
 }
