@@ -17,6 +17,7 @@
 #define ECMASCRIPT_MEM_SHARED_HEAP_SHARED_CONCURRENT_SWEEPER_H
 
 #include "ecmascript/mem/concurrent_sweeper.h"
+#include "ecmascript/platform/mutex.h"
 
 namespace panda::ecmascript {
 class SharedHeap;

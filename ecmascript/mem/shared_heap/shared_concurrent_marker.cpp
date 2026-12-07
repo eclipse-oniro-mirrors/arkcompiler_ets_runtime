@@ -206,6 +206,10 @@ void SharedConcurrentMarker::Reset(bool clearGCBits)
             region->ClearGCFlag(RegionGCFlags::IN_SHARED_COLLECT_SET);
         };
         sHeap_->EnumerateOldSpaceRegions(callback);
+        sHeap_->GetStringTableSpace()->EnumerateRegions([](Region *current) {
+            current->ClearMarkGCBitset();
+            current->ResetAliveObject();
+        });
         sWorkManager_->FinishBase();
     }
 }
@@ -229,6 +233,10 @@ void SharedConcurrentMarker::InitializeMarking()
         current->ClearCrossRegionRSet();
     });
     bool needCSet = IsSharedPartialGCMode();
+    sHeap_->GetStringTableSpace()->EnumerateRegions([](Region *current) {
+        current->ClearMarkGCBitset();
+        current->ResetAliveObject();
+    });
     sHeap_->EnumerateOldSpaceRegions([needCSet](Region *current) {
         ASSERT(current->InSharedSweepableSpace());
         ASSERT(!current->InSCollectSet());

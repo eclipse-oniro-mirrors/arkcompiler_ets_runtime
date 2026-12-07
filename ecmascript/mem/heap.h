@@ -35,6 +35,7 @@
 #include "ecmascript/mem/module_space.h"
 #include "ecmascript/mem/native_pointer_space.h"
 #include "ecmascript/mem/shared_heap/shared_memory_reallocator.h"
+#include "ecmascript/mem/shared_heap/string_table_space.h"
 #include "ecmascript/mem/shared_heap/shared_space.h"
 #include "ecmascript/mem/sparse_space.h"
 #include "ecmascript/mem/visitor.h"
@@ -64,6 +65,7 @@ class HeapProfilerInterface;
 class HeapProfiler;
 #endif
 class JSNativePointer;
+class StringTableSpace;
 class Marker;
 class UnifiedGC;
 class UnifiedGCMarker;
@@ -812,6 +814,13 @@ public:
         return sSweeper_;
     }
 
+    // The string table space's own sweep driver; points at the sweeper the space holds, so the
+    // heap never builds a second instance.
+    StringTableSweeper *GetStringTableSweeper() const
+    {
+        return sStringTableSweeper_;
+    }
+
     bool IsParallelGCEnabled() const
     {
         return parallelGC_;
@@ -846,6 +855,16 @@ public:
     {
         return sAppSpawnSpace_;
     }
+
+    StringTableSpace *GetStringTableSpace() const
+    {
+        return sStringTableSpace_;
+    }
+
+    // Allocates one string table entry slot of SIZE bytes from the shared string table space.
+    // Returns 0 when the region allocator cannot provide another region.
+    template <size_t SIZE>
+    uintptr_t AllocateInStringTableSpace(JSThread *thread);
 
     void SetForceGC(bool forceGC)
     {
@@ -890,6 +909,12 @@ public:
 
     void WaitGCFinished(JSThread *thread);
 
+    // Wait/ensure/fill over both sweepers: the object-space sweeper and the string table
+    // sweeper the string table space owns.
+    void WaitAllSweepersFinished();
+    void EnsureAllSweepersFinished();
+    void TryFillSweptRegions();
+
     void DaemonCollectGarbage(TriggerGCType gcType, GCReason reason);
     void DaemonCollectGarbageWithFlip(TriggerGCType gcType, GCReason reason);
     void RunSharedGC(TriggerGCType gcType, GCReason gcReason);
@@ -900,6 +925,10 @@ public:
 
     inline size_t GetCommittedSize() const override
     {
+        // The slot space holds string-table entries, i.e. GC metadata rather than JS objects, so
+        // it is deliberately left out of the committed size a GC trigger looks at. The memory is
+        // still counted in the process RSS; ask SharedHeap::GetStringTableSpace()->GetCommittedSize()
+        // for the slot space alone.
         size_t result = sOldSpace_->GetCommittedSize() +
             sHugeObjectSpace_->GetCommittedSize() +
             sNonMovableSpace_->GetCommittedSize() +
@@ -1241,6 +1270,8 @@ private:
     SharedReadOnlySpace *sReadOnlySpace_ {nullptr};
     SharedHugeObjectSpace *sHugeObjectSpace_ {nullptr};
     SharedAppSpawnSpace *sAppSpawnSpace_ {nullptr};
+    StringTableSpace *sStringTableSpace_ {nullptr};
+    StringTableSweeper *sStringTableSweeper_ {nullptr};
     SharedGCWorkManager *sWorkManager_ {nullptr};
     SharedConcurrentMarker *sConcurrentMarker_ {nullptr};
     SharedConcurrentSweeper *sSweeper_ {nullptr};

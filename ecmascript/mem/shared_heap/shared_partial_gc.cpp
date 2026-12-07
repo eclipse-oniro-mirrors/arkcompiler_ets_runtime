@@ -19,6 +19,7 @@
 
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/mem/shared_heap/shared_gc_evacuator.h"
 #include "ecmascript/mem/verification.h"
@@ -179,19 +180,42 @@ void SharedPartialGC::Sweep()
     } else {
         concurrentProcessStringTable_ = false;
     }
+    //compact when the previous round left the table fragmented; the round then parks the
+    // main chain and the pass relocates every live entry into to-regions.
+    const bool slotGCCompact = sHeap_->GetStringTableSpace()->ShouldCompact();
+    if (slotGCCompact) {
+        sHeap_->GetStringTableSpace()->PrepareForCompaction();
+    }
+    stringTableCleaner->SetSlotGCPassMode(
+        slotGCCompact ? SlotGCPassMode::Compact : SlotGCPassMode::Sweep);
     if (!concurrentProcessStringTable_) {
         LOG_GC(DEBUG) << "process string table stw";
-        stringTableCleaner->PostSweepWeakRefTask(UpdateWeakRootVisitor);
+        stringTableCleaner->PostUpdateWeakRefTask(UpdateWeakRootVisitor,
+                                                  GetSharedStringTableMarkVisitor());
     }
     Runtime::GetInstance()->ProcessSharedDelete(UpdateWeakRootVisitor);
     if (!concurrentProcessStringTable_) {
-        stringTableCleaner->JoinAndWaitSweepWeakRefTask(UpdateWeakRootVisitor);
+        // The join runs the pass and triggers the region sweep for sweep rounds; the
+        // compact round instead merges the to-regions here, at the collector's own STW finish
+        //, before the reclaim frees the parked from-regions.
+        stringTableCleaner->JoinAndWaitUpdateWeakRefTask(UpdateWeakRootVisitor,
+                                                         GetSharedStringTableMarkVisitor());
+        if (slotGCCompact) {
+            ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+            sHeap_->GetStringTableSpace()->MergeToGCRegions();
+        }
     }
     sHeap_->GetSweeper()->PostTask(false);
 
     if (concurrentProcessStringTable_) {
         LOG_GC(DEBUG) << "process string table concurrently";
-        stringTableCleaner->PostConcurrentSweepWeakRefTask(UpdateWeakRootVisitor);
+        //publish the visitor under this pause, before the concurrent tasks run - the
+        // pass's own post no longer stores it - so NewEntry() marks fresh entries from the
+        // first task on. The suspend finish closes the window again.
+        Runtime::GetInstance()->GetEcmaStringTable()->StartUpdatingWeakRef(
+            GetSharedStringTableMarkVisitor(), !slotGCCompact);
+        stringTableCleaner->PostConcurrentUpdateWeakRefTask(UpdateWeakRootVisitor,
+                                                            GetSharedStringTableMarkVisitor());
     }
 }
 
@@ -216,7 +240,7 @@ void SharedPartialGC::Finish()
         ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "WorkManager::Finish", "");
         sWorkManager_->Finish();
     }
-    sHeap_->GetSweeper()->TryFillSweptRegion();
+    sHeap_->TryFillSweptRegions();
 }
 
 void SharedPartialGC::WaitConcurrentUpdateFinished()

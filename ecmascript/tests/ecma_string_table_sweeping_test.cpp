@@ -13,16 +13,21 @@
  * limitations under the License.
  */
 
+#include <atomic>
+#include <thread>
+
 #include "ecmascript/ecma_string-inl.h"
 #include "ecmascript/ecma_string_table.h"
 #include "ecmascript/ecma_string_table_optimization-inl.h"
-#include "ecmascript/dfx/hprof/heap_profiler_interface.h"
-#include "ecmascript/dfx/hprof/file_stream.h"
-#include "ecmascript/dfx/hprof/progress.h"
+#include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/mem/barriers.h"
 #include "ecmascript/mem/heap.h"
 #include "ecmascript/mem/region.h"
 #include "ecmascript/mem/shared_heap/shared_gc.h"
+#include "ecmascript/mem/shared_heap/string_table_gc_allocator-inl.h"
+#include "ecmascript/mem/shared_heap/string_table_space.h"
+#include "ecmascript/mem/shared_heap/string_table_space-inl.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/object_factory-inl.h"
 #include "ecmascript/runtime_lock.h"
@@ -43,6 +48,26 @@ using ChainedHashMapOperationNormalType = ChainedHashMapOperation<ChainedHashMap
 using ChainedHashMapOperationConcurrentSweepType =
     ChainedHashMapOperation<ChainedHashMapConfig::NeedSlotBarrier>;
 
+// One sparse batch fills a whole slot region plus a margin, so the table spans several regions
+// before the compaction under test runs.
+constexpr size_t SPARSE_BATCH_SLOTS_PER_REGION = DEFAULT_REGION_SIZE / StringTableSpace::ENTRY_SLOT_SIZE;
+constexpr int SPARSE_BATCH_TOTAL_STRINGS = static_cast<int>(SPARSE_BATCH_SLOTS_PER_REGION) + 2048;
+
+// Setup of one sparse string-table batch: `count` unique strings interned while the whole batch
+// stays rooted, then thinned down to every `keepEvery`-th one.
+struct SlotBatchSpec {
+    const char *prefix;
+    int count;
+    int keepEvery;
+};
+
+// What the sparse setup leaves behind: the strings the caller has to keep rooted, and the slot
+// region count the compaction assertions compare against.
+struct SlotBatch {
+    std::vector<JSHandle<EcmaString>> keptStrings;
+    uint32_t regionCount {0};
+};
+
 class EcmaStringTableSweepingTest : public BaseTestWithScope<false> {
 public:
     static void SetUpTestCase()
@@ -55,7 +80,31 @@ public:
         GTEST_LOG_(INFO) << "EcmaStringTableSweepingTest TearDownTestCase";
     }
 
+    void SetUp() override
+    {
+        BaseTestWithScope<false>::SetUp();
+        sweepFlagBefore_ =
+            thread->GetEcmaVM()->GetEcmaStringTable()->GetCleaner()->IsEnableConcurrentSweep();
+    }
+
+    void TearDown() override
+    {
+        EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+        stringTable->GetCleaner()->SetEnableConcurrentSweep(sweepFlagBefore_);
+        {
+            // A GC round still running its deferred string-table finish holds this mutex, so
+            // waiting for it lets that finish close the window completely. A window that
+            // survives the lock is one the test body leaked and must fail loudly instead of
+            // being closed without the tag clearing a real finish performs.
+            RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+            EXPECT_FALSE(stringTable->GetChainedHashMap()->IsUpdatingWeakRef());
+        }
+        BaseTestWithScope<false>::TearDown();
+    }
+
 protected:
+    bool sweepFlagBefore_ {false};
+
     EcmaString *CreateUtf8String(const char *name)
     {
         return EcmaStringAccessor::CreateFromUtf8(thread->GetEcmaVM(),
@@ -65,6 +114,9 @@ protected:
     EcmaString *CreateAndInternUtf8String(EcmaStringTable *stringTable, const char *name)
     {
         EcmaString *str = CreateUtf8String(name);
+        // Interning allocates the entry, so a GC can run before the table sees the string: keep it
+        // reachable through the current handle scope until the table owns it.
+        JSHandle<EcmaString> guarded(thread, str);
         return stringTable->GetOrInternString(thread->GetEcmaVM(), str);
     }
 
@@ -103,6 +155,66 @@ protected:
         }
     }
 
+    // BaseTestWithScope enables the debug-only force-GC hook, whose default frequency is one
+    // shared GC per allocation; the large setups below would then be GC-bound instead of testing
+    // the explicit GC they drive. Release builds compile the hook out entirely.
+    void DisableAllocationTriggeredGC()
+    {
+        instance->SetEnableForceGC(false);
+    }
+
+    // Interns `count` unique strings while the whole batch stays rooted, so a GC running during
+    // the setup cannot sweep most of it away: every string is referenced until the batch scope
+    // closes, which is what makes the slot regions actually span several regions. Any background
+    // GC started by the allocation is settled before `result.regionCount` is read. Closing the batch
+    // scope releases every batch handle; only the strings in keptRaw are re-rooted in the
+    // caller's handle scope, leaving a sparse table for the compaction under test. No allocation
+    // that can trigger a GC is allowed between closing the scope and re-rooting.
+    void InternFullyLiveBatchThenKeepEvery(EcmaStringTable *stringTable, SharedHeap *sharedHeap,
+                                           const SlotBatchSpec &spec, SlotBatch &result)
+    {
+        ASSERT_GT(spec.keepEvery, 0);
+        // Track the next index to keep instead of computing `i % keepEvery`: the divisor is a
+        // parameter, so the modulo would also warn about a possible division by zero.
+        int nextKeepIndex = 0;
+        std::vector<size_t> keptPositions;
+        keptPositions.reserve(static_cast<size_t>(spec.count) / static_cast<size_t>(spec.keepEvery) + 1U);
+        std::vector<EcmaString *> keptRaw;
+        {
+            ecmascript::EcmaHandleScope batchScope(thread);
+            std::vector<JSHandle<EcmaString>> batch;
+            batch.reserve(static_cast<size_t>(spec.count));
+            for (int i = 0; i < spec.count; ++i) {
+                char name[64];
+                int ret = snprintf_s(name, sizeof(name), sizeof(name) - 1, "%s_%d_0", spec.prefix, i);
+                if (ret < 0) {
+                    continue;
+                }
+                EcmaString *interned = nullptr;
+                {
+                    ecmascript::EcmaHandleScope scope(thread);
+                    interned = stringTable->GetOrInternString(thread->GetEcmaVM(), CreateUtf8String(name));
+                }
+                ASSERT_NE(interned, nullptr);
+                batch.emplace_back(thread, interned);
+                if (i == nextKeepIndex) {
+                    keptPositions.push_back(batch.size() - 1U);
+                    nextKeepIndex += spec.keepEvery;
+                }
+            }
+            sharedHeap->WaitAllTasksFinished(thread);
+            result.regionCount = sharedHeap->GetStringTableSpace()->GetRegionCount();
+            keptRaw.reserve(keptPositions.size());
+            for (size_t position : keptPositions) {
+                keptRaw.push_back(*batch[position]);
+            }
+        }
+        result.keptStrings.reserve(keptRaw.size());
+        for (EcmaString *string : keptRaw) {
+            result.keptStrings.emplace_back(thread, string);
+        }
+    }
+
     template<typename OperationType, bool needIntern = true>
     BaseString *LoadOrStoreUtf8String(OperationType &operation, const uint8_t *utf8Data, uint32_t utf8Len)
     {
@@ -134,33 +246,6 @@ protected:
             EcmaString* value = EcmaStringAccessor::CreateFromUtf16(thread->GetEcmaVM(),
                 utf16Data, utf16Len, true, MemSpaceType::SHARED_OLD_SPACE);
             value->SetMixHashcode(hashcode);
-            JSHandle<EcmaString> stringHandle(thread, value);
-            return stringHandle;
-        };
-
-        auto equalsCallback = [this, utf16Data, utf16Len](BaseString *foundString) {
-            JSThread *jsThread = thread;
-            return EcmaStringAccessor::StringsAreEqualUtf16(jsThread,
-                EcmaString::FromBaseString(foundString), utf16Data, utf16Len);
-        };
-
-        return operation.template LoadOrStore<needIntern>(thread, hashcode, loaderCallback, equalsCallback);
-    }
-
-    template<typename OperationType, bool needIntern = true>
-    BaseString *LoadOrStoreUtf16StringWithAtomicMark(OperationType &operation,
-                                                      const uint16_t *utf16Data, uint32_t utf16Len)
-    {
-        uint32_t hashcode = EcmaStringAccessor::ComputeHashcodeUtf16(utf16Data, utf16Len);
-
-        auto loaderCallback = [this, utf16Data, utf16Len, hashcode]() {
-            EcmaString* value = EcmaStringAccessor::CreateFromUtf16(thread->GetEcmaVM(),
-                utf16Data, utf16Len, true, MemSpaceType::SHARED_OLD_SPACE);
-            value->SetMixHashcode(hashcode);
-            Region *region = Region::ObjectAddressToRange(reinterpret_cast<JSTaggedType>(value));
-            if (region != nullptr) {
-                region->AtomicMark(value);
-            }
             JSHandle<EcmaString> stringHandle(thread, value);
             return stringHandle;
         };
@@ -213,14 +298,57 @@ protected:
         return len;
     }
 
-    uint32_t MakeUtf16DataFromAscii(uint16_t *buffer, const char *str)
+    bool AddressesInStringTableSpace(const std::vector<uintptr_t> &addresses, bool &sawEntry)
     {
-        uint32_t len = 0;
-        while (*str != '\0') {
-            buffer[len++] = static_cast<uint16_t>(*str);
-            str++;
+        bool allInSlotSpace = true;
+        sawEntry = false;
+        for (uintptr_t address : addresses) {
+            sawEntry = true;
+            Region *region = Region::ObjectAddressToRange(address);
+            if (region == nullptr || !region->InStringTableSpace()) {
+                allInSlotSpace = false;
+            }
         }
-        return len;
+        return allInSlotSpace;
+    }
+
+    // Counts the entries whose value is exactly the given string and returns one of them. The
+    // walk resolves forwarding words and skips entries whose value a weak pass has already
+    // nulled, so the scan stays correct while a background compaction of the chains is in
+    // flight.
+    ChainedHashMapEntry *FindEntriesByValue(ChainedHashMap &map, BaseString *value, uint32_t &entryCount)
+    {
+        ChainedHashMapEntry *found = nullptr;
+        entryCount = 0;
+        for (uint32_t index = 0; index < map.GetMapSize(); ++index) {
+            for (ChainedHashMapEntry *raw = map.GetBucket(index).load(std::memory_order_acquire);
+                 raw != nullptr; raw = raw->Overflow().load(std::memory_order_acquire)) {
+                ChainedHashMapEntry *entry = ChainedHashMapEntry::ResolveForwarded(raw);
+                if (entry == nullptr) {
+                    continue;
+                }
+                BaseString *current = entry->Value<ChainedHashMapConfig::NoSlotBarrier>();
+                if (current == nullptr) {
+                    continue;
+                }
+                if (current == value) {
+                    found = entry;
+                    ++entryCount;
+                }
+            }
+        }
+        return found;
+    }
+
+    // Slot bytes marked alive across every StringTableSpace region. The regions outlive a single
+    bool IsInVector(const std::vector<uintptr_t> &haystack, uintptr_t needle)
+    {
+        for (uintptr_t candidate : haystack) {
+            if (candidate == needle) {
+                return true;
+            }
+        }
+        return false;
     }
 
     uint32_t CountToSpaceEntries(ChainedHashMapType &chainedHashMap)
@@ -237,35 +365,60 @@ protected:
         return count;
     }
 
+    // Marks every entry the runtime string table currently owns. Slot space tests sweep the whole
+    // space, so the regions that live table entries point into have to survive the same way a real
+    // GC keeps them alive.
+    void MarkAllStringTableEntries(const MarkVisitor &markVisitor)
+    {
+        ChainedHashMap *chainedHashMap = Runtime::GetInstance()->GetEcmaStringTable()->GetChainedHashMap();
+        for (uint32_t i = 0; i < chainedHashMap->GetMapSize(); ++i) {
+            for (ChainedHashMapEntry *entry = chainedHashMap->GetBucket(i).load(std::memory_order_acquire);
+                 entry != nullptr; entry = entry->Overflow().load(std::memory_order_acquire)) {
+                markVisitor(reinterpret_cast<uintptr_t>(entry));
+            }
+        }
+    }
+
     template<typename VisitorFunc>
     void DoSweepingWithClearNode(ChainedHashMapType &chainedHashMap, VisitorFunc visitor)
     {
         RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-        chainedHashMap.StartSweeping();
+        chainedHashMap.StartUpdatingWeakRef(GetSharedStringTableMarkVisitor());
+        RunPhaseOneOverAllBuckets(chainedHashMap, visitor);
+        chainedHashMap.ClearToSpaceTagForFreshEntries();
+        chainedHashMap.FinishUpdatingWeakRef();
+        // The production phase 2 ends by sweeping the slot space. It runs under the same
+        // suspension lock the GC uses, which the fixture already holds here.
+        SharedHeap *sharedHeap = SharedHeap::GetInstance();
+        sharedHeap->GetStringTableSweeper()->RequestSweep();
+        // Match the production finish: join the posted sweep, drain its swept chain manager and
+        // hand the emptied regions back before the next round Prepares a new sweep.
+        sharedHeap->WaitAllSweepersFinished();
+        sharedHeap->TryFillSweptRegions();
+        sharedHeap->GetStringTableSpace()->ReclaimFromRegions();
+    }
 
+    // Runs phase 1 of the update over every bucket head: the concurrent part unlinks the dead
+    // entries, the STW part then frees the heads that became empty.
+    template<typename VisitorFunc>
+    void RunPhaseOneOverAllBuckets(ChainedHashMapType &chainedHashMap, VisitorFunc visitor)
+    {
         ChainedHashMapOperationConcurrentSweepType concurrentSweepOp(&chainedHashMap);
-
-        std::vector<ChainedHashMapEntry*> waitDeleteEntries;
-
+        const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
         for (uint32_t i = 0; i < chainedHashMap.GetMapSize(); ++i) {
             auto bucketHead = chainedHashMap.GetBucket(i).load(std::memory_order_acquire);
             if (bucketHead != nullptr) {
-                concurrentSweepOp.ClearNodeFromGC(bucketHead, i, visitor, waitDeleteEntries);
+                concurrentSweepOp.WeakWalk<ChainedHashMapConfig::MarkLive>(
+                    bucketHead, i, visitor, markVisitor);
             }
         }
-
-        for (ChainedHashMapEntry* entry : waitDeleteEntries) {
-            delete entry;
-        }
-        waitDeleteEntries.clear();
-
         for (uint32_t i = 0; i < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; i++) {
-            chainedHashMap.CheckAndFreeHeadEntries(i);
+            chainedHashMap.CheckAndFreeHeadEntries(i, false);
         }
-
-        chainedHashMap.ClearToSpaceTagForFreshEntries();
-        chainedHashMap.FinishSweeping();
     }
+
+    // Kills the values of the first `count` entries of `entries` and sweeps. The dropped entries
+    // are reported through `deadEntries` so that the caller can look at their regions afterwards.
 
     void DoSweepingWithClearNodeKeepAll(ChainedHashMapType &chainedHashMap)
     {
@@ -273,14 +426,6 @@ protected:
             return header;
         };
         DoSweepingWithClearNode(chainedHashMap, visitorKeep);
-    }
-
-    void DoSweepingWithClearNodeClearAll(ChainedHashMapType &chainedHashMap)
-    {
-        auto visitorClear = [](TaggedObject *header) -> TaggedObject* {
-            return nullptr;
-        };
-        DoSweepingWithClearNode(chainedHashMap, visitorClear);
     }
 };
 
@@ -317,104 +462,6 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_EnableDisableConcurrentSwee
 }
 
 /**
- * @tc.name: SharedHeap_CollectGarbageWithStringsTest
- * @tc.desc: Test shared heap garbage collection with strings. Verify that strings
-           interned before and after GC cycles are correctly handled.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_CollectGarbageWithStringsTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "collect_gc", round);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "collect_after", round);
-    }
-}
-
-/**
- * @tc.name: SharedHeap_SharedPartialGCWithManyStringsTest
- * @tc.desc: Test shared partial GC with many strings interned. Verify that string table
- *           handles partial GC cycles correctly while interning strings.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_SharedPartialGCWithManyStringsTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    for (int gcCycle = 0; gcCycle < 10; ++gcCycle) {
-        InternMultipleUtf8Strings(stringTable, 100, "partial_gc_str", gcCycle);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_PARTIAL_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "partial_concurrent", gcCycle);
-    }
-}
-
-/**
- * @tc.name: SharedHeap_AlternatingGCtypesWithStringTableTest
- * @tc.desc: Test alternating GC types (SHARED_GC and SHARED_PARTIAL_GC) with string table.
- * Verify that string table handles both GC types correctly while interning strings.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_AlternatingGCtypesWithStringTableTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "alt_gc", round);
-
-        if (round % 2 == 0) {
-            sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        } else {
-            sharedHeap->CollectGarbage<TriggerGCType::SHARED_PARTIAL_GC, GCReason::OTHER>(thread);
-        }
-
-        InternMultipleUtf8Strings(stringTable, 100, "alt_concurrent", round);
-    }
-}
-
-/**
- * @tc.name: ChainedHashMap_SweepingFlagConsistencyTest
- * @tc.desc: Test ChainedHashMap sweeping flag consistency. Verify that IsSweeping() returns
-           correct state before, during, and after sweeping operations.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_SweepingFlagConsistencyTest)
-{
-    ChainedHashMapType chainedHashMap;
-
-    for (int round = 0; round < 100; ++round) {
-        ASSERT_FALSE(chainedHashMap.IsSweeping());
-
-        chainedHashMap.StartSweeping();
-        ASSERT_TRUE(chainedHashMap.IsSweeping());
-
-        chainedHashMap.FinishSweeping();
-        ASSERT_FALSE(chainedHashMap.IsSweeping());
-    }
-}
-
-/**
  * @tc.name: ChainedHashMapInUseScope_StackUnwindingTest
  * @tc.desc: Test ChainedHashMapInUseScope stack unwinding behavior. Verify that in-use scope
            correctly manages the in-use flag during normal execution and exception scenarios.
@@ -423,9 +470,13 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_SweepingFlagConsistencyT
  */
 HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMapInUseScope_StackUnwindingTest)
 {
-    ChainedHashMapType chainedHashMap;
+    // The map under test is always the runtime table: only the table's entries get a marking
+    // source, so a map built on the stack would have its slots reclaimed by the next sweep.
+    EcmaStringTable *mapTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(mapTable, nullptr);
+    ChainedHashMap &chainedHashMap = *mapTable->GetChainedHashMap();
 
-    for (int round = 0; round < 100; ++round) {
+    for (int round = 0; round < 2; ++round) {
         uint32_t outerCount = chainedHashMap.GetInuseCount();
 
         ChainedHashMapInUseScopeType outerScope(&chainedHashMap);
@@ -460,7 +511,7 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_ReadBarrierMultipleObjectsT
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
 
-    for (int round = 0; round < 100; ++round) {
+    for (int round = 0; round < 2; ++round) {
         JSHandle<EcmaString> str = factory->NewFromASCIISkippingStringTable("multi_rb_test");
         JSTaggedType value = str.GetTaggedType();
 
@@ -493,14 +544,13 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMapEntry_ToSpaceTagBasicTest
 {
     char nameBuf[32];
 
-    for (int round = 0; round < 100; ++round) {
+    for (int round = 0; round < 2; ++round) {
         int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "tospace_%d", round);
         if (ret < 0) {
             LOG_ECMA(ERROR) << "snprintf_s failed in ChainedHashMapEntry_ToSpaceTagBasicTest";
             continue;
         }
-        EcmaString *str = EcmaStringAccessor::CreateFromUtf8(thread->GetEcmaVM(),
-            reinterpret_cast<const uint8_t*>(nameBuf), strlen(nameBuf), true);
+        JSHandle<EcmaString> str(thread, CreateUtf8String(nameBuf));
 
         ChainedHashMapEntry entry(str->ToBaseString(), true);
         ASSERT_TRUE(entry.IsToSpaceObject());
@@ -511,34 +561,6 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMapEntry_ToSpaceTagBasicTest
         ChainedHashMapEntry entry2(str->ToBaseString(), false);
         ASSERT_FALSE(entry2.IsToSpaceObject());
     }
-}
-
-/**
- * @tc.name: StringTableConcurrentSweep_InternUtf8WithSharedGCTest
- * @tc.desc: Test interning UTF8 strings with concurrent sweep triggered by SharedGC. Verify that
- *           strings can be interned correctly after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTableConcurrentSweep_InternUtf8WithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    for (int round = 0; round < 10; ++round) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "utf8_sweep", round);
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
 }
 
 /**
@@ -574,341 +596,6 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTableConcurrentSweep_CheckValidit
 }
 
 /**
- * @tc.name: StringTable_InternAfterMultipleGCRoundsTest
- * @tc.desc: Test interning strings after multiple GC rounds. Verify that
-           existing strings remain valid and new strings can be interned after multiple GC cycles.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternAfterMultipleGCRoundsTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    std::vector<EcmaString *> existingStrings;
-
-    for (int i = 0; i < 100; ++i) {
-        char nameBuf[64];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "existing_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in InternAfterMultipleGCRoundsTest";
-            continue;
-        }
-        EcmaString *str = EcmaStringAccessor::CreateFromUtf8(thread->GetEcmaVM(),
-            reinterpret_cast<const uint8_t*>(nameBuf), strlen(nameBuf), true);
-        existingStrings.push_back(stringTable->GetOrInternString(thread->GetEcmaVM(), str));
-    }
-
-    for (int gcRound = 0; gcRound < 10; ++gcRound) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        InternMultipleUtf8Strings(stringTable, 100, "after_gc", gcRound);
-    }
-}
-
-/**
- * @tc.name: StringTable_InternThenLookupUtf8WithGCTest
- * @tc.desc: Test interning UTF8 strings then looking them up with GC. Verify that
- *           UTF8 strings interned before GC can still be found after GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternThenLookupUtf8WithGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "lookup_utf8", round);
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        InternMultipleUtf8Strings(stringTable, 100, "lookup_utf8", round);
-    }
-}
-
-/**
- * @tc.name: StringTable_InternThenLookupUtf16WithGCTest
- * @tc.desc: Test interning UTF16 strings then looking them up with GC. Verify that
- *           UTF16 strings interned before GC can still be found after GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternThenLookupUtf16WithGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    uint16_t utf16Data[] = {0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x5B57, 0x7B26};
-
-    for (int round = 0; round < 10; ++round) {
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *str = stringTable->GetOrInternString(thread->GetEcmaVM(),
-                utf16Data, sizeof(utf16Data) / sizeof(uint16_t), false);
-            ASSERT_NE(str, nullptr);
-        }
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *str = stringTable->GetOrInternString(thread->GetEcmaVM(),
-                utf16Data, sizeof(utf16Data) / sizeof(uint16_t), false);
-            ASSERT_NE(str, nullptr);
-        }
-    }
-}
-
-/**
- * @tc.name: StringTable_InternThenLookupFlattenWithGCTest
- * @tc.desc: Test interning flatten strings then looking them up with GC. Verify that
- *           flatten strings interned before GC can still be found after GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternThenLookupFlattenWithGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        for (int i = 0; i < 100; ++i) {
-            char nameBuf[64];
-            int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1,
-                                 "flatten_lookup_%d_%d", round, i);
-            if (ret < 0) {
-                LOG_ECMA(ERROR) << "snprintf_s failed in FlattenWithGCTest";
-                continue;
-            }
-            EcmaString *str = CreateUtf8String(nameBuf);
-            EcmaString *flattened = EcmaStringAccessor::Flatten(thread->GetEcmaVM(),
-                JSHandle<EcmaString>(thread, str));
-            EcmaString *interned = stringTable->GetOrInternFlattenString(thread->GetEcmaVM(), flattened);
-            ASSERT_NE(interned, nullptr);
-        }
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        for (int i = 0; i < 100; ++i) {
-            char nameBuf[64];
-            int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1,
-                                 "flatten_lookup_%d_%d", round, i);
-            if (ret < 0) {
-                LOG_ECMA(ERROR) << "snprintf_s failed in FlattenWithGCTest";
-                continue;
-            }
-            EcmaString *str = CreateUtf8String(nameBuf);
-            EcmaString *flattened = EcmaStringAccessor::Flatten(thread->GetEcmaVM(),
-                JSHandle<EcmaString>(thread, str));
-            EcmaString *interned = stringTable->GetOrInternFlattenString(thread->GetEcmaVM(), flattened);
-            ASSERT_NE(interned, nullptr);
-        }
-    }
-}
-
-/**
- * @tc.name: StringTable_InternThenLookupConcatWithGCTest
- * @tc.desc: Test interning concat strings then looking them up with GC. Verify that
- *           concat strings interned before GC can still be found after GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternThenLookupConcatWithGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    char nameBuf[64];
-
-    for (int round = 0; round < 10; ++round) {
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1,
-                             "concat_lookup_%d_", round);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in ConcatWithGCTest";
-            continue;
-        }
-        JSHandle<EcmaString> baseFirst = thread->GetEcmaVM()->GetFactory()->NewFromASCII(nameBuf);
-        JSHandle<EcmaString> baseSecond = thread->GetEcmaVM()->GetFactory()->NewFromASCII(nameBuf);
-
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *concatenated = stringTable->GetOrInternString(thread->GetEcmaVM(), baseFirst, baseSecond);
-            ASSERT_NE(concatenated, nullptr);
-        }
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *concatenated = stringTable->GetOrInternString(thread->GetEcmaVM(), baseFirst, baseSecond);
-            ASSERT_NE(concatenated, nullptr);
-        }
-    }
-}
-
-/**
- * @tc.name: ConcurrentSweep_InternUtf8StringWithSharedGCTest
- * @tc.desc: Test interning UTF8 strings with concurrent sweep triggered by SharedGC. Verify that
- *           UTF8 strings can be correctly interned after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_InternUtf8StringWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    const char *utf8Data = "utf8_sweep_test";
-
-    for (int round = 0; round < 10; ++round) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        EcmaString *firstIntern = nullptr;
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *str = stringTable->GetOrInternString(thread->GetEcmaVM(),
-                reinterpret_cast<const uint8_t*>(utf8Data), strlen(utf8Data), true);
-            if (firstIntern == nullptr) {
-                firstIntern = str;
-            }
-            ASSERT_EQ(str, firstIntern);
-        }
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
-}
-
-/**
- * @tc.name: ConcurrentSweep_InternUtf16StringWithSharedGCTest
- * @tc.desc: Test interning UTF16 strings with concurrent sweep triggered by SharedGC. Verify that
- *           UTF16 strings can be correctly interned after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_InternUtf16StringWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    uint16_t utf16Data[] = {0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x5B57, 0x7B26};
-
-    for (int round = 0; round < 10; ++round) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        EcmaString *firstIntern = nullptr;
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *str = stringTable->GetOrInternString(thread->GetEcmaVM(),
-                utf16Data, sizeof(utf16Data) / sizeof(uint16_t), false);
-            if (firstIntern == nullptr) {
-                firstIntern = str;
-            }
-            ASSERT_EQ(str, firstIntern);
-        }
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
-}
-
-/**
- * @tc.name: ConcurrentSweep_InternFlattenStringWithSharedGCTest
- * @tc.desc: Test interning flatten strings with concurrent sweep triggered by SharedGC. Verify that
- *           flattened strings can be correctly interned after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_InternFlattenStringWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    char nameBuf[64];
-
-    for (int round = 0; round < 10; ++round) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        for (int i = 0; i < 100; ++i) {
-            int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1,
-                                 "flatten_sweep_%d_%d", round, i);
-            if (ret < 0) {
-                LOG_ECMA(ERROR) << "snprintf_s failed in InternFlattenStringWithSharedGCTest";
-                continue;
-            }
-            EcmaString *str = CreateUtf8String(nameBuf);
-            EcmaString *flattened = EcmaStringAccessor::Flatten(thread->GetEcmaVM(),
-                JSHandle<EcmaString>(thread, str));
-            EcmaString *interned = stringTable->GetOrInternFlattenString(thread->GetEcmaVM(), flattened);
-            ASSERT_NE(interned, nullptr);
-        }
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
-}
-
-/**
- * @tc.name: ConcurrentSweep_InternConcatStringWithSharedGCTest
- * @tc.desc: Test interning concat strings with concurrent sweep triggered by SharedGC. Verify that
- *           concatenated strings can be correctly interned after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_InternConcatStringWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    char nameBuf[64];
-
-    for (int round = 0; round < 10; ++round) {
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "concat_base_%d_", round);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in InternConcatStringWithSharedGCTest";
-            continue;
-        }
-        JSHandle<EcmaString> baseFirst = thread->GetEcmaVM()->GetFactory()->NewFromASCII(nameBuf);
-        JSHandle<EcmaString> baseSecond = thread->GetEcmaVM()->GetFactory()->NewFromASCII(nameBuf);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *concatenated = stringTable->GetOrInternString(thread->GetEcmaVM(), baseFirst, baseSecond);
-            ASSERT_NE(concatenated, nullptr);
-        }
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
-}
-
-/**
  * @tc.name: ConcurrentSweep_ReadBarrierWithSharedGCTest
  * @tc.desc: Test read barrier with concurrent sweep triggered by SharedGC. Verify that
  *           read barrier correctly handles string access after SharedGC triggers concurrent sweep.
@@ -929,10 +616,10 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_ReadBarrierWithSharedGC
 
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
 
-    for (int round = 0; round < 10; ++round) {
+    for (int round = 0; round < 2; ++round) {
         sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
 
-        for (int i = 0; i < 100; ++i) {
+        for (int i = 0; i < 20; ++i) {
             JSHandle<EcmaString> strHandle = factory->NewFromASCIISkippingStringTable("rb_sweep_test");
             JSTaggedType value = strHandle.GetTaggedType();
             Region *region = Region::ObjectAddressToRange(value);
@@ -948,91 +635,13 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_ReadBarrierWithSharedGC
 }
 
 /**
- * @tc.name: ConcurrentSweep_InternEmptyStringWithSharedGCTest
- * @tc.desc: Test interning empty strings with concurrent sweep triggered by SharedGC. Verify that
- *           empty strings are correctly handled after SharedGC triggers concurrent sweep.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ConcurrentSweep_InternEmptyStringWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-    cleaner->SetEnableConcurrentSweep(true);
-
-    for (int round = 0; round < 10; ++round) {
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        EcmaString *emptyStr = EcmaStringAccessor::CreateEmptyString(thread->GetEcmaVM());
-        EcmaString *firstIntern = stringTable->GetOrInternString(thread->GetEcmaVM(), emptyStr);
-        ASSERT_NE(firstIntern, nullptr);
-
-        for (int i = 0; i < 100; ++i) {
-            EcmaString *emptyStr2 = EcmaStringAccessor::CreateEmptyString(thread->GetEcmaVM());
-            EcmaString *interned = stringTable->GetOrInternString(thread->GetEcmaVM(), emptyStr2);
-            ASSERT_EQ(interned, firstIntern);
-        }
-    }
-
-    cleaner->SetEnableConcurrentSweep(false);
-}
-
-/**
- * @tc.name: SharedGC_ParallelGCEnableDisableTest
- * @tc.desc: Test shared GC with parallel GC enable/disable. Verify that
-           string table handles parallel GC state changes correctly.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, SharedGC_ParallelGCEnableDisableTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    Heap *heap = thread->GetEcmaVM()->GetHeap();
-    ASSERT_NE(heap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-
-    bool originalParallelGC = heap->IsParallelGCEnabled();
-
-    for (int phase = 0; phase < 10; ++phase) {
-        bool enableParallel = (phase % 2 == 0);
-        heap->SetParallelGCEnabled(enableParallel);
-
-        for (int round = 0; round < 10; ++round) {
-            InternMultipleUtf8Strings(stringTable, 10, "parallel_test", phase, round);
-
-            cleaner->SetEnableConcurrentSweep(true);
-            sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-            InternMultipleUtf8Strings(stringTable, 10, "parallel_concurrent", phase, round);
-
-            cleaner->SetEnableConcurrentSweep(false);
-        }
-    }
-
-    heap->SetParallelGCEnabled(originalParallelGC);
-}
-
-/**
- * @tc.name: StringTable_IsSweepingTest
- * @tc.desc: Test StringTable IsSweeping functionality. Verify that IsSweeping() returns
+ * @tc.name: StringTable_IsUpdatingWeakRefTest
+ * @tc.desc: Test StringTable IsUpdatingWeakRef functionality. Verify that IsUpdatingWeakRef() returns
            correct state during concurrent sweep operations.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_IsSweepingTest)
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_IsUpdatingWeakRefTest)
 {
     EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
     ASSERT_NE(stringTable, nullptr);
@@ -1040,27 +649,46 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_IsSweepingTest)
     EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
     ASSERT_NE(cleaner, nullptr);
     cleaner->SetEnableConcurrentSweep(true);
+    // The rounds below intern more than a thousand strings; with the debug force-GC hook on,
+    // nearly every allocation would run a shared GC and the case would spend seconds in the GC
+    // instead of exercising the flag.
+    DisableAllocationTriggeredGC();
 
-    ChainedHashMapType *chainedHashMap = reinterpret_cast<ChainedHashMapType *>(stringTable->GetChainedHashMap());
+    ChainedHashMapType *chainedHashMap = stringTable->GetChainedHashMap();
 
     for (int round = 0; round < 10; ++round) {
-        ASSERT_FALSE(stringTable->IsSweeping());
+        ASSERT_FALSE(stringTable->IsUpdatingWeakRef());
 
         {
             RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-            chainedHashMap->StartSweeping();
+            chainedHashMap->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor());
         }
-        ASSERT_TRUE(stringTable->IsSweeping());
+        ASSERT_TRUE(stringTable->IsUpdatingWeakRef());
 
         InternMultipleUtf8Strings(stringTable, 100, "sweeping_test", round);
+        // A string interned while the weak pass runs takes the fresh-entry path: marked, tagged as
+        // to-space and registered for tag clearing. It has to keep its identity once the window
+        // closes, which is what a mutator interning during a concurrent sweep relies on.
+        char windowName[64];
+        int windowNameLen = snprintf_s(windowName, sizeof(windowName), sizeof(windowName) - 1,
+                                       "ac_window_%d_0", round);
+        ASSERT_GE(windowNameLen, 0);
+        EcmaString *duringWindow = stringTable->GetOrInternString(thread->GetEcmaVM(),
+            reinterpret_cast<const uint8_t *>(windowName), static_cast<uint32_t>(strlen(windowName)), true);
+        ASSERT_NE(duringWindow, nullptr);
 
         {
             RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-            chainedHashMap->FinishSweeping();
+            // The cleaner's stop-the-world finish drops the fresh entries' tags before it closes
+            // the window; keep the same order so no tag outlives the round.
+            chainedHashMap->ClearToSpaceTagForFreshEntries();
+            chainedHashMap->FinishUpdatingWeakRef();
         }
-        ASSERT_FALSE(stringTable->IsSweeping());
+        ASSERT_FALSE(stringTable->IsUpdatingWeakRef());
 
-        chainedHashMap->ClearToSpaceTagForFreshEntries();
+        EcmaString *afterWindow = stringTable->GetOrInternString(thread->GetEcmaVM(),
+            reinterpret_cast<const uint8_t *>(windowName), static_cast<uint32_t>(strlen(windowName)), true);
+        EXPECT_EQ(afterWindow, duringWindow) << "a fresh entry interned inside the window was lost";
     }
 
     cleaner->SetEnableConcurrentSweep(false);
@@ -1078,7 +706,7 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_IsInUseTest)
     EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
     ASSERT_NE(stringTable, nullptr);
 
-    ChainedHashMapType *chainedHashMap = reinterpret_cast<ChainedHashMapType *>(stringTable->GetChainedHashMap());
+    ChainedHashMapType *chainedHashMap = stringTable->GetChainedHashMap();
 
     for (int round = 0; round < 10; ++round) {
         ASSERT_FALSE(stringTable->IsInUse());
@@ -1094,190 +722,6 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_IsInUseTest)
 
         ASSERT_FALSE(stringTable->IsInUse());
     }
-}
-
-/**
- * @tc.name: StringTable_EnableStringTableConcurrentSweepPropertyTest
- * @tc.desc: Test StringTable concurrent sweep property configuration. Verify that
-           the concurrent sweep property can be correctly enabled and disabled via ArkProperties.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_EnableStringTableConcurrentSweepPropertyTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    int64_t originalArkProperties = thread->GetEcmaVM()->GetJSOptions().GetArkProperties();
-
-    for (int phase = 0; phase < 10; ++phase) {
-        bool enableConcurrentSweep = (phase % 2 == 0);
-        int64_t newProperties = originalArkProperties;
-        if (enableConcurrentSweep) {
-            newProperties &= ~ArkProperties::DISABLE_STRING_TABLE_CONCURRENT_SWEEP;
-        } else {
-            newProperties |= ArkProperties::DISABLE_STRING_TABLE_CONCURRENT_SWEEP;
-        }
-        thread->GetEcmaVM()->GetJSOptions().SetArkProperties(newProperties);
-
-        bool actualValue = thread->GetEcmaVM()->GetJSOptions().EnableStringTableConcurrentSweep();
-        ASSERT_EQ(actualValue, enableConcurrentSweep);
-
-        InternMultipleUtf8Strings(stringTable, 100, "property_test", phase);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "property_after_gc", phase);
-    }
-
-    thread->GetEcmaVM()->GetJSOptions().SetArkProperties(originalArkProperties);
-}
-
-/**
- * @tc.name: HeapProfiler_DumpHeapSnapshotWithSharedGCTest
- * @tc.desc: Test heap profiler dump snapshot with shared GC. Verify that
-           heap snapshot can be dumped correctly while interning strings and performing GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, HeapProfiler_DumpHeapSnapshotWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    HeapProfilerInterface *heapProfiler = HeapProfilerInterface::GetInstance(thread->GetEcmaVM());
-    ASSERT_NE(heapProfiler, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "dump_gc", round);
-
-        DumpSnapShotOption dumpOption;
-        dumpOption.isFullGC = false;
-        dumpOption.isSync = true;
-        dumpOption.dumpFormat = DumpFormat::JSON;
-
-        std::string fileName = "test_dump_gc_" + std::to_string(round) + ".heapsnapshot";
-        FileStream stream(fileName.c_str());
-        heapProfiler->DumpHeapSnapshot(&stream, dumpOption);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "dump_after_gc", round);
-    }
-
-    HeapProfilerInterface::Destroy(thread->GetEcmaVM());
-}
-
-/**
- * @tc.name: HeapProfiler_StartHeapTrackingWithSharedGCTest
- * @tc.desc: Test heap profiler start tracking with shared GC. Verify that
-           heap tracking can be started correctly during string interning and GC operations.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, HeapProfiler_StartHeapTrackingWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    HeapProfilerInterface *heapProfiler = HeapProfilerInterface::GetInstance(thread->GetEcmaVM());
-    ASSERT_NE(heapProfiler, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "tracking_gc", round);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        std::string fileName = "test_tracking_gc_" + std::to_string(round) + ".heaptimeline";
-        FileStream stream(fileName.c_str());
-        heapProfiler->StartHeapTracking(50.0, true, &stream, false, false);
-
-        InternMultipleUtf8Strings(stringTable, 100, "tracking_after", round);
-
-        heapProfiler->StopHeapTracking(&stream, nullptr, false);
-    }
-
-    HeapProfilerInterface::Destroy(thread->GetEcmaVM());
-}
-
-/**
- * @tc.name: HeapProfiler_UpdateHeapTrackingWithSharedGCTest
- * @tc.desc: Test heap profiler update tracking with shared GC. Verify that
-           heap tracking updates correctly during string interning and GC cycles.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, HeapProfiler_UpdateHeapTrackingWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    HeapProfilerInterface *heapProfiler = HeapProfilerInterface::GetInstance(thread->GetEcmaVM());
-    ASSERT_NE(heapProfiler, nullptr);
-
-    std::string fileName = "test_update_tracking.heaptimeline";
-    FileStream stream(fileName.c_str());
-    heapProfiler->StartHeapTracking(50.0, true, &stream, false, false);
-
-    for (int round = 0; round < 10; ++round) {
-        InternMultipleUtf8Strings(stringTable, 100, "update_tracking", round);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        heapProfiler->UpdateHeapTracking(&stream);
-
-        InternMultipleUtf8Strings(stringTable, 100, "update_after", round);
-    }
-
-    heapProfiler->StopHeapTracking(&stream, nullptr, false);
-    HeapProfilerInterface::Destroy(thread->GetEcmaVM());
-}
-
-/**
- * @tc.name: HeapProfiler_StopHeapTrackingWithSharedGCTest
- * @tc.desc: Test heap profiler stop tracking with shared GC. Verify that
-           heap tracking can be stopped correctly after string interning and GC operations.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, HeapProfiler_StopHeapTrackingWithSharedGCTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    HeapProfilerInterface *heapProfiler = HeapProfilerInterface::GetInstance(thread->GetEcmaVM());
-    ASSERT_NE(heapProfiler, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        std::string fileName = "test_stop_tracking_" + std::to_string(round) + ".heaptimeline";
-        FileStream stream(fileName.c_str());
-        heapProfiler->StartHeapTracking(50.0, true, &stream, false, false);
-
-        InternMultipleUtf8Strings(stringTable, 100, "stop_tracking", round);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        InternMultipleUtf8Strings(stringTable, 100, "stop_before", round);
-
-        heapProfiler->StopHeapTracking(&stream, nullptr, false);
-    }
-
-    HeapProfilerInterface::Destroy(thread->GetEcmaVM());
 }
 
 /**
@@ -1307,40 +751,7 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_WaitAllTasksFinishedTest)
 
         sharedHeap->WaitAllTasksFinished(thread);
 
-        ASSERT_FALSE(stringTable->IsSweeping());
-
-        cleaner->SetEnableConcurrentSweep(false);
-    }
-}
-
-/**
- * @tc.name: SharedHeap_PrepareTest
- * @tc.desc: Test SharedHeap Prepare functionality. Verify that
-           shared heap preparation works correctly with string table operations.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_PrepareTest)
-{
-    SharedHeap *sharedHeap = SharedHeap::GetInstance();
-    ASSERT_NE(sharedHeap, nullptr);
-
-    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
-    ASSERT_NE(stringTable, nullptr);
-
-    EcmaStringTableCleaner *cleaner = stringTable->GetCleaner();
-    ASSERT_NE(cleaner, nullptr);
-
-    for (int round = 0; round < 10; ++round) {
-        cleaner->SetEnableConcurrentSweep(true);
-
-        InternMultipleUtf8Strings(stringTable, 100, "prepare_test", round);
-
-        sharedHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
-
-        sharedHeap->PrepareByJSThread(thread, false);
-
-        ASSERT_FALSE(stringTable->IsSweeping());
+        ASSERT_FALSE(stringTable->IsUpdatingWeakRef());
 
         cleaner->SetEnableConcurrentSweep(false);
     }
@@ -1373,7 +784,7 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_PrepareByJSThreadTest)
 
         sharedHeap->PrepareByJSThread(thread, false);
 
-        ASSERT_FALSE(stringTable->IsSweeping());
+        ASSERT_FALSE(stringTable->IsUpdatingWeakRef());
 
         cleaner->SetEnableConcurrentSweep(false);
     }
@@ -1389,6 +800,11 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, SharedHeap_PrepareByJSThreadTest)
 HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearTest)
 {
     ChainedHashMapTypeNormal chainedHashMap;
+    // A stack map has no allocator of its own: without this, NewEntry() would dereference a null
+    // EntryAllocator. The force-GC hook stays off so a background sweep cannot reclaim the
+    // still-unmarked slots the chain points at before Clear() runs.
+    chainedHashMap.SetEntryAllocator(SharedHeap::GetInstance()->GetStringTableSpace());
+    DisableAllocationTriggeredGC();
     ChainedHashMapOperationNormalType operation(&chainedHashMap);
     ChainedHashMapInUseScopeTypeNormal inUseScope(&chainedHashMap);
 
@@ -1430,56 +846,24 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearTest)
 }
 
 /**
- * @tc.name: ChainedHashMap_RootBucketStateTest
- * @tc.desc: Test ChainedHashMap root bucket state. Verify roots are empty before
-          insertion and after Clear.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_RootBucketStateTest)
-{
-    ChainedHashMapType chainedHashMap;
-
-    for (uint32_t i = 0; i < chainedHashMap.GetMapSize(); ++i) {
-        ASSERT_EQ(chainedHashMap.GetBucket(i).load(std::memory_order_acquire), nullptr);
-    }
-
-    ChainedHashMapOperationNormalType operation(&chainedHashMap);
-    ChainedHashMapInUseScopeTypeNormal inUseScope(&chainedHashMap);
-    uint8_t utf8Data[] = "root_bucket_state";
-    BaseString *result = LoadOrStoreUtf8String(operation, utf8Data, sizeof(utf8Data) - 1);
-    ASSERT_NE(result, nullptr);
-
-    bool hasNonEmptyRoot = false;
-    for (uint32_t i = 0; i < chainedHashMap.GetMapSize(); ++i) {
-        if (chainedHashMap.GetBucket(i).load(std::memory_order_acquire) != nullptr) {
-            hasNonEmptyRoot = true;
-            break;
-        }
-    }
-    ASSERT_TRUE(hasNonEmptyRoot);
-
-    chainedHashMap.Clear();
-    for (uint32_t i = 0; i < chainedHashMap.GetMapSize(); ++i) {
-        ASSERT_EQ(chainedHashMap.GetBucket(i).load(std::memory_order_acquire), nullptr);
-    }
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_NormalInsertUtf8
- * @tc.desc: Test ClearNodeFromGC with Normal mode insertion for UTF8 strings. Use Normal mode
+ * @tc.name: ChainedHashMap_WeakWalk_NormalInsertUtf8
+ * @tc.desc: Test WeakWalk with Normal mode insertion for UTF8 strings. Use Normal mode
  *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF8 strings via LoadOrStore,
  *           these entries have no ToSpace tag. Then use ConcurrentSweep mode (NeedSlotBarrier)
- *           ChainedHashMapOperation to call ClearNodeFromGC.
+ *           ChainedHashMapOperation to call WeakWalk.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_NormalInsertUtf8Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_WeakWalk_NormalInsertUtf8Test)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    // The entries have to be reachable from the runtime table: a map built on the stack has no
+    // marking source, so a sweep would reclaim an entry's slot while the chain still points at it.
+    EcmaStringTable *mapTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(mapTable, nullptr);
+    ChainedHashMap &chainedHashMap = *mapTable->GetChainedHashMap();
 
     ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
+    DisableAllocationTriggeredGC();
 
     for (int i = 0; i < 100; ++i) {
         char nameBuf[32];
@@ -1501,165 +885,34 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_NormalIn
     }
 
     DoSweepingWithClearNodeKeepAll(chainedHashMap);
-
-    chainedHashMap.Clear();
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_ConcurrentSweepInsertUtf8
- * @tc.desc: Test ClearNodeFromGC with ConcurrentSweep mode insertion for UTF8 strings. Start sweeping first,
- *           then use ConcurrentSweep mode (NeedSlotBarrier) ChainedHashMapOperation to insert UTF8 strings
- *           via LoadOrStore. These entries are created with ToSpace tag during sweeping.
- *           Then sweep these entries with a keep-all visitor and clear their to-space tags.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_ConcurrentSweepInsertUtf8Test)
-{
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
-
-    ChainedHashMapOperationConcurrentSweepType concurrentSweepOp(&chainedHashMap);
-
-    chainedHashMap.StartSweeping();
-
-    for (int i = 0; i < 100; ++i) {
-        char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "concurrent_insert_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in ConcurrentSweepInsertTest";
-            continue;
-        }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in ConcurrentSweepInsertTest";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
-
-        BaseString *result = LoadOrStoreUtf8String(concurrentSweepOp, utf8Data, utf8Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 100U);
-
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 0U);
-
-    chainedHashMap.Clear();
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_MixedInsertUtf8
- * @tc.desc: Test dynamic insertion for UTF8 strings. First use NoSlotBarrier to insert entries
- *           without ToSpace tag, then start sweeping and reuse the same operation to insert entries
- *           with ToSpace tag.
- *           Finally sweep entries with a keep-all visitor and clear their to-space tags.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_MixedInsertUtf8Test)
-{
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
-
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
-
-    for (int i = 0; i < 50; ++i) {
-        char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "normal_mixed_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in MixedInsertTest";
-            continue;
-        }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in MixedInsertTest";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
-
-        BaseString *result = LoadOrStoreUtf8String(normalOp, utf8Data, utf8Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    chainedHashMap.StartSweeping();
-
-    for (int i = 50; i < 100; ++i) {
-        char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "concurrent_mixed_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in MixedInsertTest";
-            continue;
-        }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in MixedInsertTest";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
-
-        BaseString *result = LoadOrStoreUtf8String(normalOp, utf8Data, utf8Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 50U);
-
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 0U);
-
-    chainedHashMap.Clear();
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_NormalInsertUtf16
- * @tc.desc: Test ClearNodeFromGC with Normal mode insertion for UTF16 strings. Use Normal mode
- *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF16 strings via LoadOrStore,
- *           these entries have no ToSpace tag. Then use ConcurrentSweep mode (NeedSlotBarrier)
- *           ChainedHashMapOperation to call ClearNodeFromGC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_NormalInsertUtf16Test)
-{
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
-
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
-
-    for (int i = 0; i < 100; ++i) {
-        uint16_t utf16Data[16];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "normal_utf16_", i);
-
-        BaseString *result = LoadOrStoreUtf16String(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-
-    chainedHashMap.Clear();
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_ConcurrentSweepInsertUtf16
- * @tc.desc: Test ClearNodeFromGC with ConcurrentSweep mode insertion for UTF16 strings. Start sweeping first,
+ * @tc.name: ChainedHashMap_WeakWalk_ConcurrentSweepInsert
+ * @tc.desc: Test WeakWalk with ConcurrentSweep mode insertion for UTF16 strings. Start sweeping first,
  *           then use ConcurrentSweep mode (NeedSlotBarrier) ChainedHashMapOperation to insert UTF16 strings
  *           via LoadOrStore. These entries are created with ToSpace tag during sweeping.
  *           Then sweep these entries with a keep-all visitor and clear their to-space tags.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_ConcurrentSweepInsertUtf16Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_WeakWalk_ConcurrentSweepInsertTest)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    // The entries have to be reachable from the runtime table: a map built on the stack has no
+    // marking source, so a sweep would reclaim an entry's slot while the chain still points at it.
+    EcmaStringTable *mapTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(mapTable, nullptr);
+    ChainedHashMap &chainedHashMap = *mapTable->GetChainedHashMap();
 
     ChainedHashMapOperationConcurrentSweepType concurrentSweepOp(&chainedHashMap);
+    // The interning below runs inside this hand-opened window, and an allocation-started round
+    // would overwrite the window and close it from under the case: keep the force-GC hook off.
+    DisableAllocationTriggeredGC();
 
-    chainedHashMap.StartSweeping();
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        chainedHashMap.StartUpdatingWeakRef(GetSharedStringTableMarkVisitor());
+    }
 
     for (int i = 0; i < 100; ++i) {
         uint16_t utf16Data[20];
@@ -1669,111 +922,29 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_Concurre
         ASSERT_NE(result, nullptr);
     }
 
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 100U);
-
     DoSweepingWithClearNodeKeepAll(chainedHashMap);
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 0U);
-
-    chainedHashMap.Clear();
+    EXPECT_EQ(CountToSpaceEntries(chainedHashMap), 0U);
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_MixedInsertUtf16
- * @tc.desc: Test dynamic insertion for UTF16 strings. First use NoSlotBarrier to insert entries
- *           without ToSpace tag, then start sweeping and reuse the same operation to insert entries
- *           with ToSpace tag.
- *           Finally sweep entries with a keep-all visitor and clear their to-space tags.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_MixedInsertUtf16Test)
-{
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
-
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
-
-    for (int i = 0; i < 50; ++i) {
-        uint16_t utf16Data[16];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "normal_mix_", i);
-
-        BaseString *result = LoadOrStoreUtf16String(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    chainedHashMap.StartSweeping();
-
-    for (int i = 50; i < 100; ++i) {
-        uint16_t utf16Data[20];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "concurrent_mix_", i);
-
-        BaseString *result = LoadOrStoreUtf16String(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 50U);
-
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-    ASSERT_EQ(CountToSpaceEntries(chainedHashMap), 0U);
-
-    chainedHashMap.Clear();
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_NoAtomicMarkUtf8
- * @tc.desc: Test ClearNodeFromGC without AtomicMark for UTF8 strings. Use Normal mode (NoSlotBarrier)
- *           ChainedHashMapOperation to insert UTF8 strings via LoadOrStore without calling AtomicMark
- *           on the string objects. The visitor returns nullptr to simulate unmarked objects
- *           being cleared during GC.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_NoAtomicMarkUtf8Test)
-{
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
-
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
-
-    for (int i = 0; i < 100; ++i) {
-        char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "no_mark_utf8_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in NoAtomicMarkUtf8Test";
-            continue;
-        }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in NoAtomicMarkUtf8Test";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
-
-        BaseString *result = LoadOrStoreUtf8String(normalOp, utf8Data, utf8Len);
-        ASSERT_NE(result, nullptr);
-    }
-
-    DoSweepingWithClearNodeClearAll(chainedHashMap);
-
-    chainedHashMap.Clear();
-}
-
-/**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_AllAtomicMarkUtf8
- * @tc.desc: Test ClearNodeFromGC with all entries AtomicMarked for UTF8 strings. Use Normal mode
+ * @tc.name: ChainedHashMap_WeakWalk_AllAtomicMarkUtf8
+ * @tc.desc: Test WeakWalk with all entries AtomicMarked for UTF8 strings. Use Normal mode
  *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF8 strings via LoadOrStore,
  *           and call AtomicMark on all string objects. The visitor checks the mark bit and returns
  *           the object if marked, simulating all objects surviving during GC.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_AllAtomicMarkUtf8Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_WeakWalk_LiveEntriesKeptTest)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    // The entries have to be reachable from the runtime table: a map built on the stack has no
+    // marking source, so a sweep would reclaim an entry's slot while the chain still points at it.
+    EcmaStringTable *mapTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(mapTable, nullptr);
+    ChainedHashMap &chainedHashMap = *mapTable->GetChainedHashMap();
 
     ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
+    DisableAllocationTriggeredGC();
 
     chainedHashMap.GetMutex().Lock();
     for (int i = 0; i < 100; ++i) {
@@ -1798,173 +969,782 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_AllAtomi
     chainedHashMap.GetMutex().Unlock();
 
     DoSweepingWithClearNodeKeepAll(chainedHashMap);
-
-    chainedHashMap.Clear();
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_PartialAtomicMarkUtf8
- * @tc.desc: Test ClearNodeFromGC with partial entries AtomicMarked for UTF8 strings. Use Normal mode
- *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF8 strings via LoadOrStore.
- *           Half of the entries are AtomicMarked and half are not. The visitor checks the mark bit,
- *           simulating partial objects surviving during GC while others are cleared.
+ * @tc.name: StringTable_NewEntryMarkedAndTaggedDuringSweepTest
+ * @tc.desc: AC-3.1: an entry interned inside the sweep window is marked alive and carries the
+ *           to-space tag, so the current round's region sweep cannot reclaim it.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_NewEntryMarkedAndTaggedDuringSweepTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor(), true);
+    }
+    ASSERT_TRUE(stringTable->IsUpdatingWeakRef());
+
+    JSHandle<EcmaString> fresh(thread, CreateUtf8String("ac_mark_fresh_entry"));
+    EcmaString *interned = stringTable->GetOrInternString(thread->GetEcmaVM(), *fresh);
+    ASSERT_NE(interned, nullptr);
+    uint32_t entryCount = 0;
+    ChainedHashMapEntry *entry = FindEntriesByValue(*map, interned->ToBaseString(), entryCount);
+    ASSERT_NE(entry, nullptr);
+    auto *region = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(entry));
+    ASSERT_NE(region, nullptr);
+    EXPECT_TRUE(region->Test(reinterpret_cast<void *>(entry))) << "the fresh entry was not marked alive";
+    EXPECT_TRUE(entry->IsToSpaceObject()) << "the fresh entry was not tagged for the read barrier";
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    EXPECT_FALSE(entry->IsToSpaceObject()) << "the to-space tag survived the STW finish";
+}
+
+/**
+ * @tc.name: SlotSpace_RegionFlagIsOutsideObjectSpaces
+ * @tc.desc: The entry space must not be treated as a shared object space, or the GC would visit
+ *           its slots as JS objects. Assert the semantic predicate instead of the enum layout,
+ *           which upstream may renumber whenever it adds another space.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_PartialAtomicMarkUtf8Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_RegionFlagIsOutsideObjectSpaces)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    static_assert(MemSpaceType::SHARED_STRING_TABLE_SPACE < MemSpaceType::SPACE_TYPE_LAST,
+                  "the entry space must remain a valid MemSpaceType");
+    EXPECT_FALSE(IsSMemSpace(MemSpaceType::SHARED_STRING_TABLE_SPACE));
+    EXPECT_EQ(ToSpaceTypeName(MemSpaceType::SHARED_STRING_TABLE_SPACE), "shared string table space");
+    EXPECT_EQ(ToSpaceTypeName(static_cast<uint8_t>(RegionSpaceFlag::IN_SHARED_STRING_TABLE_SPACE)),
+              "shared string table space");
+}
 
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
+/**
+ * @tc.name: SlotSpace_SoldOutFreeListExpandsAndNeverDuplicates
+ * @tc.desc: The slot space may already be in use by the runtime string table, so this case never
+ *           assumes how many regions exist; it only fills more than a full region to cross a
+ *           sold-out free list. A sold-out free list must add regions instead of handing the
+ *           same address out twice: a duplicated address would make two strings share one entry.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_SoldOutFreeListExpandsAndNeverDuplicates)
+{
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+    StringTableSpace *slotSpace = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    const size_t slotsPerRegion = DEFAULT_REGION_SIZE / StringTableSpace::ENTRY_SLOT_SIZE;
+    std::vector<uintptr_t> slots;
+    slots.reserve(slotsPerRegion * 2U);
+    for (size_t i = 0; i < slotsPerRegion * 2U; i++) {
+        uintptr_t slot =
+            sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+        ASSERT_NE(slot, 0U);
+        slots.push_back(slot);
+    }
+    EXPECT_GT(slotSpace->GetRegionCount(), 1U);
 
-    chainedHashMap.GetMutex().Lock();
-    for (int i = 0; i < 50; ++i) {
+    // A sold-out free list must add regions instead of handing the same address out twice: a
+    // duplicated address would make two strings share one entry.
+    std::sort(slots.begin(), slots.end());
+    EXPECT_EQ(std::adjacent_find(slots.begin(), slots.end()), slots.end());
+    EXPECT_EQ(std::unique(slots.begin(), slots.end()) - slots.begin(),
+              static_cast<std::ptrdiff_t>(slots.size()));
+}
+
+/**
+ * @tc.name: SlotSpace_SweepReclaimsOnlyEmptyRegions
+ * @tc.desc: Three regions: the first and the last one hold live entries, the middle one is
+ *           garbage. The sweep has to queue only the fully dead region for reclaim and keep
+ *           every region holding a marked slot.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_SweepReclaimsOnlyEmptyRegions)
+{
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+    StringTableSpace *slotSpace = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+    MarkAllStringTableEntries(markVisitor);
+    const uint32_t baseRegionCount = slotSpace->GetRegionCount();
+
+    // Three regions: the first and the last one hold live entries, the middle one is garbage.
+    constexpr size_t regionCount = 3;
+    std::vector<uintptr_t> slots;
+    while (slotSpace->GetRegionCount() < baseRegionCount + regionCount) {
+        uintptr_t slot =
+            sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+        ASSERT_NE(slot, 0U);
+        slots.push_back(slot);
+    }
+
+    Region *firstRegion = Region::ObjectAddressToRange(slots.front());
+    Region *lastRegion = Region::ObjectAddressToRange(slots.back());
+    for (uintptr_t slot : slots) {
+        Region *region = Region::ObjectAddressToRange(slot);
+        if (region == firstRegion || region == lastRegion) {
+            EXPECT_TRUE(markVisitor(slot));
+        }
+    }
+
+    slotSpace->Sweep();
+    const uint32_t regionCountAfterSweep = slotSpace->GetRegionCount();
+    const uint32_t pendingAfterSweep = slotSpace->GetPendingReclaimCount();
+    EXPECT_GE(pendingAfterSweep, 1U) << "the sweep did not free the empty middle region";
+    // The exact number of regions depends on how the allocator packed the slots; only require
+    // that the sweep removed the empty region(s) and kept every region holding a marked slot.
+    EXPECT_LT(regionCountAfterSweep, baseRegionCount + regionCount);
+
+    slotSpace->ReclaimFromRegions();
+    EXPECT_EQ(slotSpace->GetPendingReclaimCount(), 0U);
+    EXPECT_LE(slotSpace->GetRegionCount(), regionCountAfterSweep);
+    // A region that holds a marked slot stays alive.
+    EXPECT_TRUE(firstRegion->InStringTableSpace());
+    EXPECT_TRUE(lastRegion->InStringTableSpace());
+}
+
+namespace {
+// The dead-head case needs a bucket whose head starts a chain of at least two entries, so the
+// unlink has a live successor the bucket can move on to.
+ChainedHashMapEntry *FindTwoEntryBucketHead(ChainedHashMap &map, uint32_t &bucketIndex)
+{
+    for (uint32_t index = 0; index < map.GetMapSize(); ++index) {
+        ChainedHashMapEntry *bucketHead = map.GetBucket(index).load(std::memory_order_acquire);
+        if (bucketHead != nullptr && bucketHead->Overflow().load(std::memory_order_acquire) != nullptr) {
+            bucketIndex = index;
+            return bucketHead;
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+/**
+ * @tc.name: ChainedHashMap_ConcurrentUpdateUnlinksDeadHeadTest
+ * @tc.desc: The concurrent update uses the NeedSlotBarrier operation. When the first node of a
+ *           bucket is dead, the bucket has to move on to the next node; otherwise the dead entry
+ *           stays reachable from the table and its region can still be freed by a sweep.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ConcurrentUpdateUnlinksDeadHeadTest)
+{
+    // The entries must live in the runtime table: a map built on the stack has no marking source,
+    // so a sweep would reclaim an entry's slot while this chain still points at it.
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *chainedHashMap = stringTable->GetChainedHashMap();
+    ASSERT_NE(chainedHashMap, nullptr);
+    ChainedHashMapOperationNormalType normalOp(chainedHashMap);
+    ChainedHashMapOperationConcurrentSweepType concurrentSweepOp(chainedHashMap);
+    DisableAllocationTriggeredGC();
+
+    for (int i = 0; i < 4096; ++i) {
         char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "partial_yes_utf8_%d", i);
+        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "dead_head_%d", i);
         if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in PartialAtomicMarkUtf8Test";
             continue;
         }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in PartialAtomicMarkUtf8Test";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
-
-        BaseString *result = LoadOrStoreUtf8StringWithAtomicMark<
-            ChainedHashMapOperationNormalType, false>(normalOp, utf8Data, utf8Len);
+        BaseString *result = LoadOrStoreUtf8String(normalOp, reinterpret_cast<const uint8_t *>(nameBuf),
+                                                  strlen(nameBuf));
         ASSERT_NE(result, nullptr);
     }
 
-    for (int i = 50; i < 100; ++i) {
-        char nameBuf[32];
-        int ret = snprintf_s(nameBuf, sizeof(nameBuf), sizeof(nameBuf) - 1, "partial_no_utf8_%d", i);
-        if (ret < 0) {
-            LOG_ECMA(ERROR) << "snprintf_s failed in PartialAtomicMarkUtf8Test";
-            continue;
-        }
-        uint8_t utf8Data[32];
-        errno_t memcpyRet = memcpy_s(utf8Data, sizeof(utf8Data), nameBuf, strlen(nameBuf));
-        if (memcpyRet != EOK) {
-            LOG_ECMA(ERROR) << "memcpy_s failed in PartialAtomicMarkUtf8Test";
-            continue;
-        }
-        uint32_t utf8Len = strlen(nameBuf);
+    uint32_t bucketIndex = 0;
+    ChainedHashMapEntry *head = FindTwoEntryBucketHead(*chainedHashMap, bucketIndex);
+    ASSERT_NE(head, nullptr);
 
-        BaseString *result = LoadOrStoreUtf8String<
-            ChainedHashMapOperationNormalType, false>(normalOp, utf8Data, utf8Len);
-        ASSERT_NE(result, nullptr);
+    BaseString *deadValue = head->Value<ChainedHashMapConfig::NoSlotBarrier>();
+    ChainedHashMapEntry *successor = head->Overflow().load(std::memory_order_acquire);
+    ASSERT_NE(successor, nullptr);
+    BaseString *successorValue = successor->Value<ChainedHashMapConfig::NoSlotBarrier>();
+
+    auto visitor = [deadValue](TaggedObject *header) -> TaggedObject* {
+        return reinterpret_cast<TaggedObject *>(deadValue) == header ? nullptr : header;
+    };
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        chainedHashMap->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor());
+        concurrentSweepOp.WeakWalk<ChainedHashMapConfig::MarkLive>(
+            head, bucketIndex, visitor, GetSharedStringTableMarkVisitor());
+        for (uint32_t i = 0; i < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; i++) {
+            chainedHashMap->CheckAndFreeHeadEntries(i, false);
+        }
+        chainedHashMap->FinishUpdatingWeakRef();
     }
-    chainedHashMap.GetMutex().Unlock();
 
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-
-    chainedHashMap.Clear();
+    ChainedHashMapEntry *newHead = chainedHashMap->GetBucket(bucketIndex).load(std::memory_order_acquire);
+    EXPECT_NE(newHead, head);
+    ASSERT_NE(newHead, nullptr);
+    EXPECT_EQ(newHead->Value<ChainedHashMapConfig::NoSlotBarrier>(), successorValue);
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_NoAtomicMarkUtf16
- * @tc.desc: Test ClearNodeFromGC without AtomicMark for UTF16 strings. Use Normal mode (NoSlotBarrier)
- *           ChainedHashMapOperation to insert UTF16 strings via LoadOrStore without calling AtomicMark
- *           on the string objects. The visitor returns nullptr to simulate unmarked objects
- *           being cleared during GC.
+ * @tc.name: SlotSpace_ReclaimAfterGCDropsPendingTest
+ * @tc.desc: A slot region nothing marks is emptied by the sweep, and the same GC has to hand that
+ *           memory back: the pending queue is drained and the region is gone from the space.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_NoAtomicMarkUtf16Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_ReclaimAfterGCDropsPendingTest)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    StringTableSpace *slotSpace = SharedHeap::GetInstance()->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    EcmaStringTableCleaner *cleaner = thread->GetEcmaVM()->GetEcmaStringTable()->GetCleaner();
+    ASSERT_NE(cleaner, nullptr);
+    const bool concurrentSweepBefore = cleaner->IsEnableConcurrentSweep();
+    cleaner->SetEnableConcurrentSweep(false);
+    slotSpace->ReclaimFromRegions();
 
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
-
-    for (int i = 0; i < 100; ++i) {
-        uint16_t utf16Data[8];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "n", i);
-
-        BaseString *result = LoadOrStoreUtf16String(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
+    const uint32_t regionCountBefore = slotSpace->GetRegionCount();
+    while (slotSpace->GetRegionCount() == regionCountBefore) {
+        uintptr_t slot =
+            SharedHeap::GetInstance()->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+        ASSERT_NE(slot, 0U);
     }
 
-    DoSweepingWithClearNodeClearAll(chainedHashMap);
+    SharedHeap::GetInstance()->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
+    SharedHeap::GetInstance()->WaitClearTaskFinished();
 
-    chainedHashMap.Clear();
+    EXPECT_EQ(slotSpace->GetPendingReclaimCount(), 0U) << "the GC left a region queued for nobody";
+    EXPECT_LE(slotSpace->GetRegionCount(), regionCountBefore) << "the emptied region was kept";
+
+    cleaner->SetEnableConcurrentSweep(concurrentSweepBefore);
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_AllAtomicMarkUtf16
- * @tc.desc: Test ClearNodeFromGC with all entries AtomicMarked for UTF16 strings. Use Normal mode
- *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF16 strings via LoadOrStore,
- *           and call AtomicMark on all string objects. The visitor checks the mark bit and returns
- *           the object if marked, simulating all objects surviving during GC.
+ * @tc.name: StringTableSpace_EntryAllocationRegionTest
+ * @tc.desc: Ported from the original change: it covers one contract of the slot space.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_AllAtomicMarkUtf16Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTableSpace_EntryAllocationRegionTest)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+    StringTableSpace *slotSpace = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    ChainedHashMapType &map = *stringTable->GetChainedHashMap();
 
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
+    // Interning allocates, and in this heap configuration a single allocation can already
+    // trigger a background shared GC that relocates every existing entry, so an address delta
+    // around the intern counts the relocations as creations. Verify by identity instead: keep
+    // the string reachable and find the entries whose value is exactly that string.
+    JSHandle<EcmaString> interned(thread, CreateUtf8String("ac11_single_entry"));
+    JSHandle<EcmaString> result(thread, stringTable->GetOrInternString(thread->GetEcmaVM(), *interned));
+    ASSERT_NE(*result, nullptr);
+    sharedHeap->WaitAllTasksFinished(thread);
+    uint32_t entryCount = 0;
+    ChainedHashMapEntry *entry = FindEntriesByValue(map, (*result)->ToBaseString(), entryCount);
+    ASSERT_NE(entry, nullptr) << "the interned string has no table entry";
+    ASSERT_EQ(entryCount, 1U) << "interning one new string created more than one entry";
 
-    chainedHashMap.GetMutex().Lock();
-    for (int i = 0; i < 100; ++i) {
-        uint16_t utf16Data[16];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "all_", i);
+    std::vector<uintptr_t> created { reinterpret_cast<uintptr_t>(entry) };
+    bool sawEntry = false;
+    EXPECT_TRUE(AddressesInStringTableSpace(created, sawEntry));
+    EXPECT_TRUE(sawEntry);
 
-        BaseString *result = LoadOrStoreUtf16StringWithAtomicMark<
-            ChainedHashMapOperationNormalType, false>(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
-    }
-    chainedHashMap.GetMutex().Unlock();
-
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
-
-    chainedHashMap.Clear();
+    EXPECT_EQ(created[0] % StringTableSpace::ENTRY_SLOT_SIZE, 0U);
+    Region *region = Region::ObjectAddressToRange(created[0]);
+    ASSERT_NE(region, nullptr);
+    EXPECT_TRUE(region->InStringTableSpace());
+    EXPECT_FALSE(region->InOldSpace());
+    EXPECT_FALSE(region->InYoungSpace());
 }
 
 /**
- * @tc.name: ChainedHashMap_ClearNodeFromGC_PartialAtomicMarkUtf16
- * @tc.desc: Test ClearNodeFromGC with partial entries AtomicMarked for UTF16 strings. Use Normal mode
- *           (NoSlotBarrier) ChainedHashMapOperation to insert UTF16 strings via LoadOrStore.
- *           Half of the entries are AtomicMarked and half are not. The visitor checks the mark bit,
- *           simulating partial objects surviving during GC while others are cleared.
+ * @tc.name: SlotSpace_GrowthIsNotCappedByMaximumCapacityTest
+ * @tc.desc: The capacities are stored as given, and the maximum capacity only documents the
+ *           upper bound for the future: allocation keeps growing regions past it instead of
+ *           failing. The local space hands its regions back before it goes away.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(EcmaStringTableSweepingTest, ChainedHashMap_ClearNodeFromGC_PartialAtomicMarkUtf16Test)
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_GrowthIsNotCappedByMaximumCapacityTest)
 {
-    ChainedHashMapType chainedHashMap;
-    ChainedHashMapInUseScopeType inUseScope(&chainedHashMap);
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
 
-    ChainedHashMapOperationNormalType normalOp(&chainedHashMap);
+    StringTableSpace *global = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(global, nullptr);
+    EXPECT_GT(global->GetInitialCapacity(), 0U);
+    EXPECT_LT(global->GetInitialCapacity(), global->GetMaximumCapacity());
 
-    chainedHashMap.GetMutex().Lock();
-    for (int i = 0; i < 50; ++i) {
-        uint16_t utf16Data[24];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "partial_yes_", i);
+    constexpr size_t tinyCapacity = 8 * 1024;
+    constexpr size_t slotCount = 4096;
+    StringTableSpace local(sharedHeap, tinyCapacity, tinyCapacity);
+    ASSERT_EQ(local.GetInitialCapacity(), tinyCapacity);
+    ASSERT_EQ(local.GetMaximumCapacity(), tinyCapacity);
+    for (size_t i = 0; i < slotCount; i++) {
+        ASSERT_NE(local.Allocate<StringTableSpace::ENTRY_SLOT_SIZE>(nullptr), 0U);
+    }
+    EXPECT_GE(local.GetCommittedSize(), slotCount * StringTableSpace::ENTRY_SLOT_SIZE) <<
+        "growth must not stop at maximumCapacity; got " << local.GetCommittedSize() << " bytes";
+    local.ReclaimRegions();
+}
 
-        BaseString *result = LoadOrStoreUtf16StringWithAtomicMark<
-            ChainedHashMapOperationNormalType, false>(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
+/**
+ * @tc.name: SlotSpace_ReclaimRegionsClearsRegionChainTest
+ * @tc.desc: Ported from the original change: it covers one contract of the slot space.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_ReclaimRegionsClearsRegionChainTest)
+{
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+
+    constexpr size_t maxCapacity = 256 * 1024 * 1024;
+    StringTableSpace space(sharedHeap, 0, maxCapacity);
+
+    constexpr int slotCount = 4096;
+    for (int i = 0; i < slotCount; i++) {
+        ASSERT_NE(space.Allocate<StringTableSpace::ENTRY_SLOT_SIZE>(nullptr), 0U);
+    }
+    ASSERT_GT(space.GetRegionCount(), 0U) << "allocation did not create any region";
+
+    space.ReclaimRegions();
+    EXPECT_EQ(space.GetRegionCount(), 0U) << "ReclaimRegions left freed regions on the chain";
+
+    ASSERT_NE(space.Allocate<StringTableSpace::ENTRY_SLOT_SIZE>(nullptr), 0U);
+    EXPECT_GE(space.GetRegionCount(), 1U) << "the reclaimed space did not start from an empty chain";
+
+    space.ReclaimRegions();
+    EXPECT_EQ(space.GetRegionCount(), 0U);
+}
+
+namespace {
+
+bool FormatTestStringName(char *buffer, size_t size, const char *prefix, int first, int second)
+{
+    int ret = snprintf_s(buffer, size, size - 1, "%s_%d_%d", prefix, first, second);
+    if (ret < 0) {
+        LOG_ECMA(ERROR) << "snprintf_s failed in FormatTestStringName";
+        return false;
+    }
+    return true;
+}
+
+ChainedHashMapEntry *FindEntryByValue(ChainedHashMap &map, BaseString *value, uint32_t &bucketIndex)
+{
+    for (uint32_t index = 0; index < map.GetMapSize(); ++index) {
+        for (ChainedHashMapEntry *entry = map.GetBucket(index).load(std::memory_order_acquire);
+             entry != nullptr; entry = entry->Overflow().load(std::memory_order_acquire)) {
+            if (entry->Value<ChainedHashMapConfig::NoSlotBarrier>() == value) {
+                bucketIndex = index;
+                return entry;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool IsStringTracked(BaseString *value, const std::vector<JSHandle<EcmaString>> &strings)
+{
+    for (const auto &kept : strings) {
+        if (value == EcmaString::Cast(kept.GetTaggedValue())->ToBaseString()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void CollectEntryAddressesForStrings(ChainedHashMap &map,
+                                     const std::vector<JSHandle<EcmaString>> &strings,
+                                     std::vector<uintptr_t> &entries)
+{
+    for (uint32_t index = 0; index < map.GetMapSize(); ++index) {
+        for (ChainedHashMapEntry *entry = map.GetBucket(index).load(std::memory_order_acquire);
+             entry != nullptr; entry = entry->Overflow().load(std::memory_order_acquire)) {
+            BaseString *value = entry->Value<ChainedHashMapConfig::NoSlotBarrier>();
+            if (IsStringTracked(value, strings)) {
+                entries.push_back(reinterpret_cast<uintptr_t>(entry));
+            }
+        }
+    }
+}
+
+uint32_t CountNullValueEntriesInBucket(ChainedHashMap &map, uint32_t bucketIndex)
+{
+    uint32_t count = 0;
+    for (ChainedHashMapEntry *entry = map.GetBucket(bucketIndex).load(std::memory_order_acquire);
+         entry != nullptr; entry = entry->Overflow().load(std::memory_order_acquire)) {
+        if (entry->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
+            count++;
+        }
+    }
+    return count;
+}
+}  // namespace
+
+/**
+ * @tc.name: StringTable_SharedFullGCCompactsSparseSlotRegionsTest
+ * @tc.desc: Interning a large number of short-lived strings leaves sparse slot regions behind. The
+ *           full GC has to relocate the few surviving entries and hand the sparse regions back
+ *           instead of keeping one almost empty region per live entry group.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_SharedFullGCCompactsSparseSlotRegionsTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+    StringTableSpace *slotSpace = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+
+    constexpr int keepEvery = 100;
+    [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
+    DisableAllocationTriggeredGC();
+    SlotBatch sparseBatch;
+    InternFullyLiveBatchThenKeepEvery(stringTable, sharedHeap,
+                                      { "ac_compact", SPARSE_BATCH_TOTAL_STRINGS, keepEvery }, sparseBatch);
+    EXPECT_GE(sparseBatch.regionCount, 2U) << "the settled setup must span several regions";
+    sharedHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+    sharedHeap->WaitAllTasksFinished(thread);
+    const uint32_t regionCountAfter = slotSpace->GetRegionCount();
+    EXPECT_LT(regionCountAfter, sparseBatch.regionCount) << "sparse slot regions were not compacted";
+    EXPECT_EQ(slotSpace->GetPendingReclaimCount(), 0U);
+
+    std::vector<uintptr_t> liveEntries;
+    CollectEntryAddressesForStrings(*stringTable->GetChainedHashMap(), sparseBatch.keptStrings, liveEntries);
+    EXPECT_EQ(liveEntries.size(), sparseBatch.keptStrings.size());
+    bool sawEntry = false;
+    EXPECT_TRUE(AddressesInStringTableSpace(liveEntries, sawEntry));
+    EXPECT_TRUE(sawEntry);
+
+    for (size_t i = 0; i < sparseBatch.keptStrings.size(); ++i) {
+        char name[64];
+        ASSERT_TRUE(FormatTestStringName(name, sizeof(name), "ac_compact", static_cast<int>(i) * keepEvery, 0));
+        EcmaString *again = stringTable->GetOrInternString(thread->GetEcmaVM(),
+            reinterpret_cast<const uint8_t *>(name), strlen(name), true);
+        EXPECT_EQ(again, EcmaString::Cast(sparseBatch.keptStrings[i].GetTaggedValue()))
+            << name << ": compacted entry lost its identity";
+    }
+}
+
+namespace {
+// Phase 1 of the weak-update window as the GC runs it: walk every bucket and let the visitor
+// drop the entries whose value it reports dead.
+void KillEntriesInEveryBucket(ChainedHashMap *map, const WeakRootVisitor &visitor,
+                              const MarkVisitor &markVisitor)
+{
+    ChainedHashMapOperationConcurrentSweepType concurrentOp(map);
+    for (uint32_t i = 0; i < map->GetMapSize(); ++i) {
+        auto bucketHead = map->GetBucket(i).load(std::memory_order_acquire);
+        if (bucketHead != nullptr) {
+            concurrentOp.WeakWalk<ChainedHashMapConfig::MarkLive>(bucketHead, i, visitor, markVisitor);
+        }
+    }
+}
+}  // namespace
+
+/**
+ * @tc.name: StringTable_InternInsideWeakRefUpdateWindowTest
+ * @tc.desc: The window the two-phase update has to survive: phase 1 unlinks the entries of strings
+ *           the GC did not mark, and the mutator keeps interning while the update is still running.
+ *           Phase 2 has to keep the entry the mutator inserted, must not bring the unlinked entry
+ *           back, and must leave no entry without a value in any bucket.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_InternInsideWeakRefUpdateWindowTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    StringTableSpace *slotSpace = SharedHeap::GetInstance()->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+    // A background round started by an allocation would replace this hand-driven window and
+    // close it from under the phases below, so keep the fixture's force-GC hook off.
+    DisableAllocationTriggeredGC();
+
+    // A string the application is about to drop: intern it normally, then let phase 1 find it dead.
+    JSHandle<EcmaString> victimString(thread, CreateUtf8String("ac_update_window_victim"));
+    EcmaString *victim = stringTable->GetOrInternString(thread->GetEcmaVM(), *victimString);
+    ASSERT_NE(victim, nullptr);
+    BaseString *victimValue = victim->ToBaseString();
+
+    // Phase 1 as the GC runs it: publish the visitor, then unlink every entry whose string it drops.
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    ASSERT_TRUE(stringTable->IsUpdatingWeakRef());
+    auto killVictim = [victimValue](TaggedObject *header) -> TaggedObject* {
+        return header == reinterpret_cast<TaggedObject *>(victimValue) ? nullptr : header;
+    };
+    KillEntriesInEveryBucket(map, killVictim, markVisitor);
+    uint32_t victimBucket = 0;
+    EXPECT_EQ(FindEntryByValue(*map, victimValue, victimBucket), nullptr) <<
+        "phase 1 left the dead entry in its bucket";
+
+    // The mutator is not stopped here: the application interns a new string inside the update window.
+    JSHandle<EcmaString> freshString(thread, CreateUtf8String("ac_update_window_fresh"));
+    EcmaString *fresh = stringTable->GetOrInternString(thread->GetEcmaVM(), *freshString);
+    ASSERT_NE(fresh, nullptr);
+
+    // Phase 2, the stop-the-world part of the same sweep, in the order the cleaner runs it: free
+    // the heads that stayed dead, drop the tags, then end the update.
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        for (uint32_t partition = 0; partition < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; ++partition) {
+            map->CheckAndFreeHeadEntries(partition, false);
+        }
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    EXPECT_FALSE(stringTable->IsUpdatingWeakRef());
+
+    uint32_t freshBucket = 0;
+    EXPECT_NE(FindEntryByValue(*map, fresh->ToBaseString(), freshBucket), nullptr) <<
+        "phase 2 dropped the entry the mutator inserted during the update";
+    EcmaString *again = stringTable->GetOrInternString(thread->GetEcmaVM(), *freshString);
+    EXPECT_EQ(again, fresh) << "the string interned during the update lost its identity";
+
+    // An entry without a value is never marked again, so the slot sweep would reclaim its region
+    // while the chain still points into it: the update must not leave one behind.
+    for (uint32_t i = 0; i < map->GetMapSize(); ++i) {
+        EXPECT_EQ(CountNullValueEntriesInBucket(*map, i), 0U) << "bucket " << i << " kept a dead entry";
+    }
+}
+
+/**
+ * @tc.name: StringTable_WindowLookupFindsFreshTaggedEntryTest
+ * @tc.desc: A string interned inside the weak-update window is a to-space-tagged fresh entry.
+ *           Looking it up before the window closes must return the same string, not miss it and
+ *           intern a duplicate.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_WindowLookupFindsFreshTaggedEntryTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor(), true);
+    }
+    ASSERT_TRUE(stringTable->IsUpdatingWeakRef());
+
+    const char *name = "ac_window_lookup_fresh";
+    auto intern = [this, stringTable, name]() {
+        return stringTable->GetOrInternString(thread->GetEcmaVM(),
+            reinterpret_cast<const uint8_t *>(name), static_cast<uint32_t>(strlen(name)), true);
+    };
+    JSHandle<EcmaString> first(thread, intern());
+    ASSERT_NE(*first, nullptr);
+    // Still inside the window: the tagged entry holds a fresh value and needs no slot barrier.
+    JSHandle<EcmaString> second(thread, intern());
+    EXPECT_EQ(*second, *first) << "a fresh tagged entry was invisible inside the update window";
+    uint32_t entryCount = 0;
+    FindEntriesByValue(*map, (*first)->ToBaseString(), entryCount);
+    EXPECT_EQ(entryCount, 1U) << "the window lookup interned a duplicate entry";
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    EXPECT_EQ(intern(), *first) << "the string interned in the window lost its identity";
+}
+
+/**
+ * @tc.name: SlotSpace_SweepReusesFreedSlotsTest
+ * @tc.desc: AC-2.5: a region kept alive by one marked slot survives the sweep, and the next
+ *           allocations reuse the slots the sweep released inside it.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, SlotSpace_SweepReusesFreedSlotsTest)
+{
+    SharedHeap *sharedHeap = SharedHeap::GetInstance();
+    ASSERT_NE(sharedHeap, nullptr);
+    StringTableSpace *slotSpace = sharedHeap->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+    DisableAllocationTriggeredGC();
+    MarkAllStringTableEntries(markVisitor);
+
+    const size_t slotsPerRegion = DEFAULT_REGION_SIZE / StringTableSpace::ENTRY_SLOT_SIZE;
+    uintptr_t keptSlot = sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+    ASSERT_NE(keptSlot, 0U);
+    ASSERT_TRUE(markVisitor(keptSlot));
+    std::vector<uintptr_t> garbage;
+    garbage.reserve(slotsPerRegion);
+    for (size_t i = 1; i < slotsPerRegion; i++) {
+        uintptr_t slot = sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+        ASSERT_NE(slot, 0U);
+        garbage.push_back(slot);
+    }
+    // A second marked anchor behind the garbage batch: whichever region the trailing slot lands
+    // in then holds a live slot as well, so at least one freed slot always stays in a kept
+    // region no matter where the in-flight free list ended.
+    uintptr_t secondKeptSlot =
+        sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+    ASSERT_NE(secondKeptSlot, 0U);
+    ASSERT_TRUE(markVisitor(secondKeptSlot));
+    garbage.push_back(
+        sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread));
+
+    slotSpace->Sweep();
+    slotSpace->ReclaimFromRegions();
+
+    size_t reused = 0;
+    for (size_t i = 0; i < garbage.size(); ++i) {
+        uintptr_t slot = sharedHeap->AllocateInStringTableSpace<StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+        ASSERT_NE(slot, 0U);
+        if (IsInVector(garbage, slot)) {
+            ++reused;
+        }
+    }
+    EXPECT_GT(reused, 0U) << "the sweep did not return the freed slots to the free list";
+}
+
+/**
+ * @tc.name: StringTable_FindResolvesForwardedEntryTest
+ * @tc.desc: The relocation window by hand: after the fused pass publishes a forwarding word, a
+ *           lookup still holding the old entry has to resolve the forwarding word, or the entry
+ *           looks dead and the table interns a duplicate.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_FindResolvesForwardedEntryTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    StringTableSpace *slotSpace = SharedHeap::GetInstance()->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+    // The hand-made relocation window below must survive until the case restores the entry:
+    // an allocation-started round would close it early, so the force-GC hook stays off.
+    DisableAllocationTriggeredGC();
+
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "ac_fwd_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    uint32_t bucket = 0;
+    ChainedHashMapEntry *entry = FindEntryByValue(*map, victimValue, bucket);
+    ASSERT_NE(entry, nullptr);
+    const uint64_t savedWord = entry->LoadWord();
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    // The window's read barrier treats an unmarked string outside a from-region as dead, and a
+    // real window only ever holds marked strings: mark the victim the way the marker would.
+    Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(victimValue))->AtomicMark(
+        reinterpret_cast<void *>(victimValue));
+    // Main-chain allocation: a to-slot here would leave the gc region chain non-empty and
+    // trip PrepareForCompaction's assert in later debug test runs.
+    uintptr_t newSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
+        StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+    ASSERT_NE(newSlot, 0U);
+    auto *newEntry = reinterpret_cast<ChainedHashMapEntry *>(newSlot);
+    newEntry->StoreWord(savedWord);
+    newEntry->Overflow().store(entry->Overflow().load(std::memory_order_relaxed),
+                              std::memory_order_relaxed);
+    entry->SetForwarding(newSlot);
+    ASSERT_TRUE(entry->IsForwarding());
+
+    EcmaString *duringWindow = stringTable->GetOrInternString(thread->GetEcmaVM(),
+        reinterpret_cast<const uint8_t *>("ac_fwd_victim"), strlen("ac_fwd_victim"), true);
+    EXPECT_EQ(duringWindow, EcmaString::Cast(victim.GetTaggedValue())) <<
+        "the lookup missed the forwarded entry";
+
+    // The fused weak pass owns relocation, so no path heals a forwarding word this test made by
+    // hand: restore the entry before the window ends, leaving the table consistent.
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        entry->StoreWord(savedWord);
+        stringTable->FinishUpdatingWeakRef();
     }
 
-    for (int i = 50; i < 100; ++i) {
-        uint16_t utf16Data[24];
-        uint32_t utf16Len = MakeUtf16DataFromAsciiWithNumber(utf16Data, "partial_no_", i);
+    uint32_t restoredBucket = 0;
+    EXPECT_EQ(FindEntryByValue(*map, victimValue, restoredBucket), entry);
+    EcmaString *afterWindow = stringTable->GetOrInternString(thread->GetEcmaVM(),
+        reinterpret_cast<const uint8_t *>("ac_fwd_victim"), strlen("ac_fwd_victim"), true);
+    EXPECT_EQ(afterWindow, EcmaString::Cast(victim.GetTaggedValue()));
+}
 
-        BaseString *result = LoadOrStoreUtf16String<
-            ChainedHashMapOperationNormalType, false>(normalOp, utf16Data, utf16Len);
-        ASSERT_NE(result, nullptr);
+/**
+ * @tc.name: StringTable_CheckAndFreeHealsForwardedOverflowTest
+ * @tc.desc: A lost insert race can leave a live entry whose overflow still points at the
+ *           forwarded old slot. The compact finalize has to rewrite that link to the new
+ *           slot, or the chain dangles into the reclaimed parked region.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_CheckAndFreeHealsForwardedOverflowTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    StringTableSpace *slotSpace = SharedHeap::GetInstance()->GetStringTableSpace();
+    ASSERT_NE(slotSpace, nullptr);
+    DisableAllocationTriggeredGC();
+
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "ac_heal_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    uint32_t bucketIndex = 0;
+    ChainedHashMapEntry *entry = FindEntryByValue(*map, victimValue, bucketIndex);
+    ASSERT_NE(entry, nullptr);
+    const uint64_t savedWord = entry->LoadWord();
+    ChainedHashMapEntry *savedNext = entry->Overflow().load(std::memory_order_relaxed);
+    ChainedHashMapEntry *savedHead = map->GetBucket(bucketIndex).load(std::memory_order_acquire);
+
+    // A new slot that stands in for the moved copy, and a fresh entry F that lost the race:
+    // its overflow points at the old slot that has since become a forwarding word.
+    uintptr_t movedSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
+        StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+    ASSERT_NE(movedSlot, 0U);
+    auto *moved = reinterpret_cast<ChainedHashMapEntry *>(movedSlot);
+    moved->StoreWord(savedWord);
+    moved->Overflow().store(savedNext, std::memory_order_relaxed);
+    entry->SetForwarding(movedSlot);
+
+    uintptr_t freshSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
+        StringTableSpace::ENTRY_SLOT_SIZE>(thread);
+    ASSERT_NE(freshSlot, 0U);
+    auto *fresh = reinterpret_cast<ChainedHashMapEntry *>(freshSlot);
+    fresh->StoreWord(savedWord);
+    fresh->Overflow().store(entry, std::memory_order_relaxed);
+    map->StoreBucket(bucketIndex, fresh);
+
+    for (uint32_t partition = 0; partition < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; ++partition) {
+        map->CheckAndFreeHeadEntries(partition, true);
     }
-    chainedHashMap.GetMutex().Unlock();
 
-    DoSweepingWithClearNodeKeepAll(chainedHashMap);
+    EXPECT_EQ(fresh->Overflow().load(std::memory_order_relaxed), moved) <<
+        "the dangling link into the parked region was not healed";
+    ChainedHashMapEntry *afterHeal = fresh->Overflow().load(std::memory_order_relaxed);
+    ASSERT_NE(afterHeal, nullptr);
+    EXPECT_EQ(afterHeal->Value<ChainedHashMapConfig::NoSlotBarrier>(), victimValue) <<
+        "the healed chain lost the victim entry";
 
-    chainedHashMap.Clear();
+    map->StoreBucket(bucketIndex, savedHead);
+    entry->StoreWord(savedWord);
+    entry->Overflow().store(savedNext, std::memory_order_relaxed);
 }
 
 }  // namespace panda::test

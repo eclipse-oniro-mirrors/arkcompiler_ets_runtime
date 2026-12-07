@@ -35,6 +35,8 @@
 #include "ecmascript/mem/mem_controller.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
+#include "ecmascript/mem/shared_heap/string_table_space.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/gc_key_stats.h"
 #include "ecmascript/mem/gc_stats.h"
 #include "ecmascript/mem/allocation_inspector.h"
@@ -884,21 +886,28 @@ HWTEST_F_L0(GCTest, stringTableConcurrentSweepTest1)
 {
     EcmaStringTable* stringTable = Runtime::GetInstance()->GetEcmaStringTable();
     ChainedHashMap* chainedHashMap = stringTable->GetChainedHashMap();
+    const bool concurrentSweepBefore = stringTable->GetCleaner()->IsEnableConcurrentSweep();
     stringTable->GetCleaner()->SetEnableConcurrentSweep(true);
+    // The interning below allocates outside any table operation scope, and the fixture's
+    // force-GC hook would turn those allocations into shared GC rounds whose deferred
+    // string-table finish replaces and closes this hand-driven window.
+    instance->SetEnableForceGC(false);
 
     {
-        RuntimeLockHolder(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-        chainedHashMap->StartSweeping();
-        ASSERT_TRUE(chainedHashMap->IsSweeping());
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        chainedHashMap->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor());
+        ASSERT_TRUE(chainedHashMap->IsUpdatingWeakRef());
     }
     TestStringTable(thread, stringTable);
 
     {
-        RuntimeLockHolder(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-        chainedHashMap->FinishSweeping();
-        ASSERT_FALSE(chainedHashMap->IsSweeping());
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        chainedHashMap->ClearToSpaceTagForFreshEntries();
+        chainedHashMap->FinishUpdatingWeakRef();
+        ASSERT_FALSE(chainedHashMap->IsUpdatingWeakRef());
     }
     TestStringTable(thread, stringTable);
+    stringTable->GetCleaner()->SetEnableConcurrentSweep(concurrentSweepBefore);
 }
 
 HWTEST_F_L0(GCTest, stringTableConcurrentSweepTest2)
@@ -906,6 +915,7 @@ HWTEST_F_L0(GCTest, stringTableConcurrentSweepTest2)
     SharedHeap* sHeap = SharedHeap::GetInstance();
     EcmaStringTable* stringTable = Runtime::GetInstance()->GetEcmaStringTable();
     ChainedHashMap* chainedHashMap = stringTable->GetChainedHashMap();
+    const bool concurrentSweepBefore = stringTable->GetCleaner()->IsEnableConcurrentSweep();
     stringTable->GetCleaner()->SetEnableConcurrentSweep(true);
 
     chainedHashMap->IncreaseInuseCount();
@@ -926,8 +936,13 @@ HWTEST_F_L0(GCTest, stringTableConcurrentSweepTest2)
     sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
     sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
 
-    RuntimeLockHolder(thread, sHeap->GetSuspensionRequestMutex());
-    ASSERT_FALSE(chainedHashMap->IsSweeping());
+    {
+        // Holding the suspension-request mutex waits out any round still running its deferred
+        // string-table finish, so the window state this check observes is settled.
+        RuntimeLockHolder locker(thread, sHeap->GetSuspensionRequestMutex());
+        ASSERT_FALSE(chainedHashMap->IsUpdatingWeakRef());
+    }
+    stringTable->GetCleaner()->SetEnableConcurrentSweep(concurrentSweepBefore);
 }
 
 #ifndef USE_CMC_GC

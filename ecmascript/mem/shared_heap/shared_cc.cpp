@@ -27,6 +27,8 @@
 #include "ecmascript/mem/object_xray.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator-inl.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
+#include "ecmascript/mem/shared_heap/string_table_space.h"
+#include "ecmascript/mem/shared_heap/string_table_visitor.h"
 #include "ecmascript/mem/shared_heap/shared_gc_marker-inl.h"
 #include "ecmascript/mem/shared_heap/shared_gc_visitor-inl.h"
 #include "ecmascript/mem/verification.h"
@@ -128,8 +130,14 @@ void SharedCC::FinalizeAndReclaimInSTW(float previousStwDuration)
 {
     // Post-snapshot marker tasks read slots already updated in Phase 4.
     FinalizeCopy();
-    sHeap_->GetSweeper()->TryFillSweptRegion();
+    sHeap_->TryFillSweptRegions();
     MovedObjectScanner::ScanSharedCC(sHeap_);
+    if (slotGCCompact_) {
+        //the compact round's to-regions rejoin the main chain at the collector's own STW
+        // finish, before the reclaim below frees the parked from-regions.
+        ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+        sHeap_->GetStringTableSpace()->MergeToGCRegions();
+    }
     sHeap_->Reclaim(TriggerGCType::SHARED_CC);
     if (UNLIKELY(sHeap_->ShouldVerifyHeap())) {
         // Taskpool clear is outside SuspendAll; wait before verification.
@@ -292,6 +300,18 @@ void SharedCC::PrepareForCopy()
             thread->AcquireReadBarrier(ReadBarrierOwner::SHARED_CC);
         }
     });
+
+    //compact only when the previous round left the table fragmented; a sweep round keeps
+    // the regions in place and the pass marks the survivors instead. The slot mode is
+    // independent of the object evacuation this collector always performs.
+    slotGCCompact_ = sHeap_->GetStringTableSpace()->ShouldCompact();
+    if (slotGCCompact_) {
+        // Park the slot regions before the concurrent phase: the fused weak pass relocates the
+        // live entries out of them while mutators can only expand into fresh regions.
+        sHeap_->GetStringTableSpace()->PrepareForCompaction();
+    }
+    Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner()->SetSlotGCPassMode(
+        slotGCCompact_ ? SlotGCPassMode::Compact : SlotGCPassMode::Sweep);
 
     CollectUpdateRegions();
     if (concurrentProcessStringTable_) {
@@ -853,13 +873,23 @@ static const WeakRootVisitor &GetStringTableWeakVisitor()
     return visitor;
 }
 
+const MarkVisitor &GetSharedStringTableMarkVisitor()
+{
+    static const MarkVisitor visitor = [](uintptr_t entry) -> bool {
+        return StringTableSpace::MarkSlot(entry);
+    };
+    return visitor;
+}
+
 void SharedCC::PostStringTableSweepTask()
 {
     auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
     if (concurrentProcessStringTable_) {
-        stringTableCleaner->PostConcurrentSweepWeakRefTask(GetStringTableWeakVisitor());
+        stringTableCleaner->PostConcurrentUpdateWeakRefTask(
+            GetStringTableWeakVisitor(), GetSharedStringTableMarkVisitor());
     } else {
-        stringTableCleaner->PostSweepWeakRefTask(GetStringTableWeakVisitor());
+        stringTableCleaner->PostUpdateWeakRefTask(
+            GetStringTableWeakVisitor(), GetSharedStringTableMarkVisitor());
     }
 }
 
@@ -868,9 +898,12 @@ void SharedCC::WaitStringTableSweep()
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SharedCC::WaitStringTableSweep", "");
     auto stringTableCleaner = Runtime::GetInstance()->GetEcmaStringTable()->GetCleaner();
     if (concurrentProcessStringTable_) {
-        stringTableCleaner->WaitConcurrentSweepWeakRefTaskFinished();
+        stringTableCleaner->WaitConcurrentUpdateWeakRefTaskFinished();
     } else {
-        stringTableCleaner->JoinAndWaitSweepWeakRefTask(GetStringTableWeakVisitor());
+        // The join runs the pass and, for sweep rounds, triggers the region sweep itself;
+        // compact rounds skip the sweep - FinalizeAndReclaimInSTW merges the to-regions instead.
+        stringTableCleaner->JoinAndWaitUpdateWeakRefTask(
+            GetStringTableWeakVisitor(), GetSharedStringTableMarkVisitor());
     }
 }
 
@@ -884,11 +917,11 @@ void SharedCC::FinishConcurrentStringTableSweep()
 
 void SharedCC::SetStringTableCopyOrSweeping(bool enabled)
 {
-    auto *chainedHashMap = Runtime::GetInstance()->GetEcmaStringTable()->GetChainedHashMap();
+    auto *stringTable = Runtime::GetInstance()->GetEcmaStringTable();
     if (enabled) {
-        chainedHashMap->StartSweeping();
+        stringTable->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor(), !slotGCCompact_);
     } else {
-        chainedHashMap->FinishSweeping();
+        stringTable->FinishUpdatingWeakRef();
     }
 }
 

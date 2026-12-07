@@ -998,6 +998,7 @@ void SharedGCStats::SharedGCFinishTrace()
         + ";Old" + std::to_string(sHeap_->GetOldSpace()->GetCommittedSize())
         + ";huge" + std::to_string(sHeap_->GetHugeObjectSpace()->GetCommittedSize())
         + ";NonMov" + std::to_string(sHeap_->GetNonMovableSpace()->GetCommittedSize())
+        + ";StringTableRegions" + std::to_string(sHeap_->GetStringTableSpace()->GetRegionCount())
         + ";TotCommit" + std::to_string(sHeap_->GetCommittedSize())
         + ";NativeBindingSize" + std::to_string(sHeap_->GetNativeSizeAfterLastGC())
         + ";NativeLimitGC" + std::to_string(sHeap_->GetNativeSizeTriggerSharedGC())
@@ -1030,6 +1031,7 @@ void SharedGCStats::PrintSharedGCOverview()
                  << "Old: " << std::to_string(sHeap_->GetOldSpace()->GetCommittedSize()) << "; "
                  << "Huge:" << std::to_string(sHeap_->GetHugeObjectSpace()->GetCommittedSize()) << "; "
                  << "NonMov:" << std::to_string(sHeap_->GetNonMovableSpace()->GetCommittedSize()) << "; "
+                 << "StringTableRegions:" << std::to_string(sHeap_->GetStringTableSpace()->GetRegionCount()) << "; "
                  << "TotCommit:" << std::to_string(sHeap_->GetCommittedSize());
 }
 
@@ -1074,7 +1076,11 @@ void SharedGCStats::PrintGCMemoryStatistic()
                  << "SharedAppSpawnSpace    used:"
                  << STATS_DATA_FORMAT(sizeToKB(sHeap_->GetAppSpawnSpace()->GetHeapObjectSize())) << "KB"
                  << "     committed:"
-                 << STATS_DATA_FORMAT(sizeToKB(sHeap_->GetAppSpawnSpace()->GetCommittedSize())) << "KB";
+                 << STATS_DATA_FORMAT(sizeToKB(sHeap_->GetAppSpawnSpace()->GetCommittedSize())) << "KB\n"
+                 << "StringTableSpace        regions:"
+                 << STATS_DATA_FORMAT(sHeap_->GetStringTableSpace()->GetRegionCount())
+                 << "     committed:"
+                 << STATS_DATA_FORMAT(sizeToKB(sHeap_->GetStringTableSpace()->GetCommittedSize())) << "KB";
 
     LOG_GC(INFO) << STATS_DESCRIPTION_FORMAT("Anno memory usage size:")
                  << STATS_DATA_FORMAT(sizeToMB(heapRegionAllocator->GetAnnoMemoryUsage())) << "MB\n"

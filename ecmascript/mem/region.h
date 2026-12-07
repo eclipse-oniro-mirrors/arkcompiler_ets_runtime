@@ -57,6 +57,9 @@ enum RegionSpaceFlag {
     IN_SHARED_APPSPAWN_SPACE = 0X16,
     IN_SHARED_HUGE_OBJECT_SPACE = 0x17,
     IN_SHARED_READ_ONLY_SPACE = 0x18,
+    // String table entries live here. The value is intentionally outside the shared
+    // object-space ranges so that the GC never treats an entry as a JS object.
+    IN_SHARED_STRING_TABLE_SPACE = 0x19,
 
     VALID_SPACE_MASK = 0xFF,
 
@@ -164,6 +167,8 @@ static inline std::string ToSpaceTypeName(uint8_t space)
             return "shared huge object space";
         case RegionSpaceFlag::IN_SHARED_APPSPAWN_SPACE:
             return "shared appspawn space";
+        case RegionSpaceFlag::IN_SHARED_STRING_TABLE_SPACE:
+            return "shared string table space";
         default:
             return "invalid space";
     }
@@ -559,6 +564,13 @@ public:
         auto flag = packedData_.flags_.spaceFlag_;
         return flag >= RegionSpaceFlag::SHARED_SWEEPABLE_SPACE_BEGIN &&
                flag <= RegionSpaceFlag::SHARED_SWEEPABLE_SPACE_END;
+    }
+
+    // Slot space holds string table entries, not JS objects, so it is neither a heap space
+    // nor a shared sweepable space.
+    bool InStringTableSpace() const
+    {
+        return packedData_.flags_.spaceFlag_ == RegionSpaceFlag::IN_SHARED_STRING_TABLE_SPACE;
     }
 
     bool InSharedHeap() const

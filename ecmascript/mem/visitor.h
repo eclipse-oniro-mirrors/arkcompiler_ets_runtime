@@ -169,6 +169,11 @@ public:
 
 using WeakRootVisitor = std::function<TaggedObject *(TaggedObject *p)>;
 
+// Reports whether the string table slot at the given address is still alive. The concurrent
+// sweep calls it for every entry, possibly from several threads, so implementations must be
+// thread-safe. Returns false only for addresses that cannot be a slot of this space.
+using MarkVisitor = std::function<bool(uintptr_t)>;
+
 template <VisitType visitType, size_t size>
 class PrimitiveObjectBodyIterator {
 public:

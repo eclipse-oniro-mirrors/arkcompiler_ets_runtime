@@ -210,6 +210,9 @@ private:
     ConditionVariable waitCV_;
 
     bool concurrentProcessStringTable_ {false};
+    // Slot GC mode of the current round: compact rounds park the string table's regions and
+    // merge the to-regions back at the STW finalize; sweep rounds leave them in place.
+    bool slotGCCompact_ {false};
 };
 
 class GlobalCCCopyTask : public common::Task {

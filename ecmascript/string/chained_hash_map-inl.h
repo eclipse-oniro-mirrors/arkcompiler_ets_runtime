@@ -19,6 +19,8 @@
 #include "chained_hash_map.h"
 #include "common_components/log/log.h"
 #include "ecmascript/ecma_macros.h"
+#include "ecmascript/mem/region.h"
+#include "ecmascript/runtime_lock.h"
 #include "ecmascript/string/base_string.h"
 #include "ecmascript/string/integer_cache.h"
 #include "ecmascript/string/line_string-inl.h"
@@ -45,7 +47,7 @@ template <typename Pred>
 BaseString* ChainedHashMapOperation<SlotBarrier>::FindInChain(Entry* head, uint32_t key, Pred&& pred)
 {
     // No safepoint is allowed during this traversal, so one phase snapshot is enough.
-    bool sweeping = chainedHashMap_->IsSweeping();
+    bool sweeping = chainedHashMap_->IsUpdatingWeakRef();
     for (Entry* current = head; current != nullptr; current = current->Overflow().load(std::memory_order_acquire)) {
         auto oldValue = GetValue(current, sweeping);
         if (IsNull(oldValue)) {
@@ -62,13 +64,13 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::FindInChain(Entry* head, uint3
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
-void ChainedHashMapOperation<SlotBarrier>::InsertWithLockHeld(uint32_t mapIndex, BaseString* value)
+void ChainedHashMapOperation<SlotBarrier>::InsertWithLockHeld(JSThread* thread, uint32_t mapIndex, BaseString* value)
 {
     DCHECK_CC(value != nullptr);
     value->SetIsInternString();
     IntegerCache::InitIntegerCache(value);
-    Entry* newEntry = NewEntry(value);
-    Entry* oldEntry = GetBucketHead(mapIndex);
+    Entry* newEntry = NewEntry(thread, value);
+    Entry* oldEntry = Entry::ResolveForwarded(GetBucketHead(mapIndex));
     chainedHashMap_->Insert(mapIndex, oldEntry, newEntry);
 }
 
@@ -94,7 +96,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::Load(ReadBarrier&& readBarrier
 // store the value, and return the value
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 template <bool IsLock, typename LoaderCallback, typename EqualsCallback>
-BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* holder, uint32_t key,
+BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* thread, uint32_t key,
                                                               LoaderCallback loaderCallback,
                                                               EqualsCallback equalsCallback)
 {
@@ -117,7 +119,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* holder, 
     common::ReadOnlyHandle<BaseString> str = std::invoke(std::forward<LoaderCallback>(loaderCallback));
     // lock and double-check
     if constexpr (IsLock) {
-        RuntimeLock(holder, chainedHashMap_->GetMutex());
+        RuntimeLock(thread, chainedHashMap_->GetMutex());
     }
 
     // Re-scan unconditionally: the unlocked scan above cannot prove absence —
@@ -133,7 +135,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* holder, 
     }
 
     BaseString* value = *str;
-    InsertWithLockHeld(mapIndex, value);
+    InsertWithLockHeld(thread, mapIndex, value);
     if constexpr (IsLock) {
         chainedHashMap_->GetMutex().Unlock();
     }
@@ -143,7 +145,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* holder, 
 // JIT interning paths must lock the hash map before creating the string.
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 template <typename LoaderCallback, typename EqualsCallback>
-BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* holder, uint32_t key,
+BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* thread, uint32_t key,
                                                                     LoaderCallback loaderCallback,
                                                                     EqualsCallback equalsCallback)
 {
@@ -153,7 +155,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* ho
         return existing;
     }
     // JIT needs to lock before creating the object.
-    RuntimeLock(holder, chainedHashMap_->GetMutex());
+    RuntimeLock(thread, chainedHashMap_->GetMutex());
 
     // Re-scan unconditionally: the unlocked scan above cannot prove absence —
     // entries freed by a GC sweep while this thread was unlocked can be
@@ -174,7 +176,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* ho
         chainedHashMap_->GetMutex().Unlock();
         return existing;
     }
-    InsertWithLockHeld(mapIndex, value);
+    InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
 }
@@ -187,14 +189,14 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* ho
 // a racing thread interned an equal one first).
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 template <typename LoaderCallback, typename EqualsCallback>
-BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* holder, uint32_t key,
+BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, uint32_t key,
                                                               LoaderCallback loaderCallback,
                                                               EqualsCallback equalsCallback)
 {
     uint32_t mapIndex = GetIDFromHash(key);
     common::ReadOnlyHandle<BaseString> str = std::invoke(std::forward<LoaderCallback>(loaderCallback));
     // lock and double-check
-    RuntimeLock(holder, chainedHashMap_->GetMutex());
+    RuntimeLock(thread, chainedHashMap_->GetMutex());
 
     BaseString* existing = FindInChain(GetBucketHead(mapIndex), key, equalsCallback);
     if (existing != nullptr) {
@@ -203,7 +205,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* holder, 
     }
 
     BaseString* value = *str;
-    InsertWithLockHeld(mapIndex, value);
+    InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
 }
@@ -239,12 +241,12 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::Load(ReadBarrier&& readBarrier
 // re-checks the bucket under the lock before inserting.
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 template <bool threadState, typename ReadBarrier, typename HandleType>
-BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* holder, ReadBarrier&& readBarrier, uint32_t key,
+BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, ReadBarrier&& readBarrier, uint32_t key,
                                                               HandleType str)
 {
     uint32_t mapIndex = GetIDFromHash(key);
     if constexpr (threadState) {
-        RuntimeLock(holder, chainedHashMap_->GetMutex());
+        RuntimeLock(thread, chainedHashMap_->GetMutex());
     } else {
         chainedHashMap_->GetMutex().Lock();
     }
@@ -258,7 +260,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* holder, 
     }
 
     BaseString* value = *str;
-    InsertWithLockHeld(mapIndex, value);
+    InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
 }
@@ -308,7 +310,7 @@ bool ChainedHashMapOperation<SlotBarrier>::Iter(Entry* node, std::function<bool(
         return true;
     }
     for (Entry* e = node; e != nullptr; e = e->Overflow().load(std::memory_order_acquire)) {
-        if (!iter(e)) {
+        if (!iter(Entry::ResolveForwarded(e))) {
             return false;
         }
     }
@@ -316,61 +318,76 @@ bool ChainedHashMapOperation<SlotBarrier>::Iter(Entry* node, std::function<bool(
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
-template <ChainedHashMapConfig::SlotBarrier Barrier,
-          std::enable_if_t<Barrier == ChainedHashMapConfig::NeedSlotBarrier, int>>
-bool ChainedHashMapOperation<SlotBarrier>::ClearNodeFromGC(Entry* parent, uint32_t index,
-                                                           const WeakRootVisitor& visitor,
-                                                           std::vector<Entry*>& waitDeleteEntries)
+template <ChainedHashMapConfig::LivePolicy Policy>
+bool ChainedHashMapOperation<SlotBarrier>::WeakWalk(Entry* parent, uint32_t index,
+                                                    const WeakRootVisitor& visitor,
+                                                    const MarkVisitor& markVisitor)
 {
-    Entry* entry = parent;
-    // Processing the overflow linked list
-    for (Entry *prev = nullptr, *current = entry; current != nullptr;
-         current = current->Overflow().load(std::memory_order_acquire)) {
-        if (CheckWeakRef(visitor, current) && prev != nullptr) {
-            prev->Overflow().store(current->Overflow().load(std::memory_order_acquire), std::memory_order_release);
-            waitDeleteEntries.push_back(current);
-        } else {
-            prev = current;
-        }
-    }
-    return false;
+    auto noAllocator = []() -> uintptr_t { return 0; };
+    return WeakWalk<Policy>(parent, index, visitor, markVisitor, noAllocator);
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
-template <ChainedHashMapConfig::SlotBarrier Barrier,
-          std::enable_if_t<Barrier == ChainedHashMapConfig::NoSlotBarrier, int>>
-bool ChainedHashMapOperation<SlotBarrier>::ClearNodeFromGC(Entry* parent, uint32_t index,
-                                                           const WeakRootVisitor& visitor)
+template <typename Allocator>
+ChainedHashMapEntry* ChainedHashMapOperation<SlotBarrier>::EvacuateOrKeep(
+    Entry* prev, Entry* current, Entry* next, uint32_t index, Allocator&& toSlotAllocator)
 {
-    Entry* entry = parent;
-    // Process the overflow linked list.
-    for (Entry *prev = nullptr, *current = entry->Overflow().load(std::memory_order_relaxed); current != nullptr;) {
-        Entry* next = current->Overflow().load(std::memory_order_relaxed);
+    ASSERT(Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(current))->IsFromRegion());
+    ASSERT(!current->IsToSpaceObject());
+    ASSERT(!current->IsForwarding());
+    Entry* slot = reinterpret_cast<Entry*>(toSlotAllocator());
+    ASSERT(slot != nullptr);
+    Entry* newCur = new (slot) Entry(current->LoadWord(), next);
+    if constexpr (SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier) {
+        std::atomic_thread_fence(std::memory_order_release);
+    }
+    current->SetForwarding(reinterpret_cast<uintptr_t>(newCur));
+    if (prev != nullptr) {
+        prev->Overflow().store(newCur,
+            SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
+                ? std::memory_order_release : std::memory_order_relaxed);
+    } else if constexpr (SlotBarrier == ChainedHashMapConfig::NoSlotBarrier) {
+        chainedHashMap_->StoreBucket(index, newCur);
+    }
+    return newCur;
+}
+
+template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
+template <ChainedHashMapConfig::LivePolicy Policy, typename Allocator>
+bool ChainedHashMapOperation<SlotBarrier>::WeakWalk(Entry* parent, uint32_t index,
+                                                    const WeakRootVisitor& visitor,
+                                                    const MarkVisitor& markVisitor,
+                                                    Allocator&& toSlotAllocator)
+{
+    Entry* prev = nullptr;
+    Entry* current = parent;
+    while (current != nullptr) {
+        Entry* next = current->Overflow().load(
+            SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
+                ? std::memory_order_acquire : std::memory_order_relaxed);
         if (CheckWeakRef(visitor, current)) {
-            // Remove the node from the linked list.
             if (prev != nullptr) {
-                prev->Overflow().store(next, std::memory_order_relaxed);
+                prev->Overflow().store(next,
+                    SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
+                        ? std::memory_order_release : std::memory_order_relaxed);
+            } else if constexpr (SlotBarrier == ChainedHashMapConfig::NoSlotBarrier) {
+                chainedHashMap_->StoreBucket(index, next);
             } else {
-                entry->Overflow().store(next, std::memory_order_relaxed);
+                prev = current;
             }
-            delete current;
+        } else if constexpr (Policy == ChainedHashMapConfig::RelocateLive) {
+            Region *region = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(current));
+            if (!region->IsFromRegion()) {
+                markVisitor(reinterpret_cast<uintptr_t>(current));
+                prev = current;
+            } else {
+                prev = EvacuateOrKeep(prev, current, next, index, toSlotAllocator);
+            }
         } else {
+            markVisitor(reinterpret_cast<uintptr_t>(current));
             prev = current;
         }
         current = next;
-    }
-    // Process the head entry node.
-    if (CheckWeakRef(visitor, entry)) {
-        Entry* e = entry->Overflow().load(std::memory_order_relaxed);
-        if (e == nullptr) {
-            // Delete the empty entry node and update the bucket head.
-            delete entry;
-            chainedHashMap_->StoreBucket(index, nullptr);
-            return true;
-        }
-        // Delete the entry node and update the bucket head.
-        delete entry;
-        chainedHashMap_->StoreBucket(index, e);
     }
     return false;
 }
