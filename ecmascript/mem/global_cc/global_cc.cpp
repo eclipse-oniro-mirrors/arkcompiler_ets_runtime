@@ -1245,6 +1245,10 @@ void GlobalCC::FinalizeAndReclaim()
             }
         });
         FinalizeGlobalCCEvacuators();
+        // Dispatch reclaim before FinishGCStatistics: its OOM dump blocks in
+        // WaitClearTaskFinished, which only this dispatched task completes.
+        common::Taskpool::GetCurrentTaskpool()->PostTask(std::make_unique<ReclaimTask>(
+            dThread_->GetThreadId(), sHeap_, std::move(localHeaps)));
         // Publish the post-GC thresholds and statistics before mutators resume allocation.
         finalizeSuspendDuration_ = stwTimer.TotalSpentTime();
         FinishGCStatistics();
@@ -1261,8 +1265,6 @@ void GlobalCC::FinalizeAndReclaim()
         LockHolder lock(waitMutex_);
         waitCV_.SignalAll();
     }
-    common::Taskpool::GetCurrentTaskpool()->PostTask(std::make_unique<ReclaimTask>(
-        dThread_->GetThreadId(), sHeap_, std::move(localHeaps)));
     if (UNLIKELY(sHeap_->ShouldVerifyHeap())) {
         VerifyHeapsAfterGlobalCC();
     }

@@ -129,8 +129,7 @@ Region *HeapRegionAllocator::AllocateAlignedRegion(Space *space, size_t capacity
     void *mapMem = pool.GetMem();
     if (mapMem == nullptr) { // LOCV_EXCL_BR_LINE
         if (heap->InGC()) {
-            // Donot crash in GC, and record to Dump&Fatal when GC completed.
-            heap->ShouldForceThrowOOMError();
+            // Donot crash in GC
 #if ENABLE_HUGE_PAGE_MEM
             pool = MemMapAllocator::GetInstance()->Allocate(tid, capacity, DEFAULT_REGION_SIZE,
                 ToSpaceTypeName(spaceType), isRegular, isCompress, isMachineCode,
