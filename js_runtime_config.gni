@@ -396,6 +396,10 @@ template("libark_jsruntime_common_set") {
     }
     defines = [ "STUB_AN_FILE=\"${stub_an_file_path}\"" ]
 
+    if (is_emulator) {
+      defines += [ "IS_EMULATOR" ]
+    }
+
     if (ets_runtime_feature_remove_pgo_handle) {
       defines += [ "REMOVE_PGO_HANDLE" ]
     }

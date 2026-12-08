@@ -102,6 +102,14 @@ JSTaggedValue TypedArrayHelper::SharedTypedArrayConstructor(EcmaRuntimeCallInfo 
         if (!firstArg->IsUndefined()) {
             JSTaggedNumber index = JSTaggedValue::ToIndex(thread, firstArg);
             RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
+#ifdef IS_EMULATOR
+            if (index.GetNumber() > static_cast<double>(JSTypedArray::MAX_TYPED_ARRAY_INDEX)) {
+                auto error = ContainerError::BusinessError(thread,
+                    containers::ErrorFlag::CAPABLITY_NOT_SUPPORTED_EMULATOR,
+                    "The capability is not supported on the emulator at this time.");
+                THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
+            }
+#endif
             elementLength = static_cast<uint32_t>(index.GetNumber());
         }
         JSHandle<JSObject> obj = TypedArrayHelper::AllocateSharedTypedArray(thread, newTarget,
