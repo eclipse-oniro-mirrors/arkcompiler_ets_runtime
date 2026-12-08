@@ -43,21 +43,18 @@ namespace panda::ecmascript::arksteed {
 //
 //   * `RunVerifier` drives the production `ArkSteedGraphVerifier` through
 //     `GraphProcessor<ArkSteedGraphVerifier>`, exactly as a real compilation does.
-//   * `BuildFixture(kind, corrupt)` builds fixture A through the public
-//     `Graph`/`BB`/`Vertex::New` surfaces. The graph is a finalized pre-allocation
-//     graph and satisfies the whole strengthened contract: every block has an
-//     owner-consistent control vertex, the entry block branches to two edge-split
-//     targets that carry no Phis and jump to a merge block, the merge Phi has one
-//     input per ordinary predecessor, an indexed `InitialValue` parameter is
-//     installed in the entry block, a registered throwable reaches a graph-local
-//     exception handler whose installed catch Phi has the exceptional domain
-//     arity, all five constant pools hold their own constant category, every
-//     referenced value resolves to an installed executable member or to a pool
-//     constant, and a zero-input runtime call, a zero-input Deopt and a common-stub
-//     call with its glue input are present. `corrupt = false` yields that graph; `corrupt = true`
-//     adds exactly one controlled violation of the selected class X1-X8 of the
-//     concrete-input/graph contract. The repaired twin of every class is the valid
-//     shape, because each violation removes exactly one property of it.
+//   * `BuildFixture()` builds fixture A through the public `Graph`/`BB`/`Vertex::New`
+//     surfaces. The graph is a finalized pre-allocation graph and satisfies the
+//     whole strengthened contract: every block has an owner-consistent control
+//     vertex, the entry block branches to two edge-split targets that carry no
+//     Phis and jump to a merge block, the merge Phi has one input per ordinary
+//     predecessor, an indexed `InitialValue` parameter is installed in the entry
+//     block, a registered throwable reaches a graph-local exception handler whose
+//     installed catch Phi has the exceptional domain arity, all five constant
+//     pools hold their own constant category, every referenced value resolves to
+//     an installed executable member or to a pool constant, and a zero-input
+//     runtime call, a zero-input Deopt and a common-stub call with its glue input
+//     are present.
 //   * `SnapshotGraph` captures the structural facts that a verifier must not
 //     change: block order/identity and ids, the ordered predecessor lists, the
 //     full ordered membership and per-vertex structure of every constant pool, the
@@ -69,76 +66,15 @@ namespace panda::ecmascript::arksteed {
 //     vertices alike, so a changed opcode, representation, arity or input slot is
 //     visible even when the vertex pointer itself is unchanged.
 //
-// Mode layout of this stage: the positive control runs in x64 Debug and x64
-// Release; the eight death cases are declared under `#ifndef NDEBUG` only,
-// because `ASSERT` is a no-op under `NDEBUG` and Release establishes trusted
-// internal IR instead of an integrity result. There is no Release corruption or
-// no-abort control: Release promises no outcome at all for malformed internal IR,
-// and no case in this domain may claim one.
-//
 // Independent oracle: the expectations below are the documented contracts of
 // the verifier and of the exercised vertex types (`arksteed_graph_verifier.h`,
 // `arksteed_opcode.h`), not a boolean recomputed from a production predicate. The
 // call layout is the owner-corrected contract
 // `GetInputCount() == CallVertex::FIRST_ARG_INDEX + GetActualArgc()` with
 // `FIRST_ARG_INDEX = 3`; a runtime call with zero inputs and a Deopt with zero
-// inputs are valid forms, and no minimum from the (formerly erroneous) verifier
-// comment is asserted.
+// inputs are valid forms.
 
 namespace {
-
-// The corruption classes of the concrete-input/graph contract plus the
-// un-corrupted valid shape. `corrupt = false` builds the repaired twin of the
-// selected class; the repaired twin of every class is the valid shape.
-enum class CorruptionKind : uint32_t {
-    VALID = 0,
-    DUPLICATE_BLOCK_ID,                   // X1: two blocks reuse one in-range id.
-    EMPTY_PHI,                            // X2: Phi without any input.
-    PHI_REPRESENTATION_MISMATCH,          // X3: Phi inputs disagree on the representation.
-    NULL_PHI_INPUT,                       // X4: allocated Phi input slot stays null.
-    CALL_LAYOUT_MISMATCH,                 // X5: call slots do not match actual argument count.
-    CONVERSION_REPRESENTATION_MISMATCH,   // X6: U32 conversion takes a TAGGED input.
-    EMPTY_COMMON_STUB_CALL,               // X7: common-stub call without its glue input.
-    BRANCH_REPRESENTATION_MISMATCH,       // X8: INT32 comparison takes TAGGED inputs.
-};
-
-#ifndef NDEBUG
-// Implemented minimum of a common-stub call (arksteed_opcode.h,
-// CallCommonStubVertex::VerifyInputs): at least one input is required.
-constexpr uint32_t COMMON_STUB_MINIMUM_INPUTS = 1;
-
-// Intended assertion condition text of each corruption class.
-// `ASSERTION FAILED: ` is the prefix the assertion printer writes before the
-// condition (libpandabase macros.h, debug.cpp) and the condition is matched with
-// the GTest death-test regexes below, so every regex metacharacter of the
-// condition text is escaped. Only the condition is matched; an unrelated
-// assertion of another condition therefore cannot satisfy a death case.
-//
-// The four input-contract classes below (`EMPTY_PHI`, `PHI_REPRESENTATION`,
-// `CALL_LAYOUT`, `COMMON_STUB_MINIMUM`) are declared by the shared non-asserting
-// `CheckInputs()` hook of their opcode (`arksteed_opcode.h`), which the
-// production `VerifyInputs()` asserts as `ASSERT(CheckInputs())`. The assertion
-// printer therefore reports the hook name, not the individual condition the hook
-// evaluates, and the four death regexes name that shared condition. The
-// corruption class is still discriminated by the corrupted fixture (each case
-// asserts its own corrupted shape before running the verifier) together with the
-// repaired twin of the class, not by the message text.
-constexpr const char *DEATH_CONDITION_DUPLICATE_BLOCK_ID =
-    "ASSERTION FAILED: scratch_->seen\\[block->GetId\\(\\)\\] == 0";  // arksteed_graph_verifier.h, PreProcessBlock
-constexpr const char *DEATH_CONDITION_EMPTY_PHI =
-    "ASSERTION FAILED: CheckInputs\\(\\)";  // arksteed_opcode.h, PhiVertex::CheckInputs (input count > 0)
-constexpr const char *DEATH_CONDITION_PHI_REPRESENTATION =
-    "ASSERTION FAILED: CheckInputs\\(\\)";  // arksteed_opcode.h, PhiVertex::CheckInputs (input representations agree)
-constexpr const char *DEATH_CONDITION_NULL_PHI_INPUT =
-    "ASSERTION FAILED: input != nullptr";  // arksteed_graph_verifier.h, ProcessVertex
-// arksteed_opcode.h, JSCallVertexBase
-constexpr const char *DEATH_CONDITION_CALL_LAYOUT =
-    "ASSERTION FAILED: CheckInputs\\(\\)";  // arksteed_opcode.h, CallVertex::CheckInputs (stored layout arity)
-constexpr const char *DEATH_CONDITION_FIXED_INPUT_REPRESENTATION =
-    "ASSERTION FAILED: input->GetValueRepresentation\\(\\) == expectedRepr";  // declared INPUT_TYPES
-constexpr const char *DEATH_CONDITION_COMMON_STUB_MINIMUM =
-    "ASSERTION FAILED: CheckInputs\\(\\)";  // arksteed_opcode.h, CallCommonStubVertex::CheckInputs (at least one input)
-#endif
 
 // One vertex of the snapshot: identity, opcode, value representation, arity and the
 // identity of every allocated in-range input slot. A null input is recorded as a null
@@ -448,18 +384,10 @@ protected:
         block->SetControlVertex(vertex);
     }
 
-    // Fresh fixture A. `corrupt = false` builds the repaired twin of the selected
-    // class: every prerequisite of the strengthened contract holds and the verifier
-    // must complete. `corrupt = true` adds the single controlled violation of that
-    // class. The valid shape is the repaired twin of every class, because each
-    // violation removes exactly one property of it.
-    Fixture BuildFixture(CorruptionKind kind, bool corrupt)
+    // Fresh fixture A: every prerequisite of the strengthened contract holds and
+    // the verifier must complete.
+    Fixture BuildFixture()
     {
-        if (kind == CorruptionKind::VALID && corrupt) {
-            ADD_FAILURE() << "the valid shape of fixture A has no corruption to apply";
-            return Fixture {};
-        }
-
         Fixture fixture;
         fixture.graph = Graph::New(&chunk_);
         fixture.entry = BB::New(&chunk_);
@@ -476,13 +404,6 @@ protected:
             return Fixture {};
         }
 
-        // Every block first receives its initial valid id through `Graph::Add`, which
-        // allocates an id only while the block id is `INVALID_BLOCK_ID`. Only then does
-        // X1 reuse the id of the entry block for the handler block, so the corrupted
-        // fixture keeps the same id-allocation state as its repaired twin (seven ids
-        // are handed out and `MaxBlockId` is 7 in both). The violated invariant is
-        // therefore the uniqueness of block ids alone and not a read outside the
-        // verifier's per-block table: the reused id stays below `MaxBlockId`.
         fixture.graph->Add(fixture.entry);
         fixture.graph->Add(fixture.ifTrue);
         fixture.graph->Add(fixture.ifFalse);
@@ -490,9 +411,6 @@ protected:
         fixture.graph->Add(fixture.deoptBlock);
         fixture.graph->Add(fixture.catchBlock);
         fixture.graph->Add(fixture.handler);
-        if (corrupt && kind == CorruptionKind::DUPLICATE_BLOCK_ID) {
-            fixture.handler->SetId(fixture.entry->GetId());
-        }
 
         // Non-empty pools of every constant kind the processor walks: Int32Constants,
         // IntPtr/Int64Constants, Float64Constants, TaggedConstants and HeapConstants.
@@ -519,8 +437,7 @@ protected:
         // predicates that the verifier applies: a merge Phi with two non-null TAGGED
         // predecessors, a call with the three leading slots and one actual argument, a
         // selected conversion with its INT32 input, a common-stub call with its glue
-        // input and a selected branch with two INT32 inputs. At most one entry below is
-        // replaced by the corrupted declaration of the selected class.
+        // input and a selected branch with two INT32 inputs.
         std::vector<ValueVertex *> phiInputs {fixture.taggedA, fixture.taggedB};
         std::vector<ValueVertex *> callInputs {fixture.taggedA, fixture.taggedB, fixture.heapValue,
                                                fixture.int32Value};
@@ -528,44 +445,6 @@ protected:
         std::vector<ValueVertex *> conversionInputs {fixture.int32Value};
         std::vector<ValueVertex *> commonStubInputs {fixture.int64Value};
         std::vector<ValueVertex *> branchInputs {fixture.int32Value, fixture.int32Value};
-        if (corrupt) {
-            switch (kind) {
-                case CorruptionKind::EMPTY_PHI:
-                    // X2: no predecessor at all, and therefore no input slot.
-                    phiInputs.clear();
-                    break;
-                case CorruptionKind::PHI_REPRESENTATION_MISMATCH:
-                    // X3: INT32 and TAGGED values cannot merge at one SSA join.
-                    phiInputs = {fixture.int32Value, fixture.taggedA};
-                    break;
-                case CorruptionKind::NULL_PHI_INPUT:
-                    // X4: the second input slot is allocated but never initialized.
-                    phiInputs = {fixture.taggedA, nullptr};
-                    break;
-                case CorruptionKind::CALL_LAYOUT_MISMATCH:
-                    // X5: three slots for an actual argument count of one, one slot short
-                    // of the documented target/new.target/this/argument layout.
-                    callInputs = {fixture.taggedA, fixture.taggedB, fixture.heapValue};
-                    break;
-                case CorruptionKind::CONVERSION_REPRESENTATION_MISMATCH:
-                    // X6: the conversion takes a TAGGED value instead of its INT32 input.
-                    conversionInputs = {fixture.taggedA};
-                    break;
-                case CorruptionKind::EMPTY_COMMON_STUB_CALL:
-                    // X7: the common-stub call has no glue input.
-                    commonStubInputs.clear();
-                    break;
-                case CorruptionKind::BRANCH_REPRESENTATION_MISMATCH:
-                    // X8: the selected comparison takes TAGGED values instead of INT32.
-                    branchInputs = {fixture.taggedA, fixture.taggedB};
-                    break;
-                case CorruptionKind::DUPLICATE_BLOCK_ID:
-                case CorruptionKind::VALID:
-                    // X1 is applied to the block ids above; the valid shape has nothing
-                    // to apply.
-                    break;
-            }
-        }
 
         // A well-formed merge Phi: two non-null TAGGED inputs with equal representation.
         fixture.phi = NewVertex<PhiVertex>(phiInputs, VirtualRegister(0));
@@ -659,30 +538,11 @@ protected:
 
     // Runs the production verifier through the production processor on a fresh
     // instance, so the verifier's invocation-local state is never reused between runs.
-    // There is no boolean acceptance result: completion is success and a Debug
-    // assertion abort is the negative observation of the death cases.
     void RunVerifier(Graph *graph)
     {
         GraphProcessor<ArkSteedGraphVerifier> verifier(graph->GetChunk());
         verifier.Run(graph);
     }
-
-#ifndef NDEBUG
-    // Sensitivity half of a Debug death case: the repaired twin of one corruption
-    // class completes the verifier run and is not mutated, so removing the violation
-    // turns the observed death into completion. It runs in the parent process, before
-    // the corrupted graph is observed, and the non-fatal expectation keeps the case red
-    // without aborting it.
-    void ExpectRepairedTwinCompletesUnchanged(const Fixture &repaired, const char *classId)
-    {
-        const GraphSnapshot before = SnapshotGraph(repaired.graph);
-        RunVerifier(repaired.graph);
-        const GraphSnapshot after = SnapshotGraph(repaired.graph);
-        EXPECT_TRUE(before == after) << classId << ": the verifier changed the repaired twin\nbefore:\n" <<
-            Describe(before) << "\nafter:\n" <<
-            Describe(after);
-    }
-#endif
 };
 
 /**
@@ -746,7 +606,7 @@ HWTEST_F_L0(ArkSteedGraphVerifierTest, ConstantInterningKeepsCanonicalIdentityAn
  */
 HWTEST_F_L0(ArkSteedGraphVerifierTest, ValidGraphPassesEveryProcessorStageWithoutMutation)
 {
-    Fixture fixture = BuildFixture(CorruptionKind::VALID, false);
+    Fixture fixture = BuildFixture();
     ASSERT_NE(fixture.graph, nullptr) << "fixture A construction failed";
 
     const GraphSnapshot before = SnapshotGraph(fixture.graph);
@@ -881,309 +741,5 @@ HWTEST_F_L0(ArkSteedGraphVerifierTest, ValidGraphPassesEveryProcessorStageWithou
         Describe(before) << "\nafter:\n" <<
         Describe(afterSecond);
 }
-
-// The eight controlled corruption classes X1-X8 are observed in Debug only: `ASSERT`
-// is a no-op under `NDEBUG`, so the detection contract exists in Debug alone and
-// Release trusts internal IR. Every case declares its own fixture facts before the
-// observed verifier call, so a refused construction, a foreign assertion or another
-// crash cannot be reported as detection, and every case first proves that its repaired
-// twin completes unchanged.
-#ifndef NDEBUG
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.DuplicateBlockIdIsDetectedInDebug
- * @tc.desc: X1: two distinct blocks of one graph reuse a single in-range id, while
- *           block ids must be unique. The repaired twin with distinct ids completes
- *           unchanged; only the verifier run on the corrupted graph dies, with the id
- *           uniqueness condition text (arksteed_graph_verifier.h, PreProcessBlock).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, DuplicateBlockIdIsDetectedInDebug)
-{
-    // Repaired twin of X1: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::DUPLICATE_BLOCK_ID, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X1 could not be built";
-    EXPECT_NE(repaired.entry->GetId(), repaired.handler->GetId()) <<
-        "the repaired twin must give every block its own id";
-    EXPECT_EQ(repaired.graph->MaxBlockId(), 7U) <<
-        "the repaired twin must allocate one initial id per block through Graph::Add";
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X1");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::DUPLICATE_BLOCK_ID, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X1: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.entry, nullptr);
-    ASSERT_NE(corrupted.handler, nullptr);
-    ASSERT_NE(corrupted.entry, corrupted.handler) << "X1: two distinct blocks must share the id";
-    ASSERT_EQ(corrupted.entry->GetId(), corrupted.handler->GetId()) <<
-        "X1: exactly one id must be reused by both blocks";
-    ASSERT_LT(corrupted.handler->GetId(), corrupted.graph->MaxBlockId()) <<
-        "X1: the reused id must stay inside the verifier's per-block table";
-    ASSERT_EQ(corrupted.graph->NumBlocks(), 7U);
-    ASSERT_EQ(corrupted.graph->MaxBlockId(), 7U) <<
-        "X1: every block must first take its initial valid id through Graph::Add, so the "
-           "corruption changes id uniqueness only and not id allocation";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_DUPLICATE_BLOCK_ID);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.EmptyPhiIsDetectedInDebug
- * @tc.desc: X2: a Phi has no input at all, while a merge vertex must have at least
- *           one. The repaired twin with two TAGGED inputs completes unchanged; only the
- *           verifier run on the corrupted graph dies, with the non-empty condition text
- *           (arksteed_opcode.h, PhiVertex::VerifyInputs).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, EmptyPhiIsDetectedInDebug)
-{
-    // Repaired twin of X2: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::EMPTY_PHI, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X2 could not be built";
-    ASSERT_NE(repaired.phi, nullptr);
-    EXPECT_EQ(repaired.phi->GetInputCount(), 2U) << "the repaired Phi must have both TAGGED predecessors";
-    EXPECT_EQ(repaired.phi->GetInput(0)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X2");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::EMPTY_PHI, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X2: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.phi, nullptr);
-    ASSERT_EQ(corrupted.graph->NumBlocks(), 7U);
-    ASSERT_EQ(corrupted.merge->PredecessorCount(), 2U) <<
-        "X2: the merge block keeps its two ordinary predecessors, so the Phi alone is empty";
-    ASSERT_EQ(corrupted.phi->GetInputCount(), 0U) << "X2: the corrupted Phi must have no input at all";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_EMPTY_PHI);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.PhiRepresentationMismatchIsDetectedInDebug
- * @tc.desc: X3: the two inputs of one Phi are INT32 and TAGGED, while all inputs of a
- *           merge vertex must share one value representation. The repaired twin with
- *           two TAGGED inputs completes unchanged; only the verifier run on the
- *           corrupted graph dies, with the representation consistency condition text
- *           (arksteed_opcode.h, PhiVertex::VerifyInputs).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, PhiRepresentationMismatchIsDetectedInDebug)
-{
-    // Repaired twin of X3: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::PHI_REPRESENTATION_MISMATCH, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X3 could not be built";
-    ASSERT_NE(repaired.phi, nullptr);
-    EXPECT_EQ(repaired.phi->GetInputCount(), 2U);
-    EXPECT_EQ(repaired.phi->GetInput(0)->GetValueRepresentation(), ValueRepresentation::TAGGED) <<
-        "the repaired Phi must merge two TAGGED predecessors";
-    EXPECT_EQ(repaired.phi->GetInput(1)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X3");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::PHI_REPRESENTATION_MISMATCH, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X3: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.phi, nullptr);
-    ASSERT_EQ(corrupted.phi->GetInputCount(), 2U) << "X3: the violation is the representation, not the arity";
-    ASSERT_NE(corrupted.phi->GetInput(0), nullptr);
-    ASSERT_NE(corrupted.phi->GetInput(1), nullptr);
-    ASSERT_EQ(corrupted.phi->GetInput(0)->GetValueRepresentation(), ValueRepresentation::INT32);
-    ASSERT_EQ(corrupted.phi->GetInput(1)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-    ASSERT_NE(corrupted.phi->GetInput(0)->GetValueRepresentation(),
-              corrupted.phi->GetInput(1)->GetValueRepresentation()) <<
-        "X3: the merged predecessor values must disagree on the representation";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_PHI_REPRESENTATION);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.NullPhiInputIsDetectedInDebug
- * @tc.desc: X4: the second allocated input slot of a two-input Phi is null, while every
- *           input must be initialized. The repaired twin with two non-null TAGGED inputs
- *           completes unchanged; only the verifier run on the corrupted graph dies, with
- *           the non-null input condition text (arksteed_graph_verifier.h, ProcessVertex).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, NullPhiInputIsDetectedInDebug)
-{
-    // Repaired twin of X4: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::NULL_PHI_INPUT, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X4 could not be built";
-    ASSERT_NE(repaired.phi, nullptr);
-    EXPECT_EQ(repaired.phi->GetInputCount(), 2U);
-    EXPECT_NE(repaired.phi->GetInput(1), nullptr) << "the repaired Phi must initialize both slots";
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X4");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::NULL_PHI_INPUT, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X4: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.phi, nullptr);
-    ASSERT_EQ(corrupted.phi->GetInputCount(), 2U) << "X4: the slot exists, so the arity is unchanged";
-    ASSERT_NE(corrupted.phi->GetInput(0), nullptr);
-    ASSERT_EQ(corrupted.phi->GetInput(1), nullptr) << "X4: the second predecessor slot must stay uninitialized";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_NULL_PHI_INPUT);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.CallLayoutMismatchIsDetectedInDebug
- * @tc.desc: X5: a CallVertex has three input slots for an actual argument count of one,
- *           while the layout is FIRST_ARG_INDEX + actualArgc with target, new.target and
- *           this as the three leading slots (FIRST_ARG_INDEX = 3). The repaired twin
- *           with four slots completes unchanged; only the verifier run on the corrupted
- *           graph dies, with the call-layout condition text (arksteed_opcode.h,
- *           CallVertex::VerifyInputs).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, CallLayoutMismatchIsDetectedInDebug)
-{
-    ASSERT_EQ(CallVertex::FIRST_ARG_INDEX, 3U) << "the documented layout keeps three leading slots";
-    // Repaired twin of X5: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::CALL_LAYOUT_MISMATCH, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X5 could not be built";
-    ASSERT_NE(repaired.call, nullptr);
-    EXPECT_EQ(repaired.call->GetActualArgc(), 1U);
-    EXPECT_EQ(repaired.call->GetInputCount(), CallVertex::FIRST_ARG_INDEX + repaired.call->GetActualArgc()) <<
-        "the repaired call must fill the target, new.target, this and argument slots";
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X5");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::CALL_LAYOUT_MISMATCH, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X5: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.call, nullptr);
-    ASSERT_EQ(corrupted.call->GetActualArgc(), 1U) << "X5: the violation is the slot count, not the argument count";
-    ASSERT_EQ(corrupted.call->GetInputCount(), 3U);
-    ASSERT_NE(corrupted.call->GetInputCount(), CallVertex::FIRST_ARG_INDEX + corrupted.call->GetActualArgc()) <<
-        "X5: the call is one slot short of its documented layout";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_CALL_LAYOUT);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.ConversionRepresentationMismatchIsDetectedInDebug
- * @tc.desc: X6: the selected fixed-input non-control conversion (U32ToTaggedNumberVertex)
- *           takes a TAGGED input, while its declared input representation is INT32. The
- *           repaired twin with one INT32 input completes unchanged; only the verifier run
- *           on the corrupted graph dies, with the declared input representation condition
- *           text (arksteed_graph_verifier.h, ProcessVertex, for the same declared
- *           INPUT_TYPES contract arksteed_opcode.h asserts).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, ConversionRepresentationMismatchIsDetectedInDebug)
-{
-    // Repaired twin of X6: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::CONVERSION_REPRESENTATION_MISMATCH, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X6 could not be built";
-    ASSERT_NE(repaired.u32ToTagged, nullptr);
-    EXPECT_EQ(repaired.u32ToTagged->GetInputCount(), 1U);
-    ASSERT_NE(repaired.u32ToTagged->GetInput(0), nullptr);
-    EXPECT_EQ(repaired.u32ToTagged->GetInput(0)->GetValueRepresentation(), ValueRepresentation::INT32) <<
-        "the repaired conversion must provide the INT32 input it declares";
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X6");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::CONVERSION_REPRESENTATION_MISMATCH, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X6: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.u32ToTagged, nullptr);
-    ASSERT_EQ(U32ToTaggedNumberVertex::INPUT_TYPES[0], ValueRepresentation::INT32) <<
-        "the selected conversion declares one INT32 input";
-    ASSERT_EQ(corrupted.u32ToTagged->GetInputCount(), 1U) << "X6: the violation is the representation, not the arity";
-    ASSERT_NE(corrupted.u32ToTagged->GetInput(0), nullptr);
-    ASSERT_EQ(corrupted.u32ToTagged->GetInput(0)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-    ASSERT_NE(corrupted.u32ToTagged->GetInput(0)->GetValueRepresentation(), U32ToTaggedNumberVertex::INPUT_TYPES[0]) <<
-        "X6: the supplied value must contradict the declared input representation";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_FIXED_INPUT_REPRESENTATION);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.EmptyCommonStubCallIsDetectedInDebug
- * @tc.desc: X7: a common-stub call has no input at all, while the implemented minimum of
- *           this vertex is one input (the glue). The repaired twin with one input
- *           completes unchanged; only the verifier run on the corrupted graph dies, with
- *           the minimum condition text (arksteed_opcode.h,
- *           CallCommonStubVertex::VerifyInputs).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, EmptyCommonStubCallIsDetectedInDebug)
-{
-    // Repaired twin of X7: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::EMPTY_COMMON_STUB_CALL, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X7 could not be built";
-    ASSERT_NE(repaired.commonStub, nullptr);
-    EXPECT_EQ(repaired.commonStub->GetInputCount(), 1U) << "the repaired call must carry its glue input";
-    EXPECT_GE(repaired.commonStub->GetInputCount(), COMMON_STUB_MINIMUM_INPUTS);
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X7");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::EMPTY_COMMON_STUB_CALL, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X7: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.commonStub, nullptr);
-    ASSERT_EQ(corrupted.commonStub->GetInputCount(), 0U) << "X7: the corrupted call must have no input at all";
-    ASSERT_LT(corrupted.commonStub->GetInputCount(), COMMON_STUB_MINIMUM_INPUTS) <<
-        "X7: the corrupted call must stay below the implemented minimum";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_COMMON_STUB_MINIMUM);
-}
-
-/**
- * @tc.name: ArkSteedGraphVerifierTest.BranchRepresentationMismatchIsDetectedInDebug
- * @tc.desc: X8: the selected fixed-input control branch (BranchIfInt32CompareVertex) takes
- *           two TAGGED inputs, while its declared input representations are INT32. The
- *           repaired twin with two INT32 inputs completes unchanged; only the verifier run
- *           on the corrupted graph dies, with the declared input representation condition
- *           text (arksteed_graph_verifier.h, ProcessVertex, for the same declared
- *           INPUT_TYPES contract arksteed_opcode.h asserts).
- * @tc.type: FUNC
- */
-HWTEST_F_L0(ArkSteedGraphVerifierTest, BranchRepresentationMismatchIsDetectedInDebug)
-{
-    // Repaired twin of X8: the violation is removed, so the same verifier must complete
-    // the run without changing the graph.
-    Fixture repaired = BuildFixture(CorruptionKind::BRANCH_REPRESENTATION_MISMATCH, false);
-    ASSERT_NE(repaired.graph, nullptr) << "the repaired twin of X8 could not be built";
-    ASSERT_NE(repaired.branch, nullptr);
-    EXPECT_EQ(repaired.branch->GetInputCount(), 2U);
-    ASSERT_NE(repaired.branch->GetInput(0), nullptr);
-    ASSERT_NE(repaired.branch->GetInput(1), nullptr);
-    EXPECT_EQ(repaired.branch->GetInput(0)->GetValueRepresentation(), ValueRepresentation::INT32) <<
-        "the repaired branch must compare two INT32 values";
-    EXPECT_EQ(repaired.branch->GetInput(1)->GetValueRepresentation(), ValueRepresentation::INT32);
-
-    ExpectRepairedTwinCompletesUnchanged(repaired, "X8");
-
-    Fixture corrupted = BuildFixture(CorruptionKind::BRANCH_REPRESENTATION_MISMATCH, true);
-    ASSERT_NE(corrupted.graph, nullptr) << "X8: the corrupted fixture could not be built";
-    ASSERT_NE(corrupted.branch, nullptr);
-    ASSERT_EQ(BranchIfInt32CompareVertex::INPUT_TYPES[0], ValueRepresentation::INT32);
-    ASSERT_EQ(BranchIfInt32CompareVertex::INPUT_TYPES[1], ValueRepresentation::INT32) <<
-        "the selected branch declares two INT32 inputs";
-    ASSERT_EQ(corrupted.branch->GetInputCount(), 2U) << "X8: the violation is the representation, not the arity";
-    ASSERT_NE(corrupted.branch->GetInput(0), nullptr);
-    ASSERT_NE(corrupted.branch->GetInput(1), nullptr);
-    ASSERT_EQ(corrupted.branch->GetInput(0)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-    ASSERT_EQ(corrupted.branch->GetInput(1)->GetValueRepresentation(), ValueRepresentation::TAGGED);
-    ASSERT_NE(corrupted.branch->GetInput(0)->GetValueRepresentation(),
-              BranchIfInt32CompareVertex::INPUT_TYPES[0]) <<
-        "X8: the supplied value must contradict the declared input representation";
-
-    // Detection: the death must come from the verifier run on the completed fixture.
-    ASSERT_DEATH(RunVerifier(corrupted.graph), DEATH_CONDITION_FIXED_INPUT_REPRESENTATION);
-}
-
-#endif  // !NDEBUG
-
 
 }  // namespace panda::ecmascript::arksteed

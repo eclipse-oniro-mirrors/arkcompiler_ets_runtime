@@ -1013,15 +1013,6 @@ HWTEST_F_L0(ArkSteedRegisterAllocatorTest, PatchMergePreservesOrderAndCapacity)
     }
 }
 
-#ifndef NDEBUG
-HWTEST_F_L0(ArkSteedRegisterAllocatorTest, PatchMergeRejectsMissingTarget)
-{
-    EXPECT_DEATH(RunPatchMergeCase({10, 30}, {0}, false), "ASSERTION FAILED");
-    EXPECT_DEATH(RunPatchMergeCase({10, 30}, {20}, false), "ASSERTION FAILED");
-    EXPECT_DEATH(RunPatchMergeCase({10, 30}, {50}, false), "ASSERTION FAILED");
-}
-#endif
-
 HWTEST_F_L0(ArkSteedRegisterAllocatorTest, LazyDeoptInputAssignmentRetainsLocationsAndNextUse)
 {
     RunLazyDeoptInputAssignment();

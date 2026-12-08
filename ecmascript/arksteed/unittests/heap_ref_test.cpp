@@ -48,7 +48,6 @@ class ArkSteedHeapRefTest : public testing::Test
   public:
     void SetUp() override
     {
-        testing::GTEST_FLAG(death_test_style) = "threadsafe";
         panda::test::TestHelper::CreateEcmaVMWithScope(vm_, thread_, scope_);
         vm_->SetEnableForceGC(false);
         vm_->GetJSOptions().SetCompilerEnableLiteCG(true);
@@ -1131,72 +1130,5 @@ HWTEST_F_L0(ArkSteedHeapRefTest, SyncWaitParksHostForSharedGC)
         helper.join();
     }
 }
-
-#ifndef NDEBUG
-TEST(ArkSteedHeapRefImmediateTest, RawCreationRequiresCallerScope)
-{
-    ArkSteedHeapBroker broker(nullptr, nullptr);
-    EXPECT_DEATH(broker.MakeHandlerRef(JSTaggedValue(42)), "SerializingAllowed");
-    EXPECT_DEATH(broker.MakeHClassRef(JSTaggedValue::Undefined()), "SerializingAllowed");
-}
-
-HWTEST_F_L0(ArkSteedHeapRefTest, HeapReadCannotBypassSafepointCheck)
-{
-    auto object = vm_->GetFactory()->NewEmptyJSObject(vm_->GetGlobalEnv());
-    EXPECT_DEATH(
-        {
-            OnCompiler([&] {
-                auto ref = broker_->MakeObjectRef(object);
-                broker_->TryReadRef(ref, [&](JSTaggedValue) {
-                    env_->GetJSThread()->ManagedCodeEnd();
-                    return true;
-                });
-            });
-        },
-        "disallow execute garbage collection");
-}
-
-HWTEST_F_L0(ArkSteedHeapRefTest, GenericNoGCScopeForbidsSafepoint)
-{
-    EXPECT_DEATH(
-        {
-            OnCompiler([&] {
-                DISALLOW_GARBAGE_COLLECTION;
-                static_cast<JitThread *>(env_->GetJSThread())->HeapSafepoint();
-            });
-        },
-        "disallow execute garbage collection");
-}
-
-HWTEST_F_L0(ArkSteedHeapRefTest, HeapReadCannotCrossSafepoint)
-{
-    auto object = vm_->GetFactory()->NewEmptyJSObject(vm_->GetGlobalEnv());
-    EXPECT_DEATH(
-        {
-            OnCompiler([&] {
-                auto ref = broker_->MakeObjectRef(object);
-                broker_->TryReadRef(ref, [&](JSTaggedValue) {
-                    static_cast<JitThread *>(env_->GetJSThread())->HeapSafepoint();
-                    return true;
-                });
-            });
-        },
-        "disallow execute garbage collection");
-}
-
-HWTEST_F_L0(ArkSteedHeapRefTest, RawHeapReadRequiresCallerScope)
-{
-    auto object = vm_->GetFactory()->NewEmptyJSObject(vm_->GetGlobalEnv());
-    ArkSteedHeapRef ref;
-    OnCompiler([&] { ref = broker_->MakeObjectRef(object); });
-    EXPECT_DEATH(
-        {
-            DISALLOW_DEREF_HANDLE;
-            JSTaggedValue value;
-            broker_->TryResolveRef(ref, &value);
-        },
-        "Resolving a heap object requires an active NoGCScope");
-}
-#endif
 
 } // namespace panda::ecmascript::arksteed

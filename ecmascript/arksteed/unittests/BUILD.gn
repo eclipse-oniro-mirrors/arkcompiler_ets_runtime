@@ -485,13 +485,9 @@ group("arksteed_host_unittest") {
       ":ArkSteedObjectLiteralTemplateTestAction",
       ":ArkSteedFeedbackReaderTestAction",
       ":ArkSteedDeferredCodeTestAction",
+      ":ArkSteedDeoptTranslationTestAction",
+      ":ArkSteedHeapRefTestAction",
+      ":ArkSteedGraphVerifierTestAction",
     ]
-    if (!is_debug) {
-      deps += [
-        ":ArkSteedDeoptTranslationTestAction",
-        ":ArkSteedHeapRefTestAction",
-        ":ArkSteedGraphVerifierTestAction",
-      ]
-    }
   }
 }
