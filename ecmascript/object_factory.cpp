@@ -4480,13 +4480,11 @@ uintptr_t ObjectFactory::NewSpaceBySnapshotAllocator(size_t size)
     return heap_->AllocateSnapshotSpace(size);
 }
 
-TaggedObject *ObjectFactory::NewMachineCodeObject(size_t length,
-    MachineCodeDesc &desc)
+TaggedObject *ObjectFactory::NewMachineCodeObject(size_t length, MachineCodeDesc &desc)
 {
     NewObjectHook();
     TaggedObject *obj = heap_->AllocateMachineCodeObject(
-        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMachineCodeClass()),
-        length + MachineCode::SIZE, &desc);
+        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMachineCodeClass()), length, desc.codeType, &desc);
     return (obj);
 }
 
@@ -4495,19 +4493,17 @@ JSHandle<MachineCode> ObjectFactory::NewMachineCodeObject(size_t length,
 {
     NewObjectHook();
     TaggedObject *obj = heap_->AllocateMachineCodeObject(
-        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMachineCodeClass()),
-        length + MachineCode::SIZE);
+        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMachineCodeClass()), length, desc.codeType);
     return SetMachineCodeObjectData(obj, length, desc, method);
 }
 
 JSHandle<MachineCode> ObjectFactory::SetMachineCodeObjectData(TaggedObject *obj, size_t length,
     const MachineCodeDesc &desc, JSHandle<Method> &method)
 {
-    MachineCode *code = MachineCode::Cast(obj);
-    if (code == nullptr) {
-        LOG_FULL(FATAL) << "machine code cast failed";
-        UNREACHABLE();
+    if (obj == nullptr) {
+        return JSHandle<MachineCode>();
     }
+    MachineCode *code = MachineCode::Cast(obj);
     if (code->SetData(thread_, desc, method, length)) {
         JSHandle<MachineCode> codeObj(thread_, code);
         if (g_isEnableCMCGC) {
@@ -4517,13 +4513,11 @@ JSHandle<MachineCode> ObjectFactory::SetMachineCodeObjectData(TaggedObject *obj,
         }
         return codeObj;
     } else {
-        if (g_isEnableCMCGC) {
-            uintptr_t start = code->GetText();
-            uintptr_t end = start + code->GetTextSize();
-            heap_->SetMachineCodeObject(start, end, reinterpret_cast<uintptr_t>(code));
-        }
-        JSHandle<MachineCode> codeObj;
-        return codeObj;
+        code->SetInstructionsSize(0);
+        code->SetInstructionsAddr(0);
+        code->SetHeapConstantTableSize(0);
+        code->SetLocalHeapAddress(0);
+        return JSHandle<MachineCode>();
     }
 }
 

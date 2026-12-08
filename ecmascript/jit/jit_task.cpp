@@ -313,20 +313,22 @@ size_t JitTask::ComputePayLoadSize(MachineCodeDesc &codeDesc)
     if (codeDesc.codeType == MachineCodeType::BASELINE_CODE) {
         // only code section in BaselineCode
         if (Jit::GetInstance()->IsEnableJitFort()) {
-            size_t payLoadSize = codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
+            size_t payLoadSize =
+                MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
             size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE,
                 static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
             codeDesc.instructionsSize = codeDesc.codeSizeAlign;
             LOG_JIT(DEBUG) << "ComputePayLoadSize:: MachineCode Object size to allocate: " << allocSize
                            << " (instruction size): " << codeDesc.codeSizeAlign;
             if (allocSize > g_maxRegularHeapObjectSize) {
+                codeDesc.isHugeObj = true;
                 return payLoadSize;
             } else {
                 // regular sized machine code object instructions are installed in separate jit fort space
                 return payLoadSize - codeDesc.codeSizeAlign;
             }
         } else {
-            return codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
+            return MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
         }
     }
 
@@ -362,11 +364,9 @@ size_t JitTask::ComputePayLoadSize(MachineCodeDesc &codeDesc)
                 << allocSize << " (instruction size): " << codeDesc.codeSizeAlign;
             if (allocSize > g_maxRegularHeapObjectSize) {
                 codeDesc.isHugeObj = true;
-                return payLoadSize;
-            } else {
-                // regular sized: instructions in separate JitFort space
-                return nonTextSize;
             }
+            // Instructions reside in separate JitFort space for both regular and huge objects.
+            return nonTextSize;
         } else {
             return payLoadSize;
         }
@@ -378,7 +378,7 @@ size_t JitTask::ComputePayLoadSize(MachineCodeDesc &codeDesc)
         // payLoadSize: size of JIT generated output including native code
         size_t instructionsSize =
             codeDesc.rodataSizeBeforeTextAlign + codeDesc.codeSizeAlign + codeDesc.rodataSizeAfterTextAlign;
-        size_t payLoadSize = codeDesc.funcEntryDesSizeAlign + instructionsSize +
+        size_t payLoadSize = MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.funcEntryDesSizeAlign + instructionsSize +
                              codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
         size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE,
             static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
@@ -392,8 +392,9 @@ size_t JitTask::ComputePayLoadSize(MachineCodeDesc &codeDesc)
         // machine code object instructions are installed in separate jit fort space
         return payLoadSize - instructionsSize;
     } else {
-        return codeDesc.funcEntryDesSizeAlign + codeDesc.rodataSizeBeforeTextAlign + codeDesc.codeSizeAlign +
-               codeDesc.rodataSizeAfterTextAlign + codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
+        return MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.funcEntryDesSizeAlign +
+               codeDesc.rodataSizeBeforeTextAlign + codeDesc.codeSizeAlign + codeDesc.rodataSizeAfterTextAlign +
+               codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
     }
 }
 

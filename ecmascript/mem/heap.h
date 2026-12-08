@@ -1646,8 +1646,8 @@ public:
     inline TaggedObject *AllocateHugeObject(size_t size);
     inline TaggedObject *AllocateHugeObject(JSHandle<JSHClass> hclass, size_t size);
     // Machine code
-    inline TaggedObject *AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t size,
-                                                   MachineCodeDesc *desc = nullptr);
+    inline TaggedObject *AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t payloadSize,
+                                                   MachineCodeType codeType, MachineCodeDesc *desc = nullptr);
     inline TaggedObject *AllocateHugeMachineCodeObject(size_t size, MachineCodeDesc *desc = nullptr);
     // Snapshot
     inline uintptr_t AllocateSnapshotSpace(size_t size);

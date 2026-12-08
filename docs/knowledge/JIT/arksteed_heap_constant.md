@@ -112,7 +112,7 @@ Global CC 扫描 MachineCode 时沿同一个指针标记本地和共享 targets�
 仍在访问记录。Young/Shared GC 保留整表扫描相应 targets 的策略，搬迁后仍由 refset 修补机器码。
 启用 ArkSteed 时，MachineCode 头部增加一个按 tagged slot 对齐的原生指针槽；这是内部运行时布局，
 不改变 `.abc` 格式，runtime 与生成的 stub 必须使用一致布局。
-在 x64 和 ARM64 上，堆快照元数据的 `end_offset` 从父类头部结束处开始计算。启用 ArkSteed 时取 344 字节，关闭时取 332 字节。
+在 x64 和 ARM64 上，MachineCode 固定头在启用 ArkSteed 时为 96 字节，关闭时为 88 字节。callee-save 寄存器表移入 FastJIT/Baseline 的 payload，ArkSteed 不分配该表。堆快照元数据的 `end_offset` 从 8 字节父类头部结束处开始计算，启用 ArkSteed 时取 88 字节，关闭时取 80 字节。
 
 Raw heap dump 和 heap tracking 扫到可达的 MachineCode 时，沿 owner 的引用记录访问本地和共享 targets，
 再继续访问 target 的子对象。VM 模式的 JSON 快照用内部边展示 `JSFunction → MachineCode → target`。

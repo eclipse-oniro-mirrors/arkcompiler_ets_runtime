@@ -167,12 +167,19 @@ bool MachineCode::SetNonText(const MachineCodeDesc &desc, EntityId methodId)
 bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandle<Method>& method, size_t dataSize)
 {
     DISALLOW_GARBAGE_COLLECTION;
-    if (desc.codeType == MachineCodeType::BASELINE_CODE) {
-        return SetBaselineCodeData(thread, desc, method, dataSize);
+    const bool isArkSteed = desc.codeType == MachineCodeType::ARKSTEED_CODE;
+    if (dataSize != GetPayLoadSizeInBytes() || isArkSteed != GetIsArkSteedCode()) {
+        LOG_JIT(ERROR) << "MachineCode installation does not match the allocated layout";
+        return false;
     }
-    if (desc.codeType == MachineCodeType::ARKSTEED_CODE) {
+    SetIsFastCall(false);
+    SetCalleeRegisterNum(0);
+    if (desc.codeType == MachineCodeType::BASELINE_CODE) {
+        return SetBaselineCodeData(thread, desc, method);
+    }
+    if (isArkSteed) {
 #if ECMASCRIPT_ENABLE_ARK_STEED
-        return SetArkSteedData(thread, desc, method, dataSize);
+        return SetArkSteedData(thread, desc, method);
 #else
         UNREACHABLE();
 #endif
@@ -183,7 +190,6 @@ bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandl
     SetOSROffset(MachineCode::INVALID_OSR_OFFSET);
     SetOsrDeoptFlag(false);
     SetOsrExecuteCnt(0);
-    SetIsArkSteedCode(false);
 
     size_t instrSize = desc.rodataSizeBeforeTextAlign + desc.codeSizeAlign + desc.rodataSizeAfterTextAlign;
 
@@ -191,16 +197,17 @@ bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandl
     SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
     SetHeapConstantTableSize(desc.heapConstantTableSizeAlign);
     SetHeapConstantTableAddr(reinterpret_cast<uint64_t>(GetHeapConstantTableAddress()));
-    SetPayLoadSizeInBytes(dataSize);
+    [[maybe_unused]] size_t codeAndMetadataSize = GetCodeAndMetadataSize();
     if (IsJitFortEnabled()) {
         SetInstructionsAddr(desc.instructionsAddr);
         ASSERT(desc.instructionsAddr != 0);
-        ASSERT(dataSize == (desc.funcEntryDesSizeAlign + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign) ||
-               dataSize == (desc.funcEntryDesSizeAlign + instrSize + desc.stackMapSizeAlign +
-                            desc.heapConstantTableSizeAlign));
+        ASSERT(codeAndMetadataSize ==
+                   (desc.funcEntryDesSizeAlign + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign) ||
+               codeAndMetadataSize ==
+                   (desc.funcEntryDesSizeAlign + instrSize + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign));
     } else {
-        ASSERT(dataSize == (desc.funcEntryDesSizeAlign + instrSize +
-                            desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign));
+        ASSERT(codeAndMetadataSize ==
+               (desc.funcEntryDesSizeAlign + instrSize + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign));
     }
     if (!SetText(desc)) {
         return false;
@@ -211,15 +218,14 @@ bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandl
 
     uint8_t *textStart = reinterpret_cast<uint8_t*>(GetText());
 
-    if (!SetPageProtect(textStart, dataSize)) {
+    if (!SetPageProtect(textStart, GetCodeAndMetadataSize())) {
         LOG_JIT(ERROR) << "MachineCode::SetData SetPageProtect failed";
         return false;
     }
     return true;
 }
 
-bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc,
-                                      JSHandle<Method> &method, size_t dataSize)
+bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method)
 {
     DISALLOW_GARBAGE_COLLECTION;
 
@@ -230,15 +236,15 @@ bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &d
     SetHeapConstantTableSize(0);
     SetHeapConstantTableAddr(0);
     SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
+    [[maybe_unused]] size_t codeAndMetadataSize = GetCodeAndMetadataSize();
     if (IsJitFortEnabled()) {
         ASSERT(desc.instructionsAddr != 0);
-        ASSERT(dataSize == (desc.stackMapSizeAlign) ||  // reg. obj
-               dataSize == (instrSizeAlign + desc.stackMapSizeAlign)); // huge obj
+        ASSERT(codeAndMetadataSize == (desc.stackMapSizeAlign) || // reg. obj
+               codeAndMetadataSize == (instrSizeAlign + desc.stackMapSizeAlign)); // huge obj
         SetInstructionsAddr(desc.instructionsAddr);
     } else {
-        ASSERT(dataSize == (instrSizeAlign + desc.stackMapSizeAlign));
+        ASSERT(codeAndMetadataSize == (instrSizeAlign + desc.stackMapSizeAlign));
     }
-    SetPayLoadSizeInBytes(dataSize);
 
     uint8_t *textStart = reinterpret_cast<uint8_t*>(GetText());
     if (IsJitFortEnabled()) {
@@ -273,7 +279,7 @@ bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &d
         reinterpret_cast<void*>(GetText()) << ", size:" << instrSizeAlign  <<
         ", stackMap addr: 0, size: 0";
 
-    if (!SetPageProtect(textStart, dataSize)) {
+    if (!SetPageProtect(textStart, GetCodeAndMetadataSize())) {
         LOG_BASELINEJIT(ERROR) << "MachineCode::SetBaseLineCodeData SetPageProtect failed";
         return false;
     }
@@ -281,17 +287,22 @@ bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &d
 }
 
 #if ECMASCRIPT_ENABLE_ARK_STEED
-bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
-                                  JSHandle<Method> &method, size_t dataSize)
+bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method)
 {
     DISALLOW_GARBAGE_COLLECTION;
+
+    const auto *funcEntryDes = reinterpret_cast<const FuncEntryDes *>(desc.funcEntryDesAddr);
+    ASSERT(funcEntryDes != nullptr && funcEntryDes->calleeRegisterNum_ == 0);
+    if (funcEntryDes == nullptr || funcEntryDes->calleeRegisterNum_ != 0) {
+        LOG_JIT(ERROR) << "ArkSteed requires an empty callee-save register table";
+        return false;
+    }
 
     SetLocalHeapAddress(reinterpret_cast<uint64_t>(thread->GetEcmaVM()->GetHeap()));
 
     SetOSROffset(MachineCode::INVALID_OSR_OFFSET);
     SetOsrDeoptFlag(false);
     SetOsrExecuteCnt(0);
-    SetIsArkSteedCode(true);
     ResetAge();
 
     size_t instrSizeAlign = desc.codeSizeAlign;
@@ -299,7 +310,6 @@ bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
     SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
     SetHeapConstantTableSize(desc.heapConstantTableSizeAlign);
     SetHeapConstantTableAddr(reinterpret_cast<uint64_t>(GetHeapConstantTableAddress()));
-    SetPayLoadSizeInBytes(dataSize);
 
     if (IsJitFortEnabled()) {
         SetInstructionsAddr(desc.instructionsAddr);
@@ -333,13 +343,10 @@ bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
     }
 
     // Set frame info from FuncEntryDes at funcEntryDesAddr
-    FuncEntryDes *funcEntryDes = reinterpret_cast<FuncEntryDes*>(desc.funcEntryDesAddr);
     SetFuncAddr(reinterpret_cast<uintptr_t>(textStart));
     SetIsFastCall(funcEntryDes->isFastCall_);
     SetFpDeltaPrevFrameSp(funcEntryDes->fpDeltaPrevFrameSp_);
     SetFuncSize(funcEntryDes->funcSize_);
-    SetCalleeRegisterNum(funcEntryDes->calleeRegisterNum_);
-    SetCalleeReg2OffsetArray(const_cast<int32_t*>(funcEntryDes->CalleeReg2Offset_));
 
     CString methodName = method->GetRecordNameStr(thread) + "." + CString(method->GetMethodName(thread));
     LOG_JIT(DEBUG) << "ArkSteed MachineCode:" << methodName
@@ -348,7 +355,7 @@ bool MachineCode::SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc,
                    << ", stackMap addr:" << reinterpret_cast<void*>(GetStackMapOrOffsetTableAddress())
                    << ", size:" << desc.stackMapSizeAlign;
 
-    if (!SetPageProtect(textStart, dataSize)) {
+    if (!SetPageProtect(textStart, GetCodeAndMetadataSize())) {
         LOG_JIT(ERROR) << "MachineCode::SetArkSteedData SetPageProtect failed";
         return false;
     }
