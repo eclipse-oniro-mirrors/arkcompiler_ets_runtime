@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -194,6 +194,27 @@ HWTEST_F_L0(BuiltinsWeakSetTest, DeleteAndRemove)
     // whether jsWeakSet has delete lastKey
 
     HasAndDeleteCommon(thread, weakSet, lastKey);
+}
+
+HWTEST_F_L0(BuiltinsWeakSetTest, GetValueAfterDelete)
+{
+    constexpr int ENTRY_COUNT = 4;
+    constexpr int DELETED_COUNT = 2;
+    JSHandle<JSWeakSet> weakSet(thread, CreateBuiltinsWeakSet(thread));
+    std::vector<JSHandle<JSObject>> keys;
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        keys.emplace_back(thread, JSObjectTestCreate(thread));
+        JSHandle<JSTaggedValue> key(keys[i]);
+        JSWeakSet::Add(thread, weakSet, key);
+    }
+    for (int i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(keys[i]);
+        EXPECT_TRUE(JSWeakSet::Delete(thread, weakSet, key));
+    }
+    EXPECT_EQ(weakSet->GetSize(thread), ENTRY_COUNT - DELETED_COUNT);
+    constexpr int LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(weakSet->GetValue(thread, LAST_ENTRY).GetWeakRawValue(), keys[LAST_ENTRY].GetTaggedValue());
+    EXPECT_TRUE(weakSet->GetValue(thread, 0).IsHole());
 }
 
 HWTEST_F_L0(BuiltinsWeakSetTest, SymbolKey)

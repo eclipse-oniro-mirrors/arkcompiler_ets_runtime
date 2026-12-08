@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -84,17 +84,21 @@ uint32_t JSSharedMap::GetSize(JSThread *thread, const JSHandle<JSSharedMap> &map
 JSTaggedValue JSSharedMap::GetKey(JSThread *thread, const JSHandle<JSSharedMap> &map, uint32_t entry)
 {
     [[maybe_unused]] ConcurrentApiScope<JSSharedMap> scope(thread, JSHandle<JSTaggedValue>::Cast(map));
-    ASSERT_PRINT(entry >= 0 && entry < GetSize(thread, map), "entry must be non-negative integer less than capacity");
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Undefined());
-    return LinkedHashMap::Cast(map->GetLinkedMap(thread).GetTaggedObject())->GetKey(thread, entry);
+    LinkedHashMap *linkedMap = LinkedHashMap::Cast(map->GetLinkedMap(thread).GetTaggedObject());
+    ASSERT_PRINT(entry < static_cast<uint32_t>(linkedMap->NumberOfElements() + linkedMap->NumberOfDeletedElements()),
+                 "entry must be less than the total number of entries including deleted ones");
+    return linkedMap->GetKey(thread, entry);
 }
 
 JSTaggedValue JSSharedMap::GetValue(JSThread *thread, const JSHandle<JSSharedMap> &map, uint32_t entry)
 {
     [[maybe_unused]] ConcurrentApiScope<JSSharedMap> scope(thread, JSHandle<JSTaggedValue>::Cast(map));
-    ASSERT_PRINT(entry >= 0 && entry < GetSize(thread, map), "entry must be non-negative integer less than capacity");
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Undefined());
-    return LinkedHashMap::Cast(map->GetLinkedMap(thread).GetTaggedObject())->GetValue(thread, entry);
+    LinkedHashMap *linkedMap = LinkedHashMap::Cast(map->GetLinkedMap(thread).GetTaggedObject());
+    ASSERT_PRINT(entry < static_cast<uint32_t>(linkedMap->NumberOfElements() + linkedMap->NumberOfDeletedElements()),
+                 "entry must be less than the total number of entries including deleted ones");
+    return linkedMap->GetValue(thread, entry);
 }
 
 JSTaggedValue JSSharedMap::SetEntryForPutAll(JSThread *thread, const JSHandle<JSSharedMap> &receiver,

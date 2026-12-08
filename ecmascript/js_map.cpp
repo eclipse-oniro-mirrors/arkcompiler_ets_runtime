@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -90,13 +90,17 @@ uint32_t JSMap::GetSize(JSThread *thread) const
 
 JSTaggedValue JSMap::GetKey(JSThread *thread, uint32_t entry) const
 {
-    ASSERT_PRINT(entry >= 0 && entry < GetSize(thread), "entry must be non-negative integer less than capacity");
-    return LinkedHashMap::Cast(GetLinkedMap(thread).GetTaggedObject())->GetKey(thread, entry);
+    LinkedHashMap *linkedMap = LinkedHashMap::Cast(GetLinkedMap(thread).GetTaggedObject());
+    ASSERT_PRINT(entry < static_cast<uint32_t>(linkedMap->NumberOfElements() + linkedMap->NumberOfDeletedElements()),
+                 "entry must be less than the total number of entries including deleted ones");
+    return linkedMap->GetKey(thread, entry);
 }
 
 JSTaggedValue JSMap::GetValue(JSThread *thread, uint32_t entry) const
 {
-    ASSERT_PRINT(entry >= 0 && entry < GetSize(thread), "entry must be non-negative integer less than capacity");
-    return LinkedHashMap::Cast(GetLinkedMap(thread).GetTaggedObject())->GetValue(thread, entry);
+    LinkedHashMap *linkedMap = LinkedHashMap::Cast(GetLinkedMap(thread).GetTaggedObject());
+    ASSERT_PRINT(entry < static_cast<uint32_t>(linkedMap->NumberOfElements() + linkedMap->NumberOfDeletedElements()),
+                 "entry must be less than the total number of entries including deleted ones");
+    return linkedMap->GetValue(thread, entry);
 }
 }  // namespace panda::ecmascript

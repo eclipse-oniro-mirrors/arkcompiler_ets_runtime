@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -89,6 +89,34 @@ HWTEST_F_L0(JSMapTest, DeleteAndGet)
     JSMap::Delete(thread, map, deleteKey);
     EXPECT_FALSE(map->Has(thread, deleteKey.GetTaggedValue()));
     EXPECT_EQ(map->GetSize(thread), 39);
+}
+
+HWTEST_F_L0(JSMapTest, GetKeyAndValueAfterDelete)
+{
+    // Deletion leaves holes without compacting entry indices, so a trailing live
+    // entry may have an index >= GetSize(). GetKey/GetValue must accept any entry
+    // below NumberOfElements() + NumberOfDeletedElements() (see MapRef::GetTotalElements).
+    constexpr int ENTRY_COUNT = 4;
+    constexpr int DELETED_COUNT = 2;
+    constexpr int VALUE_OFFSET = 10;
+    JSHandle<JSMap> map(thread, CreateMap());
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        JSHandle<JSTaggedValue> value(thread, JSTaggedValue(i + VALUE_OFFSET));
+        JSMap::Set(thread, map, key, value);
+    }
+    for (int i = 0; i < DELETED_COUNT; i++) {
+        JSHandle<JSTaggedValue> key(thread, JSTaggedValue(i));
+        EXPECT_TRUE(JSMap::Delete(thread, map, key));
+    }
+    EXPECT_EQ(map->GetSize(thread), static_cast<uint32_t>(ENTRY_COUNT - DELETED_COUNT));
+    // The last live entry keeps its original index although it is >= GetSize().
+    constexpr int LAST_ENTRY = ENTRY_COUNT - 1;
+    EXPECT_EQ(map->GetKey(thread, LAST_ENTRY), JSTaggedValue(LAST_ENTRY));
+    EXPECT_EQ(map->GetValue(thread, LAST_ENTRY), JSTaggedValue(LAST_ENTRY + VALUE_OFFSET));
+    // Deleted entries are readable as holes.
+    EXPECT_TRUE(map->GetKey(thread, 0).IsHole());
+    EXPECT_TRUE(map->GetValue(thread, 0).IsHole());
 }
 
 HWTEST_F_L0(JSMapTest, DeleteAndGet2)
