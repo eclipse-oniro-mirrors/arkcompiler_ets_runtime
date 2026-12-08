@@ -24,16 +24,12 @@ namespace panda::ecmascript {
 
 class StringTableSpace;
 
-// Keep each per-thread cursor on its own cache line so concurrent taskpool threads do not
-// false-share their bump pointers; 64 is the cache line size on the supported targets.
-constexpr size_t STRING_TABLE_GC_ALLOCATOR_ALIGN = 64;
-
 // Shared-heap sibling of cms_mem's SlotGCAllocator, reduced to the string table's single entry
 // size class: one bump buffer per taskpool thread, carved out of the compaction to-regions
 // through StringTableSpace::AllocateBufferSync(). The pass driver owns the per-thread array and
 // calls Finalize() once the whole pass finished, so an unused tail goes back to its region
 // instead of being dropped.
-class alignas(STRING_TABLE_GC_ALLOCATOR_ALIGN) StringTableGCAllocator {
+class StringTableGCAllocator {
 public:
     StringTableGCAllocator() = default;
     ~StringTableGCAllocator() = default;
