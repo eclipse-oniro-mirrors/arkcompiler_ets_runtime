@@ -379,7 +379,7 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteModuleBufferSecure(JST
  *           4. @normalized:N&moduleName&bundleName&entryPath&
  */
 Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteSecureWithOhmUrl(JSThread *thread, uint8_t *buffer,
-    size_t size, const CString &filename, const CString &entryPoint)
+    size_t size, const CString &filename, const CString &entryPoint, void *fileMapper)
 {
     LOG_ECMA(DEBUG) << "JSPandaFileExecutor::ExecuteSecureWithOhmUrl with secure buffer filename:" << filename <<
                         ", entryPoint:" << entryPoint;
@@ -388,7 +388,7 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteSecureWithOhmUrl(JSThr
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, traceInfo.c_str(), "");
 
     std::shared_ptr<JSPandaFile> jsPandaFile = JSPandaFileManager::GetInstance()->
-        LoadJSPandaFileSecure(thread, filename, entryPoint, buffer, size);
+        LoadJSPandaFileSecure(thread, filename, entryPoint, buffer, size, false, fileMapper);
     if (jsPandaFile == nullptr) {
 #ifdef FUZZ_TEST
         CString msg = "jsPandaFile is nullptr";
@@ -398,7 +398,7 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteSecureWithOhmUrl(JSThr
                            ", entrypoint is:" << entryPoint;
 #endif
     }
-    AbcBufferCacheScope bufferScope(thread, filename, buffer, size, AbcBufferType::SECURE_BUFFER);
+    AbcBufferCacheScope bufferScope(thread, filename, buffer, size, false, fileMapper);
     JSRecordInfo *recordInfo = jsPandaFile->CheckAndGetRecordInfo(entryPoint);
     if (recordInfo == nullptr) {
         CString msg = "Cannot find module '" + entryPoint + "' , which is application Entry Point";

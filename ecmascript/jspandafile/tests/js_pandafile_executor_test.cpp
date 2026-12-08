@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 #include <new>
+#include "securec.h"
 #include "ecmascript/jspandafile/js_pandafile.h"
 #include "ecmascript/jspandafile/program_object.h"
 #include "ecmascript/module/js_module_manager.h"
@@ -21,6 +22,7 @@
 #define protected public
 #include "ecmascript/jspandafile/js_pandafile_executor.h"
 #include "ecmascript/jspandafile/js_pandafile_manager.h"
+#include "ecmascript/jspandafile/abc_buffer_cache.h"
 #undef protected
 #undef private
 #include "assembler/assembly-emitter.h"
@@ -36,6 +38,13 @@ using namespace panda::pandasm;
 
 namespace panda::test {
 class JSPandaFileExecutorTest  : public BaseTestWithScope<false> {
+public:
+    static void FakeReleaseSecureMemCallback(void *mapper)
+    {
+        if (mapper != nullptr) {
+            *reinterpret_cast<uint8_t *>(mapper) = 10; // 10: random number
+        }
+    }
 };
 
 HWTEST_F_L0(JSPandaFileExecutorTest, Execute)
@@ -379,6 +388,116 @@ HWTEST_F_L0(JSPandaFileExecutorTest, ExecuteSecureWithOhmUrl)
         JSPandaFileExecutor::ExecuteSecureWithOhmUrl(thread, buffer, size, CString(fileName),
             CString("main"));
     EXPECT_TRUE(result);
+}
+
+/**
+ * @tc.name: ExecuteSecureWithOhmUrlWithNullFileMapper
+ * @tc.desc: Test ExecuteSecureWithOhmUrl with explicit nullptr fileMapper keeps the original behavior
+ * @tc.type: FUNC
+ * @tc.require: issue#XXXXX
+ */
+HWTEST_F_L0(JSPandaFileExecutorTest, ExecuteSecureWithOhmUrlWithNullFileMapper)
+{
+    std::string fileName = QUICKFIX_ABC_PATH "multi_file/base/merge.abc";
+    JSPandaFileManager *pfManager = JSPandaFileManager::GetInstance();
+    std::shared_ptr<JSPandaFile> pf = pfManager->LoadJSPandaFile(thread,
+                                                                 CString(fileName.c_str()),
+                                                                 JSPandaFile::ENTRY_MAIN_FUNCTION);
+    uint8_t *buffer = const_cast<uint8_t *>(reinterpret_cast<const uint8_t *>(pf->GetBase()));
+    size_t size = pf->GetFileSize();
+
+    // explicit nullptr fileMapper, same as the default parameter
+    Expected<JSTaggedValue, bool> result =
+        JSPandaFileExecutor::ExecuteSecureWithOhmUrl(thread, buffer, size, CString(fileName),
+            CString("main"), nullptr);
+    EXPECT_TRUE(result);
+    // nullptr fileMapper is not adopted by the JSPandaFile
+    std::shared_ptr<JSPandaFile> loadedPf = pfManager->FindJSPandaFile(CString(fileName.c_str()));
+    EXPECT_TRUE(loadedPf != nullptr);
+    EXPECT_TRUE(loadedPf->GetFileMapper() == nullptr);
+}
+
+/**
+ * @tc.name: ExecuteSecureWithOhmUrlWithFileMapper
+ * @tc.desc: Test ExecuteSecureWithOhmUrl passes fileMapper to the newly created JSPandaFile which adopts it
+ * @tc.type: FUNC
+ * @tc.require: issue#XXXXX
+ */
+HWTEST_F_L0(JSPandaFileExecutorTest, ExecuteSecureWithOhmUrlWithFileMapper)
+{
+    JSNApi::SetReleaseSecureMemCallback(FakeReleaseSecureMemCallback);
+
+    JSPandaFileManager *pfManager = JSPandaFileManager::GetInstance();
+    std::string srcFileName = QUICKFIX_ABC_PATH "multi_file/base/merge.abc";
+    std::shared_ptr<JSPandaFile> srcPf = pfManager->LoadJSPandaFile(thread,
+                                                                    CString(srcFileName.c_str()),
+                                                                    JSPandaFile::ENTRY_MAIN_FUNCTION);
+    // copy the abc content into a standalone buffer with an unregistered filename,
+    // so ExecuteSecureWithOhmUrl creates a fresh JSPandaFile which adopts fileMapper
+    size_t size = srcPf->GetFileSize();
+    uint8_t *buffer = new uint8_t[size];
+    ASSERT_TRUE(memcpy_s(buffer, size, srcPf->GetBase(), size) == EOK);
+    uint8_t *fileMapper = new uint8_t[1];
+    *fileMapper = 1; // 1: not released
+    std::string fileName = "__ExecuteSecureWithOhmUrlWithFileMapper.abc";
+
+    Expected<JSTaggedValue, bool> result =
+        JSPandaFileExecutor::ExecuteSecureWithOhmUrl(thread, buffer, size, CString(fileName.c_str()),
+            CString("main"), reinterpret_cast<void *>(fileMapper));
+    EXPECT_TRUE(result);
+
+    // fileMapper is adopted by the newly created JSPandaFile
+    std::shared_ptr<JSPandaFile> loadedPf = pfManager->FindJSPandaFile(CString(fileName.c_str()));
+    EXPECT_TRUE(loadedPf != nullptr);
+    EXPECT_TRUE(loadedPf->GetFileMapper() == reinterpret_cast<void *>(fileMapper));
+    // AbcBufferCache entry is removed when the execution scope ends
+    AbcBufferInfo bufferInfo = thread->GetEcmaVM()->GetAbcBufferCache()->
+        FindJSPandaFileInAbcBufferCache(CString(fileName.c_str()));
+    EXPECT_TRUE(bufferInfo.buffer_ == nullptr);
+    // fileMapper is not released because the JSPandaFile holds the same fileMapper
+    EXPECT_EQ(*fileMapper, 1);
+
+    // cleanup: destroy the JSPandaFile first, its destructor releases fileMapper via callback
+    pfManager->RemoveJSPandaFile(loadedPf.get());
+    loadedPf.reset();
+    delete[] buffer;
+    delete[] fileMapper;
+}
+
+/**
+ * @tc.name: ExecuteSecureWithOhmUrlWithFileMapperNotAdopted
+ * @tc.desc: Test ExecuteSecureWithOhmUrl releases fileMapper when the cached JSPandaFile does not adopt it
+ * @tc.type: FUNC
+ * @tc.require: issue#XXXXX
+ */
+HWTEST_F_L0(JSPandaFileExecutorTest, ExecuteSecureWithOhmUrlWithFileMapperNotAdopted)
+{
+    JSNApi::SetReleaseSecureMemCallback(FakeReleaseSecureMemCallback);
+
+    JSPandaFileManager *pfManager = JSPandaFileManager::GetInstance();
+    std::string fileName = QUICKFIX_ABC_PATH "multi_file/base/merge.abc";
+    // preload the file so LoadJSPandaFileSecure hits the cache and does not adopt the new fileMapper
+    std::shared_ptr<JSPandaFile> pf = pfManager->LoadJSPandaFile(thread,
+                                                                 CString(fileName.c_str()),
+                                                                 JSPandaFile::ENTRY_MAIN_FUNCTION);
+    uint8_t *buffer = const_cast<uint8_t *>(reinterpret_cast<const uint8_t *>(pf->GetBase()));
+    size_t size = pf->GetFileSize();
+    uint8_t *fileMapper = new uint8_t[1];
+    *fileMapper = 1; // 1: not released
+
+    Expected<JSTaggedValue, bool> result =
+        JSPandaFileExecutor::ExecuteSecureWithOhmUrl(thread, buffer, size, CString(fileName.c_str()),
+            CString("main"), reinterpret_cast<void *>(fileMapper));
+    EXPECT_TRUE(result);
+
+    // the cached JSPandaFile keeps nullptr fileMapper
+    std::shared_ptr<JSPandaFile> loadedPf = pfManager->FindJSPandaFile(CString(fileName.c_str()));
+    EXPECT_TRUE(loadedPf != nullptr);
+    EXPECT_TRUE(loadedPf->GetFileMapper() == nullptr);
+    // the un-adopted fileMapper is released by the AbcBufferCacheScope destructor
+    EXPECT_EQ(*fileMapper, 10); // 10: released by FakeReleaseSecureMemCallback
+
+    delete[] fileMapper;
 }
 
 /**
