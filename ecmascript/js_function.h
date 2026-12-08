@@ -16,6 +16,8 @@
 #ifndef ECMASCRIPT_JSFUNCTION_H
 #define ECMASCRIPT_JSFUNCTION_H
 
+#include <atomic>
+
 #include "ecmascript/accessor_data.h"
 #include "ecmascript/ecma_macros.h"
 #include "ecmascript/ic/profile_type_info_cell.h"
@@ -435,6 +437,9 @@ public:
                                       const NativePointerCallback &deleter, void *data, size_t nativeBindingsize = 0);
     static void SetProfileTypeInfo(const JSThread *thread, const JSHandle<JSFunction> &func,
                                    const JSHandle<JSTaggedValue> &value);
+    static JSTaggedValue SetSharedProfileTypeInfo(const JSThread *thread,
+                                                  const JSHandle<JSFunction> &func,
+                                                  const JSHandle<JSTaggedValue> &newPTI);
     static void UpdateProfileTypeInfoCell(JSThread *thread, JSHandle<FunctionTemplate> literalFunc,
                                           JSHandle<JSFunction> targetFunc);
     void SetJitMachineCodeCache(const JSThread *thread, const JSHandle<MachineCode> &machineCode);
@@ -442,10 +447,24 @@ public:
 
     JSTaggedValue GetNativeFunctionExtraInfo(const JSThread *thread) const;
     CString GetRecordName(const JSThread *thread) const;
+
+    // GetProfileTypeInfo guarantees its return value is always fully published
+    // (acquire fences inside) — safe to dereference directly.
     JSTaggedValue GetProfileTypeInfo(const JSThread *thread) const
     {
         JSTaggedValue raw = GetRawProfileTypeInfo(thread);
-        return ProfileTypeInfoCell::Cast(raw.GetTaggedObject())->GetValue(thread);
+        auto *cell = ProfileTypeInfoCell::Cast(raw.GetTaggedObject());
+        bool isSharedFunction = IsSharedFunction();
+        if (UNLIKELY(isSharedFunction)) {
+            // Ensure that the Cell-memory(PTI) is visible
+            std::atomic_thread_fence(std::memory_order_acquire);
+        }
+        JSTaggedValue profileTypeInfo = cell->GetValue(thread);
+        if (UNLIKELY(isSharedFunction)) {
+            // Ensure that the PTI-memory is visible
+            std::atomic_thread_fence(std::memory_order_acquire);
+        }
+        return profileTypeInfo;
     }
 
     void SetJitCompiledFuncEntry(JSThread *thread, JSHandle<MachineCode> &machineCode, bool isFastCall);

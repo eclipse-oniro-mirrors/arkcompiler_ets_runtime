@@ -3150,6 +3150,23 @@ GateRef StubBuilder::CheckPolyHClass(GateRef glue, GateRef cachedValue, GateRef 
         Branch(IsTaggedArray(glue, cachedValue), &isTaggedArray, &exit);
         Bind(&isTaggedArray);
         {
+            // For Sendable IC, acquire fence pairs with the writer's release CAS
+            // so array field writes (WHC, Handler) are visible.
+            GateRef arrayRegion = ObjectAddressToRange(cachedValue);
+            Label doFence(env);
+            Label skipFence(env);
+            Label fenceDone(env);
+            BRANCH(InSharedHeap(arrayRegion), &doFence, &skipFence);
+            Bind(&doFence);
+            {
+                CallNGCRuntime(glue, RTSTUB_ID(FenceAcquire), {glue});
+                Jump(&fenceDone);
+            }
+            Bind(&skipFence);
+            {
+                Jump(&fenceDone);
+            }
+            Bind(&fenceDone);
             GateRef length = GetLengthOfTaggedArray(cachedValue);
 #if ENABLE_V70_OPTIMIZATION
             DEFVARIABLE(i, VariableType::INT32(), Int32Sub(length, Int32(2)));  // 2 means one ic, two slot
@@ -12929,7 +12946,9 @@ void StubBuilder::UpdateProfileTypeInfoCellToFunction(GateRef glue, GateRef func
     Label slotValueNotUndefined(env_);
     Label profileTypeInfoEnd(env_);
     NewObjectStubBuilder newBuilder(env_);
-    BRANCH(TaggedIsUndefined(profileTypeInfo), &profileTypeInfoEnd, &profileTypeInfoNotUndefined);
+
+    BRANCH(BitOr(TaggedIsUndefined(profileTypeInfo), IsSendableFunction(GetMethodFromFunction(glue, function))),
+        &profileTypeInfoEnd, &profileTypeInfoNotUndefined);
     Bind(&profileTypeInfoNotUndefined);
     {
         GateRef slotValue = GetICSlot(glue, profileTypeInfo, slotId);

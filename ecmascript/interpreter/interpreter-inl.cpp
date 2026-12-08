@@ -5099,7 +5099,8 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
             [[maybe_unused]] EcmaHandleScope handleScope(thread);
             JSHandle<JSFunction> jsFunc(thread, res);
 #if ECMASCRIPT_ENABLE_IC
-            if (!jsFunc->IsSharedFunction()) {
+            if (!jsFunc->IsSharedFunction() &&
+                !JSFunction::Cast((GET_FRAME(sp)->function).GetTaggedObject())->IsSharedFunction()) {
                 auto profileTypeInfo = GetRuntimeProfileTypeInfo(sp);
                 uint16_t slotId = READ_INST_8_0();
                 UpdateProfileTypeInfoCellToFunction(thread, jsFunc, profileTypeInfo, slotId);
@@ -5125,7 +5126,8 @@ NO_UB_SANITIZE void EcmaInterpreter::RunInternal(JSThread *thread, const uint8_t
             [[maybe_unused]] EcmaHandleScope handleScope(thread);
             JSHandle<JSFunction> jsFunc(thread, res);
 #if ECMASCRIPT_ENABLE_IC
-            if (!jsFunc->IsSharedFunction()) {
+            if (!jsFunc->IsSharedFunction() &&
+                !JSFunction::Cast((GET_FRAME(sp)->function).GetTaggedObject())->IsSharedFunction()) {
                 auto profileTypeInfo = GetRuntimeProfileTypeInfo(sp);
                 uint16_t slotId = READ_INST_16_0();
                 UpdateProfileTypeInfoCellToFunction(thread, jsFunc, profileTypeInfo, slotId);
@@ -8081,9 +8083,21 @@ bool EcmaInterpreter::UpdateHotnessCounter(JSThread* thread, JSTaggedType *sp, J
 {
     InterpretedFrame *state = GET_FRAME(sp);
     auto method = JSFunction::Cast(state->function.GetTaggedObject())->GetCallTarget(thread);
-    auto hotnessCounter = method->GetHotnessCounter();
 
-    hotnessCounter += offset;
+    // For Sendable methods use an atomic fetch-add whose returned old value makes the crossing unique.
+    // Only the Worker whose pre-add value straddles the threshold triggers the notify.
+    int32_t hotnessCounter = 0;
+    if (UNLIKELY(method->IsSendableMethod())) {
+        int32_t old = method->AtomicFetchAddHotnessCounter(offset);
+        hotnessCounter = old + offset;
+        if (LIKELY(!(old > 0) || hotnessCounter > 0)) {
+            // the counter is already updated atomically — never store back.
+            return false;
+        }
+    } else {
+        hotnessCounter = method->GetHotnessCounter();
+        hotnessCounter += offset;
+    }
     if (UNLIKELY(hotnessCounter <= 0)) {
         bool needRestoreAcc = false;
         SAVE_ACC();
@@ -8104,6 +8118,7 @@ bool EcmaInterpreter::UpdateHotnessCounter(JSThread* thread, JSTaggedType *sp, J
             return needRestoreAcc;
         }
     }
+    // Non-Sendable path only
     method->SetHotnessCounter(hotnessCounter);
     return false;
 }

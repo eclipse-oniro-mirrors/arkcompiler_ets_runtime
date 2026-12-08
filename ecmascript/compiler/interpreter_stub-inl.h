@@ -323,8 +323,45 @@ GateRef InterpreterStubBuilder::GetEnvFromFunction(GateRef glue, GateRef functio
 GateRef InterpreterStubBuilder::GetProfileTypeInfoFromFunction(GateRef glue, GateRef function)
 {
     ASM_ASAN_ASSERT(GET_MESSAGE_STRING_ID(IsNotJSApiFunction), BoolNot(IsJSApiFunction(glue, function)));
+    auto env = GetEnvironment();
+    Label entry(env);
+    env->SubCfgEntry(&entry);
     GateRef raw = Load(VariableType::JS_POINTER(), glue, function, IntPtr(JSFunction::RAW_PROFILE_TYPE_INFO_OFFSET));
-    return Load(VariableType::JS_POINTER(), glue, raw, IntPtr(ProfileTypeInfoCell::VALUE_OFFSET));
+    // An acquire fence is needed between the two loads (cell fields) and after the second
+    // load (PTI contents) for a Sendable function.
+    Label doFence(env);
+    Label skipFence(env);
+    Label fenceDone(env);
+    GateRef isSendableFunction = IsSendableFunction(GetMethodFromFunction(glue, function));
+    BRANCH(isSendableFunction, &doFence, &skipFence);
+    Bind(&doFence);
+    {
+        CallNGCRuntime(glue, RTSTUB_ID(FenceAcquire), {glue});
+        Jump(&fenceDone);
+    }
+    Bind(&skipFence);
+    {
+        Jump(&fenceDone);
+    }
+    Bind(&fenceDone);
+    GateRef profileTypeInfo = Load(VariableType::JS_POINTER(), glue, raw,
+        IntPtr(ProfileTypeInfoCell::VALUE_OFFSET));
+    Label doFence2(env);
+    Label skipFence2(env);
+    Label fenceDone2(env);
+    BRANCH(isSendableFunction, &doFence2, &skipFence2);
+    Bind(&doFence2);
+    {
+        CallNGCRuntime(glue, RTSTUB_ID(FenceAcquire), {glue});
+        Jump(&fenceDone2);
+    }
+    Bind(&skipFence2);
+    {
+        Jump(&fenceDone2);
+    }
+    Bind(&fenceDone2);
+    env->SubCfgExit();
+    return profileTypeInfo;
 }
 
 GateRef InterpreterStubBuilder::GetModuleFromFunction(GateRef glue, GateRef function)
@@ -568,7 +605,8 @@ void InterpreterStubBuilder::UpdateProfileTypeInfoCellToFunction(GateRef glue, G
     env->SubCfgEntry(&subEntry);
 
     NewObjectStubBuilder newBuilder(this);
-    IR_IF (BoolNot(TaggedIsUndefined(profileTypeInfo))) {
+    IR_IF (BitAnd(BoolNot(TaggedIsUndefined(profileTypeInfo)),
+                  BoolNot(IsSendableFunction(GetMethodFromFunction(glue, function))))) {
         GateRef slotValue = GetICSlot(glue, profileTypeInfo, slotId);
         IR_IF_UNLIKELY (TaggedIsUndefined(slotValue)) {
             GateRef newProfileTypeInfoCell = newBuilder.NewProfileTypeInfoCell(glue, Undefined());

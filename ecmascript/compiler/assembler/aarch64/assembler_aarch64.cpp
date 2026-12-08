@@ -1416,6 +1416,13 @@ void AssemblerAarch64::Brk(const Immediate &imm)
     EmitU32(code);
 }
 
+void AssemblerAarch64::DmbIsh()
+{
+    // "dmb ish" — full inner-shareable ordering barrier. Encoding verified
+    // against the GNU assembler (objdump: d5033bbf / dmb ish).
+    EmitU32(0xd5033bbf);
+}
+
 uint64_t AssemblerAarch64::GetImmOfLdr(const MemoryOperand &operand, Scale scale, bool isRegX)
 {
     ASSERT(operand.IsImmediateOffset());

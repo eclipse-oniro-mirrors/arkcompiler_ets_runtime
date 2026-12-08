@@ -370,6 +370,8 @@ void AsmInterpreterCall::JSCallCommonEntry(ExtendedAssembler *assembler,
         __ Movq(callTargetRegister, tempRegister);
         __ Movq(Operand(methodRegister, Method::NATIVE_POINTER_OR_BYTECODE_ARRAY_OFFSET), r12);  // pc: r12
         // Reload constpool and profileInfo to make sure gc map work normally
+        // See the note in DispatchCall — the aarch64 twin fences this raw->value reload pair for
+        // Sendable PTI visibility; x64 TSO needs no fence.
         __ Movq(Operand(tempRegister, JSFunction::RAW_PROFILE_TYPE_INFO_OFFSET), r14);
         __ Movq(Operand(r14, ProfileTypeInfoCell::VALUE_OFFSET), r14);                 // profileTypeInfo: r14
         __ Movq(Operand(methodRegister, Method::CONSTANT_POOL_OFFSET), rbx);           // constantPool: rbx
@@ -807,6 +809,9 @@ void AsmInterpreterCall::DispatchCall(ExtendedAssembler *assembler, Register pcR
     __ PushAlignBytes();
     __ Bind(&dispatchCall);
     // profileTypeInfo: r14
+    // The aarch64 trampoline guards this raw->value load pair with two acquire fences
+    // (see aarch64/asm_interpreter_call.cpp DispatchCall) for the Sendable cross-Worker
+    // PTI publication. On x64 TSO the loads are naturally ordered — no fence is needed here.
     __ Movq(Operand(callTargetRegister, JSFunction::RAW_PROFILE_TYPE_INFO_OFFSET), r14);
     __ Movq(Operand(r14, ProfileTypeInfoCell::VALUE_OFFSET), r14);
     // glue may rdi

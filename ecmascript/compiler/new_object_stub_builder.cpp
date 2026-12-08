@@ -1420,7 +1420,9 @@ void NewObjectStubBuilder::NewJSFunction(GateRef glue, GateRef jsFunc, GateRef i
             SetModuleToFunction(glue, result->ReadVariable(), module);
             SetHomeObjectToFunction(glue, result->ReadVariable(), GetHomeObjectFromFunction(glue, jsFunc));
 #if ECMASCRIPT_ENABLE_IC
-            SetProfileTypeInfoCellToFunction(jsFunc, result->ReadVariable(), slotId);
+            IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, jsFunc)))) {
+                SetProfileTypeInfoCellToFunction(jsFunc, result->ReadVariable(), slotId);
+            }
 #endif
             Jump(&afterSendableFunc);
         }
@@ -1482,6 +1484,10 @@ void NewObjectStubBuilder::NewJSFunctionForJit(GateRef glue, GateRef jsFunc, Gat
 #if ECMASCRIPT_ENABLE_IC
         GateRef profileTypeInfo = GetProfileTypeInfo(glue, jsFunc);
         GateRef slotValue = GetICSlot(glue, profileTypeInfo, slotId);
+        Label noSendable(env);
+        BRANCH(BitOr(IsSendableFunction(GetMethodFromFunction(glue, result->ReadVariable())),
+            IsSendableFunction(GetMethodFromFunction(glue, jsFunc))), &profileTypeInfoEnd, &noSendable);
+        Bind(&noSendable);
 
         BRANCH(TaggedIsUndefined(slotValue), &slotValueUpdate, &slotValueNotUndefined);
         Bind(&slotValueUpdate);
@@ -1511,6 +1517,10 @@ void NewObjectStubBuilder::SetProfileTypeInfoCellToFunction(GateRef jsFunc, Gate
     env->SubCfgEntry(&entry);
     Label isValidSlotId(env);
     Label exit(env);
+    Label notSendable(env);
+    BRANCH(BitOr(IsSendableFunction(GetMethodFromFunction(glue_, jsFunc)),
+        IsSendableFunction(GetMethodFromFunction(glue_, definedFunc))), &exit, &notSendable);
+    Bind(&notSendable);
 
     BRANCH(Equal(slotId, Int32(ProfileTypeInfo::INVALID_SLOT_INDEX)), &exit, &isValidSlotId);
     Bind(&isValidSlotId);
@@ -2518,7 +2528,9 @@ GateRef NewObjectStubBuilder::LoadTrackInfo(GateRef glue, GateRef jsFunc, TraceI
             ret = NewTrackInfo(glue, hclass, jsFunc, RegionSpaceFlag::IN_YOUNG_SPACE, arrayLength);
         }
 
-        SetICSlot(VariableType::JS_POINTER(), glue, profileTypeInfo, slotId, *ret);
+        IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, jsFunc)))) {
+            SetICSlot(VariableType::JS_POINTER(), glue, profileTypeInfo, slotId, *ret);
+        }
         callback.TryPreDump();
         Jump(&exit);
     }

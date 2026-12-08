@@ -431,6 +431,7 @@ public:
     GateRef HasDeleteProperty(GateRef hClass);
     GateRef IsOnHeap(GateRef hClass);
     GateRef IsEcmaObject(GateRef glue, GateRef obj);
+    GateRef IsSendableFunction(GateRef method);
     GateRef GetStageOfHotReload(GateRef glue);
     GateRef IsNotLdEndExecPatchMain(GateRef glue);
     GateRef FloatArrayElementConvert(GateRef value, bool isFloat32);

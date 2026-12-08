@@ -20,6 +20,23 @@
 #include "ecmascript/message_string.h"
 
 namespace panda::ecmascript::aarch64 {
+
+// Load the Sendable flag (Method::ExtraLiteralInfo IsSharedBit) into scratch.
+static void LoadSendableFlag(ExtendedAssembler *assembler, Register methodReg, Register scratch)
+{
+    assembler->Ldr(scratch, MemoryOperand(methodReg, Method::EXTRA_LITERAL_INFO_OFFSET));
+}
+
+// Emit "dmb ish" iff scratch's IsSharedBit is set. Tbz reads the register
+// bit without touching NZCV — scratch must stay live across both walls.
+static void EmitAcquireFenceIfSendable(ExtendedAssembler *assembler, Register scratch)
+{
+    Label skipFence;
+    assembler->Tbz(scratch, static_cast<int32_t>(Method::IsSharedBit::START_BIT), &skipFence);
+    assembler->DmbIsh();
+    assembler->Bind(&skipFence);
+}
+
 using Label = panda::ecmascript::Label;
 #define __ assembler->
 
@@ -216,7 +233,13 @@ void AsmInterpreterCall::JSCallCommonEntry(ExtendedAssembler *assembler,
         __ Ldr(x20, MemoryOperand(methodRegister, Method::NATIVE_POINTER_OR_BYTECODE_ARRAY_OFFSET));
         // Reload constpool and profileInfo to make sure gc map work normally
         __ Ldr(x22, MemoryOperand(temp, JSFunction::RAW_PROFILE_TYPE_INFO_OFFSET));
+        // Same two walls as DispatchCall: a stale PTI would be dereferenced
+        // by the GC inside ThrowStackOverflowException. temp is free after
+        // the Raw load above, reuse it as the scratch.
+        LoadSendableFlag(assembler, methodRegister, temp);
+        EmitAcquireFenceIfSendable(assembler, temp);
         __ Ldr(x22, MemoryOperand(x22, ProfileTypeInfoCell::VALUE_OFFSET));
+        EmitAcquireFenceIfSendable(assembler, temp);
         __ Ldr(x21, MemoryOperand(methodRegister, Method::CONSTANT_POOL_OFFSET));
 
         __ Mov(temp, Immediate(kungfu::BytecodeStubCSigns::ID_ThrowStackOverflowException));
@@ -1762,7 +1785,20 @@ void AsmInterpreterCall::DispatchCall(ExtendedAssembler *assembler, Register pcR
         ASSERT(accRegister == x23);
     }
     __ Ldr(x22, MemoryOperand(callTargetRegister, JSFunction::RAW_PROFILE_TYPE_INFO_OFFSET));
-    __ Ldr(x22, MemoryOperand(x22, ProfileTypeInfoCell::VALUE_OFFSET));
+    {
+        // An acquire fence is needed between the two loads (cell fields) and after the second
+        // load (PTI contents) for a Sendable function. Non-Sendable functions
+        // keep the zero-overhead path: one bit test, no barrier.
+        Register scratch = __ AvailableRegister1();
+        LoadSendableFlag(assembler, methodRegister, scratch);
+        // Wall 1: pairs with the release CAS that published the CELL — the
+        // cell's own fields (Value) are read as published, not a stale line.
+        EmitAcquireFenceIfSendable(assembler, scratch);
+        __ Ldr(x22, MemoryOperand(x22, ProfileTypeInfoCell::VALUE_OFFSET));
+        // Wall 2: pairs with the release CAS that published the PTI — the
+        // PTI's contents (slots/header) are visible to this frame's consumers.
+        EmitAcquireFenceIfSendable(assembler, scratch);
+    }
     __ Ldr(x21, MemoryOperand(methodRegister, Method::CONSTANT_POOL_OFFSET));
     __ Mov(x20, pcRegister);
     __ Mov(fp, newSpRegister);

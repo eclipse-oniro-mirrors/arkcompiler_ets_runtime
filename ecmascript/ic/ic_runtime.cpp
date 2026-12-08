@@ -98,13 +98,16 @@ bool ICRuntime::GetHandler(const ObjectOperator &op, const JSHandle<JSHClass> &h
     }
 
     // Solve IC On Prototype.
-    // Prototype IC is enabled for ALL sendable types: sendable prototype chains are
+    // 1. Prototype IC is enabled for ALL sendable types: sendable prototype chains are
     // sealed at build time, and published sendable hclasses are structurally
     // immutable (AddFieldTypeToHClass), so a cached prototype answer can never be invalidated.
-    // ICRuntimeStub::LoadPrototype and PrototypeHandler::LoadPrototype both skip the
+    // 2. ICRuntimeStub::LoadPrototype and PrototypeHandler::LoadPrototype both skip the
     // ProtoChangeMarker protocol for shared receivers. The ProtoCell of a PrototypeHandler
     // built for a shared receiver stays Undefined.
-    handlerValue = PrototypeHandler::LoadPrototype(thread_, op, hclass);
+    // 3. For a @Sendable function accessing a shared receiver, allocate the handler on the shared heap;
+    // normal functions and local receivers keep the local-heap handler.
+    handlerValue = PrototypeHandler::LoadPrototype(thread_, op, hclass,
+        nexus_.IsSharedPTI() && hclass->IsJSShared());
     return true;
 }
 
@@ -139,6 +142,10 @@ void ICRuntime::UpdateLoadHandler(const ObjectOperator &op, JSHandle<JSTaggedVal
         hclass = originhclass;
     }
     if (IsMegaIC() && receiver->IsHeapObject()) {
+        if (nexus_.IsSharedPTI()) {
+            // defensive branch, shared PTI cannot reach IC_MEGA
+            return;
+        }
         MegaICCache *cache = thread_->GetLoadMegaICCache();
         ASSERT(cache != nullptr);
         cache->Set(hclass.GetObject<JSHClass>(), key.GetTaggedValue(), handlerValue.GetTaggedValue(),
@@ -198,12 +205,18 @@ void ICRuntime::UpdateStoreHandler(const ObjectOperator &op, JSHandle<JSTaggedVa
             return;
         }
         JSHandle<JSHClass> hclass(thread_, JSHandle<JSObject>::Cast(receiver)->GetClass());
-        handlerValue = PrototypeHandler::StorePrototype(thread_, op, hclass);
+        // shared-heap handler for @Sendable PTI + shared receiver; local handler otherwise.
+        handlerValue = PrototypeHandler::StorePrototype(thread_, op, hclass,
+            nexus_.IsSharedPTI() && hclass->IsJSShared());
     } else {
         handlerValue = StoreHandler::StoreProperty(thread_, op);
     }
 
     if (IsMegaIC() && receiver->IsHeapObject()) {
+        if (nexus_.IsSharedPTI()) {
+            // defensive branch, shared PTI cannot reach IC_MEGA
+            return;
+        }
         MegaICCache *cache = thread_->GetStoreMegaICCache();
         cache->Set(JSHClass::Cast(receiverHClass_->GetTaggedObject()), **key, **handlerValue, thread_);
         return;

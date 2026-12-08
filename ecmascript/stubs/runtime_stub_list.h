@@ -182,6 +182,7 @@ namespace panda::ecmascript {
     V(InsertOldToNewRSet)                      \
     V(InsertLocalToShareRSet)                  \
     V(SetBitAtomic)                            \
+    V(FenceAcquire)                            \
     V(MarkingBarrier)                          \
     V(SharedGCMarkingBarrier)                  \
     V(TryFillSweptRegion)                      \

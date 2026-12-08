@@ -188,6 +188,7 @@ module_test_list = [
   "normal_func_sharedarray_keyvariants",
   "sendable",
   "sendablearray",
+  "sendableic",
   "sendableobj",
   "sendablebuiltinsir",
   "sharedobjectstorebarrier_treestring",

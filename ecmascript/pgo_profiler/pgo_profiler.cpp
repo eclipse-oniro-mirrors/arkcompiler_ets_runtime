@@ -46,6 +46,9 @@ void PGOProfiler::ProfileDefineClass(JSTaggedType ctor)
     }
     JSThread *thread = vm_->GetJSThread();
     auto ctorFunc = JSFunction::Cast(ctorValue.GetTaggedObject());
+    if (ctorFunc->IsSharedFunction()) {
+        return;
+    }
     auto ctorMethodValue = ctorFunc->GetMethod(thread);
     if (!ctorMethodValue.IsMethod()) {
         return;
@@ -239,6 +242,9 @@ void PGOProfiler::ProfileDefineGetterSetter(JSHClass* receiverHClass,
     if (!funcValue.IsJSFunction()) {
         return;
     }
+    if (JSFunction::Cast(funcValue)->IsSharedFunction()) {
+        return;
+    }
     JSThread *thread = vm_->GetJSThread();
     auto methodValue = JSFunction::Cast(funcValue)->GetMethod(thread);
     if (!methodValue.IsMethod()) {
@@ -357,6 +363,9 @@ void PGOProfiler::PGODump(JSTaggedType func)
     if (!funcValue.IsJSFunction()) {
         return;
     }
+    if (JSFunction::Cast(funcValue)->IsSharedFunction()) {
+        return;
+    }
     auto methodValue = JSFunction::Cast(funcValue)->GetMethod(vm_->GetJSThread());
     if (!methodValue.IsMethod()) {
         return;
@@ -419,6 +428,9 @@ void PGOProfiler::PGOPreDump(JSTaggedType func)
     }
     auto funcValue = JSTaggedValue(func);
     if (!funcValue.IsJSFunction()) {
+        return;
+    }
+    if (JSFunction::Cast(funcValue)->IsSharedFunction()) {
         return;
     }
     auto methodValue = JSFunction::Cast(funcValue)->GetMethod(vm_->GetJSThread());
@@ -1877,6 +1889,9 @@ bool PGOProfiler::IsRecoredTransRootType(ProfileType type)
 
 void PGOProfiler::SetRootProfileType(JSHClass *root, ApEntityId abcId, uint32_t type, ProfileType::Kind kind)
 {
+    if (UNLIKELY(JSTaggedValue(root).IsInSharedHeap())) {
+        return;
+    }
     ProfileType traceType(root->GetPGOProfileType());
     if (traceType.IsNone()) {
         traceType = ProfileType(abcId, type, kind, true);

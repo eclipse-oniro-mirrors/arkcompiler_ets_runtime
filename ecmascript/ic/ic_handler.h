@@ -307,9 +307,11 @@ public:
     }
 
     static JSHandle<JSTaggedValue> LoadPrototype(const JSThread *thread, const ObjectOperator &op,
-                                                        const JSHandle<JSHClass> &hclass);
+                                                 const JSHandle<JSHClass> &hclass,
+                                                 bool needSharedHandler = false);
     static JSHandle<JSTaggedValue> StorePrototype(const JSThread *thread, const ObjectOperator &op,
-                                                         const JSHandle<JSHClass> &hclass);
+                                                  const JSHandle<JSHClass> &hclass,
+                                                  bool needSharedHandler = false);
 
     static constexpr size_t HANDLER_INFO_OFFSET = TaggedObjectSize();
     ACCESSORS(HandlerInfo, HANDLER_INFO_OFFSET, PROTO_CELL_OFFSET)

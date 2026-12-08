@@ -117,6 +117,12 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
 #define DISPATCH_LAST_WITH_ACC()                                                               \
     DispatchLast(glue, sp, pc, constpool, profileTypeInfo, *varAcc)                            \
 
+// The inline load/add/store below is NOT atomic. For a shared (Sendable) Method, concurrent Workers may
+// lose decrements and cross the threshold more than once. Both outcomes are benign performance waste only:
+// lost counts merely delay PTI enablement, and duplicate crossings are absorbed by the notify idempotent
+// fast path + CAS arbitration (RuntimeNotifyInlineCache) — no functional impact. The C++ interpreter uses
+// an atomic fetch-add here (Method::AtomicFetchAddHotnessCounter); IR path deliberately skips atomicity
+// here to avoid penalizing the non-Sendable hot path.
 #define UPDATE_HOTNESS(_sp, callback)                                                                      \
     if (!(callback).IsEmpty()) {                                                                           \
         GateRef iVecOffset = IntPtr(JSThread::GlueData::GetInterruptVectorOffset(env->IsArch32Bit()));     \
@@ -4501,9 +4507,11 @@ DECLARE_ASM_HANDLER(HandleDefineclasswithbufferImm8Id16Id16Imm16V8)
         DISPATCH_LAST_WITH_ACC();
     } IR_ELSE {
 #if ECMASCRIPT_ENABLE_IC
-        GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
-        UpdateProfileTypeInfoCellToFunction(glue, res, profileTypeInfo, slotId);
-        callback.ProfileDefineClass(res);
+        IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+            GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
+            UpdateProfileTypeInfoCellToFunction(glue, res, profileTypeInfo, slotId);
+            callback.ProfileDefineClass(res);
+        }
 #endif
         varAcc = res;
         DISPATCH_WITH_ACC(DEFINECLASSWITHBUFFER_IMM8_ID16_ID16_IMM16_V8);
@@ -4532,9 +4540,11 @@ DECLARE_ASM_HANDLER(HandleDefineclasswithbufferImm16Id16Id16Imm16V8)
         DISPATCH_LAST_WITH_ACC();
     } IR_ELSE {
 #if ECMASCRIPT_ENABLE_IC
-        GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
-        UpdateProfileTypeInfoCellToFunction(glue, res, profileTypeInfo, slotId);
-        callback.ProfileDefineClass(res);
+        IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+            GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
+            UpdateProfileTypeInfoCellToFunction(glue, res, profileTypeInfo, slotId);
+            callback.ProfileDefineClass(res);
+        }
 #endif
         varAcc = res;
         DISPATCH_WITH_ACC(DEFINECLASSWITHBUFFER_IMM16_ID16_ID16_IMM16_V8);
@@ -5400,9 +5410,11 @@ DECLARE_ASM_HANDLER(HandleDefinefuncImm8Id16Imm8)
             SetModuleToFunction(glue, result, module);
             SetHomeObjectToFunction(glue, result, GetHomeObjectFromFunction(glue, currentFunc));
 #if ECMASCRIPT_ENABLE_IC
-            GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
-            UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
-            callback.ProfileDefineClass(result);
+            IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+                GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
+                UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
+                callback.ProfileDefineClass(result);
+            }
 #endif
         }
         EndTraceDefineFunc(glue);
@@ -5443,9 +5455,11 @@ DECLARE_ASM_HANDLER(HandleDefinefuncImm16Id16Imm8)
             SetModuleToFunction(glue, result, module);
             SetHomeObjectToFunction(glue, result, GetHomeObjectFromFunction(glue, currentFunc));
 #if ECMASCRIPT_ENABLE_IC
-            GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
-            UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
-            callback.ProfileDefineClass(result);
+            IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+                GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
+                UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
+                callback.ProfileDefineClass(result);
+            }
 #endif
         }
         varAcc = result;
@@ -5468,8 +5482,11 @@ DECLARE_ASM_HANDLER(HandleDefinemethodImm8Id16Imm8)
     result = newBuilder.DefineMethod(glue, *result, acc, ZExtInt8ToInt32(length), currentEnv, GetModule(glue, sp));
 
 #if ECMASCRIPT_ENABLE_IC
-    GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
-    UpdateProfileTypeInfoCellToFunction(glue, *result, profileTypeInfo, slotId);
+    GateRef currentFunc = GetFunctionFromFrame(glue, frame);
+    IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+        GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
+        UpdateProfileTypeInfoCellToFunction(glue, *result, profileTypeInfo, slotId);
+    }
 #endif
     IR_IF (TaggedIsException(*result)) {
         DISPATCH_LAST();
@@ -5494,8 +5511,11 @@ DECLARE_ASM_HANDLER(HandleDefinemethodImm16Id16Imm8)
     result = newBuilder.DefineMethod(glue, *result, acc, ZExtInt8ToInt32(length), currentEnv, GetModule(glue, sp));
 
 #if ECMASCRIPT_ENABLE_IC
-    GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
-    UpdateProfileTypeInfoCellToFunction(glue, *result, profileTypeInfo, slotId);
+    GateRef currentFunc = GetFunctionFromFrame(glue, frame);
+    IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+        GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
+        UpdateProfileTypeInfoCellToFunction(glue, *result, profileTypeInfo, slotId);
+    }
 #endif
     IR_IF (TaggedIsException(*result)) {
         DISPATCH_LAST();
@@ -6060,9 +6080,11 @@ DECLARE_ASM_HANDLER(HandleDefinefuncImm8Id16Imm8ColdReload)
         CallRuntime(glue, RTSTUB_ID(SetPatchModule), { result });
         SetHomeObjectToFunction(glue, result, GetHomeObjectFromFunction(glue, currentFunc));
 #if ECMASCRIPT_ENABLE_IC
-        GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
-        UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
-        callback.ProfileDefineClass(result);
+        IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+            GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
+            UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
+            callback.ProfileDefineClass(result);
+        }
 #endif
         varAcc = result;
         DISPATCH_WITH_ACC(DEFINEFUNC_IMM8_ID16_IMM8);
@@ -6090,9 +6112,11 @@ DECLARE_ASM_HANDLER(HandleDefinefuncImm16Id16Imm8ColdReload)
         SetModuleToFunction(glue, result, GetModuleFromFunction(glue, currentFunc));
         CallRuntime(glue, RTSTUB_ID(SetPatchModule), { result });
 #if ECMASCRIPT_ENABLE_IC
-        GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
-        UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
-        callback.ProfileDefineClass(result);
+        IR_IF (BoolNot(IsSendableFunction(GetMethodFromFunction(glue, currentFunc)))) {
+            GateRef slotId = ZExtInt16ToInt32(ReadInst16_0(pc));
+            UpdateProfileTypeInfoCellToFunction(glue, result, profileTypeInfo, slotId);
+            callback.ProfileDefineClass(result);
+        }
 #endif
         varAcc = result;
         DISPATCH_WITH_ACC(DEFINEFUNC_IMM16_ID16_IMM8);
