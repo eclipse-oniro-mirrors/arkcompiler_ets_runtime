@@ -93,6 +93,10 @@ namespace panda::ecmascript {
 #define GET_ASM_FRAME(CurrentSp) \
     (reinterpret_cast<AsmInterpretedFrame *>(CurrentSp) - 1) // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
+static void ThrowNotCallableExceptionWithMode(JSThread *thread, const JSHandle<JSTaggedValue> &name,
+                                              const JSHandle<JSTaggedValue> &value, bool hasValue,
+                                              bool needLazyDeopt);
+
 extern "C" bool PrepareForExceptionLazyDeopt(uintptr_t argGlue)
 {
     return Deoptimizier::PrepareForExceptionLazyDeopt(JSThread::GlueToJSThread(argGlue));
@@ -2447,6 +2451,80 @@ DEF_RUNTIME_STUBS(Throw)
     return JSTaggedValue::Hole().GetRawData();
 }
 
+#if ECMASCRIPT_ENABLE_ARK_STEED
+DEF_RUNTIME_STUBS(ThrowWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowWithoutLazyDeopt);
+    JSTaggedValue value = GetArg(argv, argc, 0);
+    thread->SetExceptionWithoutLazyDeopt(value);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowConstAssignmentWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowConstAssignmentWithoutLazyDeopt);
+    JSHandle<EcmaString> value = GetHArg<EcmaString>(argv, argc, 0);
+    RuntimeThrowConstAssignment(thread, value, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowThrowNotExistsWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowThrowNotExistsWithoutLazyDeopt);
+    RuntimeThrowThrowNotExists(thread, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowPatternNonCoercibleWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowPatternNonCoercibleWithoutLazyDeopt);
+    RuntimeThrowPatternNonCoercible(thread, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowDeleteSuperPropertyWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowDeleteSuperPropertyWithoutLazyDeopt);
+    RuntimeThrowDeleteSuperProperty(thread, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowIfNotObjectWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowIfNotObjectWithoutLazyDeopt);
+    RuntimeThrowIfNotObject(thread, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowUndefinedIfHoleWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowUndefinedIfHoleWithoutLazyDeopt);
+    JSHandle<EcmaString> obj = GetHArg<EcmaString>(argv, argc, 0);
+    RuntimeThrowUndefinedIfHole(thread, obj, false);
+    return JSTaggedValue::Hole().GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowIfSuperNotCorrectCallWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowIfSuperNotCorrectCallWithoutLazyDeopt);
+    uint16_t index = static_cast<uint16_t>(GetArg(argv, argc, 0).GetInt());
+    JSTaggedValue thisValue = GetArg(argv, argc, 1);
+    return RuntimeThrowIfSuperNotCorrectCall(thread, index, thisValue, false).GetRawData();
+}
+
+DEF_RUNTIME_STUBS(ThrowNotCallableExceptionWithoutLazyDeopt)
+{
+    RUNTIME_STUBS_HEADER(ThrowNotCallableExceptionWithoutLazyDeopt);
+    auto name = GetHArg<JSTaggedValue>(argv, argc, 0);
+    constexpr uint32_t MIN_ARGS_REQUIRED = 2;
+    bool hasValue = argc >= MIN_ARGS_REQUIRED;
+    auto value = hasValue ? GetHArg<JSTaggedValue>(argv, argc, 1)
+                          : JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined());
+    ThrowNotCallableExceptionWithMode(thread, name, value, hasValue, false);
+    return JSTaggedValue::Exception().GetRawData();
+}
+#endif
+
 DEF_RUNTIME_STUBS(ThrowThrowNotExists)
 {
     RUNTIME_STUBS_HEADER(ThrowThrowNotExists);
@@ -3081,24 +3159,37 @@ DEF_RUNTIME_STUBS(CallThisRange)
                                 static_cast<uint16_t>(length.GetInt())).GetRawData();
 }
 
-DEF_RUNTIME_STUBS(ThrowNotCallableException)
+static void ThrowNotCallableExceptionWithMode(JSThread *thread, const JSHandle<JSTaggedValue> &name,
+                                              const JSHandle<JSTaggedValue> &value, bool hasValue,
+                                              bool needLazyDeopt)
 {
-    RUNTIME_STUBS_HEADER(ThrowNotCallableException);
-    EcmaVM *ecmaVm = thread->GetEcmaVM();
-    ObjectFactory *factory = ecmaVm->GetFactory();
-
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     std::string message;
-    std::string name = JSTaggedValue::ExceptionToString(thread, GetHArg<JSTaggedValue>(argv, argc, 0));
-    constexpr int MIN_ARGS_REQUIRED = 2;
-    if (argc >= MIN_ARGS_REQUIRED) {
-        std::string value = JSTaggedValue::ExceptionToString(thread, GetHArg<JSTaggedValue>(argv, argc, 1));
-        base::AppendToBaseString(message, name, " is not callable, ", name, " is ", value);
+    std::string nameString = JSTaggedValue::ExceptionToString(thread, name);
+    if (hasValue) {
+        std::string valueString = JSTaggedValue::ExceptionToString(thread, value);
+        base::AppendToBaseString(message, nameString, " is not callable, ", nameString, " is ", valueString);
     } else {
-        base::AppendToBaseString(message, name, " is not callable");
+        base::AppendToBaseString(message, nameString, " is not callable");
     }
 
     JSHandle<JSObject> error = factory->GetJSError(ErrorType::TYPE_ERROR, message.c_str(), StackCheck::NO);
-    thread->SetException(error.GetTaggedValue());
+    if (needLazyDeopt) {
+        thread->SetException(error.GetTaggedValue());
+    } else {
+        thread->SetExceptionWithoutLazyDeopt(error.GetTaggedValue());
+    }
+}
+
+DEF_RUNTIME_STUBS(ThrowNotCallableException)
+{
+    RUNTIME_STUBS_HEADER(ThrowNotCallableException);
+    auto name = GetHArg<JSTaggedValue>(argv, argc, 0);
+    constexpr uint32_t MIN_ARGS_REQUIRED = 2;
+    bool hasValue = argc >= MIN_ARGS_REQUIRED;
+    auto value = hasValue ? GetHArg<JSTaggedValue>(argv, argc, 1)
+                          : JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined());
+    ThrowNotCallableExceptionWithMode(thread, name, value, hasValue, true);
     return JSTaggedValue::Exception().GetRawData();
 }
 

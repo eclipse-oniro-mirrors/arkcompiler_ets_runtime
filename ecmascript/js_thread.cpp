@@ -338,10 +338,20 @@ ThreadId JSThread::GetCurrentThreadId()
 
 void JSThread::SetException(JSTaggedValue exception)
 {
+    SetExceptionImpl(exception, true);
+}
+
+void JSThread::SetExceptionWithoutLazyDeopt(JSTaggedValue exception)
+{
+    SetExceptionImpl(exception, false);
+}
+
+void JSThread::SetExceptionImpl(JSTaggedValue exception, bool needLazyDeopt)
+{
     glueData_.lastException_ = exception;
     glueData_.exception_ = exception;
 #if ECMASCRIPT_ENABLE_ARK_STEED
-    if (vm_->GetJSOptions().IsEnableJitLazyDeopt()) {
+    if (needLazyDeopt && vm_->GetJSOptions().IsEnableJitLazyDeopt()) {
         PrepareForExceptionLazyDeopt(GetGlueAddr());
     }
 #endif

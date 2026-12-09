@@ -13,7 +13,11 @@
  * limitations under the License.
  */
 
-//! PARAMS --compiler-jit-hotness-threshold=60000
+//! PARAMS --compiler-jit-hotness-threshold=60000 --compiler-enable-jit-lazy-deopt=true --compiler-arksteed-enable-inline=false
+//! DEOPT_COUNT Deoptimize*caller* 1
+//! DEOPT_COUNT Eager deopt disables* 0
+//! METHOD callee
+//! CODEGEN_COUNT *RTStub_ThrowWithoutLazyDeopt* 1
 
 declare function print(value: number): void;
 
@@ -32,14 +36,18 @@ function caller(shouldThrow: boolean): number {
   try {
     return callee(shouldThrow) + 1;
   } catch (e) {
-    return 99;
+    return (e as Error).message === "first compiled exception" ? 99 : -1;
   }
 }
 
 const REP = 60000;
 for (let i = 0; i < REP; i++) {
-  caller(false);  // Triggers caller and catch-block PGO collection
+  caller(false);  // Keep caller's catch cold.
 }
+
+try {
+  callee(true);  // Profile callee's throw path without executing caller's catch.
+} catch (e) {}
 
 print(caller(false));
 

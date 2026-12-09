@@ -370,18 +370,21 @@ private:
     static inline void RuntimeSetGeneratorState(JSThread *thread, const JSHandle<JSTaggedValue> &genObj,
                                                         const int32_t index);
     static inline void RuntimeThrow(JSThread *thread, JSTaggedValue value);
-    static inline void RuntimeThrowThrowNotExists(JSThread *thread);
-    static inline void RuntimeThrowPatternNonCoercible(JSThread *thread);
-    static inline void RuntimeThrowDeleteSuperProperty(JSThread *thread);
-    static inline void RuntimeThrowUndefinedIfHole(JSThread *thread, const JSHandle<EcmaString> &obj);
-    static inline void RuntimeThrowIfNotObject(JSThread *thread);
-    static inline void RuntimeThrowConstAssignment(JSThread *thread, const JSHandle<EcmaString> &value);
+    static inline void RuntimeSetExceptionWithMode(JSThread *thread, JSTaggedValue value, bool needLazyDeopt);
+    static inline void RuntimeThrowThrowNotExists(JSThread *thread, bool needLazyDeopt = true);
+    static inline void RuntimeThrowPatternNonCoercible(JSThread *thread, bool needLazyDeopt = true);
+    static inline void RuntimeThrowDeleteSuperProperty(JSThread *thread, bool needLazyDeopt = true);
+    static inline void RuntimeThrowUndefinedIfHole(JSThread *thread, const JSHandle<EcmaString> &obj,
+                                                   bool needLazyDeopt = true);
+    static inline void RuntimeThrowIfNotObject(JSThread *thread, bool needLazyDeopt = true);
+    static inline void RuntimeThrowConstAssignment(JSThread *thread, const JSHandle<EcmaString> &value,
+                                                   bool needLazyDeopt = true);
     static inline JSTaggedValue RuntimeLdGlobalRecord(JSThread *thread, JSTaggedValue key);
     static inline JSTaggedValue RuntimeTryLdGlobalByName(JSThread *thread, const JSHandle<JSTaggedValue> &obj,
                                                          const JSHandle<JSTaggedValue> &prop);
     static inline JSTaggedValue RuntimeTryUpdateGlobalRecord(JSThread *thread, JSTaggedValue prop, JSTaggedValue value);
     static inline JSTaggedValue RuntimeThrowReferenceError(JSThread *thread, const JSHandle<JSTaggedValue> &prop,
-                                                           const char *desc);
+                                                           const char *desc, bool needLazyDeopt = true);
     static inline JSTaggedValue RuntimeLdGlobalVarFromProto(JSThread *thread, const JSHandle<JSTaggedValue> &globalObj,
                                                             const JSHandle<JSTaggedValue> &prop);
     static inline JSTaggedValue RuntimeStGlobalVar(JSThread *thread, const JSHandle<JSTaggedValue> &prop,
@@ -465,7 +468,8 @@ private:
     static inline JSTaggedValue RuntimeCreateRegExpWithLiteral(JSThread *thread, const JSHandle<JSTaggedValue> &pattern,
                                                                uint8_t flags);
     static inline JSTaggedValue RuntimeThrowIfSuperNotCorrectCall(JSThread *thread, uint16_t index,
-                                                                  JSTaggedValue thisValue);
+                                                                  JSTaggedValue thisValue,
+                                                                  bool needLazyDeopt = true);
     static inline JSTaggedValue RuntimeCreateObjectHavingMethod(JSThread *thread, ObjectFactory *factory,
                                                                 const JSHandle<JSObject> &literal,
                                                                 const JSHandle<JSTaggedValue> &env);

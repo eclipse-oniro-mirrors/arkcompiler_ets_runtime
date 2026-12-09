@@ -5030,7 +5030,7 @@ struct GraphBuilder::BytecodeVisitor {
                 GetConstDataId<int>(bcInfo, static_cast<int>(bcInfo->inputs.size() - 1)));
             ValueVertex *funcName = StringFromConstPool(stringId);
             auto *throws = self->FinishBlockWith<ThrowVertex>(
-                currentBlock, {funcName, func}, RTSTUB_ID(ThrowNotCallableException));
+                currentBlock, {funcName, func}, RTSTUB_ID(ThrowNotCallableExceptionWithoutLazyDeopt));
             UpdateCatchBlockData(throws);
         }
 
@@ -7018,7 +7018,8 @@ struct GraphBuilder::BytecodeVisitor {
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
             ValueVertex *exception = frameState.GetAcc();
-            auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {exception}, RTSTUB_ID(Throw));
+            auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                currentBlock, {exception}, RTSTUB_ID(ThrowWithoutLazyDeopt));
             UpdateCatchBlockData(vertex);
         }
     }
@@ -7028,7 +7029,8 @@ struct GraphBuilder::BytecodeVisitor {
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
             ValueVertex *value = LoadRegister(bcInfo, 0);
-            auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {value}, RTSTUB_ID(ThrowConstAssignment));
+            auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                currentBlock, {value}, RTSTUB_ID(ThrowConstAssignmentWithoutLazyDeopt));
             UpdateCatchBlockData(vertex);
         }
     }
@@ -7037,7 +7039,8 @@ struct GraphBuilder::BytecodeVisitor {
     {
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
-            auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {}, RTSTUB_ID(ThrowThrowNotExists));
+            auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                currentBlock, {}, RTSTUB_ID(ThrowThrowNotExistsWithoutLazyDeopt));
             UpdateCatchBlockData(vertex);
         }
     }
@@ -7046,7 +7049,8 @@ struct GraphBuilder::BytecodeVisitor {
     {
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
-            auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {}, RTSTUB_ID(ThrowPatternNonCoercible));
+            auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                currentBlock, {}, RTSTUB_ID(ThrowPatternNonCoercibleWithoutLazyDeopt));
             UpdateCatchBlockData(vertex);
         }
     }
@@ -7055,7 +7059,8 @@ struct GraphBuilder::BytecodeVisitor {
     {
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
-            auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {}, RTSTUB_ID(ThrowDeleteSuperProperty));
+            auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                currentBlock, {}, RTSTUB_ID(ThrowDeleteSuperPropertyWithoutLazyDeopt));
             UpdateCatchBlockData(vertex);
         }
     }
@@ -7076,7 +7081,8 @@ struct GraphBuilder::BytecodeVisitor {
             if (!NodeInfo::NodeTypeCanBe(knownType, JS_RECEIVER)) {
                 currentBlock->SetDeferred(true);
                 if (!TryBuildColdCatchDeopt()) {
-                    auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {}, RTSTUB_ID(ThrowIfNotObject));
+                    auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {}, RTSTUB_ID(ThrowIfNotObjectWithoutLazyDeopt));
                     UpdateCatchBlockData(vertex);
                 }
                 return LoweringResult::BLOCK_TERMINATED;
@@ -7124,7 +7130,8 @@ struct GraphBuilder::BytecodeVisitor {
             EnterInternalBlock(exceptionBlock);
             currentBlock->SetDeferred(true);
             if (!TryBuildColdCatchDeopt()) {
-                auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {}, RTSTUB_ID(ThrowIfNotObject));
+                auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {}, RTSTUB_ID(ThrowIfNotObjectWithoutLazyDeopt));
                 UpdateCatchBlockData(vertex);
             }
         }
@@ -7165,8 +7172,8 @@ struct GraphBuilder::BytecodeVisitor {
             case HoleCheckKind::ALWAYS_THROWS:
                 currentBlock->SetDeferred(true);
                 if (!TryBuildColdCatchDeopt()) {
-                    auto *throwVertex =
-                        self->FinishBlockWith<ThrowVertex>(currentBlock, {obj}, RTSTUB_ID(ThrowUndefinedIfHole));
+                    auto *throwVertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {obj}, RTSTUB_ID(ThrowUndefinedIfHoleWithoutLazyDeopt));
                     UpdateCatchBlockData(throwVertex);
                 }
                 return LoweringResult::BLOCK_TERMINATED;
@@ -7184,8 +7191,8 @@ struct GraphBuilder::BytecodeVisitor {
         EnterInternalBlock(throwBlock);
         currentBlock->SetDeferred(true);
         if (!TryBuildColdCatchDeopt()) {
-            auto *throwVertex =
-                self->FinishBlockWith<ThrowVertex>(currentBlock, {obj}, RTSTUB_ID(ThrowUndefinedIfHole));
+            auto *throwVertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {obj}, RTSTUB_ID(ThrowUndefinedIfHoleWithoutLazyDeopt));
             UpdateCatchBlockData(throwVertex);
         }
         EnterInternalBlock(doneBlock);
@@ -7206,8 +7213,8 @@ struct GraphBuilder::BytecodeVisitor {
                 if (!TryBuildColdCatchDeopt() && !TryBuildUnfiredThrowDeopt(bcInfo)) {
                     ValueVertex *strID = self->graph_->GetInt32Constant(GetICSlotId<int>(bcInfo, 0));
                     ValueVertex *str = StringFromConstPool(strID);
-                    auto *throwVertex =
-                        self->FinishBlockWith<ThrowVertex>(currentBlock, {str}, RTSTUB_ID(ThrowUndefinedIfHole));
+                    auto *throwVertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {str}, RTSTUB_ID(ThrowUndefinedIfHoleWithoutLazyDeopt));
                     UpdateCatchBlockData(throwVertex);
                 }
                 return LoweringResult::BLOCK_TERMINATED;
@@ -7227,8 +7234,8 @@ struct GraphBuilder::BytecodeVisitor {
         if (!TryBuildColdCatchDeopt() && !TryBuildUnfiredThrowDeopt(bcInfo)) {
             ValueVertex *strID = self->graph_->GetInt32Constant(GetICSlotId<int>(bcInfo, 0));
             ValueVertex *str = StringFromConstPool(strID);
-            auto *throwVertex =
-                self->FinishBlockWith<ThrowVertex>(currentBlock, {str}, RTSTUB_ID(ThrowUndefinedIfHole));
+            auto *throwVertex = self->FinishBlockWith<ThrowVertex>(
+                        currentBlock, {str}, RTSTUB_ID(ThrowUndefinedIfHoleWithoutLazyDeopt));
             UpdateCatchBlockData(throwVertex);
         }
 
@@ -7264,8 +7271,8 @@ struct GraphBuilder::BytecodeVisitor {
         auto emitThrow = [&]() {
             currentBlock->SetDeferred(true);
             if (!TryBuildColdCatchDeopt()) {
-                auto *vertex = self->FinishBlockWith<ThrowVertex>(currentBlock, {indexValue, thisValue},
-                                                                  RTSTUB_ID(ThrowIfSuperNotCorrectCall));
+                auto *vertex = self->FinishBlockWith<ThrowVertex>(
+                    currentBlock, {indexValue, thisValue}, RTSTUB_ID(ThrowIfSuperNotCorrectCallWithoutLazyDeopt));
                 UpdateCatchBlockData(vertex);
             }
         };

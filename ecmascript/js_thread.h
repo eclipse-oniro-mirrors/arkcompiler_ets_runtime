@@ -426,6 +426,7 @@ public:
     bool PUBLIC_API CpuProfilerCheckJSTaggedType(JSTaggedType value) const;
 
     void PUBLIC_API SetException(JSTaggedValue exception);
+    void SetExceptionWithoutLazyDeopt(JSTaggedValue exception);
 
     size_t GetGlobalHandleCount();
 
@@ -2718,6 +2719,8 @@ private:
     bool isInConcurrentScope_ {false};
     JSTaggedValue hotReloadDependInfo_ {JSTaggedValue::Undefined()};
     JSTHREAD_PRIVATE_HYBRID_EXTENSION();
+
+    void SetExceptionImpl(JSTaggedValue exception, bool needLazyDeopt);
 
     friend class GlobalHandleCollection;
     friend class EcmaVM;
