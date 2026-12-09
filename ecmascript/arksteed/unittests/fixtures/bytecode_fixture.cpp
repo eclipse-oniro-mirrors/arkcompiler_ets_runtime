@@ -1193,14 +1193,10 @@ void ArkSteedBytecodeFixture::SetUp()
     // the remaining values are pinned on the VM options before any fixture
     // method exists: the JIT hotness threshold is read from these options when
     // a method profile is created, which keeps the fixture methods below the
-    // compilation trigger; `SetEnableJITPGO` is what makes the JIT profile,
-    // read through `JitCompilationEnv::GetPGOProfiler() -> GetJITProfile()`,
-    // exist. `SetEnablePGOProfiler` is deliberately left at its default
-    // `false`, so no PGO dump path is configured for the fixture.
+    // compilation trigger.
     JSRuntimeOptions &options = hostVm_->GetJSOptions();
     options.SetEnableForceGC(true);
     options.SetEnableJIT(true);
-    options.SetEnableJITPGO(true);
     options.SetCompilerEnableLiteCG(true);
     options.SetJitHotnessThreshold(JIT_HOTNESS_THRESHOLD);
 

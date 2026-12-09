@@ -72,11 +72,18 @@ void AOTFileManager::LoadStubFile(const std::string &fileName)
 #endif
 
 #if ENABLE_MEMORY_OPTIMIZATION
-    InitializeStubEntries(*info);
+    const auto& stubs = *info;
 #else
     auto stubs = info->GetStubs();
-    InitializeStubEntries(stubs);
 #endif
+    InitializeStubEntries(stubs);
+    auto thread = vm_->GetAssociatedJSThread();
+    if (!g_isEnableCMCGC) {
+        thread->SwitchAllStub(true, thread->IsPGOProfilerEnable());
+    } else {
+        thread->CheckOrSwitchPGOStubs();
+    }
+    AdjustBCStubAndDebuggerStubEntries(thread, stubs);
 }
 
 bool AOTFileManager::LoadAnFile(const std::string &fileName)
@@ -575,13 +582,6 @@ void AOTFileManager::InitializeStubEntries(const StubFileInfo &stubInfo)
             }
         }
     }
-    thread->CheckOrSwitchPGOStubs();
-    if (!g_isEnableCMCGC) {
-        thread->SwitchStwCopyBCStubs(true);
-        thread->SwitchStwCopyCommonStubs(true);
-        thread->SwitchStwCopyBuiltinsStubs(true);
-    }
-    AdjustBCStubAndDebuggerStubEntries(thread, stubInfo);
 }
 #else
 void AOTFileManager::InitializeStubEntries(const std::vector<AnFileInfo::FuncEntryDes> &stubs)
@@ -620,13 +620,6 @@ void AOTFileManager::InitializeStubEntries(const std::vector<AnFileInfo::FuncEnt
             }
         }
     }
-    thread->CheckOrSwitchPGOStubs();
-    if (!g_isEnableCMCGC) {
-        thread->SwitchStwCopyBCStubs(true);
-        thread->SwitchStwCopyCommonStubs(true);
-        thread->SwitchStwCopyBuiltinsStubs(true);
-    }
-    AdjustBCStubAndDebuggerStubEntries(thread, stubs);
 }
 #endif
 

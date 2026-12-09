@@ -153,9 +153,8 @@ HWTEST_F_L0(WorkerContentionTest, WorkerThroughput)
     JSRuntimeOptions mainOption = BuildMainOption(GetEnv("WORKER_PGO", "0") == "1");
     EcmaVM *mainVm = JSNApi::CreateEcmaVM(mainOption);
     ASSERT_TRUE(mainVm != nullptr);
-    printf("[WSTAT] diag asm=%d jitpgo=%d osr=%d jitFast=%d jitBaseline=%d jitApp=%d\n",
+    printf("[WSTAT] diag asm=%d osr=%d jitFast=%d jitBaseline=%d jitApp=%d\n",
            static_cast<int>(mainVm->GetJSOptions().GetEnableAsmInterpreter()),
-           static_cast<int>(mainVm->GetJSOptions().IsEnableJITPGO()),
            static_cast<int>(mainVm->IsEnableOsr()),
            static_cast<int>(Jit::GetInstance()->IsEnableFastJit()),
            static_cast<int>(Jit::GetInstance()->IsEnableBaselineJit()),

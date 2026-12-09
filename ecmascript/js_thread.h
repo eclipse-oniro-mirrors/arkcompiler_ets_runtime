@@ -126,10 +126,8 @@ enum class PGOProfilerStatus : uint8_t {
 enum class BCStubStatus: uint8_t {
     NORMAL_BC_STUB,
     PROFILE_BC_STUB,
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-    JIT_PROFILE_BC_STUB,
-#endif
     STW_COPY_BC_STUB,
+    PROFILE_STW_COPY_BC_STUB,
 };
 
 enum class CommonStubStatus: uint8_t {
@@ -598,13 +596,10 @@ public:
     void PUBLIC_API CheckSwitchDebuggerBCStub();
     void CheckOrSwitchPGOStubs();
     void CheckSwitchRBStub();
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-    void SwitchJitProfileStubs(bool isEnablePgo);
-#endif
-    void SwitchStwCopyBCStubs(bool isStwCopy);
     void SwitchStwCopyCommonStubs(bool isStwCopy);
     void SwitchStwCopyBuiltinsStubs(bool isStwCopy);
     void SwitchAllStub(bool isStwCopy);
+    void SwitchAllStub(bool isStwCopy, bool isProfile);
 
     ThreadId GetThreadId() const
     {
@@ -2539,6 +2534,19 @@ protected:
 private:
     NO_COPY_SEMANTIC(JSThread);
     NO_MOVE_SEMANTIC(JSThread);
+
+    static constexpr bool IsProfileBCStub(BCStubStatus status)
+    {
+        return status == BCStubStatus::PROFILE_BC_STUB || status == BCStubStatus::PROFILE_STW_COPY_BC_STUB;
+    }
+
+    static constexpr bool IsStwCopyBCStub(BCStubStatus status)
+    {
+        return status == BCStubStatus::STW_COPY_BC_STUB || status == BCStubStatus::PROFILE_STW_COPY_BC_STUB;
+    }
+
+    bool HasBytecodeStubEntries() const;
+    void SwitchBCStubs(bool isStw, bool isProf);
     void SetGlobalConst(GlobalEnvConstants *globalConst)
     {
         glueData_.globalConst_ = globalConst;

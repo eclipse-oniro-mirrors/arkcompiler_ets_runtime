@@ -618,8 +618,6 @@ void IsInStubBuilder::GenerateCircuit()
     Return(IsIn(glue, prop, obj));
 }
 
-// JIT-only instanceof common stub: adapt the existing function and slot arguments to the JIT profiler callback.
-// The actual sampling remains in ProfilerStubBuilder. It is used by arksteed and slowpath lowering.
 void InstanceofJitStubBuilder::GenerateCircuit()
 {
     GateRef glue = PtrArgument(0);
@@ -630,18 +628,9 @@ void InstanceofJitStubBuilder::GenerateCircuit()
     GateRef slotId = Int32Argument(5);
     GateRef profileTypeInfo = UpdateProfileTypeInfo(glue, jsFunc);
     SetCurrentGlobalEnv(globalEnv);
-    ProfileOperation callback(
-        nullptr,
-        [this, glue, jsFunc, profileTypeInfo, slotId](const std::initializer_list<GateRef> &values,
-                                                      OperationType type) {
-            if (type != OperationType::INSTANCEOF) {
-                return;
-            }
-            ProfilerStubBuilder profiler(this);
-            profiler.ProfileInstanceof(glue, SlotIDInfo(slotId, SlotIDInfo::SlotIDInfoType::SLOT_ID),
-                                       *values.begin(), profileTypeInfo);
-        });
-    Return(InstanceOfSingleSlot(glue, object, target, callback));
+    ProfilerStubBuilder profiler(this);
+    profiler.ProfileInstanceof(glue, SlotIDInfo(slotId, SlotIDInfo::SlotIDInfoType::SLOT_ID), target, profileTypeInfo);
+    Return(InstanceOfSingleSlot(glue, object, target, ProfileOperation()));
 }
 
 void OrdinaryHasInstanceStubBuilder::GenerateCircuit()

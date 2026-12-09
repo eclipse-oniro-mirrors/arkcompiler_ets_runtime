@@ -411,31 +411,6 @@ namespace panda::ecmascript::kungfu {
     V(HandleDefinefuncImm16Id16Imm8ColdReload)
 
 #if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
-#define APPEND_JIT_SUFFIX(name, V) \
-    V(name##WithJitProf, name, SlotIDFormat::IMM8)
-
-#define APPEND_JIT_SUFFIX_IMM16(name, V) \
-    V(name##WithJitProf, name, SlotIDFormat::IMM16)
-
-#define ASM_INTERPRETER_BC_JIT_PROFILER_STUB_LIST(V)          \
-    ASM_INTERPRETER_BC_FUNC_HOT_JIT_PROFILER_STUB_LIST(V)     \
-
-#define ASM_INTERPRETER_BC_FUNC_HOT_JIT_PROFILER_STUB_LIST(V) \
-    APPEND_JIT_SUFFIX(HandleJmpImm8, V)                       \
-    APPEND_JIT_SUFFIX_IMM16(HandleJmpImm16, V)                \
-    APPEND_JIT_SUFFIX(HandleJmpImm32, V)                      \
-    APPEND_JIT_SUFFIX(HandleJeqzImm8, V)                      \
-    APPEND_JIT_SUFFIX_IMM16(HandleJeqzImm16, V)               \
-    APPEND_JIT_SUFFIX(HandleJeqzImm32, V)                     \
-    APPEND_JIT_SUFFIX(HandleJnezImm8, V)                      \
-    APPEND_JIT_SUFFIX_IMM16(HandleJnezImm16, V)               \
-    APPEND_JIT_SUFFIX(HandleJnezImm32, V)                     \
-    APPEND_JIT_SUFFIX(HandleReturn, V)                        \
-    APPEND_JIT_SUFFIX(HandleReturnundefined, V)               \
-    APPEND_JIT_SUFFIX(HandleSuspendgeneratorV8, V)            \
-    APPEND_JIT_SUFFIX(HandleAsyncgeneratorresolveV8V8V8, V)   \
-    APPEND_JIT_SUFFIX(HandleInstanceofImm8V8, V)
-
 #define APPEND_SUFFIX(name, V) \
     V(name##WithProf, name, SlotIDFormat::IMM8)
 
@@ -447,7 +422,7 @@ namespace panda::ecmascript::kungfu {
 
 #define ASM_INTERPRETER_BC_PROFILER_STUB_LIST(V)          \
     ASM_INTERPRETER_BC_TYPE_PROFILER_STUB_LIST(V)         \
-    ASM_INTERPRETER_BC_LAYOUT_PROFILER_STUB_LIST(V)       \
+    ASM_INTERPRETER_BC_LAYOUT_PROFILER_STUB_LIST(V)    \
     ASM_INTERPRETER_BC_FUNC_HOT_PROFILER_STUB_LIST(V)     \
     ASM_INTERPRETER_BC_FUNC_COUNT_PROFILER_STUB_LIST(V)   \
 
@@ -463,7 +438,6 @@ namespace panda::ecmascript::kungfu {
     APPEND_SUFFIX(HandleOr2Imm8V8, V)                 \
     APPEND_SUFFIX(HandleXor2Imm8V8, V)                \
     APPEND_SUFFIX(HandleAshr2Imm8V8, V)               \
-    APPEND_SUFFIX(HandleExpImm8V8, V)                 \
     APPEND_SUFFIX(HandleNegImm8, V)                   \
     APPEND_SUFFIX(HandleNotImm8, V)                   \
     APPEND_SUFFIX(HandleEqImm8V8, V)                  \
@@ -512,7 +486,6 @@ namespace panda::ecmascript::kungfu {
     APPEND_SUFFIX_IMM8_SECONDBC(HandleCallRuntimeCallInitPrefImm8V8, V)  \
     APPEND_SUFFIX(HandleNewobjrangeImm8Imm8V8, V)              \
     APPEND_SUFFIX_IMM16(HandleNewobjrangeImm16Imm8V8, V)       \
-    APPEND_SUFFIX_IMM16(HandleWideNewobjrangePrefImm16V8, V)   \
     APPEND_SUFFIX(HandleInstanceofImm8V8, V)                   \
     APPEND_SUFFIX(HandleGetiteratorImm8, V)                    \
     APPEND_SUFFIX_IMM16(HandleGetiteratorImm16, V)             \
@@ -529,17 +502,15 @@ namespace panda::ecmascript::kungfu {
     APPEND_SUFFIX(HandleCallthisrangewithnameImm8Imm8Id16V8, V)\
     APPEND_SUFFIX_IMM16(HandleWideCallthisrangewithnamePrefImm16Id16V8, V)
 
-#define ASM_INTERPRETER_BC_LAYOUT_PROFILER_STUB_LIST(V)                     \
+#define ASM_INTERPRETER_BC_LAYOUT_PROFILER_STUB_LIST(V)          \
     APPEND_SUFFIX(HandleDefineclasswithbufferImm8Id16Id16Imm16V8, V)        \
     APPEND_SUFFIX_IMM16(HandleDefineclasswithbufferImm16Id16Id16Imm16V8, V) \
     APPEND_SUFFIX(HandleDefinefuncImm8Id16Imm8, V)                          \
     APPEND_SUFFIX_IMM16(HandleDefinefuncImm16Id16Imm8, V)                   \
-    APPEND_SUFFIX(HandleDefinegettersetterbyvalueV8V8V8V8, V)               \
     APPEND_SUFFIX(HandleCreateobjectwithbufferImm8Id16, V)                  \
     APPEND_SUFFIX_IMM16(HandleCreateobjectwithbufferImm16Id16, V)           \
     APPEND_SUFFIX(HandleCreatearraywithbufferImm8Id16, V)                   \
     APPEND_SUFFIX_IMM16(HandleCreatearraywithbufferImm16Id16, V)            \
-    APPEND_SUFFIX(HandleCreateemptyobject, V)                               \
     APPEND_SUFFIX(HandleCreateemptyarrayImm8, V)                            \
     APPEND_SUFFIX_IMM16(HandleCreateemptyarrayImm16, V)                     \
     APPEND_SUFFIX(HandleLdobjbynameImm8Id16, V)                             \
@@ -553,13 +524,8 @@ namespace panda::ecmascript::kungfu {
     APPEND_SUFFIX_IMM16(HandleStobjbyvalueImm16V8V8, V)                     \
     APPEND_SUFFIX(HandleStobjbynameImm8Id16V8, V)                           \
     APPEND_SUFFIX_IMM16(HandleStobjbynameImm16Id16V8, V)                    \
-    APPEND_SUFFIX(HandleDefineFieldByNameImm8Id16V8, V)                     \
     APPEND_SUFFIX(HandleDefinePropertyByNameImm8Id16V8, V)                  \
-    APPEND_SUFFIX(HandleLdPrivatePropertyImm8Imm16Imm16, V)                 \
-    APPEND_SUFFIX(HandleStPrivatePropertyImm8Imm16Imm16V8, V)               \
     APPEND_SUFFIX(HandleStobjbyvalueImm8V8V8, V)                            \
-    APPEND_SUFFIX(HandleStobjbyindexImm8V8Imm16, V)                         \
-    APPEND_SUFFIX_IMM16(HandleStobjbyindexImm16V8Imm16, V)                  \
     APPEND_SUFFIX(HandleLdobjbyvalueImm8V8, V)                              \
     APPEND_SUFFIX_IMM16(HandleLdobjbyvalueImm16V8, V)                       \
     APPEND_SUFFIX_IMM16(HandleLdthisbyvalueImm16, V)                        \
@@ -567,10 +533,8 @@ namespace panda::ecmascript::kungfu {
     APPEND_SUFFIX(HandleLdobjbyindexImm8Imm16, V)                           \
     APPEND_SUFFIX_IMM16(HandleLdobjbyindexImm16Imm16, V)                    \
     APPEND_SUFFIX(HandleWideLdobjbyindexPrefImm32, V)                       \
-    APPEND_SUFFIX(HandleWideStobjbyindexPrefV8Imm32, V)                     \
     APPEND_SUFFIX_IMM16(HandleStownbyindexImm16V8Imm16, V)                  \
     APPEND_SUFFIX(HandleStownbyindexImm8V8Imm16, V)                         \
-    APPEND_SUFFIX(HandleWideStownbyindexPrefV8Imm32, V)                     \
     APPEND_SUFFIX_IMM16(HandleStownbyvaluewithnamesetImm16V8V8, V)          \
     APPEND_SUFFIX(HandleStownbyvaluewithnamesetImm8V8V8, V)                 \
     APPEND_SUFFIX(HandleStownbyvalueImm8V8V8, V)                            \
@@ -614,13 +578,15 @@ public:
 #define DEF_VALID_BC_STUB_ID(name, ...) name,
         ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DEF_VALID_BC_STUB_ID)
 #undef DEF_VALID_BC_STUB_ID
-#define DEF_VALID_BC_STUB_ID(name, ...) name,
-        ASM_INTERPRETER_BC_JIT_PROFILER_STUB_LIST(DEF_VALID_BC_STUB_ID)
-#undef DEF_VALID_BC_STUB_ID
 #endif
 #define DEF_VALID_BC_STUB_ID(name) name##StwCopy,
         ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(DEF_VALID_BC_STUB_ID)
 #undef DEF_VALID_BC_STUB_ID
+#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
+#define DEF_VALID_PROFILE_STW_ID(name, ...) name##StwCopy,
+        ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DEF_VALID_PROFILE_STW_ID)
+#undef DEF_VALID_PROFILE_STW_ID
+#endif
         NUM_OF_VALID_STUBS,
         VID_STW_COPY_START = HandleLdundefinedStwCopy,
         VID_STW_COPY_END = NUM_OF_VALID_STUBS,
@@ -659,12 +625,14 @@ public:
 #define DEF_BC_STUB_ID(name, ...) ID_##name,
         ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DEF_BC_STUB_ID)
 #undef DEF_BC_STUB_ID
-#define DEF_BC_STUB_ID(name, ...) ID_##name,
-        ASM_INTERPRETER_BC_JIT_PROFILER_STUB_LIST(DEF_BC_STUB_ID)
-#undef DEF_BC_STUB_ID
 #endif
 #define DEF_BC_STUB_ID(name) ID_##name##StwCopy,
         ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(DEF_BC_STUB_ID)
+#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
+#define DEF_PROFILE_STW_ID(name, ...) ID_##name##StwCopy,
+        ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DEF_PROFILE_STW_ID)
+#undef DEF_PROFILE_STW_ID
+#endif
         NUM_OF_STUBS,
         ID_Wide_Start = lastOpcode + 1,
         ID_Throw_Start = ID_Wide_Start + NUM_OF_WIDE_STUBS,
@@ -672,6 +640,43 @@ public:
         ID_CallRuntime_Start = ID_Deprecated_Start + NUM_OF_DEPRECATED_STUBS
     };
 #undef DEF_BC_STUB_ID
+
+    struct StubEntry {
+        ID base;
+        ID stw;
+        ID profile;
+        ID profileStw;
+
+        constexpr ID GetSlot(bool isStw, bool isProf) const
+        {
+            if (isProf) {
+                return isStw ? profileStw : profile;
+            }
+            return isStw ? stw : base;
+        }
+    };
+
+    static constexpr auto MakeStubEntry = [](ID base, ID stw) -> StubEntry {
+#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
+        switch (base) {
+#define PROFILE_ENTRY(prof, name, ...)                                                                             \
+    case ID_##name: {                                                                                              \
+        return {base, stw, ID_##prof, ID_##prof##StwCopy};                                                         \
+    }
+            ASM_INTERPRETER_BC_PROFILER_STUB_LIST(PROFILE_ENTRY)
+#undef PROFILE_ENTRY
+            default:
+                break;
+        }
+#endif
+        return {base, stw, base, stw};
+    };
+
+    static constexpr StubEntry STUB_ENTRIES[] = {
+#define STUB_ENTRY(name) MakeStubEntry(ID_##name, ID_##name##StwCopy),
+        ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(STUB_ENTRY)
+#undef STUB_ENTRY
+    };
 
     static void Initialize();
 

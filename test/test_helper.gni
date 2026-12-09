@@ -5240,7 +5240,6 @@ template("host_jit_js_test_action") {
     _jit_run_options_ =
         " --asm-interpreter=true" + " --compiler-enable-jit=true" +
         " --compiler-jit-backend=fastjit" +
-        " --compiler-enable-jit-pgo=true" +
         " --compiler-jit-hotness-threshold=5" + " --enable-pgo-profiler=true" +
         " --compiler-enable-litecg=true" + " --entry-point=${_target_name_} "
     _jit_run_options_ += common_options
@@ -5302,7 +5301,6 @@ template("host_jit_js_test_action") {
           " --asm-interpreter=true" +
           " --compiler-enable-jit=true" +
           " --compiler-jit-backend=fastjit" +
-          " --compiler-enable-jit-pgo=true" +
           " --compiler-jit-hotness-threshold=5" +
           " --compiler-enable-litecg=true" +
           " --compiler-enable-jit-lite-compile=true" +
@@ -5416,7 +5414,6 @@ template("host_jit_test_action") {
   _jit_run_options_ =
       " --asm-interpreter=true" + " --compiler-enable-jit=true" +
       " --compiler-jit-backend=fastjit" +
-      " --compiler-enable-jit-pgo=true" +
       " --compiler-jit-hotness-threshold=5" + " --enable-pgo-profiler=true" +
       " --compiler-enable-litecg=true" + " --enable-force-gc=false" +
       " --entry-point=${_target_name_} "
@@ -5491,7 +5488,6 @@ template("host_jit_test_action") {
         " --asm-interpreter=true" +
         " --compiler-enable-jit=true" +
         " --compiler-jit-backend=fastjit" +
-        " --compiler-enable-jit-pgo=true" +
         " --compiler-jit-hotness-threshold=5" +
         " --compiler-enable-litecg=true" +
         " --compiler-enable-jit-lite-compile=true" +

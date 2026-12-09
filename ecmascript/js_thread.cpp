@@ -983,41 +983,50 @@ void JSThread::CheckSwitchDebuggerBCStub()
     }
 }
 
+void JSThread::SwitchBCStubs(bool isStw, bool isProf)
+{
+    const auto status = GetBCStubStatus();
+    const bool wasStw = IsStwCopyBCStub(status);
+    const bool wasProf = IsProfileBCStub(status);
+    if (wasStw == isStw && wasProf == isProf) {
+        return;
+    }
+
+    auto *handlers = GetBytecodeHandler();
+    for (const auto &entry : BytecodeStubCSigns::STUB_ENTRIES) {
+        const auto from = entry.GetSlot(wasStw, wasProf);
+        const auto to = entry.GetSlot(isStw, isProf);
+        if (from == to) {
+            continue;
+        }
+        // The selected variant's slot holds the original base handler.
+        auto &active = handlers[entry.base];
+        if (from != entry.base) {
+            std::swap(active, handlers[from]);
+        }
+        if (to != entry.base) {
+            std::swap(active, handlers[to]);
+        }
+    }
+    if (isProf) {
+        SetBCStubStatus(isStw ? BCStubStatus::PROFILE_STW_COPY_BC_STUB : BCStubStatus::PROFILE_BC_STUB);
+    } else {
+        SetBCStubStatus(isStw ? BCStubStatus::STW_COPY_BC_STUB : BCStubStatus::NORMAL_BC_STUB);
+    }
+}
+
+bool JSThread::HasBytecodeStubEntries() const
+{
+    // Every loaded bytecode stub table contains the ldundefined handler.
+    return GetBCStubEntry(BytecodeStubCSigns::ID_HandleLdundefined) != 0;
+}
+
 void JSThread::CheckOrSwitchPGOStubs()
 {
-    bool isSwitch = false;
-    bool isSwitchToNormal = false;
-    if (IsPGOProfilerEnable()) {
-        if (GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB) {
-            SetBCStubStatus(BCStubStatus::PROFILE_BC_STUB);
-            isSwitch = true;
-        } else if (GetBCStubStatus() == BCStubStatus::STW_COPY_BC_STUB) {
-            SwitchStwCopyBCStubs(false);
-            ASSERT(GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB);
-            SetBCStubStatus(BCStubStatus::PROFILE_BC_STUB);
-            isSwitch = true;
-        }
-    } else {
-        if (GetBCStubStatus() == BCStubStatus::PROFILE_BC_STUB) {
-            SetBCStubStatus(BCStubStatus::NORMAL_BC_STUB);
-            isSwitch = true;
-            isSwitchToNormal = true;
-        }
+    if (!IsAsmInterpreter() || !HasBytecodeStubEntries()) {
+        return;
     }
-    if (isSwitch) {
-        Address curAddress;
-#define SWITCH_PGO_STUB_ENTRY(fromName, toName, ...)                                                        \
-        curAddress = GetBCStubEntry(BytecodeStubCSigns::ID_##fromName);                                     \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##fromName, GetBCStubEntry(BytecodeStubCSigns::ID_##toName)); \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##toName, curAddress);
-#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
-        ASM_INTERPRETER_BC_PROFILER_STUB_LIST(SWITCH_PGO_STUB_ENTRY)
-#endif
-#undef SWITCH_PGO_STUB_ENTRY
-    }
-    if (isSwitchToNormal && !g_isEnableCMCGC) {
-        SwitchStwCopyBCStubs(true);
-    }
+    SwitchBCStubs(IsStwCopyBCStub(GetBCStubStatus()), IsPGOProfilerEnable());
 }
 
 void JSThread::CheckSwitchRBStub()
@@ -1025,60 +1034,6 @@ void JSThread::CheckSwitchRBStub()
     if (switchRBStubRequest_ && GetLastLeaveFrame() == nullptr) {
         HoldReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
         switchRBStubRequest_ = false;
-    }
-}
-
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-void JSThread::SwitchJitProfileStubs(bool isEnablePgo)
-{
-    if (isEnablePgo) {
-        SetPGOProfilerEnable(true);
-        CheckOrSwitchPGOStubs();
-        return;
-    }
-    bool isSwitch = false;
-    if (GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB) {
-        SetBCStubStatus(BCStubStatus::JIT_PROFILE_BC_STUB);
-        isSwitch = true;
-    } else if (GetBCStubStatus() == BCStubStatus::STW_COPY_BC_STUB) {
-        SwitchStwCopyBCStubs(false);
-        ASSERT(GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB);
-        SetBCStubStatus(BCStubStatus::JIT_PROFILE_BC_STUB);
-        isSwitch = true;
-    }
-    if (isSwitch) {
-        Address curAddress;
-#define SWITCH_PGO_STUB_ENTRY(fromName, toName, ...)                                                        \
-        curAddress = GetBCStubEntry(BytecodeStubCSigns::ID_##fromName);                                     \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##fromName, GetBCStubEntry(BytecodeStubCSigns::ID_##toName)); \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##toName, curAddress);
-#if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
-        ASM_INTERPRETER_BC_JIT_PROFILER_STUB_LIST(SWITCH_PGO_STUB_ENTRY)
-#endif
-#undef SWITCH_PGO_STUB_ENTRY
-    }
-}
-#endif
-
-void JSThread::SwitchStwCopyBCStubs(bool isStwCopy)
-{
-    bool isSwitch = false;
-    if (isStwCopy && GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB) {
-        SetBCStubStatus(BCStubStatus::STW_COPY_BC_STUB);
-        isSwitch = true;
-    } else if (!isStwCopy && GetBCStubStatus() == BCStubStatus::STW_COPY_BC_STUB) {
-        SetBCStubStatus(BCStubStatus::NORMAL_BC_STUB);
-        isSwitch = true;
-    }
-    if (isSwitch) {
-        Address curAddress;
-#define SWITCH_STW_COPY_STUB_ENTRY(base)                                                                    \
-        curAddress = GetBCStubEntry(BytecodeStubCSigns::ID_##base);                                         \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##base,                                                       \
-                       GetBCStubEntry(BytecodeStubCSigns::ID_##base##StwCopy));                             \
-        SetBCStubEntry(BytecodeStubCSigns::ID_##base##StwCopy, curAddress);
-        ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(SWITCH_STW_COPY_STUB_ENTRY)
-#undef SWITCH_STW_COPY_STUB_ENTRY
     }
 }
 
@@ -1160,8 +1115,13 @@ JSThread::BCDebugStubSwitchScope::~BCDebugStubSwitchScope()
 
 void JSThread::SwitchAllStub(bool isStwCopy)
 {
+    SwitchAllStub(isStwCopy, IsProfileBCStub(GetBCStubStatus()));
+}
+
+void JSThread::SwitchAllStub(bool isStwCopy, bool isProfile)
+{
     BCDebugStubSwitchScope scope(this);
-    SwitchStwCopyBCStubs(isStwCopy);
+    SwitchBCStubs(isStwCopy, isProfile);
     SwitchStwCopyCommonStubs(isStwCopy);
     SwitchStwCopyBuiltinsStubs(isStwCopy);
     glueData_.switchToStwStub_ = isStwCopy;

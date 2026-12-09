@@ -54,18 +54,6 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
             profiler.SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                    \
             profiler.PGOProfiler(                                                                                  \
                 glue, pc, GetFunctionFromFrame(glue, state), profileTypeInfo, values, format, type);               \
-        },                                                                                                         \
-        nullptr)
-
-#define REGISTER_JIT_PROFILE_CALL_BACK(format)                                                                     \
-    ProfileOperation(                                                                                              \
-        nullptr,                                                                                                   \
-        [this, glue, sp, pc, profileTypeInfo](const std::initializer_list<GateRef>& values, OperationType type) {  \
-            GateRef state = GetFrame(sp);                                                                          \
-            ProfilerStubBuilder profiler(this);                                                                    \
-            profiler.SetCallBackForLazyGetGlobalEnv(GlobalEnvGetter(glue, sp));                                    \
-            profiler.PGOProfiler(                                                                                  \
-                glue, pc, GetFunctionFromFrame(glue, state), profileTypeInfo, values, format, type);               \
         })
 #endif
 #define DECLARE_ASM_HANDLER(name)                                                                                  \
@@ -78,11 +66,6 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
 
 #define DECLARE_ASM_HANDLER_PROFILE(name, base, format)                                                            \
     DECLARE_ASM_HANDLER_BASE(name, true, REGISTER_PROFILE_CALL_BACK(format))
-
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-#define DECLARE_ASM_HANDLER_JIT_PROFILE(name, base, format)                                                        \
-    DECLARE_ASM_HANDLER_BASE(name, true, REGISTER_JIT_PROFILE_CALL_BACK(format))
-#endif
 
 #define DECLARE_ASM_HANDLER_STW_COPY(name) DECLARE_ASM_HANDLER_BASE(name##StwCopy, true, ProfileOperation())
 
@@ -1293,7 +1276,7 @@ DECLARE_ASM_HANDLER(HandleInstanceofImm8V8)
     GateRef currentEnv = GetEnvFromFrame(glue, GetFrame(sp));
     GateRef globalEnv = GetCurrentGlobalEnv(glue, currentEnv);
     SetCurrentGlobalEnv(globalEnv);
-    if (IsJitStub()) {
+    if (!callback.IsEmpty()) {
         GateRef result = InstanceOfSingleSlot(glue, obj, target, callback);
         CHECK_PENDING_EXCEPTION(result, INT_PTR(INSTANCEOF_IMM8_V8));
     } else {
@@ -6823,13 +6806,11 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeWideLdsendablelocalmodulevarPrefImm16)
 }
 
 #if ECMASCRIPT_ENABLE_INTERPRETER_PGO_STUBS
-ASM_INTERPRETER_BC_TYPE_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE)
-ASM_INTERPRETER_BC_LAYOUT_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE)
-ASM_INTERPRETER_BC_FUNC_HOT_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE)
-ASM_INTERPRETER_BC_FUNC_COUNT_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE)
-#if ECMASCRIPT_ENABLE_INTERPRETER_JIT_STUBS
-ASM_INTERPRETER_BC_FUNC_HOT_JIT_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_JIT_PROFILE)
-#endif
+ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE)
+#define DECLARE_ASM_HANDLER_PROFILE_STW(name, base, format) \
+    DECLARE_ASM_HANDLER_PROFILE(name##StwCopy, base, format)
+ASM_INTERPRETER_BC_PROFILER_STUB_LIST(DECLARE_ASM_HANDLER_PROFILE_STW)
+#undef DECLARE_ASM_HANDLER_PROFILE_STW
 #endif
 ASM_INTERPRETER_BC_STW_COPY_STUB_LIST(DECLARE_ASM_HANDLER_STW_COPY)
 

@@ -281,7 +281,8 @@ HWTEST_F_L0(JitTest, WorkerTieringGate)
 {
     EXPECT_TRUE(thread_->IsMainThreadFast());
     // The fixture main VM went through the normal profile stub switch.
-    EXPECT_EQ(thread_->GetBCStubStatus(), BCStubStatus::PROFILE_BC_STUB);
+    const auto mainStatus = thread_->GetBCStubStatus();
+    EXPECT_TRUE(mainStatus == BCStubStatus::PROFILE_BC_STUB || mainStatus == BCStubStatus::PROFILE_STW_COPY_BC_STUB);
 
     ObjectFactory *mainFactory = instance_->GetFactory();
     JSHandle<ProfileTypeInfo> mainProfileTypeInfo = mainFactory->NewProfileTypeInfo(4);  // 4: ic slot size
@@ -297,12 +298,9 @@ HWTEST_F_L0(JitTest, WorkerTieringGate)
             ThreadManagedScope managedScope(workerThread);
             EcmaHandleScope handleScope(workerThread);
             EXPECT_FALSE(workerThread->IsMainThreadFast());
-            // Worker runtimes skip the jit profile stub switch: they stay on the
-            // non-profiling baseline stub set (NORMAL or its STW-copy running
-            // set), so profiling data collection and hotness tier-up never
-            // trigger on them.
-            EXPECT_NE(workerThread->GetBCStubStatus(), BCStubStatus::PROFILE_BC_STUB);
-            EXPECT_NE(workerThread->GetBCStubStatus(), BCStubStatus::JIT_PROFILE_BC_STUB);
+            // Workers keep the normal or STW-copy interpreter handlers.
+            const auto workerStatus = workerThread->GetBCStubStatus();
+            EXPECT_TRUE(workerStatus == BCStubStatus::NORMAL_BC_STUB || workerStatus == BCStubStatus::STW_COPY_BC_STUB);
 
             // ProfileTypeInfo is still allocated on worker runtimes for ic feedback;
             // hotness thresholds now live in Method::HotnessCounterField and are

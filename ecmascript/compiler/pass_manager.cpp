@@ -207,8 +207,9 @@ bool JitPassManager::Compile(JSHandle<ProfileTypeInfo> &profileTypeInfo,
                                << "] recordName [" << recordName << "] log:" << "\033[0m";
         }
         Chunk chunk(compilationEnv_->GetNativeAreaAllocator());
-        if (compilationEnv_->GetJSOptions().IsEnableJITPGO()) {
-            jitProfiler_ = compilationEnv_->GetPGOProfiler()->GetJITProfile();
+        const auto pgoProfiler = compilationEnv_->GetPGOProfiler();
+        jitProfiler_ = pgoProfiler ? pgoProfiler->GetJITProfile() : nullptr;
+        if (jitProfiler_ != nullptr) {
             auto *jitCompilationEnv = static_cast<JitCompilationEnv*>(compilationEnv_);
             jitCompilationEnv->SetProfileTypeInfo(profileTypeInfo);
             jitProfiler_->SetCompilationEnv(compilationEnv_);
@@ -219,8 +220,6 @@ bool JitPassManager::Compile(JSHandle<ProfileTypeInfo> &profileTypeInfo,
                                           methodLiteral->GetCodeSize(jsPandaFile, methodLiteral->GetMethodId()),
                                           header, jitCompilationEnv->GetJsFunction(),
                                           jitCompilationEnv->GetGlobalEnv());
-        } else {
-            jitProfiler_ = nullptr;
         }
 
         if (compilationEnv_->GetJSOptions().IsEnableJitFrame()) {
