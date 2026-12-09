@@ -31,6 +31,28 @@ namespace panda::test {
 
 class JSWeakMapComplexScenariosTest : public BaseTestWithScope<false> {
 protected:
+    struct PendingWeakAggregateChain {
+        std::vector<JSMutableHandle<JSWeakMap>> firstMaps;
+        std::vector<JSMutableHandle<JSWeakMap>> secondMaps;
+        std::vector<JSMutableHandle<JSWeakMap>> thirdMaps;
+        std::vector<JSMutableHandle<JSWeakMap>> fourthMaps;
+        std::vector<JSMutableHandle<JSWeakMap>> fifthMaps;
+        std::vector<JSMutableHandle<JSWeakMap>> targetMaps;
+        std::vector<JSMutableHandle<JSObject>> firstKeys;
+        std::vector<JSMutableHandle<JSWeakRef>> payloadWeakRefs;
+    };
+
+    template<typename T>
+    std::vector<JSMutableHandle<T>> CreateHandles(int count)
+    {
+        std::vector<JSMutableHandle<T>> handles;
+        handles.reserve(count);
+        for (int i = 0; i < count; i++) {
+            handles.emplace_back(thread, JSTaggedValue::Undefined());
+        }
+        return handles;
+    }
+
     JSHandle<JSWeakMap> CreateWeakMap()
     {
         ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
@@ -78,6 +100,58 @@ protected:
         [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
         JSTaggedValue result = JSWeakRef::WeakRefDeref(thread, weakRef);
         return result.IsUndefined();
+    }
+
+    void SetWeakMapEntry(const JSHandle<JSWeakMap> &weakMap,
+        const JSTaggedValue &key, const JSTaggedValue &value)
+    {
+        JSWeakMap::Set(thread, weakMap, JSHandle<JSTaggedValue>(thread, key),
+                       JSHandle<JSTaggedValue>(thread, value));
+    }
+
+    PendingWeakAggregateChain CreatePendingWeakAggregateChain(int chainCount)
+    {
+        return {CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSWeakMap>(chainCount),
+                CreateHandles<JSObject>(chainCount),
+                CreateHandles<JSWeakRef>(chainCount)};
+    }
+
+    void BuildPendingWeakAggregateChain(PendingWeakAggregateChain &chains, int index)
+    {
+        auto key0 = CreateObject();
+        auto key1 = CreateObject();
+        auto key2 = CreateObject();
+        auto key3 = CreateObject();
+        auto key4 = CreateObject();
+        auto payload = CreateObject();
+        auto firstMap = CreateWeakMap();
+        auto secondMap = CreateWeakMap();
+        auto thirdMap = CreateWeakMap();
+        auto fourthMap = CreateWeakMap();
+        auto fifthMap = CreateWeakMap();
+        auto targetMap = CreateWeakMap();
+
+        SetWeakMapEntry(firstMap, key0.GetTaggedValue(), key1.GetTaggedValue());
+        SetWeakMapEntry(secondMap, key1.GetTaggedValue(), key2.GetTaggedValue());
+        SetWeakMapEntry(thirdMap, key2.GetTaggedValue(), targetMap.GetTaggedValue());
+        SetWeakMapEntry(fourthMap, targetMap.GetTaggedValue(), key3.GetTaggedValue());
+        SetWeakMapEntry(fifthMap, key3.GetTaggedValue(), key4.GetTaggedValue());
+        SetWeakMapEntry(targetMap, key4.GetTaggedValue(), payload.GetTaggedValue());
+
+        chains.firstKeys[index].Update(key0);
+        chains.firstMaps[index].Update(firstMap);
+        chains.secondMaps[index].Update(secondMap);
+        chains.thirdMaps[index].Update(thirdMap);
+        chains.fourthMaps[index].Update(fourthMap);
+        chains.fifthMaps[index].Update(fifthMap);
+        chains.targetMaps[index].Update(targetMap);
+        chains.payloadWeakRefs[index].Update(CreateWeakRef(
+            JSHandle<JSTaggedValue>(thread, payload.GetTaggedValue())));
     }
 
 public:
@@ -1163,6 +1237,28 @@ HWTEST_F_L0(JSWeakMapComplexScenariosTest, Test_OldGC)
     EXPECT_TRUE(IsCollected(v2WeakRef));
     EXPECT_TRUE(IsCollected(k3WeakRef));
     EXPECT_TRUE(IsCollected(v3WeakRef));
+}
+
+HWTEST_F_L0(JSWeakMapComplexScenariosTest, Test_FullGcPendingWeakAggregateChain)
+{
+    constexpr int chainCount = 64;
+    auto chains = CreatePendingWeakAggregateChain(chainCount);
+
+    {
+        [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
+        for (int i = 0; i < chainCount; i++) {
+            BuildPendingWeakAggregateChain(chains, i);
+        }
+    }
+
+    auto *heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
+    thread->GetEcmaVM()->ClearKeptObjects(thread);
+    heap->CollectGarbage(TriggerGCType::FULL_GC);
+    heap->CollectGarbage(TriggerGCType::FULL_GC);
+
+    for (int i = 0; i < chainCount; i++) {
+        EXPECT_FALSE(IsCollected(chains.payloadWeakRefs[i]));
+    }
 }
 
 }  // namespace panda::test

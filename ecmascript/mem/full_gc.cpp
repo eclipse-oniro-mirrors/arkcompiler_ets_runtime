@@ -209,7 +209,7 @@ void FullGC::MarkUntilFixPointImpl()
         marker->ProcessMarkStack(MAIN_THREAD_INDEX);
         marker->MarkJitCodeMap(MAIN_THREAD_INDEX);
 
-        while (holder->PopFreshWeakAggregate(&weakAggregate)) {
+        while (holder->PopPendingWeakAggregate(&weakAggregate)) {
             if (!runner.HandleWeakAggregate(weakAggregate)) {
                 pendingWeakAggregates.emplace_back(weakAggregate);
             }
