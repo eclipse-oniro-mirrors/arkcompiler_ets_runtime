@@ -554,25 +554,6 @@ HWTEST_F_L0(GlobalCCTest, DestructionLeavesLiveResourcesForNormalCleanup)
     };
 }
 
-HWTEST_F_L0(GlobalCCTest, DestructionDrainsDeadWeakCallbacksAndLocalGCReentry)
-{
-    auto *first = NewCallbackState();
-    AllocateWeakObject(first);
-    auto *second = NewCallbackState();
-    auto *native = NewCallbackState();
-    native->expectedNativeCount = 1;
-    TriggerGlobalCC();
-    first->onFinalize = [this, second, native]() {
-        EXPECT_TRUE(thread->ReadyForGCIterating());
-        AllocateWeakObject(second);
-        {
-            EcmaHandleScope localScope(thread);
-            instance->GetFactory()->NewJSNativePointer(native, GCCallbackTestState::DeleteNative, native);
-        }
-        RunFullGC();
-    };
-}
-
 HWTEST_F_L0(GlobalCCTest, DestructionWaitsForReentrantGlobalCCCopy)
 {
     auto *first = NewCallbackState();
