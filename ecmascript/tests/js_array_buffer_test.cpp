@@ -62,6 +62,44 @@ HWTEST_F_L0(JsArrayBufferTest, CopyDataBlockBytes)
 }
 
 /**
+ * @tc.name: CopyDataBlockBytesZeroBuffer
+ * @tc.desc: Copies the specified array buffer data block to a memory space with the specified size, with the
+ *           data blocks allocated by AllocateZeroBuffer.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsArrayBufferTest, CopyDataBlockBytesZeroBuffer)
+{
+    auto vm = thread->GetEcmaVM();
+    auto factory = vm->GetFactory();
+
+    uint8_t value = 100;
+    size_t length = 5;
+    void *toBuffer = vm->GetNativeAreaAllocator()->AllocateZeroBuffer(length);
+    JSHandle<JSNativePointer> toNativePointer = factory->NewJSNativePointer(toBuffer, nullptr, nullptr);
+    uint8_t *data = static_cast<uint8_t *>(vm->GetNativeAreaAllocator()->AllocateZeroBuffer(length));
+    if (memset_s(data, length, value, length) != EOK) {
+        LOG_ECMA(FATAL) << "this branch is unreachable";
+        UNREACHABLE();
+    }
+    void *formBuffer = vm->GetNativeAreaAllocator()->AllocateZeroBuffer(length);
+    JSHandle<JSNativePointer> fromNativePointer =
+        factory->NewJSNativePointer(formBuffer, nullptr, reinterpret_cast<void *>(data));
+    int32_t fromIndex = 0;
+    int32_t count = 5;
+    JSArrayBuffer::CopyDataBlockBytes(JSHandle<JSTaggedValue>::Cast(toNativePointer).GetTaggedValue(),
+        JSHandle<JSTaggedValue>::Cast(fromNativePointer).GetTaggedValue(), fromIndex, count);
+    auto toData = reinterpret_cast<uint8_t *>(toNativePointer->GetExternalPointer());
+    auto fromData = reinterpret_cast<uint8_t *>(fromNativePointer->GetExternalPointer());
+    for (uint32_t i = 0; i < length; i++) {
+        EXPECT_EQ(*(toData + i), *(fromData + i));
+    }
+    vm->GetNativeAreaAllocator()->FreeBuffer(toBuffer);
+    vm->GetNativeAreaAllocator()->FreeBuffer(data);
+    vm->GetNativeAreaAllocator()->FreeBuffer(formBuffer);
+}
+
+/**
  * @tc.name: Attach & Detach & IsDetach
  * @tc.desc: Attach the specified array buffer to the specified data, then detach the data, and verify the detach
  *           result using the isdetach method.
