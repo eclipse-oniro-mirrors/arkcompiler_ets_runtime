@@ -28,7 +28,7 @@ return target[propertyKey];
 });
 
 Object.assign({1:2, "aa":"bb"}, proxy);
-print(log === "getget")
+assert_true(log === "getget")
 
 var a = {};
 var b = { bProp: 1 };
@@ -37,9 +37,9 @@ var aSymbol = Symbol("aSymbol");
 b[aSymbol] = 2;
 b[date1] = 5;
 Object.assign(a, b);
-print(a.bProp);
-print(a[aSymbol]);
-print(a[date1]);
+assert_equal(a.bProp, 1);
+assert_equal(a[aSymbol], 2);
+assert_equal(a[date1], 5);
 
 var c = {};
 var d = { bProp: 1, two: 2, tre: 3 };
@@ -47,6 +47,7 @@ d[aSymbol] = 6;
 d[date1] = 10;
 delete d.bProp;
 Object.assign(c, d);
-print(c.two);
-print(c[aSymbol]);
-print(d[date1]);
+assert_equal(c.two, 2);
+assert_equal(c[aSymbol], 6);
+assert_equal(d[date1], 10);
+test_end();

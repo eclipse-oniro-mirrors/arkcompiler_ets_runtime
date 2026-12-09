@@ -13,7 +13,7 @@
 
 import("../../test_helper.gni")
 
-host_moduletest_action("moduleImportJson") {
+host_moduletest_assert_action("moduleImportJson") {
   deps = []
   entry_point = "--entry-point=moduleImportJson"
   is_module = true

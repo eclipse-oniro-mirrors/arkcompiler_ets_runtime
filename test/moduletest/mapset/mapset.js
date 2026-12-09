@@ -18,11 +18,13 @@ let itemMap = new Map();
 //check int
 for (let i = 0; i < 10; i++) {
     itemMap.set(i, i);
-    print(itemMap.get(i));
+    assert_equal(itemMap.get(i), i);
 }
 
 //check double to int
 for (let i = 1.0; i < 20.0; i+=2.0) {
     itemMap.set(i, i);
-    print(itemMap.get(i));
+    assert_equal(itemMap.get(i), i);
 }
+
+test_end();

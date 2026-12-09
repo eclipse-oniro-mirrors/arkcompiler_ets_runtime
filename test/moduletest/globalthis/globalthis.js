@@ -33,5 +33,6 @@ for (let i = 0; i < 100; ++i) {
         globalThis.a = 2;
     }
 }
-print(res);
-print(Object.keys(globalThis))
+assert_equal("" + (res), "2");
+;;
+test_end();

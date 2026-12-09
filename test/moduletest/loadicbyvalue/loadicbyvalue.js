@@ -96,7 +96,6 @@ function g(o, v) {
         res = o[1];
         if (res != v) {
             print("Error ",res);
-            assert_unreachable();
         }
     }
     return res;

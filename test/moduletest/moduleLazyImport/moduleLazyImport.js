@@ -27,14 +27,14 @@ import lazy {dynamicLazySequence} from './dynamicLazySequence'
 import lazy {dynamicLazySequence2} from './dynamicLazySequence2'
 import lazy {nestTest} from './lazyFileWithDynImport'
 
-print("this is entry");
 func1();
 let myClass = new A();
 myClass.myMethod();
 aaa();
-print(h);
+assert_equal(h, "H");
 import("./dynamicLazySequence").then((ns) => {
-    print(ns.dynamicLazySequence);
+    assert_equal(ns.dynamicLazySequence, "dynamicSubFile");
 })
 import("./dynamicLazySequence2");
-print(nestTest);
+assert_equal(nestTest, "lazyFileWithDynImport");
+test_end();

@@ -44,13 +44,8 @@ let C = Star;
 
 var infoC = Star.starColor.apply(myStar);
 
-if (infoA != "HWCar_Test:HW_Test:CNY:XXW_Test" ) {
-    print("Direct Export Fail");
-} else if (infoC != "Polaris_Test:fixedStar_Test:Yellow_Test") {
-    print("Indirect Export Fail");
-} else {
-    print("Pass!!");
-}
+assert_equal(infoA, "HWCar_Test:HW_Test:CNY:XXW_Test");
+assert_equal(infoC, "Polaris_Test:fixedStar_Test:Yellow_Test");
 
 class Test {
     constructor(a) {
@@ -59,26 +54,27 @@ class Test {
 }
 
 var test = new Test(ns.a)
-print(test.a)
+assert_equal(test.a, "123")
 var classTestD = new ClassD()
-print(classTestD.d)
-print("export as ... case test : " + tmp);
+assert_equal(classTestD.d, "123")
+assert_equal("export as ... case test : " + tmp, "export as ... case test : get fun");
 f();
 
 // Test extended D module exports
-print("D.PI: " + PI);
-print("D.VERSION: " + VERSION);
-print("D.message: " + message);
-print("D.counter initial: " + counter);
-print("D.increment(): " + increment());
-print("D.increment(): " + increment());
-print("D.multiply(2,3,4): " + multiply(2, 3, 4));
-print("D.getMessage(): " + getMessage());
-print("D.config.name: " + config.name);
-print("D.config.value: " + config.value);
-print("D.utils.square(5): " + utils.square(5));
-print("D.utils.cube(3): " + utils.cube(3));
+assert_equal("D.PI: " + PI, "D.PI: 3.14159");
+assert_equal("D.VERSION: " + VERSION, "D.VERSION: 1.0.0");
+assert_equal("D.message: " + message, "D.message: Hello from D");
+assert_equal("D.counter initial: " + counter, "D.counter initial: 0");
+assert_equal("D.increment(): " + increment(), "D.increment(): 1");
+assert_equal("D.increment(): " + increment(), "D.increment(): 2");
+assert_equal("D.multiply(2,3,4): " + multiply(2, 3, 4), "D.multiply(2,3,4): 24");
+assert_equal("D.getMessage(): " + getMessage(), "D.getMessage(): Hello from D - v1.0.0");
+assert_equal("D.config.name: " + config.name, "D.config.name: ModuleD");
+assert_equal("D.config.value: " + config.value, "D.config.value: 42");
+assert_equal("D.utils.square(5): " + utils.square(5), "D.utils.square(5): 25");
+assert_equal("D.utils.cube(3): " + utils.cube(3), "D.utils.cube(3): 27");
 
 const {add} = await import('./exportas');
 const sum = add(1, 2);
-print(sum);
+assert_equal(sum, 3);
+test_end();

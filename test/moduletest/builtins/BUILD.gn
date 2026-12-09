@@ -13,39 +13,39 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("builtinsir") {
+host_moduletest_assert_action("builtinsir") {
   deps = []
 }
 
-host_moduletest_action("builtinsstring") {
+host_moduletest_assert_action("builtinsstring") {
   deps = []
 }
 
-host_moduletest_action("builtinsnumber") {
+host_moduletest_assert_action("builtinsnumber") {
   deps = []
 }
 
-host_moduletest_action("builtinsregexp") {
+host_moduletest_assert_action("builtinsregexp") {
   deps = []
 }
 
-host_moduletest_action("builtinsobject") {
+host_moduletest_assert_action("builtinsobject") {
   deps = []
 }
 
-host_moduletest_action("builtinsobjectaddproperty") {
+host_moduletest_assert_action("builtinsobjectaddproperty") {
   deps = []
 }
 
-host_moduletest_action("builtinsreflect") {
+host_moduletest_assert_action("builtinsreflect") {
   deps = []
 }
 
-host_moduletest_action("builtinsgc") {
+host_moduletest_assert_action("builtinsgc") {
   deps = []
 }
 
-host_moduletest_action("builtins") {
+host_moduletest_assert_action("builtins") {
   extra_modules = [
     "builtinsstring",
     "builtinsir",

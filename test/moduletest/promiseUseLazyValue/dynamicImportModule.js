@@ -29,6 +29,33 @@ new Promise(resolve => {
     LazyLogForDynamicModule.log("dynamic import module promise then");
 }).finally(() => {
     LazyLogForDynamicModule.log("dynamic import module promise finally");
+}).then(() => {
+    assert_trace([
+  "promiseFuncResolved executor",
+  "promiseFuncRejected executor",
+  "lazyGenerator before 1 return",
+  "testPromise end 1",
+  "lazyGenerator before 2 return",
+  "promiseFuncResolved then 2",
+  "Promise in LazyLogForPromiseThen executor",
+  "LazyLogForPromiseThen log end",
+  "LazyObjectForPromiseResolve print",
+  "lazyGenerator before 3 return",
+  "promiseFuncRejected catch 3",
+  "LazyObjectForPromiseReject print",
+  "Promise in LazyLogForPromiseThen then",
+  "dynamic import module promise executor",
+  "dynamic import module loaded",
+  "lazyGenerator before 4 return",
+  "promiseFuncResolved finally 4",
+  "lazyGenerator before 5 return",
+  "promiseFuncRejected finally 5",
+  "Promise in LazyLogForPromiseThen finally",
+  "dynamic import module promise then",
+  "Text in dynamic import module",
+  "dynamic import module promise finally",
+]);;
+    test_end();
 })
 
 LazyLogForDynamicModule.log("dynamic import module loaded");

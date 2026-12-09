@@ -26,14 +26,12 @@ function testAdvanceStringIndex(lastIndex, expectedLastIndex) {
         get flags() { return "g"; }
     };
   
-    if ("" != RegExp.prototype[Symbol.match].call(fake_re, "abc")) {
-        print("test failed");
-    }
-    if (expectedLastIndex != last_last_index) {
-        print("test failed");
-    }
+    assert_true("" == RegExp.prototype[Symbol.match].call(fake_re, "abc"));
+    assert_true(expectedLastIndex == last_last_index);
 }
 
 testAdvanceStringIndex(new Number(42), 43);  // Value wrapper.
 testAdvanceStringIndex(ArkTools.allocateHeapNumber(), 1);  // HeapNumber.
 testAdvanceStringIndex(4294967295, 4294967296);  // HeapNumber.
+
+test_end();

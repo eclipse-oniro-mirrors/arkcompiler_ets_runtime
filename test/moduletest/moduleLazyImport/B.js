@@ -23,5 +23,5 @@
 import lazy {fun} from './G'
 import foo from './D_Cjs'
 export let b = "3";
-print("this is B", JSON.stringify(foo));
+assert_equal("this is B " + JSON.stringify(foo), 'this is B {"foo":"module use cjsModule"}');
 fun();

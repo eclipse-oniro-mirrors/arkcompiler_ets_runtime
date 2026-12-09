@@ -173,7 +173,7 @@ function testGlobalPropertyEnumeration() {
             count++;
         }
     }
-    assert_equal(count >= 3, true);
+    assert_true(count >= 3);
 }
 testGlobalPropertyEnumeration();
 

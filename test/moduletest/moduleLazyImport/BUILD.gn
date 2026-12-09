@@ -13,7 +13,7 @@
 
 import("../../test_helper.gni")
 
-host_moduletest_action("moduleLazyImport") {
+host_moduletest_assert_action("moduleLazyImport") {
   deps = []
   entry_point = "--entry-point=moduleLazyImport"
   is_module = true

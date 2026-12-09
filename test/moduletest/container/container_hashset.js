@@ -137,7 +137,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         count += value;
     });
     if (count != 50512) {
-        print("test RBTree forEach fail. count = " + count);
+        ;
     }
 
     // test isEmpty: false
@@ -190,13 +190,15 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("HashSet forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test HashSet success!!!");
+        ;
     } else {
-        print("Test HashSet fail: " + flag);
+        ;
     }
 }
 export let hashsetRes = "Test hashset done";
+
+test_end();

@@ -19,4 +19,5 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print("hello world !")
+assert_equal("hello world !", "hello world !")
+test_end();

@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("normal_func_sharedarray_load") {
+host_moduletest_assert_action("normal_func_sharedarray_load") {
   deps = []
   src_postfix = "ts"
 }

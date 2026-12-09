@@ -22,34 +22,38 @@
 
   let a = new A();
   (new A).s.call(a);
-  assert_equal(10 == a.bla, true);
+  assert_true(10 == a.bla);
 
   try {
     (new A).s.call(undefined);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
   
   try {
     (new A).s.call(42);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
 
   try {
     (new A).s.call(null);
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
   
   try {
     (new A).s.call("abc");
+  
     assert_unreachable();
   } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
   }
   
 })();
@@ -64,11 +68,11 @@
   };
 
   let a = new A();
-  assert_equal(undefined == (new A).s.call(a), true);
-  assert_equal(undefined == (new A).s.call(undefined), true);
-  assert_equal(undefined == (new A).s.call(42), true);
-  assert_equal(undefined == (new A).s.call(null), true);
-  assert_equal(undefined == (new A).s.call("abc"), true);
+  assert_true(undefined == (new A).s.call(a));
+  assert_true(undefined == (new A).s.call(undefined));
+  assert_true(undefined == (new A).s.call(42));
+  assert_true(undefined == (new A).s.call(null));
+  assert_true(undefined == (new A).s.call("abc"));
 })();
 
 class TestA {

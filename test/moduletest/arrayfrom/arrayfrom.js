@@ -238,7 +238,7 @@
         break;
       }
     }
-    assert_equal(flag, true);
+    assert_true(flag);
 }
 
 {
@@ -281,7 +281,7 @@
         break;
       }
     }
-    assert_equal(flag, true);
+    assert_true(flag);
 }
   
 {
@@ -317,7 +317,7 @@
       }
     }
     assert_equal(res.length, len);
-    assert_equal(flag, true);
+    assert_true(flag);
 }
   
 // test for Set with mapFunc
@@ -392,6 +392,6 @@ function test() {
     return set + "" === "length";
 }
 
-assert_equal(test(), true);
+assert_true(test());
 
 test_end();

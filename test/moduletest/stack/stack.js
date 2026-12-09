@@ -24,4 +24,5 @@ var Stack = arkPrivate.Load(arkPrivate.Stack);
 const v1 = new Stack();
 let v2 = Math.floor([1.1]);
 v1[v2] = 0;
-print(v1);
+assert_equal(v1.toString(), "[object Stack]");
+test_end();

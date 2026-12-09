@@ -26,33 +26,43 @@ var Stack = ArkPrivate.Load(ArkPrivate.Stack);
 var stack = new Stack();
 delete a[str];
 try {
-    print(delete a.hhh);
+    trace(delete a.hhh);
 } catch (e){
-    print(e);
+    trace(e);
 }
 try {
-    print(delete b.kk);
+    trace(delete b.kk);
 } catch (e){
-    print(e);
+    trace(e);
 }
 
 try {
     var str1 = 'my' + 'name';
-    print(delete a[str1]);
+    trace(delete a[str1]);
 } catch (e){
-    print(e);
+    trace(e);
 }
 
 try {
-    print(delete v1[1000]);
+    trace(delete v1[1000]);
 } catch (e){
-    print(e);
+    trace(e);
 }
 
 try {
-    print(delete stack[1000]);
+    trace(delete stack[1000]);
 } catch (e){
-    print(e);
+    trace(e);
 }
-print(a.myname);
-print(a.jj);
+trace(a.myname);
+trace(a.jj);
+assert_trace([
+  "true",
+  "TypeError: Cannot convert a UNDEFINED value to a JSObject",
+  "TypeError: Cannot delete property",
+  "true",
+  "TypeError: Can not delete property in Container Object",
+  "222",
+  "undefined",
+]);;
+test_end();

@@ -43,4 +43,5 @@ for (let i = 0; i < 10; ++i) {
     test(obj2);
 }
 
-print(ArkTools.getICState(test, 0, 0)) // expected poly state
+assert_equal(ArkTools.getICState(test, 0, 0), "poly") // expected poly state
+test_end();

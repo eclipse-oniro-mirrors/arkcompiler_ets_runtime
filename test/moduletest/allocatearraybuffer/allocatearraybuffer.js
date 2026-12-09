@@ -21,7 +21,7 @@
  */
 var newTarget = function() {}.bind(null);
 var arrayBuffer = Reflect.construct(ArrayBuffer, [16], newTarget);
-print(arrayBuffer.length);
+assert_equal(arrayBuffer.length, undefined);
 
 /*
  * @tc.name:allocatearraybuffer
@@ -31,22 +31,25 @@ print(arrayBuffer.length);
  */
 const dataview = new DataView(new ArrayBuffer(64));
 dataview.setInt16(0,-1);
-print(dataview.getFloat64("cas"));
+assert_true(Number.isNaN(dataview.getFloat64("cas")));
 
 const v32 = new Int32Array(10);
 for (let i = 0; i < v32.length; i++) {
     v32[i] = i + 1;
 }
 const v36 = this.Atomics;
-print(v36.and(v32, this, v36));
+assert_equal(v36.and(v32, this, v36), 1);
 
 function SendableArrayBufferTest() {
     try {
         const o1 = {};
         const v3 = new Proxy(SendableArrayBuffer, o1);
         new v3();
+    
+        assert_unreachable();
     } catch (error) {
-        print(error);
+        assert_equal(error.toString(), "TypeError: shared ctor cannot assign unshared newTarget");
     }
 }
 SendableArrayBufferTest()
+test_end();

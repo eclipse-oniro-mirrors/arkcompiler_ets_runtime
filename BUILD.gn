@@ -245,12 +245,6 @@ group("ark_js_unittest_suit") {
   }
 }
 
-group("ark_js_perform") {
-  testonly = true
-  deps = []
-  deps += [ "//arkcompiler/ets_runtime/test/perform:perform" ]
-}
-
 group("ark_unittest") {
   testonly = true
   deps = []

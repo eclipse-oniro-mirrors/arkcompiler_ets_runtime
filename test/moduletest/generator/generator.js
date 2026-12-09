@@ -31,8 +31,13 @@ g[Symbol.iterator] = function*(){
     yield 3;
 };
 for (var i of g){
-    print(i);//1,2,3
+    trace(i);
 }
+assert_trace([
+  1,
+  2,
+  3,
+]);;
 
 function *foo() {
     yield 1;
@@ -41,23 +46,28 @@ function *foo() {
 
 var p = foo()
 var a = p.next()
-print(a.value, a.done)
+assert_equal(a.value, 1);
+assert_true(!(a.done));
 var b = p.next()
-print(b.value, b.done)
+assert_equal(b.value, 2);
+assert_true(!(b.done));
 var c = p.next()
-print(c.value, c.done)
+assert_equal(c.value, undefined);
+assert_true(c.done);
 var d = p.next()
-print(d.value, d.done)
+assert_equal(d.value, undefined);
+assert_true(d.done);
 
 function* g1() { yield 1; }
 var iter = g1();
 var gf = iter.__proto__.constructor;
-print(Object.prototype.toString.call(gf));
+assert_equal(Object.prototype.toString.call(gf), "[object GeneratorFunction]");
 
 var GeneratorFunctionPrototype = Object.getPrototypeOf(g1);
 var GeneratorFunction = GeneratorFunctionPrototype.constructor;
 var GeneratorObjectPrototype = GeneratorFunctionPrototype.prototype;
-print(Object.getPrototypeOf(GeneratorFunction));
+assert_equal(Object.getPrototypeOf(GeneratorFunction).toString(), "function Function() { [native code] }");
 var found_property_names = Object.getOwnPropertyNames(GeneratorObjectPrototype);
 found_property_names.sort();
-print(found_property_names);
+assert_equal(found_property_names.join(","), "constructor,next,return,throw");
+test_end();

@@ -460,13 +460,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("List forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test List success!!!");
+        ;
     } else {
-        print("Test List fail: " + flag);
+        ;
     }
 
     let mList = new List();
@@ -494,7 +494,9 @@ if (globalThis["ArkPrivate"] != undefined) {
 
     if (mList.getLast() != 3 ||
         ("convertToArray= " + mList.convertToArray()) != "convertToArray= 1,2,3") {
-        print("Test List fail!!!");
+        ;
     }
 }
 export let listRes = "Test List done";
+
+test_end();

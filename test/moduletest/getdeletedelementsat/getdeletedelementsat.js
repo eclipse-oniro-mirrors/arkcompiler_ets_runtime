@@ -29,5 +29,6 @@
     map1.set(3, 4);
     map1.delete(0);
     map1.forEach(function () { map1.clear() });
-    print("Test runs successfully!");
+    assert_equal("Test runs successfully!", "Test runs successfully!");
 }
+test_end();

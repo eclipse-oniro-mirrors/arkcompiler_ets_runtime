@@ -23,11 +23,12 @@
 // fast path
 let fast = {"a":1}
 fast.b = "a"
+let keys1 = [];
 for (let i in fast) {
-    print(i)
+    keys1.push(i)
     delete fast.a
 }
-print("===============")
+assert_equal(keys1.join(","), "a,b")
 // slow path
 let parent = {
     "c": undefined,
@@ -41,12 +42,16 @@ let own = {
 }
 own.__proto__ = parent
 
+let keys2 = [];
 for (let i in own) {
     delete own.a
-    print(i)
+    keys2.push(i)
     delete parent.c
 }
-print("===============")
+assert_equal(keys2.join(","), "a,b,1")
+let keys3 = [];
 for (let i in own) {
-    print(i)
+    keys3.push(i)
 }
+assert_equal(keys3.join(","), "b,1,a")
+test_end();

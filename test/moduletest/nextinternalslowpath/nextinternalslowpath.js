@@ -35,7 +35,10 @@
     try {
         for (let v15 in v12) {}
         f0([1]);
+    
+        assert_unreachable();
     } catch (e) {
-        print(e);
+        assert_equal(e.toString(), "TypeError: Cannot define property");
     }
 }
+test_end();

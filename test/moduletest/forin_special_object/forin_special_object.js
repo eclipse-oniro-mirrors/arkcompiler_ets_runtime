@@ -31,14 +31,16 @@ let self = {
     8: []
 }
 self.__proto__ = parent
+let keys1 = [];
 for (let i in self) {
-    print(i)
+    keys1.push(i);
 }
-print("===============")
+assert_equal(keys1.join(","), "2,8,a,0,1,3,4,5,6,7,9");
+let keys2 = [];
 for (let i in parent) {
-    print(i)
+    keys2.push(i);
 }
-print("===============")
+assert_equal(keys2.join(","), "0,1,2,3,4,5,6,7,8,9");
 const targetObj = {
     _secret: 'easily scared',
     test: "ss",
@@ -51,6 +53,9 @@ const proxy_has = new Proxy(targetObj, {
     }
 })
 
+let keys3 = [];
 for (const key in proxy_has) {
-    print(key);
+    keys3.push(key);
 }
+assert_equal(keys3.join(","), "_secret,test,eyeCount");
+test_end();

@@ -21,14 +21,15 @@
  */
 
 let str = "The morning is upon us."; // str1 的长度是 23。
-print(str.slice(1, 8));
-print(str.slice(4, -2));
-print(str.slice(12));
-print(str.slice(30));
-print(str.slice(-3));
-print(str.slice(-3, -1));
-print(str.slice(0, -1));
-print(str.slice(4, -1));
-print(str.slice(-11, 16));
-print(str.slice(11, -7));
-print(str.slice(-5, -1));
+assert_equal(str.slice(1, 8), "he morn");
+assert_equal(str.slice(4, -2), "morning is upon u");
+assert_equal(str.slice(12), "is upon us.");
+assert_equal(str.slice(30), "");
+assert_equal(str.slice(-3), "us.");
+assert_equal(str.slice(-3, -1), "us");
+assert_equal(str.slice(0, -1), "The morning is upon us");
+assert_equal(str.slice(4, -1), "morning is upon us");
+assert_equal(str.slice(-11, 16), "is u");
+assert_equal(str.slice(11, -7), " is u");
+assert_equal(str.slice(-5, -1), "n us");
+test_end();

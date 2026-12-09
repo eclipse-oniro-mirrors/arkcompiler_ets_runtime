@@ -12,23 +12,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-print(-0 == parseInt("-0"))
+assert_true(-0 == parseInt("-0"))
 
-print(isNaN(parseInt('0x  ')));
+assert_true(isNaN(parseInt('0x  ')));
 
-print(isNaN(parseInt('0x  ', 16)));
+assert_true(isNaN(parseInt('0x  ', 16)));
 
 let result = null;
 let str = { toString: function() { result = "InvalidString"; throw null; } };
 let radix = { valueOf: function() { result = "InvalidRadix"; throw null; } };
 try { parseInt(str, radix); } catch (e) {}
-print(result);
+assert_equal(result, "InvalidString");
 
-print(parseInt('4',16))
-print(parseInt('a',16))
-print(parseInt('a',26))
-print(parseInt('a',36))
-print(parseInt('a'))
-print(parseInt('0xa'))
-print(parseInt('123'))
-print(parseInt('0x123'))
+assert_equal(parseInt('4',16), 4)
+assert_equal(parseInt('a',16), 10)
+assert_equal(parseInt('a',26), 10)
+assert_equal(parseInt('a',36), 10)
+assert_true(Number.isNaN(parseInt('a')))
+assert_equal(parseInt('0xa'), 10)
+assert_equal(parseInt('123'), 123)
+assert_equal(parseInt('0x123'), 291)
+test_end();

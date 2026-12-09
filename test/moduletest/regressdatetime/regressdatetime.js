@@ -16,22 +16,23 @@
 
 () => (new Intl.DateTimeFormat("en", {fractionalSecondDigits: 4}));
 
-print((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 1}))
-.resolvedOptions().fractionalSecondDigits);
+assert_equal((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 1}))
+.resolvedOptions().fractionalSecondDigits, 1);
 
-print((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 2}))
-.resolvedOptions().fractionalSecondDigits);
+assert_equal((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 2}))
+.resolvedOptions().fractionalSecondDigits, 2);
 
-print((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 3}))
-.resolvedOptions().fractionalSecondDigits);
+assert_equal((new Intl.DateTimeFormat("en", {fractionalSecondDigits: 3}))
+.resolvedOptions().fractionalSecondDigits, 3);
 
-print((new Intl.DateTimeFormat()).resolvedOptions().fractionalSecondDigits);
+assert_equal((new Intl.DateTimeFormat()).resolvedOptions().fractionalSecondDigits, undefined);
 
-print((new Intl.DateTimeFormat("en", {fractionalSecondDigits: undefined}))
-.resolvedOptions().fractionalSecondDigits);
+assert_equal((new Intl.DateTimeFormat("en", {fractionalSecondDigits: undefined}))
+.resolvedOptions().fractionalSecondDigits, undefined);
 
 () => (new Intl.DateTimeFormat(
   "en", {timeStyle: "short", fractionalSecondDigits: 3}));
 
 () => (new Intl.DateTimeFormat(
   "en", {dateStyle: "short", fractionalSecondDigits: 3}));
+test_end();

@@ -21,26 +21,26 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
+declare function trace(str: any): string;
 export class SendableLocalClass {
     constructor() {
         "use sendable";
     }
     func(tag : string) {
-        print("SendableLocalClass, " + tag);
+        trace("SendableLocalClass, " + tag);
     }
 }
 
 export function sendableLocalFunc(tag : string) {
     "use sendable";
-    print("sendableLocalFunc, " + tag);
+    trace("sendableLocalFunc, " + tag);
 }
 export function localFunc(tag : string) {
-    print("localFunc, " + tag);
+    trace("localFunc, " + tag);
 }
 export class LocalClass {
     func(tag : string) {
-        print("LocalClass, " + tag);
+        trace("LocalClass, " + tag);
     }
 }
 export class SendableUseLocalModuleValue {

@@ -59,3 +59,4 @@ import("./shared").then(m=>{
   for(let i = 0; i < 5; i++) {
     print(instance.incrementCount());
   }}).catch(e=>{print(e);})
+test_end();

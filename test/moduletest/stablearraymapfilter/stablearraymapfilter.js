@@ -23,9 +23,9 @@
 
 function t(name, fn) {
     try {
-        print(name + ": OK " + String(fn()));
+        trace(name + ": OK " + String(fn()));
     } catch (e) {
-        print(name + ": THROW " + e.name + " :: " + e.message);
+        trace(name + ": THROW " + e.name + " :: " + e.message);
     }
 }
 
@@ -112,4 +112,24 @@ t("map-bigarray", () => {
 });
 t("filter-all-rejected", () => [1, 2, 3].filter(() => false).length);
 t("map-preserves-minus0", () => { const r = [-0].map(x => x); return Object.is(r[0], -0); });
-print("SUITE_END");
+trace("SUITE_END");
+assert_trace([
+  "map-basic: OK 2,4,6",
+  "filter-basic: OK 2,4",
+  "map-nonextensible-species: THROW TypeError :: Cannot add property \"0\" in prevent extensions",
+  "filter-nonextensible-species: THROW TypeError :: Cannot add property \"0\" in prevent extensions",
+  "map-frozen-species: THROW TypeError :: Cannot add property \"0\" in prevent extensions",
+  "map-species-nonwritable-index: THROW TypeError :: failed to create data property",
+  "map-species-accessor-index: OK |6",
+  "map-species-proxy: OK def:0,def:1|1,2",
+  "map-holes: OK 2,,6|false",
+  "map-mutating-callback-shrink: OK 5|10,20,,,",
+  "filter-mutating-callback-grow: OK 1,2,3",
+  "map-callback-throws: OK caught RangeError",
+  "map-subclass: OK true|2,3",
+  "map-bigarray: OK 0|19998|10000",
+  "filter-all-rejected: OK 0",
+  "map-preserves-minus0: OK true",
+  "SUITE_END",
+]);;
+test_end();

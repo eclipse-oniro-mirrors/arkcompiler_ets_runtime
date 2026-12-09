@@ -21,6 +21,6 @@
  */
 export class LazyLogForPromiseCatch {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

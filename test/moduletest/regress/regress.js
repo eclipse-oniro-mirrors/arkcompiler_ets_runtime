@@ -14,87 +14,87 @@
  */
 //mjsunit/regress/regress-3135.js
 // Properties are serialized once.
-print(JSON.stringify({ x : 1 }, ["x", 1, "x", 1]));
-print(JSON.stringify({ 1 : 1 }, ["x", 1, "x", 1]));
-print(JSON.stringify({ 1 : 1 }, ["1", 1, "1", 1]));
-print(JSON.stringify({ 1 : 1 }, [1, "1", 1, "1"]));
+assert_equal(JSON.stringify({ x : 1 }, ["x", 1, "x", 1]), "{\"x\":1}");
+assert_equal(JSON.stringify({ 1 : 1 }, ["x", 1, "x", 1]), "{\"1\":1}");
+assert_equal(JSON.stringify({ 1 : 1 }, ["1", 1, "1", 1]), "{\"1\":1}");
+assert_equal(JSON.stringify({ 1 : 1 }, [1, "1", 1, "1"]), "{\"1\":1}");
 // Properties are visited at most once.
 var fired = 0;
 var getter_obj = { get x() { fired++; return 2; } };
-print(JSON.stringify(getter_obj, ["x", "y", "x"]));
-print(1 == fired);
+assert_equal(JSON.stringify(getter_obj, ["x", "y", "x"]), "{\"x\":2}");
+assert_true(1 == fired);
 // Order of the replacer array is followed.
-print(JSON.stringify({ x : 3, y : 4}, ["y", "x"]));
-print(JSON.stringify({ x : 3, y : 4, 1 : 2 }, ["y", 1, "x"]));
+assert_equal(JSON.stringify({ x : 3, y : 4}, ["y", "x"]), "{\"y\":4,\"x\":3}");
+assert_equal(JSON.stringify({ x : 3, y : 4, 1 : 2 }, ["y", 1, "x"]), "{\"y\":4,\"1\":2,\"x\":3}");
 // With a replacer array the value of the property is retrieved using [[Get]]
 // ignoring own and enumerability.
 var a = { x : 8 };
-print(JSON.stringify(a, ["__proto__", "x", "__proto__"]));
+assert_equal(JSON.stringify(a, ["__proto__", "x", "__proto__"]), "{\"__proto__\":{\"__proto__\":null},\"x\":8}");
 a.__proto__ = { x : 7 };
-print(JSON.stringify(a, ["__proto__", "x"]));
+assert_equal(JSON.stringify(a, ["__proto__", "x"]), "{\"__proto__\":{\"__proto__\":{\"__proto__\":null},\"x\":7},\"x\":8}");
 var b = { __proto__: { x: 9 } };
-print(JSON.stringify(b));
-print(JSON.stringify(b, ["x"]));
+assert_equal(JSON.stringify(b), "{}");
+assert_equal(JSON.stringify(b, ["x"]), "{\"x\":9}");
 var c = {x: 10};
 Object.defineProperty(c, 'x', { enumerable: false });
-print(JSON.stringify(c));
-print(JSON.stringify(c, ["x"]));
+assert_equal(JSON.stringify(c), "{}");
+assert_equal(JSON.stringify(c, ["x"]), "{\"x\":10}");
 // Arrays are not affected by the replacer array.
-print(JSON.stringify([9, 8, 7], [1, 1]));
+assert_equal(JSON.stringify([9, 8, 7], [1, 1]), "[9,8,7]");
 var mixed_arr = [11,12,13];
 mixed_arr.x = 10;
-print(JSON.stringify(mixed_arr, [1, 0, 1]));
+assert_equal(JSON.stringify(mixed_arr, [1, 0, 1]), "[11,12,13]");
 // Array elements of objects are affected.
 var mixed_obj = { x : 3 };
 mixed_obj[0] = 6;
 mixed_obj[1] = 5;
-print(JSON.stringify(mixed_obj, [1, 0, 1]));
+assert_equal(JSON.stringify(mixed_obj, [1, 0, 1]), "{\"1\":5,\"0\":6}");
 // Nested object.
-print(JSON.stringify({ x: 1, y:2, z: {x:3, b:4}}, ["z","x"]));
+assert_equal(JSON.stringify({ x: 1, y:2, z: {x:3, b:4}}, ["z","x"]), "{\"z\":{\"x\":3},\"x\":1}");
 // Objects in the replacer array are ignored.
-print(JSON.stringify({ x : 1, "1": 1 }, [{}]));
-print(JSON.stringify({ x : 1, "1": 1 }, [true, undefined, null]));
-print(JSON.stringify({ x : 1, "1": 1 }, [{ toString: function() { return "x";} }]));
-print(JSON.stringify({ x : 1, "1": 1 }, [{ valueOf: function() { return 1;} }]));
+assert_equal(JSON.stringify({ x : 1, "1": 1 }, [{}]), "{}");
+assert_equal(JSON.stringify({ x : 1, "1": 1 }, [true, undefined, null]), "{}");
+assert_equal(JSON.stringify({ x : 1, "1": 1 }, [{ toString: function() { return "x";} }]), "{}");
+assert_equal(JSON.stringify({ x : 1, "1": 1 }, [{ valueOf: function() { return 1;} }]), "{}");
 // Make sure that property names that clash with the names of Object.prototype
 // still works.
-print(JSON.stringify({ toString: 42 }, ["toString"]));
+assert_equal(JSON.stringify({ toString: 42 }, ["toString"]), "{\"toString\":42}");
 // Number wrappers and String wrappers should be unwrapped.
-print(JSON.stringify({ 1: 1, s: "s" },[new Number(1), new String("s")]));
+assert_equal(JSON.stringify({ 1: 1, s: "s" },[new Number(1), new String("s")]), "{\"1\":1,\"s\":\"s\"}");
 // bigint/regress-minuszero.js
-print(BigInt("-0 ") == -0);
-print("-0 " == 0n);
-print(BigInt("-0") == -0);
-print(-0n == -0);
-print(-0n == 0n);
+assert_true(BigInt("-0 ") == -0);
+assert_true("-0 " == 0n);
+assert_true(BigInt("-0") == -0);
+assert_true(-0n == -0);
+assert_true(-0n == 0n);
 
-print(BigInt("-0 ") > -1);
-print("-0 " > -1n);
-print(BigInt("-0") > -1);
-print(-0n > -1);
+assert_true(BigInt("-0 ") > -1);
+assert_true("-0 " > -1n);
+assert_true(BigInt("-0") > -1);
+assert_true(-0n > -1);
 
-print(BigInt("-0 ") & 1n);
-print(BigInt("-0") & 1n);
-print(-0n & 1n);
+assert_equal(BigInt("-0 ") & 1n, 0n);
+assert_equal(BigInt("-0") & 1n, 0n);
+assert_equal(-0n & 1n, 0n);
 var zero = BigInt("-0 ");
-print(++zero == 1n);
+assert_true(++zero == 1n);
 zero = BigInt("-0");
-print(++zero  == 1n);
+assert_true(++zero  == 1n);
 zero = -0n;
-print(++zero  == 1n);
+assert_true(++zero  == 1n);
 // mjsunit/regress/regress-5974.js
 (function() {
     var a = Array(...Array(5)).map(() => 1);
-    print(a);
+    assert_equal(a.join(","), "1,1,1,1,1");
 })();
 //mjsunit/regress/regress-416.js
-print(isNaN(new Date(1e81).getTime()));
-print(isNaN(new Date(1e81).getTime()));
-print(isNaN(new Date(-1e81).getTime()));
-print(isNaN(new Date(1e81, "").getTime()));
-print(isNaN(new Date(-1e81, "").getTime()));
-print(isNaN(new Date(Number.NaN).getTime()));
-print(isNaN(new Date(Number.NaN, "").getTime()));
+assert_true(isNaN(new Date(1e81).getTime()));
+assert_true(isNaN(new Date(1e81).getTime()));
+assert_true(isNaN(new Date(-1e81).getTime()));
+assert_true(isNaN(new Date(1e81, "").getTime()));
+assert_true(isNaN(new Date(-1e81, "").getTime()));
+assert_true(isNaN(new Date(Number.NaN).getTime()));
+assert_true(isNaN(new Date(Number.NaN, "").getTime()));
 
 function assertArrayEquals(expected, found) {
     if (expected.length != found.length) {
@@ -124,11 +124,11 @@ function f(a, b, c) {
     return f() + '-no-tail';
   }
   
-  print(g());
+  assert_equal(g(), "true-no-tail");
   ArkTools.optimizeFunctionOnNextCall(f);
   // regress/regress-4654.js
-  print(g());
-  print('hello\u0000foobar' == 'hello\u0000foobar'.normalize('NFC'));
+  assert_equal(g(), "true-no-tail");
+  assert_true('hello\u0000foobar' == 'hello\u0000foobar'.normalize('NFC'));
 
 // regress/regress-6223.js
 var ab = new Int8Array(20).map((v, i) => i).buffer;
@@ -141,12 +141,12 @@ ta.constructor = {
   }
 };
 
-print(-1 == seen_length);
-print(assertArrayEquals([0,1,2,3,4,5,6,7,8,9], ta));
+assert_true(-1 == seen_length);
+assert_true(assertArrayEquals([0,1,2,3,4,5,6,7,8,9], ta));
 var tb = ta.slice();
-print(10 == seen_length);
-print(assertArrayEquals([0,0,0,0,0,0,0,0,0,0], ta));
-print(assertArrayEquals([0,0,0,0,0,0,0,0,0,0], tb));
+assert_true(10 == seen_length);
+assert_true(assertArrayEquals([0,0,0,0,0,0,0,0,0,0], ta));
+assert_true(assertArrayEquals([0,0,0,0,0,0,0,0,0,0], tb));
 // regress/regress-crbug-1404820.js
 (function array_iterator() {
     let array_iterator_prototype = [].values().__proto__;
@@ -163,17 +163,18 @@ print(assertArrayEquals([0,0,0,0,0,0,0,0,0,0], tb));
       new WeakSet(array);
     } catch (e) {}
     // iter points at "bad" item, so next() must return "next" value.
-    print(iter.next().value == "next");
+    assert_true(iter.next().value == "next");
   })();
 
 // mjsunit/regress/regress-857.js
-print(1283326536000 == Date.parse("2010-08-31T22:35:36-09:00"));
-print(1283261736000 == Date.parse("2010-08-31T22:35:36+09:00"));
-print(1283326536000 == Date.parse("2010-08-31T22:35:36.0-09:00"));
-print(1283261736000 == Date.parse("2010-08-31T22:35:36.0+09:00"));
-// These cases verify support for colon-less time zone offsets.
-print(1283326536000 == Date.parse("2010-08-31T22:35:36-0900"));
-print(1283261736000 == Date.parse("2010-08-31T22:35:36+0900"));
+assert_true(1283326536000 == Date.parse("2010-08-31T22:35:36-09:00"));
+assert_true(1283261736000 == Date.parse("2010-08-31T22:35:36+09:00"));
+assert_true(1283326536000 == Date.parse("2010-08-31T22:35:36.0-09:00"));
+assert_true(1283261736000 == Date.parse("2010-08-31T22:35:36.0+09:00"));
+// colon-less time expressions in time zone offsets are not conformant
+// with ES5 15.9.1.15 but are nonetheless supported in V8
+assert_true(1283326536000 == Date.parse("2010-08-31T22:35:36-0900"));
+assert_true(1283261736000 == Date.parse("2010-08-31T22:35:36+0900"));
 
 //mjsunit/compiler/regress-5538.js
 // callback parseInt for ark optimize
@@ -189,10 +190,10 @@ function callbackParseInt(x, y=-1) {
 // ArkTools.optimize
 function arkOptimize(foo) {
   ArkTools.prepareFunctionForOptimization(foo);
-  print(1 == foo(0));
-  print(2 == foo(1));
+  assert_true(1 == foo(0));
+  assert_true(2 == foo(1));
   ArkTools.optimizeFunctionOnNextCall(foo);
-  print(Math.pow(2, 31) == foo(Math.pow(2, 31) - 1));
+  assert_true(Math.pow(2, 31) == foo(Math.pow(2, 31) - 1));
 }
 
 // case1: parseInt(x + 1)
@@ -234,7 +235,7 @@ function arkOptimize(foo) {
   const s0 = `${year}-${month}-${day} ${hour}:${minute}:${second}Z`;
   for (let i = 1; i < 10; i++) {
     const s1 = `${'0'.repeat(i) + year}-${month}-${day} ${hour}:${minute}:${second}Z`;
-    print(new Date(s0).getTime() ==  new Date(s1).getTime());
+    assert_true(new Date(s0).getTime() ==  new Date(s1).getTime());
   }
 
   // mjsunit/regress/regress-crbug-1262007.js
@@ -246,8 +247,10 @@ function arkOptimize(foo) {
   ArkTools.prepareFunctionForOptimization(foo);
   try {
     foo()
+  
+    assert_unreachable();
   } catch(e) {
-    print(e instanceof TypeError)
+    assert_true(e instanceof TypeError)
   }
 
 // PoC
@@ -262,14 +265,12 @@ function func0() {
 for (let i = 0; i < 100; ++i) {
     func0();
 }
-print("test success");
 
 // PoC
 var arr = [1, 2]
 var obj = Object.create(arr);
 Reflect.set(obj, "length", 1062630713);
 Reflect.set(obj, "length", 1062630713, obj);
-print("test success");
 
 // PoC
 var v0 = this;
@@ -285,7 +286,6 @@ for (var v1 = 0; v1 < 1e3; ++v1) {
 Reflect.defineProperty(v0, 'ok1', {
     set: function (v15) { }
 });
-print("test success");
 
 // mjsunit/regress/regress-121407.js
 var a = [0, 1, 2, 3];
@@ -301,4 +301,4 @@ a.length = 2000;
 for (var i = 0; i <= 256; i++) {
   a[i] = new Object();
 }
-print("test success");
+test_end();

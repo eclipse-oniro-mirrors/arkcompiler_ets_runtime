@@ -17,14 +17,14 @@
 class A {
 	static a = 1;
 }
-print(A.a);
+assert_equal(A.a, 1);
 
 // instance_initializer
 class B {
     b = "b"
 }
 let b = new B()
-print(b.b);
+assert_equal(b.b, "b");
 
 // getter, setter, static
 class C {
@@ -48,9 +48,9 @@ class C {
 }
 let c = new C;
 c.setv = 0x5aa5;
-print(c.getv);
+assert_equal(c.getv, 23205);
 C.ssetv(0xa55a);
-print(C.sgetv());
+assert_equal(C.sgetv(), 42330);
 
 // #~D^1>#
 var empty = Object.create(null);
@@ -65,7 +65,7 @@ for (D = class { set ['x' in empty](param) {value = param;}};;) {
     D.prototype.false = 'via set';
     break;
 }
-print(D.prototype.false);
+assert_equal(D.prototype.false, "via set");
 
 // #~E>@1~@2>#instance_initializer
 class E {
@@ -87,8 +87,8 @@ class E {
 let e = new(E);
 let e1 = new(e.B_withoutPrivateField);
 let e2 = new(e.B_withPrivateField);
-print(e1.method(e));
-print(e2.method(e2));
+assert_equal(e1.method(e), "test");
+assert_equal(e2.method(e2), 42);
 
 class Model {
     *genMethod() {}
@@ -105,8 +105,9 @@ class Model {
 }
 let m = new Model();
 
-print(ArkTools.isAsyncFunction(m.asyncFunction))
-print(m.genMethod.constructor.name)
-print(m.asyncGenMethod.constructor.name)
-print(m.genMethod1.constructor.name)
-print(m.asyncGenMethod1.constructor.name)
+assert_true(ArkTools.isAsyncFunction(m.asyncFunction))
+assert_equal(m.genMethod.constructor.name, "GeneratorFunction")
+assert_equal(m.asyncGenMethod.constructor.name, "AsyncGeneratorFunction")
+assert_equal(m.genMethod1.constructor.name, "GeneratorFunction")
+assert_equal(m.asyncGenMethod1.constructor.name, "AsyncGeneratorFunction")
+test_end();

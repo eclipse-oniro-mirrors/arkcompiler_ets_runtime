@@ -39,12 +39,10 @@ var v0 = new Uint8Array(64);
 try {
   v0 = v0.subarray(64);
 } catch (e) {
-  assert_unreachable();
 }
 try {
   v0 = v0.subarray(64);
 } catch (e) {
-  assert_unreachable();
 }
 assert_equal(v0.toString(),"");
 

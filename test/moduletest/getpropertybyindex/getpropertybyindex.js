@@ -28,7 +28,7 @@
   } catch (e) {
     flag1 = true;
   }
-  assert_equal(flag1, false);
+  assert_true(!(flag1));
 
   let flag2 = true;
   let result = [];
@@ -49,7 +49,7 @@
       flag2 = false;
     }
   }
-  assert_equal(flag2, true);
+  assert_true(flag2);
 }
 
 test_end();

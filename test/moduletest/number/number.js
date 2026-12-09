@@ -22,13 +22,13 @@
 
 // toFixed
 function testToFixed(a, b) {
-    print(a.toFixed(b));
+    trace(a.toFixed(b));
 }
 
 testToFixed(1.25, 1);
 testToPrecision(1.25, 2);
-print(0.000112356.toExponential())
-print((-(true)).toPrecision(0x30, 'lib1-f1'))
+trace(0.000112356.toExponential())
+trace((-(true)).toPrecision(0x30, 'lib1-f1'))
 testToFixed(1111111111111111111111, 8);
 testToFixed(0.1, 1);
 testToFixed(0.1, 2);
@@ -62,11 +62,11 @@ testToFixed((-12.122), 8);
 
 // toExponential
 function testToExponential(a, b) {
-    print(a.toExponential(b));
+    trace(a.toExponential(b));
 }
 
 function testToExponentialP(a, b) {
-    print(a.toExponential(b));
+    trace(a.toExponential(b));
 }
 
 testToExponential(1);
@@ -117,7 +117,7 @@ testToExponentialP((-0.000112356), (4));
 
 // toPrecision
 function testToPrecision(a, b) {
-    print(a.toPrecision(b));
+    trace(a.toPrecision(b));
 }
 testToPrecision((0.000555), (15));
 testToPrecision((0.000000555), (15));
@@ -138,15 +138,15 @@ testToPrecision(Number(-12345.67), (4));
 
 // toString, Only Test InttoString
 function testToString(a, b) {
-    print(a.toString(b));
+    trace(a.toString(b));
 }
-print((-0).toString());
-print((1).toString());
-print((-9).toString());
-print((1234567).toString());
-print((-1234567).toString());
-print((10000).toString());
-print((67345).toString());
+trace((-0).toString());
+trace((1).toString());
+trace((-9).toString());
+trace((1234567).toString());
+trace((-1234567).toString());
+trace((10000).toString());
+trace((67345).toString());
 
 testToString((0), (16));
 testToString((9), (16));
@@ -162,16 +162,128 @@ var num_1 = { valueOf: function() { result += "first"; return 1; } };
 var num_2 = { valueOf: function() { result += "second"; return 2; } };
 // Compare the size of number 1 and number 2
 num_1 < num_2
-print("firstsecond" == result);
+trace("firstsecond" == result);
 
 result = "";
 num_1 = { valueOf: function() { result += "first"; return 1; } };
 // Compare the size of number 1 and 0
 num_1 > void(0);
-print("first" == result);
+trace("first" == result);
 
 result = "";
 num_2 = { valueOf: function() { result += "second"; return 2; } };
 // Compare the size of 0 and number 2
 void(0) > num_2;
-print("second" == result);
+trace("second" == result);
+assert_trace([
+  "1.3",
+  "1.3",
+  "1.12356e-4",
+  "-1.00000000000000000000000000000000000000000000000",
+  "1.1111111111111111e+21",
+  "0.1",
+  "0.10",
+  "0.100",
+  "0.01",
+  "0.010",
+  "0.0100",
+  "0.0000006",
+  "0.00000006",
+  "0.000000060",
+  "0.0000000600",
+  "1",
+  "12",
+  "12.1",
+  "12.12200000",
+  "-1.1111111111111111e+21",
+  "-0.1",
+  "-0.10",
+  "-0.100",
+  "-0.01",
+  "-0.010",
+  "-0.0100",
+  "-0.0000006",
+  "-0.00000060",
+  "-0.000000600",
+  "-0.0000006000",
+  "-1",
+  "-12",
+  "-12.1",
+  "-12.12200000",
+  "1e+0",
+  "1.1e+1",
+  "1.12e+2",
+  "1e-1",
+  "1.1e-1",
+  "1.12e-1",
+  "-1e+0",
+  "-1.1e+1",
+  "-1.12e+2",
+  "-1e-1",
+  "-1.1e-1",
+  "-1.12e-1",
+  "0e+0",
+  "1.12356e-4",
+  "-1.12356e-4",
+  "1.0e+0",
+  "1.1e+1",
+  "1.00e+0",
+  "1.12e+2",
+  "1.100e+1",
+  "1.0e-1",
+  "1.1e-1",
+  "1.1e-1",
+  "1.12e-1",
+  "1.100e-1",
+  "-1e+1",
+  "-1e+2",
+  "-1.0e+0",
+  "-1.1e+1",
+  "-1.00e+0",
+  "-1.12e+2",
+  "-1.100e+1",
+  "-1.0e-1",
+  "-1.1e-1",
+  "-1.1e-1",
+  "-1.12e-1",
+  "-1.100e-1",
+  "0.00e+0",
+  "1e+1",
+  "1.1236e+1",
+  "1.1236e-4",
+  "-1.1236e-4",
+  "0.000555000000000000",
+  "5.55000000000000e-7",
+  "-5.55000000000000e-7",
+  "1e+8",
+  "123456789",
+  "1.2345679e+8",
+  "1.234568e+8",
+  "-1.234568e+8",
+  "-1.2e-9",
+  "-0.000012",
+  "-0.00012",
+  "-1.2",
+  "-12",
+  "-1.2e+3",
+  "-1.235e+4",
+  "0",
+  "1",
+  "-9",
+  "1234567",
+  "-1234567",
+  "10000",
+  "67345",
+  "0",
+  "9",
+  "5a",
+  "0",
+  "-5a",
+  "5yc1z",
+  "3lnj8l",
+  "-3lnj8l",
+  "true",
+  "true",
+  "true",
+]);;
+test_end();

@@ -17,21 +17,21 @@
     var undetectable = ArkTools.getUndetectable();
 
     // Undefined
-    assert_equal(typeof undetectable == 'undefined', true);
-    assert_equal(typeof undetectable === 'undefined', true);
-    assert_equal(typeof undetectable != 'undefined', false);
-    assert_equal(typeof undetectable !== 'undefined', false);
+    assert_true(typeof undetectable == 'undefined');
+    assert_true(typeof undetectable === 'undefined');
+    assert_true(!(typeof undetectable != 'undefined'));
+    assert_true(!(typeof undetectable !== 'undefined'));
 
     // Function
-    assert_equal(typeof undetectable != 'function', true);
-    assert_equal(typeof undetectable !== 'function', true);
-    assert_equal(typeof undetectable == 'function', false);
-    assert_equal(typeof undetectable === 'function', false);
+    assert_true(typeof undetectable != 'function');
+    assert_true(typeof undetectable !== 'function');
+    assert_true(!(typeof undetectable == 'function'));
+    assert_true(!(typeof undetectable === 'function'));
 
     // Object
-    assert_equal(typeof undetectable != 'object', true);
-    assert_equal(typeof undetectable !== 'object', true);
-    assert_equal(typeof undetectable == 'object', false);
-    assert_equal(typeof undetectable === 'object', false);
+    assert_true(typeof undetectable != 'object');
+    assert_true(typeof undetectable !== 'object');
+    assert_true(!(typeof undetectable == 'object'));
+    assert_true(!(typeof undetectable === 'object'));
 }
 test_end();

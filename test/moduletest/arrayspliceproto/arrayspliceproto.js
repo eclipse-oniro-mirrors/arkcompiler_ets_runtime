@@ -22,4 +22,5 @@ let arr1 = new Array(500);
 arr1.__proto__.splice(1, 0, 1, 2, 3);
 let arr2 = new Array(500);
 let arr3 = arr1.concat(arr2);
-print(arr3[0], arr3[1], arr3[2], arr3[500], arr3[501], arr3[502]);
+assert_equal(arr3[0] + " " + arr3[1] + " " + arr3[2] + " " + arr3[500] + " " + arr3[501] + " " + arr3[502], "1 2 3 1 2 3");
+test_end();

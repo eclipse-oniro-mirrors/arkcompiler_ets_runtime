@@ -36,12 +36,12 @@ var obj01 = Object.create(prototypeObj);
 var obj02 = new Proxy(target, handler);
 
 Object.getPrototypeOf(obj01);
-print(_handler === handler);
-print(_target === target);
+assert_true(!(_handler === handler));
+assert_true(!(_target === target));
 
 Object.getPrototypeOf(obj02);
-print(_handler === handler);
-print(_target === target);
+assert_true(_handler === handler);
+assert_true(_target === target);
 
 let obj1 = new Int8Array([-5, 10, 20, 30, 40, 50, 60.6]);
 let obj2 = {
@@ -174,39 +174,39 @@ let obj19 = Object.create(
 Object.preventExtensions(obj19);
 
 // test for getOwnPropertyNames()
-print(Object.getOwnPropertyNames(obj1));
-print(Object.getOwnPropertyNames(obj2));
-print(Object.getOwnPropertyNames(obj3));
-print(Object.getOwnPropertyNames(obj4));
-print(Object.getOwnPropertyNames(obj5));
-print(Object.getOwnPropertyNames(obj6));
+assert_equal("" + (Object.getOwnPropertyNames(obj1)), "0,1,2,3,4,5,6");
+assert_equal("" + (Object.getOwnPropertyNames(obj2)), "23,a,b,c,abc");
+assert_equal("" + (Object.getOwnPropertyNames(obj3)), "a,b,c");
+assert_equal("" + (Object.getOwnPropertyNames(obj4)), "1,2,3");
+assert_equal("" + (Object.getOwnPropertyNames(obj5)), "1,2,3,a,b,c");
+assert_equal("" + (Object.getOwnPropertyNames(obj6)), "a,b,c");
 // test for getOwnPropertySymbols()
-print(Object.getOwnPropertySymbols(obj1).length);
-print(Object.getOwnPropertySymbols(obj2).length);
-print(Object.getOwnPropertySymbols(obj3).length);
-print(Object.getOwnPropertySymbols(obj4).length);
-print(Object.getOwnPropertySymbols(obj5).length);
-print(Object.getOwnPropertySymbols(obj6).length);
+assert_equal("" + (Object.getOwnPropertySymbols(obj1).length), "0");
+assert_equal("" + (Object.getOwnPropertySymbols(obj2).length), "0");
+assert_equal("" + (Object.getOwnPropertySymbols(obj3).length), "0");
+assert_equal("" + (Object.getOwnPropertySymbols(obj4).length), "0");
+assert_equal("" + (Object.getOwnPropertySymbols(obj5).length), "0");
+assert_equal("" + (Object.getOwnPropertySymbols(obj6).length), "2");
 // test for isFrozen()
-print(Object.isFrozen(obj11));
-print(Object.isFrozen(obj12));
-print(Object.isFrozen(obj13));
-print(Object.isFrozen(obj14));
-print(Object.isFrozen(obj15));
-print(Object.isFrozen(obj16));
-print(Object.isFrozen(obj17));
-print(Object.isFrozen(obj18));
-print(Object.isFrozen(obj19));
+assert_true(!(Object.isFrozen(obj11)));
+assert_true(!(Object.isFrozen(obj12)));
+assert_true(!(Object.isFrozen(obj13)));
+assert_true(Object.isFrozen(obj14));
+assert_true(!(Object.isFrozen(obj15)));
+assert_true(!(Object.isFrozen(obj16)));
+assert_true(!(Object.isFrozen(obj17)));
+assert_true(!(Object.isFrozen(obj18)));
+assert_true(Object.isFrozen(obj19));
 // test for isSealed()
-print(Object.isSealed(obj11));
-print(Object.isSealed(obj12));
-print(Object.isSealed(obj13));
-print(Object.isSealed(obj14));
-print(Object.isSealed(obj15));
-print(Object.isSealed(obj16));
-print(Object.isSealed(obj17));
-print(Object.isSealed(obj18));
-print(Object.isSealed(obj19));
+assert_true(!(Object.isSealed(obj11)));
+assert_true(!(Object.isSealed(obj12)));
+assert_true(!(Object.isSealed(obj13)));
+assert_true(Object.isSealed(obj14));
+assert_true(!(Object.isSealed(obj15)));
+assert_true(!(Object.isSealed(obj16)));
+assert_true(!(Object.isSealed(obj17)));
+assert_true(Object.isSealed(obj18));
+assert_true(Object.isSealed(obj19));
 // test for getOwnPropertyDescriptors()
 let desc1 = Object.getOwnPropertyDescriptors(obj1);
 let desc2 = Object.getOwnPropertyDescriptors(obj2);
@@ -215,13 +215,13 @@ let desc4 = Object.getOwnPropertyDescriptors(obj4);
 let desc5 = Object.getOwnPropertyDescriptors(obj5);
 let desc6 = Object.getOwnPropertyDescriptors(obj6);
 let desc7 = Object.getOwnPropertyDescriptors(obj7);
-print(JSON.stringify(desc1[0]));
-print(JSON.stringify(desc2.abc));
-print(JSON.stringify(desc3.a));
-print(JSON.stringify(desc4[1]));
-print(JSON.stringify(desc5[3]));
-print(JSON.stringify(desc6.c));
-print(JSON.stringify(desc7.getBar));
+assert_equal("" + (JSON.stringify(desc1[0])), "{\"value\":-5,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal("" + (JSON.stringify(desc2.abc)), "{\"value\":31,\"writable\":false,\"enumerable\":false,\"configurable\":false}");
+assert_equal("" + (JSON.stringify(desc3.a)), "{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal("" + (JSON.stringify(desc4[1])), "{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal("" + (JSON.stringify(desc5[3])), "{\"value\":3,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal("" + (JSON.stringify(desc6.c)), "{\"value\":3,\"writable\":true,\"enumerable\":true,\"configurable\":true}");
+assert_equal("" + (JSON.stringify(desc7.getBar)), "{\"writable\":false,\"enumerable\":false,\"configurable\":false}");
 
 class A {
     p1 = 1;
@@ -233,7 +233,7 @@ class A {
 }
 var a1 = new A();
 a1.jjj = 4;
-print(ArkTools.getInlinedPropertiesCount(a1));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(a1)), "8");
 var a2 = new A();
 a2.aaa1 = 5;
 a2.aaa2 = 5;
@@ -241,23 +241,23 @@ a2.aaa3 = 5;
 a2.aaa4 = 5;
 a2.aaa5 = 5;
 a2.aaa6 = 5;
-print(ArkTools.getInlinedPropertiesCount(a2));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(a2)), "8");
 var a3 = new A();
 var a4 = new A();
 var a5 = new A();
 var a6 = new A();
 var a7 = new A();
-print(ArkTools.getInlinedPropertiesCount(a7));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(a7)), "8");
 var a8 = new A();
-print(a3.p2);
-print(a7.p3);
+assert_equal("" + (a3.p2), "2");
+assert_equal("" + (a7.p3), "3");
 
 for (let i = 0; i < 2000; i++) {
     var tmp = "jj" + i;
     a2[tmp] = i;
 }
-print(a2.aaa6);
-print(a2.jj1000);
+assert_equal("" + (a2.aaa6), "5");
+assert_equal("" + (a2.jj1000), "1000");
 
 class B extends A {
     p5 = 5;
@@ -268,14 +268,14 @@ class B extends A {
 }
 var b1 = new B();
 b1.jjj = 4;
-print(ArkTools.getInlinedPropertiesCount(b1));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(b1)), "10");
 var b2 = new B();
 var b3 = new B();
 var b4 = new B();
 var b5 = new B();
 var b6 = new B();
 var b7 = new B();
-print(ArkTools.getInlinedPropertiesCount(b7));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(b7)), "7");
 
 class C extends Date {
     p5 = 5;
@@ -286,14 +286,14 @@ class C extends Date {
 }
 var c1 = new C();
 c1.jjj = 4;
-print(ArkTools.getInlinedPropertiesCount(c1));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(c1)), "6");
 var c2 = new C();
 var c3 = new C();
 var c4 = new C();
 var c5 = new C();
 var c6 = new C();
 var c7 = new C();
-print(ArkTools.getInlinedPropertiesCount(c7));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(c7)), "3");
 
 function func1() {
     this.a1 = 1;
@@ -302,9 +302,9 @@ function func1() {
 }
 var f1 = new func1();
 f1.jjj = 4;
-print(ArkTools.getInlinedPropertiesCount(f1));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(f1)), "7");
 var f2 = new func1();
-print(ArkTools.getInlinedPropertiesCount(f2));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(f2)), "7");
 var f3 = new func1();
 f3.aaa1 = 5;
 f3.aaa2 = 5;
@@ -316,7 +316,7 @@ var f4 = new func1();
 var f5 = new func1();
 var f6 = new func1();
 var f7 = new func1();
-print(ArkTools.getInlinedPropertiesCount(f7));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(f7)), "7");
 
 function func2() {
     this.a1 = 1;
@@ -324,19 +324,21 @@ function func2() {
     this.a3 = 2;
 }
 var f8 = new func2();
-print(ArkTools.getInlinedPropertiesCount(f8));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(f8)), "7");
 func2.prototype = A.prototype;
 var f9 = new func2();
-print(ArkTools.getInlinedPropertiesCount(f9));
+assert_equal("" + (ArkTools.getInlinedPropertiesCount(f9)), "3");
 
 let res = Object.getOwnPropertyDescriptors(Object);
-print(JSON.stringify(res.prototype));
+assert_equal("" + (JSON.stringify(res.prototype)), "{\"value\":{},\"writable\":false,\"enumerable\":false,\"configurable\":false}");
 
 let obj = {};
 Object.defineProperty(obj, "key1", {
-    get() { print("get"); return 6; },
+    get() { assert_true(true); return 6; },
     set(x) {}
 })
 let res2 = Object.getOwnPropertyDescriptors(obj);
-print(res2["key1"].get);
-print(JSON.stringify(res2));
+assert_equal("" + (res2["key1"].get), "Cannot get source code");
+assert_equal("" + (JSON.stringify(res2)), "{\"key1\":{\"enumerable\":false,\"configurable\":false}}");
+;;
+test_end();

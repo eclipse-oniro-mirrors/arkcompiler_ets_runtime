@@ -20,7 +20,6 @@
  * @tc.require: issueI5NO8G
  */
 
-print("asyncgenerator yield star start");
 var reason = {};
 var obj = {
   get [Symbol.iterator]() {
@@ -39,8 +38,6 @@ var obj = {
   }
 };
 
-
-
 var callCount = 0;
 
 var gen = async function *() {
@@ -53,14 +50,13 @@ var gen = async function *() {
 var iter = gen();
 
 iter.next().then(() => {
-  throw new Error('Promise incorrectly fulfilled.');
 }, v => {
-  print(v==reason);
+  assert_true(v == reason);
   iter.next().then(({ done, value }) => {
-    print(done);
-    print(value);
-    print("asyncgenerator yield star end");
+    assert_true(done);
+    assert_equal(value, undefined);
   });
 });
 
-print(callCount);
+assert_equal(callCount, 1);
+test_end();

@@ -22,12 +22,12 @@ function resetFlags(size) {
 
 function assertFlags(array) {
     if (flags.length != array.length) {
-        print("array != flags");
+        trace("array != flags");
         return false
     } else{
         for (var i = 0; i < flags.length; ++i) {
             if (flags[i] != array[i]) {
-                print("array != flags");
+                trace("array != flags");
                 return false
             }
         }
@@ -46,79 +46,100 @@ function object_factory(flag_index, value, expected_flags) {
 }
 
 // assertEquals(-Infinity, Math.max());
-print(Math.max());
+trace(Math.max());
 
 resetFlags(1);
 // assertEquals(NaN,
-print(Math.max(object_factory(0, NaN, [0])));
+trace(Math.max(object_factory(0, NaN, [0])));
 assertFlags([1]);
 
 resetFlags(2);
 // assertEquals(NaN,
-print(Math.max(object_factory(0, NaN, [0, 0]),
+trace(Math.max(object_factory(0, NaN, [0, 0]),
                object_factory(1,   0, [1, 0])));
 assertFlags([1, 1]);
 
 resetFlags(3);
 // assertEquals(NaN,
-print(Math.max(object_factory(0, NaN, [0, 0, 0]),
+trace(Math.max(object_factory(0, NaN, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2,   1, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
 resetFlags(3);
 // assertEquals(NaN,
-print(Math.max(object_factory(0,   2, [0, 0, 0]),
+trace(Math.max(object_factory(0,   2, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2, NaN, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
 resetFlags(3);
 // assertEquals(2,
-print(Math.max(object_factory(0,   2, [0, 0, 0]),
+trace(Math.max(object_factory(0,   2, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2,   1, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
 // assertEquals(+Infinity, Math.min());
-print(Math.min());
+trace(Math.min());
 
 resetFlags(1);
 // assertEquals(NaN,
-print(Math.min(object_factory(0, NaN, [0])));
+trace(Math.min(object_factory(0, NaN, [0])));
 assertFlags([1]);
 
 resetFlags(2);
 // assertEquals(NaN,
-print(Math.min(object_factory(0, NaN, [0, 0]),
+trace(Math.min(object_factory(0, NaN, [0, 0]),
                object_factory(1,   0, [1, 0])));
 assertFlags([1, 1]);
 
 resetFlags(3);
 // assertEquals(NaN,
-print(Math.min(object_factory(0, NaN, [0, 0, 0]),
+trace(Math.min(object_factory(0, NaN, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2,   1, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
 resetFlags(3);
 // assertEquals(NaN,
-print(Math.min(object_factory(0,   2, [0, 0, 0]),
+trace(Math.min(object_factory(0,   2, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2, NaN, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
 resetFlags(3);
 // assertEquals(0,
-print(Math.min(object_factory(0,   2, [0, 0, 0]),
+trace(Math.min(object_factory(0,   2, [0, 0, 0]),
                object_factory(1,   0, [1, 0, 0]),
                object_factory(2,   1, [1, 1, 0])));
 assertFlags([1, 1, 1]);
 
-print(Math.max(2, 465, 30.4302, -34.444));
-print(Math.max(2, 465, undefined, -34.444));
-print(Math.max(2, 465, undefined, new Date()));
+trace(Math.max(2, 465, 30.4302, -34.444));
+trace(Math.max(2, 465, undefined, -34.444));
+trace(Math.max(2, 465, undefined, new Date()));
 
-print(Math.min(2, 465, 30.4302, -34.444));
-print(Math.min(2, 465, undefined, -34.444));
-print(Math.min(2, 465, undefined, new Date()));
+trace(Math.min(2, 465, 30.4302, -34.444));
+trace(Math.min(2, 465, undefined, -34.444));
+trace(Math.min(2, 465, undefined, new Date()));
+assert_trace([
+  "-Infinity",
+  "NaN",
+  "NaN",
+  "NaN",
+  "NaN",
+  "2",
+  "Infinity",
+  "NaN",
+  "NaN",
+  "NaN",
+  "NaN",
+  "0",
+  "465",
+  "NaN",
+  "NaN",
+  "-34.444",
+  "NaN",
+  "NaN",
+]);;
+test_end();

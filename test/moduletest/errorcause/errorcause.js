@@ -29,9 +29,9 @@
     URIError,
 ].forEach(function (ctor, i) {
     if (testErrorCause(ctor)) {
-        print(ctor.name + " test success !!!")
+        trace(ctor.name + " test success !!!")
     } else {
-        print(ctor.name + " test fail !!!")
+        trace(ctor.name + " test fail !!!")
     }
 });
 
@@ -53,8 +53,19 @@ try {
     throw err2;
 } catch (e) {
     if (e.cause == "error cause") {
-        print(e.name + " test success !!!")
+        trace(e.name + " test success !!!")
     } else {
-        print(e.name + " test fail !!!")
+        trace(e.name + " test fail !!!")
     }
 }
+assert_trace([
+  "Error test success !!!",
+  "EvalError test success !!!",
+  "RangeError test success !!!",
+  "ReferenceError test success !!!",
+  "SyntaxError test success !!!",
+  "TypeError test success !!!",
+  "URIError test success !!!",
+  "AggregateError test success !!!",
+]);;
+test_end();

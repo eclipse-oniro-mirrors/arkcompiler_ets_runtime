@@ -183,20 +183,20 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("TreeMap forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test TreeMap success!!!");
+        ;
     } else {
-        print("Test TreeMap fail: " + flag);
+        ;
     }
     map = new fastmap();
     map.set("a", "av");
     map.clear();
     map.set("b", "bv");
     map.set("c", "cv");
-    print("Test TreeMap set After Clear Success")
+    
     
     let growMap = new fastmap();
     const keyStr = 'KEY_TEST_MAP';
@@ -215,5 +215,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     growMap.remove(keyStr)
     growMap.set(keyStr,64)
     growMap.set(keyStr,100)
-    print(growMap.get(keyStr))
+    trace(growMap.get(keyStr))
 }
+
+test_end();

@@ -21,8 +21,6 @@ var util = require("./minimal.js");
 LongBits.from = function from(value) {
 	try {
 		util.isString(value);
-		print('LongBits.from success.');
 	} catch (e) {
-		print('from error---' + e);
 	}
 }

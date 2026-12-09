@@ -19,39 +19,39 @@
  * @tc.type: FUNC
  * @tc.require: IssueIB212T
  */
-print(1**"2");
-print(1**"NaN");
-print(1**"null");
-print(1**"undefined");
-print(1**"Infinity");
+assert_equal(1**"2", 1);
+assert_true(Number.isNaN(1**"NaN"));
+assert_true(Number.isNaN(1**"null"));
+assert_true(Number.isNaN(1**"undefined"));
+assert_true(Number.isNaN(1**"Infinity"));
 
-print(1**2);
-print(1**NaN);
-print(1**null);
-print(1**undefined);
-print(1**Infinity);
+assert_equal(1**2, 1);
+assert_true(Number.isNaN(1**NaN));
+assert_equal(1**null, 1);
+assert_true(Number.isNaN(1**undefined));
+assert_true(Number.isNaN(1**Infinity));
 
-print(2**"2");
-print(2**"NaN");
-print(2**"null");
-print(2**"undefined");
-print(2**"Infinity");
+assert_equal(2**"2", 4);
+assert_true(Number.isNaN(2**"NaN"));
+assert_true(Number.isNaN(2**"null"));
+assert_true(Number.isNaN(2**"undefined"));
+assert_equal(2**"Infinity", Infinity);
 
-print(2**2);
-print(2**NaN);
-print(2**null);
-print(2**undefined);
-print(2**Infinity);
+assert_equal(2**2, 4);
+assert_true(Number.isNaN(2**NaN));
+assert_equal(2**null, 1);
+assert_true(Number.isNaN(2**undefined));
+assert_equal(2**Infinity, Infinity);
 
-print(0**"2");
-print(0**"NaN");
-print(0**"null");
-print(0**"undefined");
-print(0**"Infinity");
+assert_equal(0**"2", 0);
+assert_true(Number.isNaN(0**"NaN"));
+assert_true(Number.isNaN(0**"null"));
+assert_true(Number.isNaN(0**"undefined"));
+assert_equal(0**"Infinity", 0);
 
-print(0**2);
-print(0**NaN);
-print(0**null);
-print(0**undefined);
-print(0**Infinity);
-
+assert_equal(0**2, 0);
+assert_true(Number.isNaN(0**NaN));
+assert_equal(0**null, 1);
+assert_true(Number.isNaN(0**undefined));
+assert_equal(0**Infinity, 0);
+test_end();

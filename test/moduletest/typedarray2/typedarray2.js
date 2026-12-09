@@ -411,30 +411,30 @@
 {
     const int32Arr = new Int32Array([2, 4, 6, 8, 10]);
     const allEven = int32Arr.every(x => x % 2 === 0);
-    assert_equal(allEven, true);
+    assert_true(allEven);
 
     const notAllEven = new Int32Array([2, 4, 5, 8, 10]).every(x => x % 2 === 0);
-    assert_equal(notAllEven, false);
+    assert_true(!(notAllEven));
 }
 
 // Test TypedArray some method
 {
     const int16Arr = new Int16Array([1, 3, 5, 7, 9]);
     const hasEven = int16Arr.some(x => x % 2 === 0);
-    assert_equal(hasEven, false);
+    assert_true(!(hasEven));
 
     const hasOdd = new Int16Array([2, 4, 6, 8, 10]).some(x => x % 2 !== 0);
-    assert_equal(hasOdd, false);
+    assert_true(!(hasOdd));
 }
 
 // Test TypedArray includes method
 {
     const int32Arr = new Int32Array([10, 20, 30, 40, 50]);
     const included = int32Arr.includes(30);
-    assert_equal(included, true);
+    assert_true(included);
 
     const notIncluded = int32Arr.includes(100);
-    assert_equal(notIncluded, false);
+    assert_true(!(notIncluded));
 }
 
 // Test TypedArray indexOf method
@@ -825,7 +825,7 @@
     types.forEach(Type => {
         const arr = new Type(5);
         assert_equal(arr.length, 5);
-        assert_equal(arr.buffer instanceof ArrayBuffer, true);
+        assert_true(arr.buffer instanceof ArrayBuffer);
     });
 }
 

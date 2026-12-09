@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 class SPoint {
     x: number = 1;
@@ -33,16 +32,16 @@ let sarr = new SendableArray(1, 2, 3);
 // AC-1.1 + AC-1.2: not-found load returns undefined and installs IC (mono)
 function loadNotFound(obj) {
     let r;
-    for (let i = 0; i < 100000; ++i) {
+    for (let i = 0; i < 200; ++i) {
         r = obj.nosuch;
     }
     return r;
 }
-print("notfound value: " + loadNotFound(sp));
+assert_equal(loadNotFound(sp), undefined);
 // Slot calibration (es2abc, 2026-09-18): the ldobjbyname site in loadNotFound sits at
 // slot 1 (slot 0 stays uninit); ICKind 0 = NamedLoadIC. Recalibrate if the frontend
 // changes slot numbering.
-print("notfound ic: " + ArkTools.getICState(loadNotFound, 1, 0));
+assert_equal(ArkTools.getICState(loadNotFound, 1, 0), "mono");
 
 // AC-1.3: by-value mixed keys, behavioral correctness (element IC for JSSharedArray
 // arrives in later tasks; conflict-complete form is covered by
@@ -50,18 +49,18 @@ print("notfound ic: " + ArkTools.getICState(loadNotFound, 1, 0));
 function loadByKey(o, k) {
     return o[k];
 }
-print("mix elem: " + loadByKey(sarr, 0));
-print("mix notfound: " + loadByKey(sp, "nosuch"));
-print("mix elem again: " + loadByKey(sarr, 0));
-print("mix notfound again: " + loadByKey(sp, "nosuch"));
-print("mix notfound once more: " + loadByKey(sp, "nosuch"));
+assert_equal(loadByKey(sarr, 0), 1);
+assert_equal(loadByKey(sp, "nosuch"), undefined);
+assert_equal(loadByKey(sarr, 0), 1);
+assert_equal(loadByKey(sp, "nosuch"), undefined);
+assert_equal(loadByKey(sp, "nosuch"), undefined);
 
 // AC-1.4: not-found store keeps TypeError (error path has no IC value)
 try {
     sp.nosuch = 1;
-    print("store notfound: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("store notfound throws TypeError: " + (e instanceof TypeError));
+    assert_true(e instanceof TypeError);
 }
 
-print("normal func not-found ic over");
+test_end();

@@ -39,9 +39,9 @@ function triggerElementsNormalizeScan(arr, index) {
     for (let i = 0; i < 100; i++) {
         obj[i] = 0;
     }
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
     delete obj[0];
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
 }
 
 {
@@ -49,23 +49,23 @@ function triggerElementsNormalizeScan(arr, index) {
     for (let i = 0; i < 100; i++) {
         arr[i] = 0;
     }
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     delete arr[0];
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
 }
 
 {
     let arr = new Array(2048);
-    assert_equal(ArkTools.hasFastProperties(arr), false);
+    assert_true(!(ArkTools.hasFastProperties(arr)));
     for(let i=0;i<arr.length;i++) {
         arr[i] = 0;
     }
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
 }
 
 {
     let obj1 = {};
-    assert_equal(ArkTools.hasFastProperties(obj1), true);
+    assert_true(ArkTools.hasFastProperties(obj1));
 }
 
 {
@@ -73,13 +73,13 @@ function triggerElementsNormalizeScan(arr, index) {
     for (let i = 0; i < 1000; i++) {
         obj2['prop' + i] = i;
     }
-    assert_equal(ArkTools.hasFastProperties(obj2), true);
+    assert_true(ArkTools.hasFastProperties(obj2));
 }
 
 {
     let obj3 = { a: 1, b: 2, c: 3 };
     delete obj3.b;
-    assert_equal(ArkTools.hasFastProperties(obj3), false);
+    assert_true(!(ArkTools.hasFastProperties(obj3)));
 }
 
 {
@@ -87,7 +87,7 @@ function triggerElementsNormalizeScan(arr, index) {
     obj4['a'] = 1;
     obj4['b'] = 2;
     delete obj4['a'];
-    assert_equal(ArkTools.hasFastProperties(obj4), false);
+    assert_true(!(ArkTools.hasFastProperties(obj4)));
 }
 
 {
@@ -96,70 +96,70 @@ function triggerElementsNormalizeScan(arr, index) {
         obj5[i] = i;
         obj5['prop' + i] = 'value' + i;
     }
-    assert_equal(ArkTools.hasFastProperties(obj5), true);
+    assert_true(ArkTools.hasFastProperties(obj5));
     delete obj5[50];
-    assert_equal(ArkTools.hasFastProperties(obj5), true);
+    assert_true(ArkTools.hasFastProperties(obj5));
 }
 
 {
     let arr1 = [];
-    assert_equal(ArkTools.hasFastProperties(arr1), true);
+    assert_true(ArkTools.hasFastProperties(arr1));
 }
 
 {
     let arr2 = new Array(100).fill(0);
-    assert_equal(ArkTools.hasFastProperties(arr2), true);
+    assert_true(ArkTools.hasFastProperties(arr2));
 }
 
 {
     let arr3 = new Array(100).fill(0);
     delete arr3[50];
-    assert_equal(ArkTools.hasFastProperties(arr3), true);
+    assert_true(ArkTools.hasFastProperties(arr3));
 }
 
 {
     let arr4 = [];
     arr4[0] = 0;
     arr4[1000] = 1000;
-    assert_equal(ArkTools.hasFastProperties(arr4), true);
+    assert_true(ArkTools.hasFastProperties(arr4));
 }
 
 {
     let arr5 = new Array(100).fill(0);
     arr5.prop = 'value';
-    assert_equal(ArkTools.hasFastProperties(arr5), true);
+    assert_true(ArkTools.hasFastProperties(arr5));
     delete arr5.prop;
-    assert_equal(ArkTools.hasFastProperties(arr5), false);
+    assert_true(!(ArkTools.hasFastProperties(arr5)));
     delete arr5[50];
-    assert_equal(ArkTools.hasFastProperties(arr5), false);
+    assert_true(!(ArkTools.hasFastProperties(arr5)));
     arr5.fill(0);
-    assert_equal(ArkTools.hasFastProperties(arr5), false);
+    assert_true(!(ArkTools.hasFastProperties(arr5)));
 }
 
 {
     let arr6 = new Array(100).fill(0);
     arr6.length = 1000;
-    assert_equal(ArkTools.hasFastProperties(arr6), true);
+    assert_true(ArkTools.hasFastProperties(arr6));
     delete arr6[500];
-    assert_equal(ArkTools.hasFastProperties(arr6), true);
+    assert_true(ArkTools.hasFastProperties(arr6));
 }
 
 {
     let arr7 = new Array(1024);
-    assert_equal(ArkTools.hasFastProperties(arr7), true);
+    assert_true(ArkTools.hasFastProperties(arr7));
 }
 
 {
     let arr8 = new Array(2048);
-    assert_equal(ArkTools.hasFastProperties(arr8), false);
+    assert_true(!(ArkTools.hasFastProperties(arr8)));
 }
 
 {
     let objProto = { a: 1 };
     let objEdge1 = Object.create(objProto);
-    assert_equal(ArkTools.hasFastProperties(objEdge1), true);
+    assert_true(ArkTools.hasFastProperties(objEdge1));
     delete objProto.a;
-    assert_equal(ArkTools.hasFastProperties(objEdge1), true);
+    assert_true(ArkTools.hasFastProperties(objEdge1));
 }
 
 {
@@ -168,16 +168,16 @@ function triggerElementsNormalizeScan(arr, index) {
         get() { return this.value; },
         set(v) { this.value = v; }
     });
-    assert_equal(ArkTools.hasFastProperties(objEdge2), true);
+    assert_true(ArkTools.hasFastProperties(objEdge2));
     delete objEdge2.value;
-    assert_equal(ArkTools.hasFastProperties(objEdge2), true);
+    assert_true(ArkTools.hasFastProperties(objEdge2));
 }
 
 {
     let arrayLike = { 0: 'a', 1: 'b', 2: 'c', length: 3 };
-    assert_equal(ArkTools.hasFastProperties(arrayLike), true);
+    assert_true(ArkTools.hasFastProperties(arrayLike));
     delete arrayLike[1];
-    assert_equal(ArkTools.hasFastProperties(arrayLike), true);
+    assert_true(ArkTools.hasFastProperties(arrayLike));
 }
 
 {
@@ -187,7 +187,7 @@ function triggerElementsNormalizeScan(arr, index) {
     assert_equal(arr[0], undefined);
     assert_equal(arr[1], 0);
     assert_equal(arr.named, 1);
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     assertDictionaryElements(arr, false);
 }
 
@@ -204,17 +204,17 @@ function triggerElementsNormalizeScan(arr, index) {
     assert_equal(arr.named, 'keep-fast-properties');
     assert_equal(arr[127], 127);
     assert_equal(arr[0], undefined);
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     assertDictionaryElements(arr, true);
 
     arr.addedAfterNormalize = 2;
     assert_equal(arr.addedAfterNormalize, 2);
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     assertDictionaryElements(arr, true);
 
     delete arr.named;
     assert_equal(arr.named, undefined);
-    assert_equal(ArkTools.hasFastProperties(arr), false);
+    assert_true(!(ArkTools.hasFastProperties(arr)));
     assertDictionaryElements(arr, true);
     assert_equal(arr[127], 127);
 }
@@ -227,7 +227,7 @@ function triggerElementsNormalizeScan(arr, index) {
     }
     assert_equal(arr[9], 0);
     assert_equal(arr.named, 2);
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     assertDictionaryElements(arr, false);
 }
 
@@ -241,7 +241,7 @@ function triggerElementsNormalizeScan(arr, index) {
     assert_equal(obj[9], undefined);
     assert_equal(obj[8], 8);
     assert_equal(obj.named, 'x');
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
 }
 
 {
@@ -253,7 +253,7 @@ function triggerElementsNormalizeScan(arr, index) {
         delete obj[i];
     }
     assert_equal(obj[0], undefined);
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
     obj[0] = 7;
     assert_equal(obj[0], 7);
 }
@@ -268,7 +268,7 @@ function triggerElementsNormalizeScan(arr, index) {
     assert_equal(obj[10], undefined);
     assert_equal(obj[11], 11);
     assert_equal(obj.prop, 'x');
-    assert_equal(ArkTools.hasFastProperties(obj), true);
+    assert_true(ArkTools.hasFastProperties(obj));
 }
 
 {
@@ -281,7 +281,7 @@ function triggerElementsNormalizeScan(arr, index) {
     triggerElementsNormalizeScan(arr, 0);
     assert_equal(arr[127], undefined);
     assert_equal(arr[126], 126);
-    assert_equal(ArkTools.hasFastProperties(arr), true);
+    assert_true(ArkTools.hasFastProperties(arr));
     assertDictionaryElements(arr, true);
 }
 

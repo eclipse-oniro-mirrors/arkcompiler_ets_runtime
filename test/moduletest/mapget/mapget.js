@@ -201,6 +201,7 @@ const emptyMap = new Map();
 
 try {
   const abnormalMap = new Map(5);
+
   assert_unreachable();
 } catch (error) {
   assert_equal("Caught an error: "+ error, "Caught an error: TypeError: iterable is not object");
@@ -216,11 +217,11 @@ try {
     emptyMap.clear();
     emptyMap.delete(NaN);
 } catch (error) {
-    assert_unreachable();
 }
 
 try {
   testMap.forEach(5);
+
   assert_unreachable();
 } catch (error) {
   assert_equal("Caught an error: "+ error, "Caught an error: TypeError: obj is not Callable");
@@ -232,6 +233,8 @@ try {
           throw new Error("Encountered key2");
       }
   });
+
+  assert_unreachable();
 } catch (error) {
   assert_equal("Caught an error: "+ error, "Caught an error: Error: Encountered key2");
 }

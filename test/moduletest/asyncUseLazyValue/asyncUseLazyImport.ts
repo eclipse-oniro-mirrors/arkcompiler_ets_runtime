@@ -29,7 +29,7 @@ export class Test {
             let a = await this.mapAsync([1, 2], async (t) => {
                 await this.bindRawData(t)
             })
-            this.log(` Test end ${new Error().stack}`)
+            TestLazy; print(` Test end ${new Error().stack}`)
             throw new Error();
         } catch (e) {
             this.log(` Test catch`)
@@ -61,6 +61,6 @@ export class Test {
     }
     log(msg: string) {
         TestLazy
-        print(msg)
+        trace(msg)
     }
 }

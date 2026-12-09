@@ -37,24 +37,24 @@ class ClassA {
 // Testing the proxy situation.
 let data1 = [new ClassA(1, 10), new ClassA(3, 30), new ClassA(4, 40), new ClassA(2, 20), new ClassA(11, 250)];
 let objHandler1 = new DeepProxy(data1, {});
-print(JSON.stringify(objHandler1));
+trace(JSON.stringify(objHandler1));
 objHandler1.sort((a, b) => {
     return a.b.n - b.b.n;
 })
-print(JSON.stringify(objHandler1));
+trace(JSON.stringify(objHandler1));
 
 // Testing cases with both proxy and hole.
 let data2 = [new ClassA(1, 10), , new ClassA(3, 30), , new ClassA(4, 40), new ClassA(2, 20), new ClassA(11, 250)];
 let objHandler2 = new DeepProxy(data2, {
     deleteProperty(target, prop) {
-        print(`delete ${prop.toString()}`);
+        trace(`delete ${prop.toString()}`);
         return Reflect.deleteProperty(target, prop);
     }
 });
 objHandler2.sort((a, b) => {
     return a.b.n - b.b.n;
 })
-print(JSON.stringify(objHandler2));
+trace(JSON.stringify(objHandler2));
 
 /*
  * Test Case Description:
@@ -65,7 +65,7 @@ let arr1 = [1, 3, 2];
 arr1.sort((a, b) => {
     return a - b;
 });
-print(JSON.stringify(arr1));
+trace(JSON.stringify(arr1));
 
 /*
  * Test Case Description:
@@ -82,7 +82,7 @@ arr1[50] = 49;
 arr1.sort((a, b) => {
     return a - b;
 })
-print(JSON.stringify(arr1));
+trace(JSON.stringify(arr1));
 
 // Modification of objects during the comparison process.
 let arr2 = [1, 3, 2];
@@ -92,7 +92,7 @@ arr2.sort((a, b) => {
     }
     return a - b;
 });
-print(JSON.stringify(arr2));
+trace(JSON.stringify(arr2));
 
 let arr3 = [1, 3, 2];
 arr3.sort((a, b) => {
@@ -101,14 +101,14 @@ arr3.sort((a, b) => {
     }
     return a - b;
 });
-print(JSON.stringify(arr3));
+trace(JSON.stringify(arr3));
 
 // Testing the situation where this is an Object
 let obj1 = {0: 1, 1: 3, a: 6, 2: 2, length: 3};
 Array.prototype.sort.call(obj1, (a, b) => {
     return a - b;
 });
-print(JSON.stringify(obj1));
+trace(JSON.stringify(obj1));
 
 let obj2 = {0: 1, 1: 3, a: 6, 2: 2, length: 3};
 Array.prototype.sort.call(obj2, (a, b) => {
@@ -117,22 +117,22 @@ Array.prototype.sort.call(obj2, (a, b) => {
     }
     return a - b;
 });
-print(obj2.a == 60);
-print(JSON.stringify(obj2));
+assert_true(obj2.a == 60);
+trace(JSON.stringify(obj2));
 
 let obj3 = {0: 1, 1: 3, a: 6, 2: 2, length: 2};
 Array.prototype.sort.call(obj3, (a, b) => {
     return a - b;
 });
-print(obj3[1] == 3)
-print(JSON.stringify(obj3));
+assert_true(obj3[1] == 3);
+trace(JSON.stringify(obj3));
 
 let obj4 = {0: 1, 1: 3, a: 6, 3: 2, length: 4};
 Array.prototype.sort.call(obj4, (a, b) => {
     return a - b;
 });
-print(obj4[2] == 3)
-print(JSON.stringify(obj4));
+assert_true(obj4[2] == 3);
+trace(JSON.stringify(obj4));
 
 // Test if this is a Map type;
 let map1 = new Map();
@@ -144,7 +144,7 @@ map1.set("length", 3);
 Array.prototype.sort.call(map1, (a, b) => {
     return a - b;
 });
-print(JSON.stringify(map1));
+trace(JSON.stringify(map1));
 
 let map2 = new Map();
 map2.set(0, 1);
@@ -158,7 +158,7 @@ Array.prototype.sort.call(map2, (a, b) => {
     }
     return a - b;
 });
-print(JSON.stringify(map2));
+trace(JSON.stringify(map2));
 
 // Test prototype
 let child1 = [1, 3, 2];
@@ -167,15 +167,15 @@ child1.__proto__ = proto1;
 child1.sort((a, b) => {
     return a - b;
 });
-print(JSON.stringify(child1));
+trace(JSON.stringify(child1));
 
 let child2 = [1, , 2];
 child2.__proto__ = proto1;
 child2.sort((a, b) => {
     return a - b;
 });
-print(child2.hasOwnProperty('1'));
-print(JSON.stringify(child2));
+assert_true(child2.hasOwnProperty('1'));
+trace(JSON.stringify(child2));
 
 let child3 = [1, 3, 2];
 let proto2 = [4, , 5];
@@ -183,18 +183,18 @@ child3.__proto__ = proto2;
 child3.sort((a, b) => {
     return a - b;
 });
-print(JSON.stringify(child3));
+trace(JSON.stringify(child3));
 
 let child4 = [1, , 2];
 child4.__proto__ = proto2;
 child4.sort((a, b) => {
     return a - b;
 });
-print(child4.hasOwnProperty('2'));
-print(JSON.stringify(child4));
+assert_true(!(child4.hasOwnProperty('2')));
+trace(JSON.stringify(child4));
 
 var test1 = [-321, 65, 0, -3215, 653, 650, -3210, -2147483648, 2147483647];
-print(test1.sort());
+trace(test1.sort());
 
 
 var arr4 = new Array(5);
@@ -203,7 +203,7 @@ arr4[1] = 930;
 arr4[2] = -45;
 arr4[3] = 44;
 arr4[4] = 0;
-print(arr4.sort(function(a, b){
+trace(arr4.sort(function(a, b){
     a--;
     b--;
     return b-a;
@@ -216,7 +216,7 @@ arr5.sort((a, b) => {
     }
     return a - b;
 });
-print(arr5);
+trace(arr5);
 
 Object.defineProperty(Array.prototype, "tt", {
     value:37,
@@ -228,18 +228,18 @@ arr6[0] = 93;
 arr6[2] = -45;
 arr6[3] = "djs";
 arr6[4] = 0;
-print(arr6.sort());
+trace(arr6.sort());
 
 var arr7 = [1];
-print(arr7.sort());
+trace(arr7.sort());
 
 var res1 = Array.prototype.sort.call("m", Uint8Array);
-print(res1);
+trace(res1);
 
 try {
     Array.prototype.sort.call("mm", Uint8Array);
 } catch (e) {
-    print(e.name);
+    trace(e.name);
 }
 
 const o1 = {
@@ -251,23 +251,23 @@ const o2 = {
     ...o1
 };
 o2.sort();
-print(o2[0]);
-print(o2[1]);
-print(o2[2]);
+trace(o2[0]);
+trace(o2[1]);
+trace(o2[2]);
 
 const bigint64_array = new BigInt64Array();
 const proxy = new Proxy([1, 2, 3], bigint64_array);
 try {
     proxy.sort();
 } catch (e) {
-    print(e.name);
+    trace(e.name);
 }
 
 try {
     const vSort = new Float64Array(Float64Array);
     vSort.__proto__.sort();
 } catch (e) {
-    print(e.message);
+    trace(e.message);
 }
 
 const v4 = [1, 255];
@@ -280,7 +280,7 @@ try {
     const v12 = new C5();
     v4.sort(C5.prototype.toString);
 } catch (e) {
-    print(e.message);
+    trace(e.message);
 }
 const items = [
     { name: "Edward", value: 21 },
@@ -292,7 +292,7 @@ const items = [
   ];
 
 items.sort((a, b) => a.value - b.value);
-print(JSON.stringify(items));
+trace(JSON.stringify(items));
 
 items.sort((a, b) => {
     const nameA = a.name.toUpperCase();
@@ -306,12 +306,12 @@ items.sort((a, b) => {
     return 0;
   });
 
-print(JSON.stringify(items));
+trace(JSON.stringify(items));
 
 const numbers = [3, 1, 4, 1, 5];
 const sorted = numbers.sort((a, b) => a - b);
 sorted[0] = 10;
-print(numbers[0]); // 10
+trace(numbers[0]); // 10
 
 const students = [
     { name: "Alex", grade: 15 },
@@ -321,7 +321,7 @@ const students = [
 ];
 // stable
 students.sort((firstItem, secondItem) => firstItem.grade - secondItem.grade);
-print(JSON.stringify(students));
+trace(JSON.stringify(students));
 const v2 =[];
 class C3{};
 v2.__proto__ = C3;
@@ -339,22 +339,22 @@ arr.sort();
 
 //for cmp return type is double
 let arr34 = [2.63, 1.67];
-print(arr34.sort((a, b)=> a - b));
-print("sort Test Success!");
+trace(arr34.sort((a, b)=> a - b));
+trace("sort Test Success!");
 
 // String toSorted
 {
 	let array1 = new Array();
     for (let i = 0; i < 1; i++) array1[i] = `string.${i}`;
-    print(array1.toSorted());
+    trace(array1.toSorted());
     
     array1 = new Array();
     for (let i = 0; i < 2; i++) array1[i] = `string.${i}`;
-    print(array1.toSorted());
+    trace(array1.toSorted());
 
     array1 = new Array();
     for (let i = 0; i < 2; i++) array1[i] = `string.${1 - i}`;
-    print(array1.toSorted());
+    trace(array1.toSorted());
   
     array1 = new Array();
     array1[0] = `a`;
@@ -364,7 +364,7 @@ print("sort Test Success!");
     array1[4] = `e`;
     array1[5] = `f`;
     array1[6] = `g`;
-    print(array1.toSorted());
+    trace(array1.toSorted());
 
     array1 = new Array();
     array1[6] = `a`;
@@ -374,7 +374,7 @@ print("sort Test Success!");
     array1[2] = `e`;
     array1[1] = `f`;
     array1[0] = `g`;
-    print(array1.toSorted());
+    trace(array1.toSorted());
 }
 
 // Test sort if array has hole
@@ -385,15 +385,15 @@ function HoleSort()
     sortNumber.push(parseInt(i));
   }
   sortNumber[100] = parseInt(100);
-  print(sortNumber.length);
-  print(sortNumber);
+  trace(sortNumber.length);
+  trace(sortNumber);
 
   sortNumber.sort((a, b) => {
     return a < b;
   });
 
-  print(sortNumber.length);
-  print(sortNumber);
+  trace(sortNumber.length);
+  trace(sortNumber);
 }
 
 HoleSort();
@@ -403,86 +403,86 @@ sortNumber.sort((a,b) => {
     sortNumber[10000] = 1;
     return a-b;
 });
-print(sortNumber.length);
-print(sortNumber);
+trace(sortNumber.length);
+trace(sortNumber);
 
 let sortNumber2 = [0,3,2,,4,5,6];
 sortNumber2.sort((a,b) => {
     sortNumber2[3] = 1;
     return a-b;
 });
-print(sortNumber2.length);
-print(sortNumber2);
+trace(sortNumber2.length);
+trace(sortNumber2);
 
 let sortNumber3 = [0,3,2,,4,5,6];
 sortNumber3.sort((a,b) => {
     sortNumber3 = 1;    // stlexvar
     return a-b;
 });
-print(sortNumber3.length);
-print(sortNumber3[0]);
-print(sortNumber3[2]);
-print(sortNumber3[4]);
-print(sortNumber3[6]);
+trace(sortNumber3.length);
+trace(sortNumber3[0]);
+trace(sortNumber3[2]);
+trace(sortNumber3[4]);
+trace(sortNumber3[6]);
 
 let sortNumber4 = [0,3,2,,4,5,6];
 sortNumber4.sort((a,b) => {
     sortNumber4.push(1);
     return a-b;
 });
-print(sortNumber4.length);
-print(sortNumber4[0]);
-print(sortNumber4[2]);
-print(sortNumber4[4]);
-print(sortNumber4[6]);
+trace(sortNumber4.length);
+trace(sortNumber4[0]);
+trace(sortNumber4[2]);
+trace(sortNumber4[4]);
+trace(sortNumber4[6]);
 
 let sortNumber5 = [-1, 2, 4, 1, 0];
 sortNumber5.sort((x, y) => {
     Object.defineProperty(sortNumber5, '2', {
         get() {
-            print("get second element:");
+            trace("get second element:");
             return this.value;
         },
         set(newValue) {
-            print("set second element:", newValue);
+            trace("" + "set second element:" + " " + newValue);
             this.value = newValue;
         }
     });
     return x - y;
 })
-print(sortNumber5.length);
-print(sortNumber5.value);
-print(sortNumber5);
+trace(sortNumber5.length);
+trace(sortNumber5.value);
+trace(sortNumber5);
 
 let sortNumber6 = [-1, 2, 4, 1, 0];
 sortNumber6.sort((x, y) => {
     Object.defineProperty(sortNumber6, '100', {
         get() {
-            print("get 10000th element:");
+            trace("get 10000th element:");
             return this.value;
         },
         set(newValue) {
-            print("set 10000th element:", newValue);
+            trace("" + "set 10000th element:" + " " + newValue);
             this.value = newValue;
         },
         configurable: true  // 允许重新定义
     });
     return x - y;
 })
-print(sortNumber6.length);
-print(sortNumber6.value);
-print(sortNumber6);
+trace(sortNumber6.length);
+trace(sortNumber6.value);
+trace(sortNumber6);
 
 let sortNumber7 = [0,3,2,,4,5,6];
 sortNumber7.sort((a,b) => {
     sortNumber7.pop();
     return a-b;
 });
-print(sortNumber7.length);
-print(sortNumber7[0]);
-print(sortNumber7[2]);
-print(sortNumber7[4]);
-print(sortNumber7[6]);
+trace(sortNumber7.length);
+trace(sortNumber7[0]);
+trace(sortNumber7[2]);
+trace(sortNumber7[4]);
+trace(sortNumber7[6]);
 // double sort
 {
     let array1 = new Array();
@@ -498,7 +498,7 @@ print(sortNumber7[6]);
     array1[13] = -0.1;
     array1[14] = Infinity;
     array1[15] = -Infinity;
-    print(array1.toSorted());
+    trace(array1.toSorted());
 
     array1 = [5562684646268003, 0.005431, 0.00000019045, -79.39773355813419,
         1e21, 340000000000000000, 12.01234567890123456789, 0.000001234567890123456789, Infinity,
@@ -507,26 +507,26 @@ print(sortNumber7[6]);
         -0.000001234567890123456789, -0.0000001234567890123456789, -3.4e21, -1.2e20, -1.2e0, -1.2e-6, -1.2e-7,
         0.0, 0
     ];
-    print(array1.toSorted());
+    trace(array1.toSorted());
 }
 
 {
     // double sort need barrier
     let arrayInt = new Array(3,2,1,0);
-    print(arrayInt.sort());
+    trace(arrayInt.sort());
     let arrayHoleInt = new Array(4);
     arrayHoleInt[1] = 4;
     arrayHoleInt[3] = 2;
     arrayHoleInt[4] = 1;
-    print(arrayHoleInt.sort());
+    trace(arrayHoleInt.sort());
 
     let arrayNumber = new Array(3.1, 2.1, 1.1, 0);
-    print(arrayNumber.sort());
+    trace(arrayNumber.sort());
     let arrayHoleNumber = new Array(4);
     arrayHoleNumber[1] = 4.1;
     arrayHoleNumber[3] = 2.1;
     arrayHoleNumber[4] = 1.1;
-    print(arrayHoleNumber.sort());
+    trace(arrayHoleNumber.sort());
 }
 
 {
@@ -730,7 +730,7 @@ print(sortNumber7[6]);
         let e1 = new Date('14 December 2019 14:48');
         let dateHint = [a, b, c, d, e];
         // Fri Dec 13 2019 14:48:00 GMT+0800,Sat Dec 14 2019 14:48:00 GMT+0800,Thu Dec 12 2019 14:48:00 GMT+0800,Tue Dec 10 2019 14:48:00 GMT+0800,Wed Dec 11 2019 14:48:00 GMT+0800
-        print(dateHint.sort());
+        trace(dateHint.sort());
         a[Symbol.toPrimitive] = (hint)=>{
             return a1[Symbol.toPrimitive]('number');
         };
@@ -746,64 +746,64 @@ print(sortNumber7[6]);
         e[Symbol.toPrimitive] = (hint)=>{
             return e1[Symbol.toPrimitive]('number');
         };
-        print(dateHint.sort());
+        trace(dateHint.sort());
     }
     // [object Object],[object Object],[object Object],[object Object],[object Object]
-    print(objectToSorted());
+    trace(objectToSorted());
     // false,null,true,undefined,undefined
-    print(arrayToString(specialValueToSorted()));
+    trace(arrayToString(specialValueToSorted()));
     // 1,2,3,4,5
-    print(symbolToSorted());
+    trace(symbolToSorted());
     // 1,2,3,4,5
-    print(numberToSorted());
+    trace(numberToSorted());
     // 1,2,3,4,5
-    print(bigIntToSorted());
+    trace(bigIntToSorted());
     // -1,2,3,4,5
-    print(objectRewriteToSorted());
+    trace(objectRewriteToSorted());
     // Symbol.toPrimitive
     try {
         symbolThrowToSorted()
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     // Cannot convert object to primitive value
     try {
         symbolNotStringToSorted();
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     // toString
     try {
         objectToStringThrowErrorToSorted()
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     // -1,2,3,4,5
-    print(objectValueOfToSorted());
+    trace(objectValueOfToSorted());
     // valueOf
     try {
         objectValueOfThrowErrorToSorted()
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     // Cannot convert object to primitive value
     try {
         objectNoStringToSorted();
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     // Cannot convert a illegal value to a String
     try {
         CannotConvertIllegalValueToStringToSorted();
     } catch (e) {
-        print(e.message);
+        trace(e.message);
     }
     dateHintSort();
 }
 
 
 {
-    print("---------------test for stable array sort where arr changeto dictionary array during sorting-----------")
+    trace("---------------test for stable array sort where arr changeto dictionary array during sorting-----------")
     let arr = new Array(20);
     let haschang = false;
     for (let i = 0; i < arr.length; i++) {
@@ -819,10 +819,10 @@ print(sortNumber7[6]);
     }
     arr.sort();
     arr.splice(-1, 1);
-    print("---------------test for stable array sort where arr changeto dictionary array during sorting end-------")
+    trace("---------------test for stable array sort where arr changeto dictionary array during sorting end-------")
 }
 {
-    print("---------------test for stable array sort where elements length change---------------------------------")
+    trace("---------------test for stable array sort where elements length change---------------------------------")
     let arr = new Array(20);
     let haschang = false;
     for (let i = 0; i < arr.length; i++) {
@@ -838,13 +838,13 @@ print(sortNumber7[6]);
     }
     arr.sort();
     arr.splice(-1, 1)
-    print("---------------test for stable array sort where elements length change end-----------------------------")
+    trace("---------------test for stable array sort where elements length change end-----------------------------")
 }
 {
-    print("---------------test for string array sort---------------------------------")
+    trace("---------------test for string array sort---------------------------------")
     let arr = new Array("aa","ab","ac","abc","abb","aba","a","b","c",);
-    print(arr.toSorted());
-    print("---------------test for string array sort end-----------------------------")
+    trace(arr.toSorted());
+    trace("---------------test for string array sort end-----------------------------")
 }
 
 {
@@ -852,5 +852,112 @@ print(sortNumber7[6]);
     arr.sort((v1, v2) => {
         arr.shift();
     });
-    print("test for array sort with shift Success!");
+    trace("test for array sort with shift Success!");
 }
+assert_trace([
+  "[{\"a\":1,\"b\":{\"n\":10},\"id\":0},{\"a\":3,\"b\":{\"n\":30},\"id\":1},{\"a\":4,\"b\":{\"n\":40},\"id\":2},{\"a\":2,\"b\":{\"n\":20},\"id\":3},{\"a\":11,\"b\":{\"n\":250},\"id\":4}]",
+  "[{\"a\":1,\"b\":{\"n\":10},\"id\":0},{\"a\":2,\"b\":{\"n\":20},\"id\":3},{\"a\":3,\"b\":{\"n\":30},\"id\":1},{\"a\":4,\"b\":{\"n\":40},\"id\":2},{\"a\":11,\"b\":{\"n\":250},\"id\":4}]",
+  "delete 5",
+  "delete 6",
+  "[{\"a\":1,\"b\":{\"n\":10},\"id\":5},{\"a\":2,\"b\":{\"n\":20},\"id\":8},{\"a\":3,\"b\":{\"n\":30},\"id\":6},{\"a\":4,\"b\":{\"n\":40},\"id\":7},{\"a\":11,\"b\":{\"n\":250},\"id\":9},null,null]",
+  "[1,2,3]",
+  "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99]",
+  "[1,2,3]",
+  "[1,2,3]",
+  "{\"0\":1,\"1\":2,\"2\":3,\"a\":6,\"length\":3}",
+  "{\"0\":1,\"1\":2,\"2\":3,\"a\":60,\"length\":3}",
+  "{\"0\":1,\"1\":3,\"2\":2,\"a\":6,\"length\":2}",
+  "{\"0\":1,\"1\":2,\"2\":3,\"a\":6,\"length\":4}",
+  "{}",
+  "{}",
+  "[1,2,3]",
+  "[1,2,7]",
+  "[1,2,3]",
+  "[1,2,5]",
+  "-2147483648,-321,-3210,-3215,0,2147483647,65,650,653",
+  "930,93,44,0,-45",
+  "1,3,4",
+  "-45,0,93,djs,",
+  "1",
+  "m",
+  "TypeError",
+  "4",
+  "5",
+  "6",
+  "RangeError",
+  "This is not a TypedArray.",
+  "This is not a TypedArray.",
+  "[{\"name\":\"The\",\"value\":-12},{\"name\":\"Magnetic\",\"value\":13},{\"name\":\"Edward\",\"value\":21},{\"name\":\"Sharpe\",\"value\":37},{\"name\":\"Zeros\",\"value\":37},{\"name\":\"And\",\"value\":45}]",
+  "[{\"name\":\"And\",\"value\":45},{\"name\":\"Edward\",\"value\":21},{\"name\":\"Magnetic\",\"value\":13},{\"name\":\"Sharpe\",\"value\":37},{\"name\":\"The\",\"value\":-12},{\"name\":\"Zeros\",\"value\":37}]",
+  "10",
+  "[{\"name\":\"Eagle\",\"grade\":13},{\"name\":\"Sam\",\"grade\":14},{\"name\":\"Alex\",\"grade\":15},{\"name\":\"Devlin\",\"grade\":15}]",
+  "1.67,2.63",
+  "sort Test Success!",
+  "string.0",
+  "string.0,string.1",
+  "string.0,string.1",
+  "a,b,c,d,e,f,g",
+  "a,b,c,d,e,f,g",
+  "101",
+  "0,1,2,3,4,5,6,7,8,9,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,100",
+  "101",
+  "0,1,2,3,4,5,6,7,8,9,100,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+  "10001",
+  "0,2,3,4,5,6,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1",
+  "7",
+  "0,2,3,4,5,6,",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "undefined",
+  "17",
+  "0",
+  "3",
+  "5",
+  "undefined",
+  "set second element: 1",
+  "5",
+  "1",
+  "get second element:",
+  "-1,0,1,2,4",
+  "101",
+  "undefined",
+  "get 10000th element:",
+  "-1,0,1,2,4,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+  "6",
+  "0",
+  "3",
+  "5",
+  "undefined",
+  "-0.1,-0.1,-Infinity,-Infinity,0,0,1,1,Infinity,Infinity,NaN,NaN,,,,",
+  "-0.0000012,-0.0000012345678901234567,-1.2,-1.2345678901234568e-7,-1.2e-7,-1.7976931348623157e+308,-12.012345678901234,-120000000000000000000,-3.4e+21,-79.39773355813419,-Infinity,0,0,0.0000012,0.0000012345678901234567,0.005431,1.2,1.2345678901234568e-7,1.2e-7,1.7976931348623157e+308,1.9045e-7,12.012345678901234,120000000000000000000,1e+21,2.22507e-308,3.4e+21,340000000000000000,5562684646268003,Infinity,NaN",
+  "0,1,2,3",
+  "1,2,4,,",
+  "0,1.1,2.1,3.1",
+  "1.1,2.1,4.1,,",
+  "[object Object],[object Object],[object Object],[object Object],[object Object]",
+  "false,null,true,undefined,undefined",
+  "1,2,3,4,5",
+  "1,2,3,4,5",
+  "1,2,3,4,5",
+  "-1,2,3,4,5",
+  "Symbol.toPrimitive",
+  "Cannot convert object to primitive value",
+  "toString",
+  "-1,2,3,4,5",
+  "valueOf",
+  "Cannot convert a illegal value to a Primitive",
+  "Cannot convert a illegal value to a String",
+  "Fri Dec 13 2019 14:48:00 GMT+0800,Sat Dec 14 2019 14:48:00 GMT+0800,Thu Dec 12 2019 14:48:00 GMT+0800,Tue Dec 10 2019 14:48:00 GMT+0800,Wed Dec 11 2019 14:48:00 GMT+0800",
+  "1575960480000,1576046880000,1576133280000,1576219680000,1576306080000",
+  "---------------test for stable array sort where arr changeto dictionary array during sorting-----------",
+  "---------------test for stable array sort where arr changeto dictionary array during sorting end-------",
+  "---------------test for stable array sort where elements length change---------------------------------",
+  "---------------test for stable array sort where elements length change end-----------------------------",
+  "---------------test for string array sort---------------------------------",
+  "a,aa,ab,aba,abb,abc,ac,b,c",
+  "---------------test for string array sort end-----------------------------",
+  "test for array sort with shift Success!",
+]);;
+test_end();

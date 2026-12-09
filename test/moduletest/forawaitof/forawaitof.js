@@ -24,14 +24,15 @@ let rest;
 let iterCount = 0;
 async function fn() {
   for await ({...rest} of ["foo"]) {
-    print(rest["0"] == "f");
-    print(rest["1"] == "o");
-    print(rest["2"] == "o");
-    print(rest instanceof Object);
+    assert_true(rest["0"] == "f");
+    assert_true(rest["1"] == "o");
+    assert_true(rest["2"] == "o");
+    assert_true(rest instanceof Object);
     iterCount += 1;
   }
 }
 
 let promise = fn();
 
-promise.then(() => print(iterCount));
+promise.then(() => assert_equal(iterCount, 1));
+test_end();

@@ -23,9 +23,10 @@ function f1(a2, a3) {
 }
 try {
     ([1,2]).filter(f1);
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof ReferenceError, true);
+    assert_true(error instanceof ReferenceError);
 }
 
 function f0(a1) {
@@ -34,9 +35,10 @@ function f0(a1) {
 const v4 = [4294967297];
 try {
     ([1,2]).reduce(f0, v4);
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
 }
 
 function f2(a1) {
@@ -47,9 +49,10 @@ class C2 extends f2 {
 C2.__proto__ = [8069];
 try {
     new C2();
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
 }
 
 class C3 {
@@ -57,18 +60,20 @@ class C3 {
 }
 try {
     C3(..."g2");
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof TypeError, true);
+    assert_true(error instanceof TypeError);
 }
 
 try {
     const v40 = [1, -3.0];
     v40[1] = v40;
     v40.flat(536870887);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 test_end();

@@ -14,4 +14,5 @@
  */
 
 let dtf = new Intl.DateTimeFormat("de", {timeZone:"America/bueNos_airES"});
-print("America/Buenos_Aires" === dtf.resolvedOptions().timeZone);
+assert_true("America/Buenos_Aires" === dtf.resolvedOptions().timeZone);
+test_end();

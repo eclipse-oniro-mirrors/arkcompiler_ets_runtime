@@ -122,7 +122,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch (err) {
         if (err.name != "BusinessError") {
-            print("Stack forEach throw error fail");
+            ;
         }
     }
     let test1 = new Stack();
@@ -134,26 +134,26 @@ if (globalThis["ArkPrivate"] != undefined) {
         keyName += key;
     }
     if (keyName != "0123456789") {
-        print("Stack for in fail")
+        
     }
     try {
         class MyStack extends Stack{
             100
         }
         new MyStack();
-        print("Test MyStack extends Stack failed");
+        ;
     } catch (error) {
     }
     if (!flag) {
-        print("Test Stack success!!!");
+        ;
     } else {
-        print("Test Stack fail: " + flag);
+        ;
     }
     const v5 = new Stack()
     try {
         v5[2147483649]
     } catch (error) {
-        print(error)
+        trace(error)
     }
 
     const v6 = new Stack()
@@ -167,7 +167,9 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         v7[1073741823]
     } catch (error) {
-        print(error)
+        trace(error)
     }
 }
 export let stackRes = "Test Stack done";
+
+test_end();

@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("normal_func_not_found") {
+host_moduletest_assert_action("normal_func_not_found") {
   deps = []
   src_postfix = "ts"
 }

@@ -21,4 +21,5 @@
  */
 let obj = { a: '111', b: 42, c:'333', d:'hello there'};
 Object.seal(obj);
-print("test successful !!!");
+assert_equal("test successful !!!", "test successful !!!");
+test_end();

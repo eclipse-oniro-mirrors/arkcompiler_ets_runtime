@@ -14,17 +14,23 @@
  */
 try {
     new Intl.DateTimeFormat("en" , { timeZone: "US/Alaska0" });
+
+    assert_unreachable();
 } catch (e) {
-    print(e instanceof RangeError);
+    assert_true(e instanceof RangeError);
 }
 
 // This case aims to check stack overflow while timeZone is a long string
 try {
     new Intl.DateTimeFormat("en", {timeZone: Array(0x8000).join("a")});
+
+    assert_unreachable();
 } catch (e) {
-    print(e);
+    assert_equal("" + (e), "RangeError: invalid timeZone");
 }
 
 const testNum = 789.12;
 const result = testNum.toLocaleString("en-US", { style: "currency", currency: "USD", currencyDisplay: "code" });
-print(result);
+assert_equal("" + (result), "USD\u00a0789.12");
+;
+test_end();

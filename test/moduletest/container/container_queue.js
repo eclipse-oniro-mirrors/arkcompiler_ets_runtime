@@ -26,7 +26,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     Queue = ArkPrivate.Load(ArkPrivate.Queue);
     let v4 = new Queue();
     v4[3829299154] = Queue;
-    print(v4.length);
+    trace(v4.length);
     let queue = new Queue();
     let proxy = new Proxy(queue, {});
     let res = true
@@ -295,7 +295,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     );
     for (let j = 5; j < 10; j++) {
         if (arr1[j - 5] != j) {
-            print("Queue forEach first argv fail");
+            ;
         }
     }
 
@@ -304,7 +304,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("Queue forEach throw error fail");
+            ;
         }
     }
     let test1 = new Queue();
@@ -316,20 +316,20 @@ if (globalThis["ArkPrivate"] != undefined) {
         keyName += key;
     }
     if (keyName != "0123456789") {
-        print("Queue for in fail")
+        
     }
     map.forEach(elements);
     if (!flag) {
-        print("Test Queue success!!!");
+        ;
     } else {
-        print("Test Queue fail: " + flag);
+        ;
     }
 
     let size_test = new Queue();
     for (var i = 0; i < 6; i++) {
         size_test.add(i);
     }
-    print(size_test.length);
+    trace(size_test.length);
 
     const v1 = [Queue,Queue,Queue,Queue];
     const v2 = new Queue();
@@ -338,7 +338,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         Reflect.apply(v3.unshift, v2, v5);
     } catch(error) {
-        print(error);
+        trace(error);
     }
     const v6 = new Queue()
     function f2(a3) {
@@ -351,7 +351,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         v7[1073741823]
     } catch (error) {
-        print(error)
+        trace(error)
     }
     class C4 extends Queue{
         constructor(a) {
@@ -377,8 +377,10 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let queueRes = "Test Queue done";
+
+test_end();

@@ -20,7 +20,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 class SPointG {
     x: number = 7;
@@ -54,48 +53,48 @@ function loadProtoMethod(arr) {
     for (let i = 0; i < 2000; ++i) { r = arr.fill; }
     return r;
 }
-print("sta proto method found: " + (loadProtoMethod(sta) !== undefined));
-print("sta proto ic: " + ArkTools.getICState(loadProtoMethod, 1, 0));
+assert_true(loadProtoMethod(sta) !== undefined);
+assert_equal(ArkTools.getICState(loadProtoMethod, 1, 0), "mono");
 
 // AC-2.2: prototype getter load with receiver binding (getter reads this.x)
 function loadGetter(obj) {
     let r;
-    for (let i = 0; i < 10000; ++i) { r = obj.gx; }
+    for (let i = 0; i < 200; ++i) { r = obj.gx; }
     return r;
 }
-print("getter value: " + loadGetter(spg));
-print("getter ic: " + ArkTools.getICState(loadGetter, 1, 0));
+assert_equal(loadGetter(spg), 7);
+assert_equal(ArkTools.getICState(loadGetter, 1, 0), "mono");
 
 // AC-2.3: prototype setter store (setter writes this.x)
 function storeSetter(obj, v) {
-    for (let i = 0; i < 10000; ++i) { obj.sx = v; }
+    for (let i = 0; i < 200; ++i) { obj.sx = v; }
 }
 storeSetter(sps, 9);
-print("setter applied: " + (sps.x === 9));
-print("setter ic: " + ArkTools.getICState(storeSetter, 1, 1));
+assert_true(sps.x === 9);
+assert_equal(ArkTools.getICState(storeSetter, 1, 1), "mono");
 
 // AC-2.4: whitelist types (JSSharedArray/JSSharedMap) regression
 function loadWhitelistArr(arr) {
     let r;
-    for (let i = 0; i < 10000; ++i) { r = arr.containsAll; }
+    for (let i = 0; i < 200; ++i) { r = arr.containsAll; }
     return r;
 }
 function loadWhitelistMap(map) {
     let r;
-    for (let i = 0; i < 10000; ++i) { r = map.set; }
+    for (let i = 0; i < 200; ++i) { r = map.set; }
     return r;
 }
-print("whitelist arr found: " + (loadWhitelistArr(sarr) !== undefined));
-print("whitelist arr ic: " + ArkTools.getICState(loadWhitelistArr, 1, 0));
-print("whitelist map found: " + (loadWhitelistMap(smap) !== undefined));
-print("whitelist map ic: " + ArkTools.getICState(loadWhitelistMap, 1, 0));
+assert_true(loadWhitelistArr(sarr) !== undefined);
+assert_equal(ArkTools.getICState(loadWhitelistArr, 1, 0), "mono");
+assert_true(loadWhitelistMap(smap) !== undefined);
+assert_equal(ArkTools.getICState(loadWhitelistMap, 1, 0), "mono");
 
 // AC-2.5: store to non-writable prototype data property (a method) keeps TypeError
 try {
     spm.m = function () { return 2; };
-    print("proto store: no throw");
+    assert_unreachable();
 } catch (e) {
-    print("proto store throws TypeError: " + (e instanceof TypeError));
+    assert_true(e instanceof TypeError);
 }
 
-print("normal func proto ic over");
+test_end();

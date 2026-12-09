@@ -25,7 +25,7 @@ let obj = {
     c: "string",
     d: undefined
 }
-print(Object.keys(obj));
+trace(Object.keys(obj));
 
 let obj2 = {
     a: "aa",
@@ -41,9 +41,9 @@ let obj2 = {
     123: "123"
 };
 for (const [key, value] of Object.entries(obj2)) {
-    print(key + "," + value);
+    trace(key + "," + value);
 }
-print("e," + obj2.e);
+trace("e," + obj2.e);
 
 var obj3 = {
     a: 4294967295,
@@ -54,7 +54,7 @@ var obj3 = {
     f: -2147483649
 }
 for (const [key, value] of Object.entries(obj3)) {
-    print(key + "," + value);
+    trace(key + "," + value);
 }
 
 const objectEntries1 = {
@@ -64,7 +64,7 @@ const objectEntries1 = {
     5: 50,
 };
 
-print(Object.entries(objectEntries1))
+trace(Object.entries(objectEntries1))
 
 const objectEntries2 = {
     a: 'somestring',
@@ -74,9 +74,9 @@ const objectEntries2 = {
 };
 objectEntries2[1] = 10;
 objectEntries2[4] = 40;
-print(Object.entries(objectEntries2))
+trace(Object.entries(objectEntries2))
 
-print(Object.entries("test"));
+trace(Object.entries("test"));
 
 let obj4 = new Int8Array([-5, 10, 20, 30, 40, 50, 60.6]);
 let obj5 = {
@@ -132,18 +132,18 @@ let obj10 = Object.create(
         },
     },
 );
-print(JSON.stringify(Object.entries(obj4)));
-print(JSON.stringify(Object.entries(obj5)));
-print(JSON.stringify(Object.entries(obj6)));
-print(JSON.stringify(Object.entries(obj7)));
-print(JSON.stringify(Object.entries(obj8)));
-print(JSON.stringify(Object.entries(obj9)));
-print(JSON.stringify(Object.entries(obj10)));
+trace(JSON.stringify(Object.entries(obj4)));
+trace(JSON.stringify(Object.entries(obj5)));
+trace(JSON.stringify(Object.entries(obj6)));
+trace(JSON.stringify(Object.entries(obj7)));
+trace(JSON.stringify(Object.entries(obj8)));
+trace(JSON.stringify(Object.entries(obj9)));
+trace(JSON.stringify(Object.entries(obj10)));
 
 let arr =[];
 arr["aaa"]="va";
 arr["bbb"]="vb";
-print(Object.entries(arr))
+trace(Object.entries(arr))
 
 const testObj = {
     get getterProp() {
@@ -153,8 +153,38 @@ const testObj = {
 }
 
 const result = Object.entries(testObj);
-print(result.length);
-print(result[0][0]);
-print(result[0][1]);
-print(result[1][0]);
-print(result[1][1]);
+trace(result.length);
+trace(result[0][0]);
+trace(result[0][1]);
+trace(result[1][0]);
+trace(result[1][1]);
+assert_trace([
+  "42,a,c,d",
+  "123,123",
+  "a,aa",
+  "b,bb",
+  "e,ee",
+  "a,4294967295",
+  "b,-1",
+  "c,2147483647",
+  "d,2147483648",
+  "e,-2147483648",
+  "f,-2147483649",
+  "3,30,5,50,a,somestring,b,42",
+  "1,10,3,30,4,40,5,50,a,somestring,b,42",
+  "0,t,1,e,2,s,3,t",
+  "[[\"0\",-5],[\"1\",10],[\"2\",20],[\"3\",30],[\"4\",40],[\"5\",50],[\"6\",60]]",
+  "[[\"a\",1],[\"b\",2],[\"c\",3]]",
+  "[[\"a\",1],[\"b\",2],[\"c\",3]]",
+  "[[\"1\",1],[\"2\",2],[\"3\",3]]",
+  "[[\"1\",1],[\"2\",2],[\"3\",3],[\"a\",1],[\"b\",2],[\"c\",3]]",
+  "[[\"a\",1],[\"b\",2],[\"c\",3]]",
+  "[]",
+  "aaa,va,bbb,vb",
+  "2",
+  "getterProp",
+  "getterPropValue",
+  "enumProp",
+  "enumPropValue",
+]);;
+test_end();

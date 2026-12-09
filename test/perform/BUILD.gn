@@ -13,5 +13,5 @@
 
 group("perform") {
   testonly = true
-  deps = [ "string:stringAction" ]
+  deps = []
 }

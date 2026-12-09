@@ -21,11 +21,11 @@
  */
 export class LazyLogForPromiseResolveFinally {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }
 export class LazyLogForPromiseRejectFinally {
     static log(str) {
-        print(str);
+        trace(str);
     }
 }

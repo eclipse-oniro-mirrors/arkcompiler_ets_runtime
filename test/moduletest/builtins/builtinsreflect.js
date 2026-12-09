@@ -19,22 +19,22 @@
  * @tc.type: FUNC
  * @tc.require: issueI8SXHD
  */
-print("builtins reflect start");
+trace("builtins reflect start");
 
 // test1 -- reflect set length
 var y = [];
 Object.defineProperty(y, 1, { value: 42, configurable: false });
 var tag1 = Reflect.set(y, 'length', 0);
 var tag2 = Reflect.set(y, 'length', 5);
-print(tag1);
-print(tag2);
+trace(tag1);
+trace(tag2);
 
 const v0 = 102630708;
 let v55 = [];
 let v56 = Object.create(v55)
 Reflect.set(v56, "length", v0)
 Reflect.set(v55, "length", v0, v56)
-print("v56.length",v56.length)
+trace("" + "v56.length" + " " + v56.length)
 
 var global = this;
 var sym = Symbol("gaga");
@@ -93,12 +93,12 @@ function prepare(target) {
             undefined == Reflect.get(target, "setter") &&
             undefined == Reflect.get(target, "foo") &&
             undefined == Reflect.get(target, 333)) {
-                print(i + "success_1");
+                trace(i + "success_1");
         }
         let proto = target.__proto__;
         target.__proto__ = { get foo() {return this.bla} };
         if (true == Reflect.get(target, "foo")) {
-            print(i + "success_2");
+            trace(i + "success_2");
         }
         target.__proto__ = proto;
         i++;
@@ -106,7 +106,7 @@ function prepare(target) {
 })();
 let obj = {name:"tom"};
 let pxobj = new Proxy(obj,{});
-print(Reflect.get(pxobj,"name"))
+trace(Reflect.get(pxobj,"name"))
 
 {
     try {
@@ -114,87 +114,87 @@ print(Reflect.get(pxobj,"name"))
         arr.length=102600;
         Reflect.set(arr,"length","aaa",arr);
     } catch (error) {
-        print(error.name)
+        trace(error.name)
     }
     try {
         let arr=[1,2,3,4];
         arr.length=102600;
         Reflect.set(arr,"length","aaa");
     } catch (error) {
-        print(error.name)
+        trace(error.name)
     }
 }
 
 // reflect set ir
-print("Reflect.set Ir test")
+trace("Reflect.set Ir test")
 {
     // special test
     try {
         Reflect.set(undefined,"fail","fail")
     } catch (error) {
-        print("Reflect.set undefined test pass")
+        trace("Reflect.set undefined test pass")
     }
 
     try {
         Reflect.set(null,"fail","fail")
     } catch (error) {
-        print("Reflect.set null test pass")
+        trace("Reflect.set null test pass")
     }
 
     {
         let arrKey = [1,2,3]
         let testObj = {}
         Reflect.set(testObj,arrKey,"key is array")
-        print(testObj[arrKey])
+        trace(testObj[arrKey])
     }
 
     {
         let bigThenMaxKey = 2147483645;
         let testObj = {}
         Reflect.set(testObj,bigThenMaxKey,"key is over int32 max")
-        print(testObj[bigThenMaxKey])
+        trace(testObj[bigThenMaxKey])
     }
 
     {
         let minusOne = -1;
         let testObj = {}
         Reflect.set(testObj,minusOne,"key is minusOne")
-        print(testObj[minusOne])
+        trace(testObj[minusOne])
     }
 
     {
         let lessThanInt32Min = -2147483648
         let testObj = {}
         Reflect.set(testObj,lessThanInt32Min,"key is lessThanInt32Min")
-        print(testObj[lessThanInt32Min])
+        trace(testObj[lessThanInt32Min])
     }
 
     {
         let strKeyNumber = "5"
         let testObj = {}
         Reflect.set(testObj,strKeyNumber,"key is strKeyNumber")
-        print(testObj[strKeyNumber])
+        trace(testObj[strKeyNumber])
     }
 
     {
         let strKeyNumberMinusOne = "-1"
         let testObj = {}
         Reflect.set(testObj,strKeyNumberMinusOne,"key is strKeyNumberMinusOne")
-        print(testObj[strKeyNumberMinusOne])
+        trace(testObj[strKeyNumberMinusOne])
     }
 
     {
         let strKeyNumberOverInt32 = "2147483645"
         let testObj = {}
         Reflect.set(testObj,strKeyNumberOverInt32,"key is strKeyNumberOverInt32")
-        print(testObj[strKeyNumberOverInt32])
+        trace(testObj[strKeyNumberOverInt32])
     }
 
     {
         let strKeyNumberLessInt32Min = "-2147483648"
         let testObj = {}
         Reflect.set(testObj,strKeyNumberLessInt32Min,"key is strKeyNumberLessInt32Min")
-        print(testObj[strKeyNumberLessInt32Min])
+        trace(testObj[strKeyNumberLessInt32Min])
     }
 
     {
@@ -207,7 +207,7 @@ print("Reflect.set Ir test")
             let testObj = {}
             Reflect.set(testObj,objToStringThrowError,"fail!")
         } catch (error) {
-            print(error.message)
+            trace(error.message)
         }
     }
 
@@ -217,7 +217,7 @@ print("Reflect.set Ir test")
         }
         const proxy = new Proxy(testObj,{})
         Reflect.set(proxy,"t","normal proxy")
-        print(testObj["t"])
+        trace(testObj["t"])
     }
 
     {
@@ -240,14 +240,14 @@ print("Reflect.set Ir test")
             }
         })
         Reflect.set(proxy,"t","return false proxy")
-        print(testObj["t"])
+        trace(testObj["t"])
         Reflect.set(proxy,"t","nothrow proxy")
-        print(testObj["t"])
+        trace(testObj["t"])
         try {
             Reflect.set(proxy,"t","throw proxy")
         } catch (error) {
-            print(testObj["t"])
-            print(error.message)
+            trace(testObj["t"])
+            trace(error.message)
         }
     }
 
@@ -274,7 +274,7 @@ print("Reflect.set Ir test")
         try {
             Reflect.set(tArr,"1",sym)
         } catch (error) {
-            print("sym to number fail")
+            trace("sym to number fail")
         }
     }
 
@@ -283,7 +283,7 @@ print("Reflect.set Ir test")
         arr[1] = 1
         Object.preventExtensions(arr)
         Reflect.set(arr,"2",2)
-        print("shoud not throw arr not Extensions")
+        trace("shoud not throw arr not Extensions")
     }
 
     {
@@ -291,7 +291,7 @@ print("Reflect.set Ir test")
         arr[1] = 1
         Object.defineProperty(arr,"length",{writable:false})
         Reflect.set(arr,"5",2)
-        print("don't throw error if length not writeable")
+        trace("don't throw error if length not writeable")
     }
 
     {
@@ -299,7 +299,7 @@ print("Reflect.set Ir test")
         arr[1] = 1
         Object.defineProperty(arr,"2",{configurable:false})
         Reflect.set(arr,"2",2)
-        print("don't throw error if value not configurable")
+        trace("don't throw error if value not configurable")
     }
 
     {
@@ -308,22 +308,22 @@ print("Reflect.set Ir test")
         arr[1025] = 1025
         Object.defineProperty(arr,"length",{writable:false})
         Reflect.set(arr,"1026",1026)
-        print("no exception or dictionary arr")
+        trace("no exception or dictionary arr")
     }
 
     const setterNothrow = {
         set x(v){
-            print("setterNothrow call setter")
+            trace("setterNothrow call setter")
             this.t = v
         }
     }
     const setterNothrowObj = Object.create(setterNothrow);
     Reflect.set(setterNothrowObj,"x","setterNothrow good")
-    print(setterNothrowObj.t)
+    trace(setterNothrowObj.t)
 
     const setterthrow = {
         set x(v){
-            print("setterthrow call setter")
+            trace("setterthrow call setter")
             throw new Error("error in setter")
         }
     }
@@ -331,12 +331,12 @@ print("Reflect.set Ir test")
     try {
         Reflect.set(setterthrowObj,"x","setterThrow good")
     } catch (error) {
-        print(error.message)
+        trace(error.message)
     }
 
     const setterReturnFalse = {
         set x(v){
-            print("setterReturnFalse call setter")
+            trace("setterReturnFalse call setter")
             return false
         }
     }
@@ -347,14 +347,14 @@ print("Reflect.set Ir test")
     (function testSetProperty() {
         const obj = { foo: 42 };
         const result = Reflect.set(obj, "foo", 100);
-        print("testSetProperty: ", obj.foo === 100 && result === true);
+        trace("" + "testSetProperty: " + " " + obj.foo === 100 && result === true);
     })();
 
 
     (function testSetNonExistentProperty() {
         const obj = { foo: 42 };
         const result = Reflect.set(obj, "bar", 123);
-        print("testSetNonExistentProperty: ", obj.bar === 123 && result === true);
+        trace("" + "testSetNonExistentProperty: " + " " + obj.bar === 123 && result === true);
     })();
 
 
@@ -371,7 +371,7 @@ print("Reflect.set Ir test")
         });
 
         const result = Reflect.set(proxy, "foo", 100);
-        print("testSetInProxy:", obj.foo === 101 && result === true);
+        trace("" + "testSetInProxy:" + " " + obj.foo === 101 && result === true);
     })();
 
 
@@ -379,7 +379,7 @@ print("Reflect.set Ir test")
         const sym = Symbol("bar");
         const obj = {};
         const result = Reflect.set(obj, sym, 200);
-        print("testSetWithSymbol:", obj[sym] === 200 && result === true);
+        trace("" + "testSetWithSymbol:" + " " + obj[sym] === 200 && result === true);
     })();
 
 
@@ -387,7 +387,7 @@ print("Reflect.set Ir test")
         const obj = { foo: 42 };
         const receiver = { foo: 100 };
         const result = Reflect.set(obj, "foo", 50, receiver);
-        print("testSetReceiver:", obj.foo === 50 && receiver.foo === 100 && result === true);
+        trace("" + "testSetReceiver:" + " " + obj.foo === 50 && receiver.foo === 100 && result === true);
     })();
 
 
@@ -395,7 +395,7 @@ print("Reflect.set Ir test")
         const obj = {};
         const result1 = Reflect.set(obj, "foo", 42);
         const result2 = Reflect.has(obj, "foo");
-        print("testSetPropertyAndCheckExists:", result1 === true && result2 === true);
+        trace("" + "testSetPropertyAndCheckExists:" + " " + result1 === true && result2 === true);
     })();
 
 
@@ -413,7 +413,7 @@ print("Reflect.set Ir test")
         try {
             Reflect.set(proxy, "foo", 100);
         } catch (e) {
-            print("testSetInProxyThrowsException:", e.message === "Can't set foo!");
+            trace("" + "testSetInProxyThrowsException:" + " " + e.message === "Can't set foo!");
         }
     })();
 
@@ -422,9 +422,9 @@ print("Reflect.set Ir test")
         const obj = {};
         try {
             Reflect.set(obj, "foo", undefined);
-            print("testSetThrowsError: undefined assignment allowed");
+            trace("testSetThrowsError: undefined assignment allowed");
         } catch (e) {
-            print("testSetThrowsError: Error while setting undefined");
+            trace("testSetThrowsError: Error while setting undefined");
         }
     })();
 
@@ -432,7 +432,7 @@ print("Reflect.set Ir test")
     (function testSetNestedObjectProperty() {
         const obj = { nested: { foo: 42 } };
         const result = Reflect.set(obj.nested, "foo", 100);
-        print("testSetNestedObjectProperty:", obj.nested.foo === 100 && result === true);
+        trace("" + "testSetNestedObjectProperty:" + " " + obj.nested.foo === 100 && result === true);
     })();
 
 
@@ -449,7 +449,7 @@ print("Reflect.set Ir test")
         });
 
         const result = Reflect.set(proxy, "nested", { foo: 100 });
-        print("testSetNestedPropertyInProxy:", obj.nested.foo === 100 && result === true);
+        trace("" + "testSetNestedPropertyInProxy:" + " " + obj.nested.foo === 100 && result === true);
     })();
 
 
@@ -463,9 +463,9 @@ print("Reflect.set Ir test")
 
         try {
             Reflect.set(obj, "foo", 100);
-            print("testSetNonConfigurableProperty: No error for non-configurable");
+            trace("testSetNonConfigurableProperty: No error for non-configurable");
         } catch (e) {
-            print("testSetNonConfigurableProperty: Error for non-configurable property");
+            trace("testSetNonConfigurableProperty: Error for non-configurable property");
         }
     })();
 
@@ -474,7 +474,7 @@ print("Reflect.set Ir test")
         const proto = { foo: 42 };
         const obj = Object.create(proto);
         const result = Reflect.set(obj, "foo", 100);
-        print("testSetPrototypeProperty:", obj.foo === 100 && result === true);
+        trace("" + "testSetPrototypeProperty:" + " " + obj.foo === 100 && result === true);
     })();
 
 
@@ -499,12 +499,12 @@ print("Reflect.set Ir test")
         });
 
         const result = Reflect.set(proxy, "foo", 100);
-        print("testSetAccessorPropertyInProxy:", obj._foo === 101 && result === true);
+        trace("" + "testSetAccessorPropertyInProxy:" + " " + obj._foo === 101 && result === true);
     })();
 }
 
 // reflect get ir test
-print("Reflect.get Ir test")
+trace("Reflect.get Ir test")
 {
 
     (function testGetterUsesReceiverThis() {
@@ -516,7 +516,7 @@ print("Reflect.get Ir test")
 
         const receiver = { x: 10 };
         const result = Reflect.get(obj, "val", receiver);
-        print("testGetterUsesReceiverThis:", result === 11);
+        trace("" + "testGetterUsesReceiverThis:" + " " + result === 11);
     })();
 
 
@@ -530,7 +530,7 @@ print("Reflect.get Ir test")
         try {
             Reflect.get(obj, "val", null);
         } catch (e) {
-            print("testReceiverIsNull:", e instanceof TypeError);
+            trace("" + "testReceiverIsNull:" + " " + e instanceof TypeError);
         }
     })();
 
@@ -543,7 +543,7 @@ print("Reflect.get Ir test")
         };
 
         const result = Reflect.get(obj, "val", "hello");
-        print("testReceiverIsPrimitive:", result === 5);
+        trace("" + "testReceiverIsPrimitive:" + " " + result === 5);
     })();
 
 
@@ -556,7 +556,7 @@ print("Reflect.get Ir test")
 
         const receiver = {};
         const result = Reflect.get(obj, "val", receiver);
-        print("testReceiverMissingFields:", Number.isNaN(result));
+        trace("" + "testReceiverMissingFields:" + " " + Number.isNaN(result));
     })();
 
 
@@ -569,7 +569,7 @@ print("Reflect.get Ir test")
 
         const receiver = { foo: 21 };
         const result = Reflect.get(obj, "val", receiver);
-        print("testReceiverWithOwnFields:", result === 42);
+        trace("" + "testReceiverWithOwnFields:" + " " + result === 42);
     })();
 
 
@@ -582,7 +582,7 @@ print("Reflect.get Ir test")
 
         const receiver = Object.create({ x: 123 });
         const result = Reflect.get(base, "foo", receiver);
-        print("testReceiverInheritance:", result === 123);
+        trace("" + "testReceiverInheritance:" + " " + result === 123);
     })();
 
 
@@ -594,7 +594,7 @@ print("Reflect.get Ir test")
         };
 
         const result = Reflect.get(obj, "x", obj);
-        print("testReceiverIsSameAsTarget:", result === true);
+        trace("" + "testReceiverIsSameAsTarget:" + " " + result === true);
     })();
 
 
@@ -606,7 +606,7 @@ print("Reflect.get Ir test")
         };
 
         const result = Reflect.get(obj, "lastIndex", [1, 2, 3, 4]);
-        print("testReceiverArrayLength:", result === 3);
+        trace("" + "testReceiverArrayLength:" + " " + result === 3);
     })();
 
 
@@ -624,7 +624,7 @@ print("Reflect.get Ir test")
         });
 
         const result = Reflect.get(obj, "val", proxy);
-        print("testReceiverIsProxy:", result === 42);
+        trace("" + "testReceiverIsProxy:" + " " + result === 42);
     })();
 
 
@@ -641,7 +641,7 @@ print("Reflect.get Ir test")
         const obj = new MyClass(100);
         const receiver = new MyClass(42);
         const result = Reflect.get(obj, "val", receiver);
-        print("testReceiverIsClassInstance:", result === 42); // receiver 的 val 优先
+        trace("" + "testReceiverIsClassInstance:" + " " + result === 42); // receiver 的 val 优先
     })();
 
 
@@ -655,7 +655,7 @@ print("Reflect.get Ir test")
         const proto = { x: 100 };
         const receiver = Object.create(proto);
         const result = Reflect.get(base, "val", receiver);
-        print("testReceiverIsInPrototypeChain:", result === 100);
+        trace("" + "testReceiverIsInPrototypeChain:" + " " + result === 100);
     })();
 
 
@@ -669,7 +669,7 @@ print("Reflect.get Ir test")
         try {
             Reflect.get(obj, "val", null);
         } catch (e) {
-            print("testReceiverIsNull:", e instanceof TypeError);
+            trace("" + "testReceiverIsNull:" + " " + e instanceof TypeError);
         }
     })();
 
@@ -684,7 +684,7 @@ print("Reflect.get Ir test")
         try {
             Reflect.get(obj, "val", undefined);
         } catch (e) {
-            print("testReceiverIsUndefined:", e instanceof TypeError);
+            trace("" + "testReceiverIsUndefined:" + " " + e instanceof TypeError);
         }
     })();
 
@@ -699,24 +699,24 @@ print("Reflect.get Ir test")
         const receiver = { x: 42 };
         Reflect.set(receiver, "x", 100);
         const result = Reflect.get(obj, "val", receiver);
-        print("testReceiverModifiedBySet:", result === 100);
+        trace("" + "testReceiverModifiedBySet:" + " " + result === 100);
     })();
 
 }
 
-print("Reflect.has Ir test")
+trace("Reflect.has Ir test")
 {
     (function testHasPropertyExists() {
         const obj = { foo: 42 };
         const result = Reflect.has(obj, "foo");
-        print("testHasPropertyExists:", result === true);
+        trace("" + "testHasPropertyExists:" + " " + result === true);
     })();
 
 
     (function testHasPropertyDoesNotExist() {
         const obj = { foo: 42 };
         const result = Reflect.has(obj, "bar");
-        print("testHasPropertyDoesNotExist:", result === false);
+        trace("" + "testHasPropertyDoesNotExist:" + " " + result === false);
     })();
 
 
@@ -724,7 +724,7 @@ print("Reflect.has Ir test")
         const proto = { foo: 42 };
         const obj = Object.create(proto);
         const result = Reflect.has(obj, "foo");
-        print("testHasPropertyInPrototypeChain:", result === true);
+        trace("" + "testHasPropertyInPrototypeChain:" + " " + result === true);
     })();
 
 
@@ -732,7 +732,7 @@ print("Reflect.has Ir test")
         try {
             Reflect.has(null, "foo");
         } catch (e) {
-            print("testHasWithNull:", e instanceof TypeError);
+            trace("" + "testHasWithNull:" + " " + e instanceof TypeError);
         }
     })();
 
@@ -740,7 +740,7 @@ print("Reflect.has Ir test")
         try {
             Reflect.has(undefined, "foo");
         } catch (e) {
-            print("testHasWithUndefined:", e instanceof TypeError);
+            trace("" + "testHasWithUndefined:" + " " + e instanceof TypeError);
         }
     })();
 
@@ -755,8 +755,8 @@ print("Reflect.has Ir test")
 
         const result1 = Reflect.has(proxy, "foo");
         const result2 = Reflect.has(proxy, "bar");
-        print("testHasInProxy: foo exists:", result1 === true);
-        print("testHasInProxy: bar exists:", result2 === false);
+        trace("" + "testHasInProxy: foo exists:" + " " + result1 === true);
+        trace("" + "testHasInProxy: bar exists:" + " " + result2 === false);
     })();
 
 
@@ -765,7 +765,7 @@ print("Reflect.has Ir test")
 
         const hasFoo = Reflect.has(obj, "foo");
         const getFoo = hasFoo ? Reflect.get(obj, "foo") : undefined;
-        print("testHasAndGetCombination:", getFoo === 42);
+        trace("" + "testHasAndGetCombination:" + " " + getFoo === 42);
     })();
 
 
@@ -778,7 +778,7 @@ print("Reflect.has Ir test")
         });
 
         const result = Reflect.has(proxy, "bar");
-        print("testHasInProxyWithNonExistentProperty:", result === false);
+        trace("" + "testHasInProxyWithNonExistentProperty:" + " " + result === false);
     })();
 
 
@@ -787,7 +787,7 @@ print("Reflect.has Ir test")
 
         const resultReflect = Reflect.has(obj, "foo");
         const resultIn = "foo" in obj;
-        print("testHasVsInOperator:", resultReflect === resultIn);
+        trace("" + "testHasVsInOperator:" + " " + resultReflect === resultIn);
     })();
 
 
@@ -796,7 +796,7 @@ print("Reflect.has Ir test")
         const obj = { [sym]: 123 };
 
         const result = Reflect.has(obj, sym);
-        print("testHasWithSymbol:", result === true);
+        trace("" + "testHasWithSymbol:" + " " + result === true);
     })();
 
 
@@ -805,8 +805,10 @@ print("Reflect.has Ir test")
         const obj = { foo: 42 };
 
         const result = Reflect.has(obj, sym);
-        print("testHasWithNonExistentSymbol:", result === false);
+        trace("" + "testHasWithNonExistentSymbol:" + " " + result === false);
     })();
 }
 
-print("builtins reflect end");
+trace("builtins reflect end");
+
+test_end();

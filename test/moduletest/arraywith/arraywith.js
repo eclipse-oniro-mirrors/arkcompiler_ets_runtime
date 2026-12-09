@@ -21,10 +21,10 @@
  */
 
 const arr0 = [0, , undefined, 1];
-print(arr0.indexOf(undefined));
+assert_equal(arr0.indexOf(undefined), 2);
 const arr1 = arr0.with(0, 0);
-print(arr0.indexOf(undefined));
-print(arr1.indexOf(undefined));
+assert_equal(arr0.indexOf(undefined), 2);
+assert_equal(arr1.indexOf(undefined), 1);
 
 const arr2 = new Array(1025);
 for(let i = 0; i < 1025; i = i + 1)
@@ -36,9 +36,9 @@ var arr5 = new Array();
 for (let i = 0; i < 10; i++) arr5[i] = i;
 
 var result1 = arr4.with(4, 100);
-print(result1);
+assert_equal(result1.join(","), "0,1,2,3,100,5,6,7,8,9");
 var result2 = arr5.with(4, 100);
-print(result2);
+assert_equal(result2.join(","), "0,1,2,3,100,5,6,7,8,9");
 
 let outputs = []
 // testCase1: use only one parameter in Array.prototype.with()
@@ -78,12 +78,15 @@ const caseSixArray1 = [1, 2, 3, 4];
 const caseSixArray2 = caseSixArray1.with(-1, 2);
 outputs.push(caseSixArray2);
 try {
-    print(caseSixArray1.with(-6, 2));
+    caseSixArray1.with(-6, 2);
+
+    assert_unreachable();
 } catch (error) {
-    print(error);
+    assert_equal(error.toString(), "RangeError: out of range.");
 }
 
-print(outputs.map(out => JSON.stringify(out)).join('\n'));
+assert_equal(outputs.map(out => JSON.stringify(out)).join('\n'),
+    '9\n2\n[1,"two","three","four"]\n[1,null,3,4]\n[null,"two",3,4]\n[false,"two",3,"four"]\n[1,{"key":"value"},3,"four"]\n[1,"two",null,"four"]\n[1,"two",3,null,5]\n[1,2,3,2]');
 
 // testCase7: array with when splice is called
 const arr = Array.from({ length: 24 }, () => ({ }))
@@ -100,4 +103,5 @@ for (let i = 0; i < arr.length; i++) {
     arr[i].toString = trigger;
 }
 arr[0].toString();
-print(JSON.stringify(arr));
+assert_equal(JSON.stringify(arr), "[{},{},{},{},{},{},{},{},{},{},{}]");
+test_end();

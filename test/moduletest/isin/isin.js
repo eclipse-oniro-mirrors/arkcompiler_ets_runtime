@@ -22,9 +22,10 @@
     try {
         1 in 0;
         let tmpArr = [0];
+    
         assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 }
 
@@ -32,52 +33,55 @@
     const v5 = [-3];
     const a8 = new Uint8Array(2);
     v5.__proto__ = a8;
-    assert_equal(-3 in v5, false);
+    assert_true(!(-3 in v5));
 }
 
 {
     const obj = { a: 1 };
-    assert_equal('a' in obj, true);
-    assert_equal('b' in obj, false);
+    assert_true('a' in obj);
+    assert_true(!('b' in obj));
 }
 
 {
     const arr = ['x'];
-    assert_equal(0 in arr, true);
-    assert_equal(1 in arr, false);
+    assert_true(0 in arr);
+    assert_true(!(1 in arr));
     arr[100] = 'y';
-    assert_equal(100 in arr, true);
-    assert_equal('length' in arr, true);
+    assert_true(100 in arr);
+    assert_true('length' in arr);
 }
 
 {
     const base = { foo: 1 };
     const derived = Object.create(base);
-    assert_equal('foo' in derived, true);
+    assert_true('foo' in derived);
     derived.foo = 2;
-    assert_equal('foo' in derived, true);
+    assert_true('foo' in derived);
 }
 
 {
     try {
         'x' in undefined;
+    
         assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 
     try {
         'y' in null;
+    
+        assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 }
 
 {
     const sym = Symbol('s');
     const obj = { [sym]: 42 };
-    assert_equal(sym in obj, true);
-    assert_equal('s' in obj, false);
+    assert_true(sym in obj);
+    assert_true(!('s' in obj));
 }
 
 {
@@ -87,23 +91,25 @@
             return prop === 'custom';
         }
     });
-    assert_equal('custom' in proxy, true);
-    assert_equal('another' in proxy, false);
+    assert_true('custom' in proxy);
+    assert_true(!('another' in proxy));
 }
 
 {
     try {
         'x' in 42;
+    
         assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 
     try {
         'length' in 'abc';
+    
         assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
 }
 
@@ -112,94 +118,94 @@
 {
     // 1 property
     let obj1 = { p0: 0 };
-    assert_equal('p0' in obj1, true);
-    assert_equal('missing' in obj1, false);
+    assert_true('p0' in obj1);
+    assert_true(!('missing' in obj1));
 }
 
 {
     // 2 properties
     let obj2 = { p0: 0, p1: 1 };
-    assert_equal('p0' in obj2, true);
-    assert_equal('p1' in obj2, true);
-    assert_equal('p2' in obj2, false);
-    assert_equal('missing' in obj2, false);
+    assert_true('p0' in obj2);
+    assert_true('p1' in obj2);
+    assert_true(!('p2' in obj2));
+    assert_true(!('missing' in obj2));
 }
 
 {
     // 3 properties
     let obj3 = { p0: 0, p1: 1, p2: 2 };
-    assert_equal('p0' in obj3, true);
-    assert_equal('p1' in obj3, true);
-    assert_equal('p2' in obj3, true);
-    assert_equal('p3' in obj3, false);
-    assert_equal('xyz' in obj3, false);
+    assert_true('p0' in obj3);
+    assert_true('p1' in obj3);
+    assert_true('p2' in obj3);
+    assert_true(!('p3' in obj3));
+    assert_true(!('xyz' in obj3));
 }
 
 {
     // 4 properties
     let obj4 = { p0: 0, p1: 1, p2: 2, p3: 3 };
-    assert_equal('p0' in obj4, true);
-    assert_equal('p1' in obj4, true);
-    assert_equal('p2' in obj4, true);
-    assert_equal('p3' in obj4, true);
-    assert_equal('p4' in obj4, false);
+    assert_true('p0' in obj4);
+    assert_true('p1' in obj4);
+    assert_true('p2' in obj4);
+    assert_true('p3' in obj4);
+    assert_true(!('p4' in obj4));
 }
 
 {
     // 5 properties
     let obj5 = { p0: 0, p1: 1, p2: 2, p3: 3, p4: 4 };
-    assert_equal('p0' in obj5, true);
-    assert_equal('p2' in obj5, true);
-    assert_equal('p4' in obj5, true);
-    assert_equal('p5' in obj5, false);
-    assert_equal('notExist' in obj5, false);
+    assert_true('p0' in obj5);
+    assert_true('p2' in obj5);
+    assert_true('p4' in obj5);
+    assert_true(!('p5' in obj5));
+    assert_true(!('notExist' in obj5));
 }
 
 {
     // 6 properties
     let obj6 = { p0: 0, p1: 1, p2: 2, p3: 3, p4: 4, p5: 5 };
-    assert_equal('p0' in obj6, true);
-    assert_equal('p3' in obj6, true);
-    assert_equal('p5' in obj6, true);
-    assert_equal('p6' in obj6, false);
+    assert_true('p0' in obj6);
+    assert_true('p3' in obj6);
+    assert_true('p5' in obj6);
+    assert_true(!('p6' in obj6));
 }
 
 {
     // 7 properties
     let obj7 = { p0: 0, p1: 1, p2: 2, p3: 3, p4: 4, p5: 5, p6: 6 };
-    assert_equal('p0' in obj7, true);
-    assert_equal('p6' in obj7, true);
-    assert_equal('p7' in obj7, false);
+    assert_true('p0' in obj7);
+    assert_true('p6' in obj7);
+    assert_true(!('p7' in obj7));
 }
 
 {
     // 8 properties
     let obj8 = { p0: 0, p1: 1, p2: 2, p3: 3, p4: 4, p5: 5, p6: 6, p7: 7 };
-    assert_equal('p0' in obj8, true);
-    assert_equal('p4' in obj8, true);
-    assert_equal('p7' in obj8, true);
-    assert_equal('p8' in obj8, false);
+    assert_true('p0' in obj8);
+    assert_true('p4' in obj8);
+    assert_true('p7' in obj8);
+    assert_true(!('p8' in obj8));
 }
 
 {
     // 9 properties (boundary of linear search)
     let obj9 = { p0: 0, p1: 1, p2: 2, p3: 3, p4: 4, p5: 5, p6: 6, p7: 7, p8: 8 };
-    assert_equal('p0' in obj9, true);
-    assert_equal('p4' in obj9, true);
-    assert_equal('p8' in obj9, true);
-    assert_equal('p9' in obj9, false);
-    assert_equal('notHere' in obj9, false);
+    assert_true('p0' in obj9);
+    assert_true('p4' in obj9);
+    assert_true('p8' in obj9);
+    assert_true(!('p9' in obj9));
+    assert_true(!('notHere' in obj9));
 }
 
 // --- Section 2: Binary search path (>9 properties) ---
 {
     // 10 properties (just above linear threshold)
     let obj10 = { a0: 0, a1: 1, a2: 2, a3: 3, a4: 4, a5: 5, a6: 6, a7: 7, a8: 8, a9: 9 };
-    assert_equal('a0' in obj10, true);
-    assert_equal('a5' in obj10, true);
-    assert_equal('a9' in obj10, true);
-    assert_equal('a10' in obj10, false);
-    assert_equal('missing' in obj10, false);
+    assert_true('a0' in obj10);
+    assert_true('a5' in obj10);
+    assert_true('a9' in obj10);
+    assert_true(!('a10' in obj10));
+    assert_true(!('missing' in obj10));
 }
 
 {
@@ -209,11 +215,11 @@
         obj15['prop' + i] = i;
     }
     for (let i = 0; i < 15; i++) {
-        assert_equal(('prop' + i) in obj15, true);
+        assert_true(('prop' + i) in obj15);
     }
-    assert_equal('prop15' in obj15, false);
-    assert_equal('prop16' in obj15, false);
-    assert_equal('nonExistent' in obj15, false);
+    assert_true(!('prop15' in obj15));
+    assert_true(!('prop16' in obj15));
+    assert_true(!('nonExistent' in obj15));
 }
 
 {
@@ -223,10 +229,10 @@
         obj20['key' + i] = i * 10;
     }
     for (let i = 0; i < 20; i++) {
-        assert_equal(('key' + i) in obj20, true);
+        assert_true(('key' + i) in obj20);
     }
-    assert_equal('key20' in obj20, false);
-    assert_equal('key99' in obj20, false);
+    assert_true(!('key20' in obj20));
+    assert_true(!('key99' in obj20));
 }
 
 {
@@ -236,11 +242,11 @@
         obj30['field_' + i] = 'value' + i;
     }
     // Check first, middle, last
-    assert_equal('field_0' in obj30, true);
-    assert_equal('field_14' in obj30, true);
-    assert_equal('field_29' in obj30, true);
-    assert_equal('field_30' in obj30, false);
-    assert_equal('field_100' in obj30, false);
+    assert_true('field_0' in obj30);
+    assert_true('field_14' in obj30);
+    assert_true('field_29' in obj30);
+    assert_true(!('field_30' in obj30));
+    assert_true(!('field_100' in obj30));
 }
 
 {
@@ -250,10 +256,10 @@
         obj50['x' + i] = i;
     }
     for (let i = 0; i < 50; i++) {
-        assert_equal(('x' + i) in obj50, true);
+        assert_true(('x' + i) in obj50);
     }
     for (let i = 50; i < 60; i++) {
-        assert_equal(('x' + i) in obj50, false);
+        assert_true(!(('x' + i) in obj50));
     }
 }
 
@@ -262,18 +268,18 @@
 {
     let cached = { alpha: 1, beta: 2, gamma: 3, delta: 4, epsilon: 5 };
     // First lookup - cache miss, populates cache
-    assert_equal('alpha' in cached, true);
-    assert_equal('beta' in cached, true);
-    assert_equal('missing1' in cached, false);
+    assert_true('alpha' in cached);
+    assert_true('beta' in cached);
+    assert_true(!('missing1' in cached));
     // Second lookup - should hit cache
-    assert_equal('alpha' in cached, true);
-    assert_equal('beta' in cached, true);
-    assert_equal('missing1' in cached, false);
+    assert_true('alpha' in cached);
+    assert_true('beta' in cached);
+    assert_true(!('missing1' in cached));
     // Third lookup - still cached
-    assert_equal('gamma' in cached, true);
-    assert_equal('gamma' in cached, true);
-    assert_equal('delta' in cached, true);
-    assert_equal('delta' in cached, true);
+    assert_true('gamma' in cached);
+    assert_true('gamma' in cached);
+    assert_true('delta' in cached);
+    assert_true('delta' in cached);
 }
 
 {
@@ -284,16 +290,16 @@
     }
     // First pass - populates cache
     for (let i = 0; i < 20; i++) {
-        assert_equal(('c' + i) in bigCached, true);
+        assert_true(('c' + i) in bigCached);
     }
-    assert_equal('c20' in bigCached, false);
-    assert_equal('cNone' in bigCached, false);
+    assert_true(!('c20' in bigCached));
+    assert_true(!('cNone' in bigCached));
     // Second pass - hits cache
     for (let i = 0; i < 20; i++) {
-        assert_equal(('c' + i) in bigCached, true);
+        assert_true(('c' + i) in bigCached);
     }
-    assert_equal('c20' in bigCached, false);
-    assert_equal('cNone' in bigCached, false);
+    assert_true(!('c20' in bigCached));
+    assert_true(!('cNone' in bigCached));
 }
 
 // --- Section 4: NOT_FOUND caching for non-shared objects ---
@@ -301,14 +307,14 @@
 {
     let normalObj = { a: 1, b: 2, c: 3 };
     // First NOT_FOUND - cache miss
-    assert_equal('z' in normalObj, false);
+    assert_true(!('z' in normalObj));
     // Second NOT_FOUND - should hit cache
-    assert_equal('z' in normalObj, false);
+    assert_true(!('z' in normalObj));
     // Different missing keys
-    assert_equal('y' in normalObj, false);
-    assert_equal('y' in normalObj, false);
-    assert_equal('x' in normalObj, false);
-    assert_equal('x' in normalObj, false);
+    assert_true(!('y' in normalObj));
+    assert_true(!('y' in normalObj));
+    assert_true(!('x' in normalObj));
+    assert_true(!('x' in normalObj));
 }
 
 {
@@ -318,14 +324,14 @@
         largeObj['exist' + i] = i;
     }
     // NOT_FOUND lookups
-    assert_equal('noSuchKey' in largeObj, false);
-    assert_equal('noSuchKey' in largeObj, false);
-    assert_equal('anotherMissing' in largeObj, false);
-    assert_equal('anotherMissing' in largeObj, false);
+    assert_true(!('noSuchKey' in largeObj));
+    assert_true(!('noSuchKey' in largeObj));
+    assert_true(!('anotherMissing' in largeObj));
+    assert_true(!('anotherMissing' in largeObj));
     // Existing keys still work after NOT_FOUND
-    assert_equal('exist0' in largeObj, true);
-    assert_equal('exist12' in largeObj, true);
-    assert_equal('exist24' in largeObj, true);
+    assert_true('exist0' in largeObj);
+    assert_true('exist12' in largeObj);
+    assert_true('exist24' in largeObj);
 }
 
 // --- Section 5: Multiple objects sharing same HClass (same shape) ---
@@ -342,14 +348,14 @@
     let o2 = makeObj(20);
     let o3 = makeObj(30);
     // All share the same HClass
-    assert_equal('aa' in o1, true);
-    assert_equal('aa' in o2, true);
-    assert_equal('aa' in o3, true);
-    assert_equal('bb' in o1, true);
-    assert_equal('cc' in o2, true);
-    assert_equal('dd' in o1, false);
-    assert_equal('dd' in o2, false);
-    assert_equal('dd' in o3, false);
+    assert_true('aa' in o1);
+    assert_true('aa' in o2);
+    assert_true('aa' in o3);
+    assert_true('bb' in o1);
+    assert_true('cc' in o2);
+    assert_true(!('dd' in o1));
+    assert_true(!('dd' in o2));
+    assert_true(!('dd' in o3));
 }
 
 {
@@ -364,30 +370,30 @@
     let la = makeLargeObj('a');
     let lb = makeLargeObj('b');
     for (let i = 0; i < 12; i++) {
-        assert_equal(('prop' + i) in la, true);
-        assert_equal(('prop' + i) in lb, true);
+        assert_true(('prop' + i) in la);
+        assert_true(('prop' + i) in lb);
     }
-    assert_equal('prop12' in la, false);
-    assert_equal('prop12' in lb, false);
+    assert_true(!('prop12' in la));
+    assert_true(!('prop12' in lb));
 }
 
 // --- Section 6: Property addition after cache population (cache invalidation) ---
 {
     let evolving = { m0: 0, m1: 1, m2: 2 };
     // Populate cache
-    assert_equal('m0' in evolving, true);
-    assert_equal('m3' in evolving, false);
+    assert_true('m0' in evolving);
+    assert_true(!('m3' in evolving));
     // Add new property - HClass transition, old cache entry stale
     evolving.m3 = 3;
-    assert_equal('m3' in evolving, true);
-    assert_equal('m0' in evolving, true);
-    assert_equal('m4' in evolving, false);
+    assert_true('m3' in evolving);
+    assert_true('m0' in evolving);
+    assert_true(!('m4' in evolving));
     // Add more
     evolving.m4 = 4;
     evolving.m5 = 5;
-    assert_equal('m4' in evolving, true);
-    assert_equal('m5' in evolving, true);
-    assert_equal('m6' in evolving, false);
+    assert_true('m4' in evolving);
+    assert_true('m5' in evolving);
+    assert_true(!('m6' in evolving));
 }
 
 {
@@ -397,28 +403,28 @@
         growing['g' + i] = i;
     }
     // In linear search range
-    assert_equal('g0' in growing, true);
-    assert_equal('g7' in growing, true);
-    assert_equal('g8' in growing, false);
+    assert_true('g0' in growing);
+    assert_true('g7' in growing);
+    assert_true(!('g8' in growing));
     // Grow past threshold
     growing.g8 = 8;
     growing.g9 = 9;
     growing.g10 = 10;
     // Now in binary search range
-    assert_equal('g0' in growing, true);
-    assert_equal('g8' in growing, true);
-    assert_equal('g10' in growing, true);
-    assert_equal('g11' in growing, false);
+    assert_true('g0' in growing);
+    assert_true('g8' in growing);
+    assert_true('g10' in growing);
+    assert_true(!('g11' in growing));
 }
 
 // --- Section 7: Property deletion and lookup ---
 {
     let del = { d0: 0, d1: 1, d2: 2, d3: 3, d4: 4 };
-    assert_equal('d2' in del, true);
+    assert_true('d2' in del);
     delete del.d2;
-    assert_equal('d2' in del, false);
-    assert_equal('d0' in del, true);
-    assert_equal('d4' in del, true);
+    assert_true(!('d2' in del));
+    assert_true('d0' in del);
+    assert_true('d4' in del);
 }
 
 {
@@ -426,12 +432,12 @@
     for (let i = 0; i < 15; i++) {
         delLarge['dl' + i] = i;
     }
-    assert_equal('dl7' in delLarge, true);
-    assert_equal('dl14' in delLarge, true);
+    assert_true('dl7' in delLarge);
+    assert_true('dl14' in delLarge);
     delete delLarge.dl7;
-    assert_equal('dl7' in delLarge, false);
-    assert_equal('dl0' in delLarge, true);
-    assert_equal('dl14' in delLarge, true);
+    assert_true(!('dl7' in delLarge));
+    assert_true('dl0' in delLarge);
+    assert_true('dl14' in delLarge);
 }
 
 // --- Section 8: Prototype chain lookup ---
@@ -439,13 +445,13 @@
     let proto = { inherited: 'yes', shared: true };
     let child = Object.create(proto);
     child.own = 42;
-    assert_equal('own' in child, true);
-    assert_equal('inherited' in child, true);
-    assert_equal('shared' in child, true);
-    assert_equal('missing' in child, false);
+    assert_true('own' in child);
+    assert_true('inherited' in child);
+    assert_true('shared' in child);
+    assert_true(!('missing' in child));
     // Shadow a prototype property
     child.inherited = 'overridden';
-    assert_equal('inherited' in child, true);
+    assert_true('inherited' in child);
 }
 
 {
@@ -458,11 +464,11 @@
     let p4 = Object.create(p3);
     p4.level4 = 4;
 
-    assert_equal('level4' in p4, true);
-    assert_equal('level3' in p4, true);
-    assert_equal('level2' in p4, true);
-    assert_equal('level1' in p4, true);
-    assert_equal('level0' in p4, false);
+    assert_true('level4' in p4);
+    assert_true('level3' in p4);
+    assert_true('level2' in p4);
+    assert_true('level1' in p4);
+    assert_true(!('level0' in p4));
 }
 
 {
@@ -475,11 +481,11 @@
     heir.own1 = 'a';
     heir.own2 = 'b';
     for (let i = 0; i < 15; i++) {
-        assert_equal(('bp' + i) in heir, true);
+        assert_true(('bp' + i) in heir);
     }
-    assert_equal('own1' in heir, true);
-    assert_equal('own2' in heir, true);
-    assert_equal('bp15' in heir, false);
+    assert_true('own1' in heir);
+    assert_true('own2' in heir);
+    assert_true(!('bp15' in heir));
 }
 
 // --- Section 9: Symbol property lookups ---
@@ -488,12 +494,12 @@
     let s2 = Symbol('sym2');
     let s3 = Symbol('sym3');
     let symObj = { [s1]: 1, [s2]: 2, [s3]: 3, normal: 4 };
-    assert_equal(s1 in symObj, true);
-    assert_equal(s2 in symObj, true);
-    assert_equal(s3 in symObj, true);
-    assert_equal('normal' in symObj, true);
-    assert_equal(Symbol('other') in symObj, false);
-    assert_equal('sym1' in symObj, false);
+    assert_true(s1 in symObj);
+    assert_true(s2 in symObj);
+    assert_true(s3 in symObj);
+    assert_true('normal' in symObj);
+    assert_true(!(Symbol('other') in symObj));
+    assert_true(!('sym1' in symObj));
 }
 
 {
@@ -504,23 +510,23 @@
         mixObj['str' + i] = i;
     }
     mixObj[mixSym] = 'symbolVal';
-    assert_equal(mixSym in mixObj, true);
+    assert_true(mixSym in mixObj);
     for (let i = 0; i < 12; i++) {
-        assert_equal(('str' + i) in mixObj, true);
+        assert_true(('str' + i) in mixObj);
     }
-    assert_equal('str12' in mixObj, false);
+    assert_true(!('str12' in mixObj));
 }
 
 // --- Section 10: Array index properties ---
 {
     let arr = [10, 20, 30, 40, 50];
-    assert_equal(0 in arr, true);
-    assert_equal(4 in arr, true);
-    assert_equal(5 in arr, false);
-    assert_equal('length' in arr, true);
-    assert_equal('0' in arr, true);
-    assert_equal('4' in arr, true);
-    assert_equal('5' in arr, false);
+    assert_true(0 in arr);
+    assert_true(4 in arr);
+    assert_true(!(5 in arr));
+    assert_true('length' in arr);
+    assert_true('0' in arr);
+    assert_true('4' in arr);
+    assert_true(!('5' in arr));
 }
 
 {
@@ -529,75 +535,76 @@
     sparse[0] = 'a';
     sparse[100] = 'b';
     sparse[9999] = 'c';
-    assert_equal(0 in sparse, true);
-    assert_equal(1 in sparse, false);
-    assert_equal(50 in sparse, false);
-    assert_equal(100 in sparse, true);
-    assert_equal(9999 in sparse, true);
-    assert_equal(10000 in sparse, false);
+    assert_true(0 in sparse);
+    assert_true(!(1 in sparse));
+    assert_true(!(50 in sparse));
+    assert_true(100 in sparse);
+    assert_true(9999 in sparse);
+    assert_true(!(10000 in sparse));
 }
 
 // --- Section 11: TypedArray and special objects ---
 {
     let buf = new ArrayBuffer(16);
     let i32 = new Int32Array(buf);
-    assert_equal(0 in i32, true);
-    assert_equal(3 in i32, true);
-    assert_equal(4 in i32, false);
-    assert_equal('length' in i32, true);
-    assert_equal('byteLength' in i32, true);
+    assert_true(0 in i32);
+    assert_true(3 in i32);
+    assert_true(!(4 in i32));
+    assert_true('length' in i32);
+    assert_true('byteLength' in i32);
 }
 
 {
     let f32 = new Float64Array(5);
-    assert_equal(0 in f32, true);
-    assert_equal(4 in f32, true);
-    assert_equal(5 in f32, false);
+    assert_true(0 in f32);
+    assert_true(4 in f32);
+    assert_true(!(5 in f32));
 }
 
 {
     let u8 = new Uint8Array(10);
     for (let i = 0; i < 10; i++) {
-        assert_equal(i in u8, true);
+        assert_true(i in u8);
     }
-    assert_equal(10 in u8, false);
-    assert_equal(11 in u8, false);
+    assert_true(!(10 in u8));
+    assert_true(!(11 in u8));
 }
 
 // --- Section 12: Built-in object properties ---
 {
-    assert_equal('length' in [], true);
+    assert_true('length' in []);
     try {
         'length' in '';  // string primitive is not object
+    
         assert_unreachable();
     } catch (e) {
-        assert_equal(e instanceof TypeError, true);
+        assert_true(e instanceof TypeError);
     }
-    assert_equal('prototype' in Function, true);
-    assert_equal('length' in Function, true);
-    assert_equal('constructor' in {}, true);
-    assert_equal('toString' in {}, true);
-    assert_equal('hasOwnProperty' in {}, true);
-    assert_equal('valueOf' in {}, true);
+    assert_true('prototype' in Function);
+    assert_true('length' in Function);
+    assert_true('constructor' in {});
+    assert_true('toString' in {});
+    assert_true('hasOwnProperty' in {});
+    assert_true('valueOf' in {});
 }
 
 {
     let map = new Map();
-    assert_equal('size' in map, true);
-    assert_equal('get' in map, true);
-    assert_equal('set' in map, true);
-    assert_equal('has' in map, true);
-    assert_equal('delete' in map, true);
-    assert_equal('nonExistent' in map, false);
+    assert_true('size' in map);
+    assert_true('get' in map);
+    assert_true('set' in map);
+    assert_true('has' in map);
+    assert_true('delete' in map);
+    assert_true(!('nonExistent' in map));
 }
 
 {
     let set = new Set();
-    assert_equal('size' in set, true);
-    assert_equal('add' in set, true);
-    assert_equal('has' in set, true);
-    assert_equal('delete' in set, true);
-    assert_equal('nonExistent' in set, false);
+    assert_true('size' in set);
+    assert_true('add' in set);
+    assert_true('has' in set);
+    assert_true('delete' in set);
+    assert_true(!('nonExistent' in set));
 }
 
 // --- Section 13: Proxy with has trap ---
@@ -610,9 +617,9 @@
             return Reflect.has(t, p);
         }
     });
-    assert_equal('a' in proxy13, true);
-    assert_equal('b' in proxy13, true);
-    assert_equal('d' in proxy13, false);
+    assert_true('a' in proxy13);
+    assert_true('b' in proxy13);
+    assert_true(!('d' in proxy13));
     assert_equal(hasCalls, 3);
 }
 
@@ -621,9 +628,9 @@
     let alwaysTrue = new Proxy({}, {
         has() { return true; }
     });
-    assert_equal('anything' in alwaysTrue, true);
-    assert_equal('literally_anything' in alwaysTrue, true);
-    assert_equal(Symbol() in alwaysTrue, true);
+    assert_true('anything' in alwaysTrue);
+    assert_true('literally_anything' in alwaysTrue);
+    assert_true(Symbol() in alwaysTrue);
 }
 
 {
@@ -631,8 +638,8 @@
     let alwaysFalse = new Proxy({ x: 1 }, {
         has() { return false; }
     });
-    assert_equal('x' in alwaysFalse, false);
-    assert_equal('y' in alwaysFalse, false);
+    assert_true(!('x' in alwaysFalse));
+    assert_true(!('y' in alwaysFalse));
 }
 
 // --- Section 14: Many lookups in a loop to stress cache ---
@@ -644,10 +651,10 @@
     // Repeat lookups many times to thoroughly exercise cache
     for (let round = 0; round < 10; round++) {
         for (let i = 0; i < 20; i++) {
-            assert_equal(('s' + i) in stressObj, true);
+            assert_true(('s' + i) in stressObj);
         }
         for (let i = 20; i < 25; i++) {
-            assert_equal(('s' + i) in stressObj, false);
+            assert_true(!(('s' + i) in stressObj));
         }
     }
 }
@@ -656,12 +663,12 @@
     // Alternating found/not-found to test cache eviction
     let altObj = { a: 1, b: 2, c: 3, d: 4, e: 5 };
     for (let round = 0; round < 20; round++) {
-        assert_equal('a' in altObj, true);
-        assert_equal('z' in altObj, false);
-        assert_equal('b' in altObj, true);
-        assert_equal('y' in altObj, false);
-        assert_equal('c' in altObj, true);
-        assert_equal('x' in altObj, false);
+        assert_true('a' in altObj);
+        assert_true(!('z' in altObj));
+        assert_true('b' in altObj);
+        assert_true(!('y' in altObj));
+        assert_true('c' in altObj);
+        assert_true(!('x' in altObj));
     }
 }
 
@@ -673,11 +680,11 @@
         bar: { value: 2, enumerable: true, configurable: true, writable: true },
         baz: { value: 3, enumerable: true, configurable: true, writable: true }
     });
-    assert_equal('foo' in desc, true);
-    assert_equal('bar' in desc, true);
-    assert_equal('baz' in desc, true);
-    assert_equal('toString' in desc, false); // no prototype
-    assert_equal('missing' in desc, false);
+    assert_true('foo' in desc);
+    assert_true('bar' in desc);
+    assert_true('baz' in desc);
+    assert_true(!('toString' in desc)); // no prototype
+    assert_true(!('missing' in desc));
 }
 
 {
@@ -687,11 +694,11 @@
         nullProto['np' + i] = i;
     }
     for (let i = 0; i < 15; i++) {
-        assert_equal(('np' + i) in nullProto, true);
+        assert_true(('np' + i) in nullProto);
     }
-    assert_equal('toString' in nullProto, false);
-    assert_equal('constructor' in nullProto, false);
-    assert_equal('np15' in nullProto, false);
+    assert_true(!('toString' in nullProto));
+    assert_true(!('constructor' in nullProto));
+    assert_true(!('np15' in nullProto));
 }
 
 // --- Section 16: Getter/setter properties ---
@@ -701,10 +708,10 @@
         set sp(v) {},
         normal: 1
     };
-    assert_equal('gp' in getsetObj, true);
-    assert_equal('sp' in getsetObj, true);
-    assert_equal('normal' in getsetObj, true);
-    assert_equal('other' in getsetObj, false);
+    assert_true('gp' in getsetObj);
+    assert_true('sp' in getsetObj);
+    assert_true('normal' in getsetObj);
+    assert_true(!('other' in getsetObj));
 }
 
 {
@@ -719,9 +726,9 @@
         enumerable: true,
         configurable: true
     });
-    assert_equal('hidden' in defined, true);
-    assert_equal('visible' in defined, true);
-    assert_equal('other' in defined, false);
+    assert_true('hidden' in defined);
+    assert_true('visible' in defined);
+    assert_true(!('other' in defined));
 }
 
 // --- Section 17: Class instances ---
@@ -735,12 +742,12 @@
         methodB() {}
     }
     let inst = new MyClass();
-    assert_equal('instanceProp' in inst, true);
-    assert_equal('anotherProp' in inst, true);
-    assert_equal('methodA' in inst, true);
-    assert_equal('methodB' in inst, true);
-    assert_equal('constructor' in inst, true);
-    assert_equal('nonExistent' in inst, false);
+    assert_true('instanceProp' in inst);
+    assert_true('anotherProp' in inst);
+    assert_true('methodA' in inst);
+    assert_true('methodB' in inst);
+    assert_true('constructor' in inst);
+    assert_true(!('nonExistent' in inst));
 }
 
 {
@@ -759,11 +766,11 @@
         derivedMethod() {}
     }
     let d = new Derived();
-    assert_equal('baseProp' in d, true);
-    assert_equal('derivedProp' in d, true);
-    assert_equal('baseMethod' in d, true);
-    assert_equal('derivedMethod' in d, true);
-    assert_equal('nonExistent' in d, false);
+    assert_true('baseProp' in d);
+    assert_true('derivedProp' in d);
+    assert_true('baseMethod' in d);
+    assert_true('derivedMethod' in d);
+    assert_true(!('nonExistent' in d));
 }
 
 {
@@ -777,23 +784,23 @@
     }
     let big = new BigClass();
     for (let i = 0; i < 15; i++) {
-        assert_equal(('field' + i) in big, true);
+        assert_true(('field' + i) in big);
     }
-    assert_equal('field15' in big, false);
+    assert_true(!('field15' in big));
 }
 
 // --- Section 18: Well-known symbols ---
 {
     let iterObj = { [Symbol.iterator]: function*() { yield 1; } };
-    assert_equal(Symbol.iterator in iterObj, true);
-    assert_equal(Symbol.toPrimitive in iterObj, false);
-    assert_equal(Symbol.hasInstance in iterObj, false);
+    assert_true(Symbol.iterator in iterObj);
+    assert_true(!(Symbol.toPrimitive in iterObj));
+    assert_true(!(Symbol.hasInstance in iterObj));
 }
 
 {
     let toPrimObj = { [Symbol.toPrimitive]: () => 0 };
-    assert_equal(Symbol.toPrimitive in toPrimObj, true);
-    assert_equal(Symbol.iterator in toPrimObj, false);
+    assert_true(Symbol.toPrimitive in toPrimObj);
+    assert_true(!(Symbol.iterator in toPrimObj));
 }
 
 // --- Section 19: Error types for non-objects ---
@@ -802,9 +809,10 @@
     for (let val of nonObjects) {
         try {
             'prop' in val;
+        
             assert_unreachable();
         } catch (e) {
-            assert_equal(e instanceof TypeError, true);
+            assert_true(e instanceof TypeError);
         }
     }
 }
@@ -812,20 +820,20 @@
 // --- Section 20: Frozen and sealed objects ---
 {
     let frozen = Object.freeze({ f1: 1, f2: 2, f3: 3 });
-    assert_equal('f1' in frozen, true);
-    assert_equal('f2' in frozen, true);
-    assert_equal('f3' in frozen, true);
-    assert_equal('f4' in frozen, false);
+    assert_true('f1' in frozen);
+    assert_true('f2' in frozen);
+    assert_true('f3' in frozen);
+    assert_true(!('f4' in frozen));
     // Repeated lookups on frozen
-    assert_equal('f1' in frozen, true);
-    assert_equal('f4' in frozen, false);
+    assert_true('f1' in frozen);
+    assert_true(!('f4' in frozen));
 }
 
 {
     let sealed = Object.seal({ s1: 1, s2: 2 });
-    assert_equal('s1' in sealed, true);
-    assert_equal('s2' in sealed, true);
-    assert_equal('s3' in sealed, false);
+    assert_true('s1' in sealed);
+    assert_true('s2' in sealed);
+    assert_true(!('s3' in sealed));
 }
 
 {
@@ -836,9 +844,9 @@
     }
     Object.freeze(frozenLarge);
     for (let i = 0; i < 20; i++) {
-        assert_equal(('fz' + i) in frozenLarge, true);
+        assert_true(('fz' + i) in frozenLarge);
     }
-    assert_equal('fz20' in frozenLarge, false);
+    assert_true(!('fz20' in frozenLarge));
 }
 
 // --- Section 21: Computed property names ---
@@ -849,10 +857,10 @@
         compObj[makeKey(i)] = i;
     }
     for (let i = 0; i < 10; i++) {
-        assert_equal(makeKey(i) in compObj, true);
+        assert_true(makeKey(i) in compObj);
     }
-    assert_equal(makeKey(10) in compObj, false);
-    assert_equal(makeKey(99) in compObj, false);
+    assert_true(!(makeKey(10) in compObj));
+    assert_true(!(makeKey(99) in compObj));
 }
 
 // --- Section 22: Mixed numeric and string keys ---
@@ -863,14 +871,14 @@
     mixed['2'] = 'two';
     mixed.three = 3;
     mixed[''] = 'empty';
-    assert_equal(0 in mixed, true);
-    assert_equal(1 in mixed, true);
-    assert_equal('2' in mixed, true);
-    assert_equal(2 in mixed, true);
-    assert_equal('three' in mixed, true);
-    assert_equal('' in mixed, true);
-    assert_equal(3 in mixed, false);
-    assert_equal('four' in mixed, false);
+    assert_true(0 in mixed);
+    assert_true(1 in mixed);
+    assert_true('2' in mixed);
+    assert_true(2 in mixed);
+    assert_true('three' in mixed);
+    assert_true('' in mixed);
+    assert_true(!(3 in mixed));
+    assert_true(!('four' in mixed));
 }
 
 // --- Section 23: Multiple distinct HClass shapes stress cache ---
@@ -887,21 +895,21 @@
     // Lookup on all shapes
     for (let i = 0; i < 20; i++) {
         for (let j = 0; j <= i; j++) {
-            assert_equal(('shape' + i + '_key' + j) in shapes[i], true);
+            assert_true(('shape' + i + '_key' + j) in shapes[i]);
         }
-        assert_equal(('shape' + i + '_key' + (i + 1)) in shapes[i], false);
+        assert_true(!(('shape' + i + '_key' + (i + 1)) in shapes[i]));
     }
 }
 
 // --- Section 24: Arguments object ---
 {
     function checkArgs() {
-        assert_equal(0 in arguments, true);
-        assert_equal(1 in arguments, true);
-        assert_equal(2 in arguments, true);
-        assert_equal(3 in arguments, false);
-        assert_equal('length' in arguments, true);
-        assert_equal('callee' in arguments, true);
+        assert_true(0 in arguments);
+        assert_true(1 in arguments);
+        assert_true(2 in arguments);
+        assert_true(!(3 in arguments));
+        assert_true('length' in arguments);
+        assert_true('callee' in arguments);
     }
     checkArgs('a', 'b', 'c');
 }
@@ -909,82 +917,82 @@
 // --- Section 25: String wrapper object ---
 {
     let strObj = new String('hello');
-    assert_equal(0 in strObj, true);
-    assert_equal(4 in strObj, true);
-    assert_equal(5 in strObj, false);
-    assert_equal('length' in strObj, true);
+    assert_true(0 in strObj);
+    assert_true(4 in strObj);
+    assert_true(!(5 in strObj));
+    assert_true('length' in strObj);
 }
 
 // --- Section 26: Date, RegExp, Error objects ---
 {
     let d = new Date();
-    assert_equal('getTime' in d, true);
-    assert_equal('toISOString' in d, true);
-    assert_equal('nonExistent' in d, false);
+    assert_true('getTime' in d);
+    assert_true('toISOString' in d);
+    assert_true(!('nonExistent' in d));
 }
 
 {
     let r = /test/g;
-    assert_equal('source' in r, true);
-    assert_equal('flags' in r, true);
-    assert_equal('test' in r, true);
-    assert_equal('exec' in r, true);
-    assert_equal('nonExistent' in r, false);
+    assert_true('source' in r);
+    assert_true('flags' in r);
+    assert_true('test' in r);
+    assert_true('exec' in r);
+    assert_true(!('nonExistent' in r));
 }
 
 {
     let e = new Error('test');
-    assert_equal('message' in e, true);
-    assert_equal('stack' in e, true);
-    assert_equal('nonExistent' in e, false);
+    assert_true('message' in e);
+    assert_true('stack' in e);
+    assert_true(!('nonExistent' in e));
 }
 
 // --- Section 27: WeakMap/WeakSet (no 'in', but check properties) ---
 {
     let wm = new WeakMap();
-    assert_equal('get' in wm, true);
-    assert_equal('set' in wm, true);
-    assert_equal('has' in wm, true);
-    assert_equal('delete' in wm, true);
-    assert_equal('size' in wm, false);
+    assert_true('get' in wm);
+    assert_true('set' in wm);
+    assert_true('has' in wm);
+    assert_true('delete' in wm);
+    assert_true(!('size' in wm));
 }
 
 {
     let ws = new WeakSet();
-    assert_equal('add' in ws, true);
-    assert_equal('has' in ws, true);
-    assert_equal('delete' in ws, true);
-    assert_equal('size' in ws, false);
+    assert_true('add' in ws);
+    assert_true('has' in ws);
+    assert_true('delete' in ws);
+    assert_true(!('size' in ws));
 }
 
 // --- Section 28: DataView ---
 {
     let dv = new DataView(new ArrayBuffer(8));
-    assert_equal('getInt8' in dv, true);
-    assert_equal('setInt8' in dv, true);
-    assert_equal('getFloat64' in dv, true);
-    assert_equal('byteLength' in dv, true);
-    assert_equal('nonExistent' in dv, false);
+    assert_true('getInt8' in dv);
+    assert_true('setInt8' in dv);
+    assert_true('getFloat64' in dv);
+    assert_true('byteLength' in dv);
+    assert_true(!('nonExistent' in dv));
 }
 
 // --- Section 29: Function properties ---
 {
     function testFunc(a, b, c) {}
-    assert_equal('length' in testFunc, true);
-    assert_equal('name' in testFunc, true);
-    assert_equal('prototype' in testFunc, true);
-    assert_equal('call' in testFunc, true);
-    assert_equal('apply' in testFunc, true);
-    assert_equal('bind' in testFunc, true);
-    assert_equal('nonExistent' in testFunc, false);
+    assert_true('length' in testFunc);
+    assert_true('name' in testFunc);
+    assert_true('prototype' in testFunc);
+    assert_true('call' in testFunc);
+    assert_true('apply' in testFunc);
+    assert_true('bind' in testFunc);
+    assert_true(!('nonExistent' in testFunc));
 }
 
 {
     // Arrow function (no prototype)
     let arrow = (a, b) => a + b;
-    assert_equal('length' in arrow, true);
-    assert_equal('name' in arrow, true);
-    assert_equal('nonExistent' in arrow, false);
+    assert_true('length' in arrow);
+    assert_true('name' in arrow);
+    assert_true(!('nonExistent' in arrow));
 }
 
 // --- Section 30: Rapid shape transitions with in operator ---
@@ -992,15 +1000,15 @@
     let rapid = {};
     for (let i = 0; i < 30; i++) {
         let key = 'r' + i;
-        assert_equal(key in rapid, false);
+        assert_true(!(key in rapid));
         rapid[key] = i;
-        assert_equal(key in rapid, true);
+        assert_true(key in rapid);
     }
     // Verify all exist after additions
     for (let i = 0; i < 30; i++) {
-        assert_equal(('r' + i) in rapid, true);
+        assert_true(('r' + i) in rapid);
     }
-    assert_equal('r30' in rapid, false);
+    assert_true(!('r30' in rapid));
 }
 
 test_end();

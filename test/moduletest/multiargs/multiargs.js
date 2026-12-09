@@ -25,33 +25,33 @@ function zero()
     var b = '  000\n'
     var c = ' 00000\n'
     var d = '0000000'
-    print(a+b+c+d)
+    assert_equal("" + (a+b+c+d), "   0\n  000\n 00000\n0000000");
 }
 
 function one(x)
 {
-    print(x)
+    assert_equal("" + (x), "123456789");
 }
 
 function two(x,y)
 {
-    print(x+y)
+    assert_equal("" + (x+y), "hello, world");
 }
 
 function three(x,y,z)
 {
-    print(x+y+z)
+    assert_equal("" + (x+y+z), "aaabbbccc");
 }
 
 function four(x,y,z,t)
 {
-    print(x+y+z+t)
+    assert_equal("" + (x+y+z+t), "111222333666");
 }
 
 function five(x,y,z,t,a)
 {
     let s = x + 10*y+ 100*z + 1000*t + 10000*a
-    print(s.toString(10))
+    assert_equal("" + (s.toString(10)), "54321");
 }
 
 zero()
@@ -66,3 +66,5 @@ let a = 666
 
 four(x.toString(10),y.toString(10),z.toString(10),a.toString(10))
 five(1,2,3,4,5)
+;;
+test_end();

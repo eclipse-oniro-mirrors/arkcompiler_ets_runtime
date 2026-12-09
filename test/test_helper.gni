@@ -760,7 +760,15 @@ template("host_moduletest_assert_action") {
       js_vm_options += " --enable-ark-tools=true"
       js_vm_options += " --enable-force-gc=false"
     }
-    js_vm_options += " --test-assert=true"
+    if (defined(invoker.async_load_abc_test) && invoker.async_load_abc_test) {
+      js_vm_options += " --async-load-abc-test=true"
+    }
+    _icu_data_path_options_ =
+        " --icu-data-path=" + rebase_path("//third_party/icu/ohos_icu4j/data")
+    js_vm_options += _icu_data_path_options_
+    if (!defined(invoker.no_test_assert) || !invoker.no_test_assert) {
+      js_vm_options += " --test-assert=true"
+    }
     js_vm_options += common_options
     args = [
       "--script-file",
@@ -849,7 +857,15 @@ template("host_moduletest_assert_action") {
       js_vm_options += " --enable-force-gc=false"
     }
     js_vm_options += " --multi-context=true"
-    js_vm_options += " --test-assert=true"
+    if (defined(invoker.async_load_abc_test) && invoker.async_load_abc_test) {
+      js_vm_options += " --async-load-abc-test=true"
+    }
+    _icu_data_path_options_ =
+        " --icu-data-path=" + rebase_path("//third_party/icu/ohos_icu4j/data")
+    js_vm_options += _icu_data_path_options_
+    if (!defined(invoker.no_test_assert) || !invoker.no_test_assert) {
+      js_vm_options += " --test-assert=true"
+    }
     js_vm_options += common_options
     args = [
       "--script-file",
@@ -913,7 +929,15 @@ template("host_moduletest_assert_action") {
       _asm_run_options_ += " --enable-ark-tools=true"
       _asm_run_options_ += " --enable-force-gc=false"
     }
-    _asm_run_options_ += " --test-assert=true"
+    if (defined(invoker.async_load_abc_test) && invoker.async_load_abc_test) {
+      _asm_run_options_ += " --async-load-abc-test=true"
+    }
+    _icu_data_path_options_ =
+        " --icu-data-path=" + rebase_path("//third_party/icu/ohos_icu4j/data")
+    _asm_run_options_ += _icu_data_path_options_
+    if (!defined(invoker.no_test_assert) || !invoker.no_test_assert) {
+      _asm_run_options_ += " --test-assert=true"
+    }
     _asm_run_options_ += common_options
     args = [
       "--script-file",
@@ -978,7 +1002,16 @@ template("host_moduletest_assert_action") {
       _asm_run_options_ += " --enable-force-gc=false"
     }
     _asm_run_options_ += " --multi-context=true"
-    _asm_run_options_ = " --test-assert=true"
+    if (defined(invoker.async_load_abc_test) && invoker.async_load_abc_test) {
+      _asm_run_options_ += " --async-load-abc-test=true"
+    }
+    _icu_data_path_options_ =
+        " --icu-data-path=" + rebase_path("//third_party/icu/ohos_icu4j/data")
+    if (!defined(invoker.no_test_assert) || !invoker.no_test_assert) {
+      _asm_run_options_ = " --test-assert=true" + _icu_data_path_options_
+    } else {
+      _asm_run_options_ = _icu_data_path_options_
+    }
     _asm_run_options_ += common_options
     args = [
       "--script-file",

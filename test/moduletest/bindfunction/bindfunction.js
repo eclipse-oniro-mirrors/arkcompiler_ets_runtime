@@ -29,7 +29,7 @@ const module = {
 const unboundGetX = module.getX;
 
 const boundGetX = unboundGetX.bind(module);
-print(boundGetX()); // expected output: 42
+assert_equal(boundGetX(), 42); // expected output: 42
 
 function list() {
     return Array.prototype.slice.call(arguments);
@@ -40,10 +40,10 @@ function addArguments(arg1, arg2) {
 }
 
 const list1 = list(1, 2, 3); // [1, 2, 3]
-print(list1);
+assert_equal(list1.join(","), "1,2,3");
 
 const result1 = addArguments(1, 2); // 3
-print(result1);
+assert_equal(result1, 3);
 
 // Create a function with a preset leading argument
 const leadingThirtysevenList = list.bind(null, 37);
@@ -52,16 +52,16 @@ const leadingThirtysevenList = list.bind(null, 37);
 const addThirtySeven = addArguments.bind(null, 37);
 
 const list2 = leadingThirtysevenList(); // [37]
-print(list2);
+assert_equal(list2.join(","), "37");
 
 const list3 = leadingThirtysevenList(1, 2, 3); // [37, 1, 2, 3]
-print(list3);
+assert_equal(list3.join(","), "37,1,2,3");
 
 const result2 = addThirtySeven(5); // 37 + 5 = 42
-print(result2);
+assert_equal(result2, 42);
 
 const result3 = addThirtySeven(5, 10); // 37 + 5 = 42, (the second argument is ignored)
-print(result3);
+assert_equal(result3, 42);
 
 // TestCase: builtins bind function.
 function foo(a, b) {
@@ -76,12 +76,12 @@ array.forEach(bfoo);
 
 const v6 = []
 const v21 = Float32Array.bind(v6, 1, 2);
-print(v21)
+assert_equal(v21.toString(), "function () { [native code] }")
 
 // TestCase: bind proxy
 const proxy = new Proxy(Array.prototype.includes, {});
 const bind_proxy = proxy.bind();
-print(bind_proxy.length)
+assert_equal(bind_proxy.length, 1)
 
 const arr = []
 const f = ArrayBuffer.bind();
@@ -89,8 +89,8 @@ new f(...arr);
 new f(1);
 
 function f1(...args){
-    print(args)
-    print(args.length)
+    assert_equal(args.join(","), "0,1,2,3,4,5,6,7,8,9,")
+    assert_equal(args.length, 11)
 }
 let fn=f1.bind(undefined,0,1,2,3,4,5,6,7,8,9);
 fn(arr)
@@ -100,30 +100,32 @@ const t9 = ("round").normalize.bind();
 
 try {
     new t9()
+
+    assert_unreachable();
 } catch(err) {
-    print(err);
+    assert_equal(err.toString(), "TypeError: Constructor is false");
 }
 
 function testFunc(...args) {
-    print(this);
-    print(args);
-    print(args.length);
+    assert_equal(this, 0);
+    assert_equal(args.join(","), "1,2,3,4,5");
+    assert_equal(args.length, 5);
 }
 let testFuncBound = testFunc.bind(0, 1, 2);
 testFuncBound(3, 4, 5);
-print(testFuncBound.name);
+assert_equal(testFuncBound.name, "bound testFunc");
 Object.defineProperty(testFunc, "name", {value: "testFuncChanged"});
 testFuncBound = testFunc.bind();
-print(testFuncBound.name);
+assert_equal(testFuncBound.name, "bound testFuncChanged");
 
 function func() {}
 var fb = func.bind({});
 Object.defineProperty(func, 'name', {value: 1});
-print('bound func' == fb.name);
+assert_true('bound func' == fb.name);
 
 // test dictionary
 function testDict(a) {
-    print(a);
+    assert_equal(a, 123);
 }
 testDict[10000] = 0;
 testDict.bind({})(123);
@@ -138,5 +140,6 @@ testDict.bind({})(123);
     try {
         v2 = Function.prototype.bind.call(v4, v5, "foo");
     } catch(e) {}
-    print(v2.name);
+    assert_equal(v2.name, "bound ");
 }
+test_end();

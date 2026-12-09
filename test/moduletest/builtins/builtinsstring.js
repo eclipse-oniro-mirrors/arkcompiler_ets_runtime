@@ -19,12 +19,14 @@
  * @tc.type: FUNC
  * @tc.require: issueI6OVYD
  */
-print("builtins string start");
-print(String.fromCharCode(65));
-print(String.fromCharCode(65, 66, 66, 65));
-print(String.fromCharCode(0x2014));
-print(String.fromCharCode(0x12014));
+trace("builtins string start");
+trace(String.fromCharCode(65));
+trace(String.fromCharCode(65, 66, 66, 65));
+trace(String.fromCharCode(0x2014));
+trace(String.fromCharCode(0x12014));
 class NewString extends String {
 }
-print(new NewString('') instanceof NewString);
-print("builtins string end");
+trace(new NewString('') instanceof NewString);
+trace("builtins string end");
+
+test_end();

@@ -45,8 +45,8 @@ class Child extends Parent {
 }
 
 var c = new Child(2, 3);
-print(c.value());
-print(Child.toString());
+trace(c.value());
+trace(Child.toString());
 
 class Child2 extends Parent {
     constructor() {
@@ -55,9 +55,9 @@ class Child2 extends Parent {
 }
 
 try {
-    print(new Child2());
+    trace(new Child2());
 } catch (err) {
-    print(err);
+    trace(err);
 }
 
 try {
@@ -73,7 +73,7 @@ try {
 
     d = new D();
 } catch (err) {
-    print("PASS");
+    trace("PASS");
 }
 
 class A {
@@ -88,7 +88,7 @@ class B extends A {
 }
 
 var par = new A;
-print(par.a);
+trace(par.a);
 
 for (let i = 0; i < 2; i++) {
     class Cls {
@@ -99,7 +99,7 @@ for (let i = 0; i < 2; i++) {
     if (i == 0) {
         Cls.prototype.foo.x = 1;
     }
-    print(Cls.prototype.foo.x);
+    trace(Cls.prototype.foo.x);
 }
 
 class Class2022 {
@@ -109,10 +109,10 @@ class Class2022 {
     static #static_private = 78;
 
     static test(obj) {
-        print(obj.public);
-        print(obj.#private);
-        print(obj.static_public);
-        print(obj.#static_private);
+        trace(obj.public);
+        trace(obj.#private);
+        trace(obj.static_public);
+        trace(obj.#static_private);
     }
 }
 
@@ -120,12 +120,12 @@ var class2022 = new Class2022();
 try {
     Class2022.test(class2022);
 } catch (err) {
-    print(err.name);
+    trace(err.name);
 }
 try {
     Class2022.test(new Proxy(class2022, {}));
 } catch (err) {
-    print(err.name);
+    trace(err.name);
 }
 
 function foo() {
@@ -139,11 +139,11 @@ class Class2024 {
 }
 
 var class2024 = new Class2024();
-print("test successful!");
+trace("test successful!");
 
 class StaticTest {
     static set a(a) {
-        print(a);
+        trace(a);
     }
 
     static a = 1; // expect no print
@@ -162,7 +162,7 @@ let o1 = {
     [o](a, b) {
     }
 }
-print("test privateproperty class sucecess")
+trace("test privateproperty class sucecess")
 
 // TypeError
 try {
@@ -194,8 +194,10 @@ try {
     const v35 = new F14(ArrayBuffer);
     const t33 = 64n;
     new t33(v35, v13);
+
+    assert_unreachable();
 } catch (err) {
-    print(err.name);
+    assert_equal("" + (err.name), "TypeError");
 }
 
 // TypeError
@@ -221,8 +223,10 @@ try {
     }
 
     new C0(C0);
+
+    assert_unreachable();
 } catch (err) {
-    print(err.name);
+    assert_equal("" + (err.name), "TypeError");
 }
 
 // TypeError
@@ -245,6 +249,26 @@ try {
     new C20(83.14, 4.14, -7.50);
     C20(54.1);
     BigUint64Array();
+
+    assert_unreachable();
 } catch (err) {
-    print(err.name);
+    assert_equal("" + (err.name), "TypeError");
 }
+assert_trace([
+  "6",
+  "parent child",
+  "TypeError: Derived constructor must return object or undefined",
+  "PASS",
+  "10",
+  "1",
+  "undefined",
+  "12",
+  "34",
+  "undefined",
+  "TypeError",
+  "12",
+  "TypeError",
+  "test successful!",
+  "test privateproperty class sucecess",
+]);;
+test_end();

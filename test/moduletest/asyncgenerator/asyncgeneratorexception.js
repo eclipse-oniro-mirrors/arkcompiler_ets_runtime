@@ -19,7 +19,6 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print("asyncgenerator exception start");
 async function* asyncGenException() {
   yield 1;
 }
@@ -28,7 +27,9 @@ let exceptionPromise = Promise.resolve(123);
 Object.defineProperty(exceptionPromise, 'constructor', { get() { throw new Error('ctor getter error'); } });
 try {
   itException.return(exceptionPromise);
+
+  assert_unreachable();
 } catch (e) {
-  print(e)
+  assert_equal(e.toString(), "Error: ctor getter error");
 }
-print("asyncgenerator exception end");
+test_end();

@@ -21,7 +21,7 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
+declare function trace(str: any): string;
 
 import {Test1} from "./func"
 import {strA, strB, foo} from "./string"
@@ -34,22 +34,22 @@ class SendableClassA {
     }
 
     testZeroLevelContext() {
-        print(SendableClassA.staticField);
+        assert_equal("" + (SendableClassA.staticField), "(This is strA!)");
     }
 
     testOneLevelContext() {
         let x: number = 0;
         (()=>{
-            print("testOneLevelContext");
-            print(SendableClassA.staticField + strB);
+            ;
+            assert_equal("" + (SendableClassA.staticField + strB), "(This is strA!)(This is strB!)");
         })();
     }
     testImportFunction() {
         let x: number = 0;
         (()=>{
-            print("testImportFunction");
+            ;
             let tA = new Test1(strA);
-            print(tA.foo());
+            assert_equal("" + (tA.foo()), "foo():(This is strA!)");
         })();
     }
 }
@@ -68,11 +68,13 @@ class SendableClassB extends SendableClassA {
     }
 
     testImportFunction() {
-        print("testImportFunction");
-        print(this.classBStr);
+        ;
+        assert_equal("" + (this.classBStr), "ClassB:");
     }
 }
 
 let sObjb = new SendableClassB("ClassB:");
 sObjb.testImportFunction()
 foo();
+;
+test_end();

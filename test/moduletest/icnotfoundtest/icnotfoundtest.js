@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-print("Test for NotFoud IC Case.");
+assert_equal("Test for NotFoud IC Case.", "Test for NotFoud IC Case.");
 
 // Test1: test not found ic
 function Test1() {
@@ -36,7 +36,7 @@ function Test1() {
             obj3.x = 233;
         }
     }
-    print("Test1 ans:", sum);
+    assert_equal("Test1 ans:" + " " + sum, "Test1 ans: 23067");
 }
 
 // Test2: test not found ic
@@ -62,7 +62,7 @@ function Test2() {
             obj2.__proto__ = obj3;
         }
     }
-    print("Test2 ans:", sum);
+    assert_equal("Test2 ans:" + " " + sum, "Test2 ans: 21902");
 }
 
 // Test3: test not found ic
@@ -91,7 +91,7 @@ function Test3() {
             obj2.x = 234;
         }
     }
-    print("Test3 ans:", sum);
+    assert_equal("Test3 ans:" + " " + sum, "Test3 ans: 21991");
 }
 
 // Test4: test not found ic
@@ -121,7 +121,7 @@ function Test4() {
             obj3.x = 234;
         }
     }
-    print("Test4 ans:", sum);
+    assert_equal("Test4 ans:" + " " + sum, "Test4 ans: 21991");
 }
 
 // Test5: test not found ic
@@ -149,7 +149,7 @@ function Test5() {
             delete obj1.x;
         }
     }
-    print("Test5 ans:", sum);
+    assert_equal("Test5 ans:" + " " + sum, "Test5 ans: 46990");
 }
 
 // Test6: test not found ic (method on itself)
@@ -171,7 +171,7 @@ function Test6() {
             };
         }
     }
-    print("Test6 ans:", sum);
+    assert_equal("Test6 ans:" + " " + sum, "Test6 ans: 23067");
 }
 
 // Test7: test not found ic (method on prototype)
@@ -193,7 +193,7 @@ function Test7() {
             };
         }
     }
-    print("Test7 ans:", sum);
+    assert_equal("Test7 ans:" + " " + sum, "Test7 ans: 23067");
 }
 
 // Test8: test not found ic (method on Object's prototype)
@@ -215,7 +215,7 @@ function Test8() {
             };
         }
     }
-    print("Test8 ans:", sum);
+    assert_equal("Test8 ans:" + " " + sum, "Test8 ans: 23067");
 }
 
 // Test9: test not found ic (global object)
@@ -239,7 +239,7 @@ function Test9() {
             obj3.x = 233;
         }
     }
-    print("Test9 ans:", sum);
+    assert_equal("Test9 ans:" + " " + sum, "Test9 ans: 23067");
 }
 
 // Test10: test not found ic (ldobjbyvalue)
@@ -268,7 +268,7 @@ function Test10() {
             obj2.x = 234;
         }
     }
-    print("Test10 ans:", sum);
+    assert_equal("Test10 ans:" + " " + sum, "Test10 ans: 21991");
 }
 
 Test1();
@@ -281,3 +281,4 @@ Test7();
 Test8();
 Test9();
 Test10()
+test_end();

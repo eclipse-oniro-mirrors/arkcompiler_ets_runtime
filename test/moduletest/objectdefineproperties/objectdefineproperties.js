@@ -27,10 +27,10 @@ Object.defineProperties(obj, {
     bar: {value:2, get:function() {return 3;}}
 });
 } catch (e) {
-    print(e)
+    trace(e)
 }
-print(obj.foo);
-print(obj.bar);
+trace(obj.foo);
+trace(obj.bar);
 
 var obj1 = {};
 try {
@@ -40,18 +40,18 @@ Object.defineProperties(obj1, {
     hhh: {value:3, enumerable:true, writable:false},
 });
 } catch (e) {
-    print(e)
+    trace(e)
 }
-print(obj1.foo);
-print(obj1.bar);
-print(obj1.hhh);
+trace(obj1.foo);
+trace(obj1.bar);
+trace(obj1.hhh);
 
 function f0() {
     return 1;
 }
 
 Object.defineProperty(f0, "length", { enumerable: true, get: f0 });
-print(f0.length);
+trace(f0.length);
 
 /*
  * @tc.name: definepropertybyname
@@ -74,6 +74,16 @@ print(f0.length);
     try {
         testFunc(456);
     } catch (e) {
-        print(e);
+        trace(e);
     }
 }
+assert_trace([
+  "TypeError: either Value or Writable is present",
+  "undefined",
+  "undefined",
+  "1",
+  "2",
+  "3",
+  "1",
+]);;
+test_end();

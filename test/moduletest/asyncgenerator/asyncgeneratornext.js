@@ -21,9 +21,8 @@
  */
 
 async function *a() {
-  print(1);
   let c = yield 2;
-  print(c);
+  assert_equal(c, 3);
 }
 
 async function *f() {
@@ -31,12 +30,10 @@ async function *f() {
 }
 
 let b = a();
-print("asyncgenerator next start");
 b.next();
 b.next(3);
 
 const g = f();
 g.next();
 g.next();
-print("asyncgenerator double next");
-print("asyncgenerator next end");
+test_end();

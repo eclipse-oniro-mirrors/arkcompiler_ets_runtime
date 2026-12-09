@@ -21,11 +21,11 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
+declare function trace(str: any): string;
 "use shared"
 export var strA : string = "(This is strA!)";
 export var strB : string = "(This is strB!)";
 export function foo() {
     'use sendable'
-    print("foo");
+    ;
 }

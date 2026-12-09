@@ -25,7 +25,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3,4]},{"value":4,"index":3,"array":[1,2,3,4]}]');
+        assert_true(result);
     },
 
     () => {
@@ -34,7 +35,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,-3,4]},{"value":2,"index":1,"array":[1,2,-3,4]},{"value":-3,"index":2,"array":[1,2,-3,4]}]');
+        assert_true(!result);
     },
 
     () => {
@@ -43,7 +45,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[]');
+        assert_true(result);
     },
 
     () => {
@@ -52,7 +55,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":10,"index":0,"array":[10]}]');
+        assert_true(result);
     },
 
     () => {
@@ -61,7 +65,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x !== undefined;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":3,"index":2,"array":[null,null,3,null,5]},{"value":5,"index":4,"array":[null,null,3,null,5]}]');
+        assert_true(result);
     },
 
     () => {
@@ -70,7 +75,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,null,3]},{"index":1,"array":[1,null,3]}]');
+        assert_true(!result);
     },
 
     () => {
@@ -79,7 +85,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x !== null;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":null,"index":0,"array":[null,1,2]}]');
+        assert_true(!result);
     },
 
     () => {
@@ -88,7 +95,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return !isNaN(x);
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":null,"index":0,"array":[null,1,2]}]');
+        assert_true(!result);
     },
 
     () => {
@@ -99,7 +107,8 @@ const testCases = [
             if (i === 1) arrRef.push(3);
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2]},{"value":2,"index":1,"array":[1,2]}]');
+        assert_true(result);
     },
 
     () => {
@@ -110,7 +119,8 @@ const testCases = [
             if (i === 1) arrRef.pop();
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]}]');
+        assert_true(result);
     },
 
     () => {
@@ -119,7 +129,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return !x;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":false,"index":0,"array":[false,0,""]},{"value":0,"index":1,"array":[false,0,""]},{"value":"","index":2,"array":[false,0,""]}]');
+        assert_true(result);
     },
 
     () => {
@@ -128,7 +139,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return true;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]},{"value":3,"index":2,"array":[1,2,3]}]');
+        assert_true(result);
     },
 
     () => {
@@ -137,7 +149,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return false;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3]}]');
+        assert_true(!result);
     },
 
     () => {
@@ -146,7 +159,8 @@ const testCases = [
             log.push({ value: subArray, index: i, array: [...arr] });
             return subArray.every(x => x > 0);
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":[1,2],"index":0,"array":[[1,2],[3,4]]},{"value":[3,4],"index":1,"array":[[1,2],[3,4]]}]');
+        assert_true(result);
     },
 
     () => {
@@ -157,7 +171,8 @@ const testCases = [
             x.x++;
             return x.x > 1;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":{"x":3},"index":0,"array":[{"x":3},{"x":3}]},{"value":{"x":3},"index":1,"array":[{"x":3},{"x":3}]}]');
+        assert_true(result);
     },
 
     () => {
@@ -167,7 +182,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x < this.limit;
         }, context);
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]},{"value":3,"index":2,"array":[1,2,3]}]');
+        assert_true(result);
     },
 
     () => {
@@ -178,8 +194,11 @@ const testCases = [
                 if (x === 2) throw new Error('Test Error');
                 return x > 0;
             });
+        
+            assert_unreachable();
         } catch (e) {
-            print("Log:", JSON.stringify(log), "Error:", e.message);
+            assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3]},{"value":2,"index":1,"array":[1,2,3]}]');
+            assert_equal(e.message, "Test Error");
         }
     },
 
@@ -189,7 +208,8 @@ const testCases = [
             log.push({ value: x, index: i, array: [...arr] });
             return x.id > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":{"id":1},"index":0,"array":[{"id":1},{"id":2}]},{"value":{"id":2},"index":1,"array":[{"id":1},{"id":2}]}]');
+        assert_true(result);
     },
 
     // Callback modifies the array during traversal (removing elements then add)
@@ -202,7 +222,8 @@ const testCases = [
             if (i === 2) arrRef.push(5); // Add the last element
             return x > 0;
         });
-        print("Log:", JSON.stringify(log), "Result:", result);
+        assert_equal(JSON.stringify(log), '[{"value":1,"index":0,"array":[1,2,3,4]},{"value":2,"index":1,"array":[1,2,3,4]},{"value":3,"index":2,"array":[1,2,3]},{"value":5,"index":3,"array":[1,2,3,5]}]');
+        assert_true(result);
     },
 
     () => {
@@ -219,7 +240,7 @@ const testCases = [
             }
             return e < 50;
         }, 0);
-        print("Result:", res);
+        assert_true(!res);
     },
 
     () => {
@@ -231,12 +252,10 @@ const testCases = [
             arr.pop();
             return true;
         })
-        print("success")
     },
 ];
 
-testCases.forEach((test, i) => {
-    print(`Test case ${i + 1}:`);
+testCases.forEach((test) => {
     test();
-    print('---');
 });
+test_end();

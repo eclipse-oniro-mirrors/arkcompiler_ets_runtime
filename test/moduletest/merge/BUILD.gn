@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("A") {
+host_moduletest_assert_action("A") {
   deps = []
   entry_point = "--entry-point=A"
   is_module = true
@@ -21,7 +21,7 @@ host_moduletest_action("A") {
   async_load_abc_test = true
 }
 
-host_moduletest_action("merge") {
+host_moduletest_assert_action("merge") {
   deps = [ ":gen_A_abc" ]
   entry_point = "--entry-point=merge"
   is_module = true

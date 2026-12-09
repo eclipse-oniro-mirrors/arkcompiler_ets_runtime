@@ -22,6 +22,6 @@
 
 import {ss} from './check'
 import {b} from './3'
-print(b);
-print(ss);
+assert_equal(b, "3");
+assert_equal(ss, "check");
 export let a = "moduleCircularCheck";

@@ -14,48 +14,47 @@
  */
 
 const array1 = ['one', 'two', 'three'];
-print('array1:', array1);
-// Expected output: "array1:" Array ["one", "two", "three"]
+assert_equal(array1.join(","), "one,two,three");
 
 const reversed1 = array1.reverse();
-print('reversed1:', reversed1);
-// Expected output: "reversed1:" Array ["three", "two", "one"]
+assert_equal(reversed1.join(","), "three,two,one");
 
 // Careful: reverse is destructive -- it changes the original array.
-print('array1:', array1);
-// Expected output: "array1:" Array ["three", "two", "one"]
+assert_equal(array1.join(","), "three,two,one");
 
-print([1, , 3].reverse()); // [3, empty, 1]
-print([1, , 3, 4].reverse()); // [4, 3, empty, 1]
+assert_equal([1, , 3].reverse().join(","), "3,,1");
+assert_equal([1, , 3, 4].reverse().join(","), "4,3,,1");
 
 const numbers = [3, 2, 4, 1, 5];
 const reverted = [...numbers].reverse();
 reverted[0] = 5;
-print(numbers[0]); // 3
+assert_equal(numbers[0], 3);
 
 const numbers1 = [3, 2, 4, 1, 5];
 const reversed = numbers1.reverse();
 reversed[0] = 5;
-print(numbers1[0]); // 5
+assert_equal(numbers1[0], 5);
 
 var array2 = new Uint8Array([1, 2, 3, 4]);
 Object.defineProperty(array2, "length", { value: 2 });
 Array.prototype.reverse.call(array2);
-print(array2)
+assert_equal(array2.join(","), "2,1,3,4");
 try {
     var array3 = new Uint8Array([1, 2, 3, 4]);
     Object.defineProperty(array3, "length", { value: 5 });
     Array.prototype.reverse.call(array3);
-    print(array3)
+
+    assert_unreachable();
 } catch (error) {
-    print(error.name)
+    assert_equal(error.name, "TypeError");
+    assert_equal(error.message, "Cannot delete property");
 }
 
 let obj = { length: 20, 0: "foo", 19: "bar", 5: "foobar"};
 Array.prototype.reverse.call(obj);
-print(obj[0]);
-print(obj[14]);
-print(obj[19]);
+assert_equal(obj[0], "bar");
+assert_equal(obj[14], "foobar");
+assert_equal(obj[19], "foo");
 
 const arr = [];
 arr[1] = 1;
@@ -63,4 +62,5 @@ arr[5] = 5;
 arr[9] = undefined;
 arr.length = 10;
 arr.reverse();
-print(arr);
+assert_equal(arr.join(","), ",,,,5,,,,1,");
+test_end();

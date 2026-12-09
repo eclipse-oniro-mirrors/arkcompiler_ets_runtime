@@ -24,3 +24,4 @@
     arr.__proto__ = int_arr;
     arr["a"] = 7;
 }
+test_end();

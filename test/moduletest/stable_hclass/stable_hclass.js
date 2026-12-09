@@ -30,25 +30,25 @@ function F()
     c.y = 1;
 
 
-    assert_equal(ArkTools.isStableHClass(c2), false);
+    assert_true(!(ArkTools.isStableHClass(c2)));
     c2.z = 1;
-    assert_equal(ArkTools.isStableHClass(c2), true);
+    assert_true(ArkTools.isStableHClass(c2));
 
     for (let i = 1; i <= 1021; i++) {
         c2[`x${i}`] = 1;
-        assert_equal(ArkTools.isStableHClass(c2), true);
+        assert_true(ArkTools.isStableHClass(c2));
     }
 
     c2['x1023'] = 1;
-    assert_equal(ArkTools.isStableHClass(c2), false);
+    assert_true(!(ArkTools.isStableHClass(c2)));
 
 
     A.prototype.o = 1;
-    assert_equal(ArkTools.isStableHClass(B.prototype), true);
+    assert_true(ArkTools.isStableHClass(B.prototype));
     for (let i = 1; i <= 2000; i++) {
         B.prototype[`y${i}`] = 1;
     }
-    assert_equal(ArkTools.isStableHClass(B.prototype), false);
+    assert_true(!(ArkTools.isStableHClass(B.prototype)));
 }
 
 F();

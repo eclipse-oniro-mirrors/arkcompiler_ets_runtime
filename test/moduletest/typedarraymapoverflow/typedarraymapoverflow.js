@@ -30,6 +30,7 @@
     } catch(e){
         catchOverflow = true;
     }
-    print(catchOverflow);
-    print("hello world");
+    assert_true(catchOverflow);
+    assert_equal("hello world", "hello world");
 }
+test_end();

@@ -28,9 +28,10 @@ try {
     const v1 = new Foo("2060681564", v0, 9.53248718923);
     const v2 = new Proxy({}, v1);
     JSON.stringify(v2);
+
     assert_unreachable();
 } catch (e) {
-  assert_equal(true,true);
+  assert_true(true);
 }
 
 var obj = {
@@ -165,7 +166,7 @@ assert_equal(JSON.stringify(str4),'"\\ude0e\\"测试2"')
       if (key === "o") return true;
       return value;
   }
-  assert_equal(`{"o":true,"replaced":true}` == JSON.stringify(test_obj, replacer),true);
+  assert_true(`{"o":true,"replaced":true}` == JSON.stringify(test_obj, replacer));
   const expect = [
       {
         holder: { "": { o: false } },
@@ -183,8 +184,8 @@ assert_equal(JSON.stringify(str4),'"\\ude0e\\"测试2"')
         value: true
       }
     ];
-  assert_equal(JSON.stringify(expect) == JSON.stringify(actual),true);
-  assert_equal(actual[0].holder[""] == test_obj,true);
+  assert_true(JSON.stringify(expect) == JSON.stringify(actual));
+  assert_true(actual[0].holder[""] == test_obj);
 };
 {
   var actual = [];
@@ -206,8 +207,8 @@ assert_equal(JSON.stringify(str4),'"\\ude0e\\"测试2"')
       if (key === "o") return true;
       return value;
   }
-  assert_equal(`{"o":true,"replaced":true,"nested":{"toJSON2":true}}` ==
-            JSON.stringify(test_obj, replacer),true);
+  assert_true(`{"o":true,"replaced":true,"nested":{"toJSON2":true}}` ==
+            JSON.stringify(test_obj, replacer));
   const expect = [
       {
         holder: { "": { o: false, toJSON: toJSON } },
@@ -235,8 +236,8 @@ assert_equal(JSON.stringify(str4),'"\\ude0e\\"测试2"')
         value: true
       }
   ];
-  assert_equal(JSON.stringify(expect) == JSON.stringify(actual),true);
-  assert_equal(actual[0].holder[""] == test_obj,true);
+  assert_true(JSON.stringify(expect) == JSON.stringify(actual));
+  assert_true(actual[0].holder[""] == test_obj);
 };
 let obj1 = {
   get a(){
@@ -252,10 +253,11 @@ try {
   let loop = {};
   loop.obj = loop;
   JSON.stringify(loop);
+
   assert_unreachable();
 } catch (err) {
   assert_equal(err.name,'TypeError');
-  assert_equal(err.message.includes("circular structure"),true);
+  assert_true(err.message.includes("circular structure"));
 }
 
 const specialString = '"Hello\nWorld\\tThis is a test string with special characters: \u00A9 \u00AE "';
@@ -283,6 +285,7 @@ try {
     const v10 = new List();
     v10.add(v10);
     JSON.stringify(v10);
+
     assert_unreachable();
 } catch (err) {
     assert_equal("Caught an error: "+ err, "Caught an error: TypeError: stack contains value, usually caused by circular structure");
@@ -305,9 +308,10 @@ assert_equal(JSON.stringify(testspaceobj, null, Infinity),testspaceobjAssert);
     }
     try {
         let res = JSON.stringify(obj);
+    
         assert_unreachable();
     } catch (error) {
-        assert_equal(error instanceof RangeError, true);
+        assert_true(error instanceof RangeError);
     }
 }
 
@@ -407,9 +411,10 @@ assert_equal(JSON.stringify(testspaceobj, null, Infinity),testspaceobjAssert);
   try {
     let obj = { big: 10n };
     JSON.stringify(obj);
+  
     assert_unreachable();
   } catch (err) {
-    assert_equal(err instanceof TypeError, true);
+    assert_true(err instanceof TypeError);
   }
 }
 

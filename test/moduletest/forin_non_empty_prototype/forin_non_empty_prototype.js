@@ -42,6 +42,9 @@ let own = {
 own.__proto__ = parent
 parent.__proto__ = grandparent
 
+let keys = [];
 for (let i in own) {
-    print(i)
+    keys.push(i);
 }
+assert_equal(keys.join(","), "1,a,b,c,2,d");
+test_end();

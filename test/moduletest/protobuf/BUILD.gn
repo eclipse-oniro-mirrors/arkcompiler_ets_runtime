@@ -13,22 +13,22 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("write") {
+host_moduletest_assert_action("write") {
   deps = [ ":gen_minimal_abc" ]
   is_commonjs = true
 }
 
-host_moduletest_action("longbits") {
+host_moduletest_assert_action("longbits") {
   deps = []
   is_commonjs = true
 }
 
-host_moduletest_action("minimal") {
+host_moduletest_assert_action("minimal") {
   deps = [ ":gen_longbits_abc" ]
   is_commonjs = true
 }
 
-host_moduletest_action("protobuf") {
+host_moduletest_assert_action("protobuf") {
   deps = [
     ":gen_longbits_abc",
     ":gen_minimal_abc",

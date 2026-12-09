@@ -29,7 +29,7 @@ let obj = {};
 obj.temp = 1;
 delete obj.temp;
 
-assert_equal(ArkTools.hasFastProperties(obj), false);
+assert_true(!(ArkTools.hasFastProperties(obj)));
 
 // Step 2: Warm up the IC by repeatedly accessing a non-existent property.
 // ProfileTypeInfo is created lazily when the function's hotness counter
@@ -42,7 +42,7 @@ for (let i = 0; i < 2000; i++) {
 // Step 3: Add the "missing" property while the object is still in
 // dictionary mode. The hclass does NOT change here.
 obj.missing = 42;
-assert_equal(ArkTools.hasFastProperties(obj), false);
+assert_true(!(ArkTools.hasFastProperties(obj)));
 
 // Step 4: Access the property again.
 // The IC should either miss or be invalidated, so the slow path

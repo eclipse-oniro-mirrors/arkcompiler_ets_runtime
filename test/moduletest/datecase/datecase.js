@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -13,12 +13,6 @@
  * limitations under the License.
  */
 
-/*
- * @tc.name:datecase
- * @tc.desc:test date
- * @tc.type: FUNC
- * @tc.require: issueI5NO8G
- */
 var d1 = new Date(2022, 0, 1);
 var d2 = new Date(2022, 1, 2);
 var d3 = new Date(2022, 2, 3);
@@ -29,39 +23,43 @@ var d6 = new Date(1680278400000);
 var d9 = new Date(1970, 1, 1);
 var d10 = new Date(2022, 2, 26, 23, 59); // dst become effective in GMT+02:00
 
-print(d1.getFullYear() == 2022);
-print(d1.getMonth() == 0);
-print(d1.getDate() == 1);
+assert_equal(d1.getFullYear(), 2022);
+assert_equal(d1.getMonth(), 0);
+assert_equal(d1.getDate(), 1);
 
-print(d2.getFullYear() == 2022);
-print(d2.getMonth() == 1);
-print(d2.getDate() == 2);
+assert_equal(d2.getFullYear(), 2022);
+assert_equal(d2.getMonth(), 1);
+assert_equal(d2.getDate(), 2);
 
-print(d3.getFullYear() == 2022);
-print(d3.getMonth() == 2);
-print(d3.getDate() == 3);
+assert_equal(d3.getFullYear(), 2022);
+assert_equal(d3.getMonth(), 2);
+assert_equal(d3.getDate(), 3);
 
-print(d4.getFullYear() == 2022);
-print(d4.getMonth() == 3);
-print(d4.getDate() == 4);
+assert_equal(d4.getFullYear(), 2022);
+assert_equal(d4.getMonth(), 3);
+assert_equal(d4.getDate(), 4);
 
-print(d5.getFullYear() == 2023);
-print(d5.getMonth() == 2);
+assert_equal(d5.getFullYear(), 2023);
+assert_equal(d5.getMonth(), 2);
 
-print(d6.getFullYear() == 2023);
-print(d6.getMonth() == 3);
+assert_equal(d6.getFullYear(), 2023);
+assert_equal(d6.getMonth(), 3);
 
-print(d9.getFullYear() == 1970);
-print(d9.getMonth() == 1);
-print(d9.getDate() == 1);
-print(d9.getHours() == 0);
+assert_equal(d9.getFullYear(), 1970);
+assert_equal(d9.getMonth(), 1);
+assert_equal(d9.getDate(), 1);
+assert_equal(d9.getHours(), 0);
 
-print(d10.getMonth(),d10.getDate(),d10.getHours());
+trace("" + d10.getMonth() + " " + d10.getDate() + " " + d10.getHours());
 
 const testDate = new Date(Date.UTC(2024, 9, 1));
 const result = testDate.toLocaleString("zh-CN", { dateStyle: "full", timeZone: "UTC" });
-print(result);
+assert_equal("" + (result), "2024\u5e7410\u67081\u65e5\u661f\u671f\u4e8c");
 
 var timer1 = Date.UTC(2024, 17, 15);
 var timer2 = Date.UTC(2025, 5, 15);
-print(timer1 == timer2);
+assert_equal(timer1, timer2);
+assert_trace([
+  "2 26 23",
+]);
+test_end();

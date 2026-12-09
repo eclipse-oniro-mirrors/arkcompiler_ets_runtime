@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("weaktransitions") {
+host_moduletest_assert_action("weaktransitions") {
   deps = []
   is_set_maxNonmovableSpaceCapacity = true
 }

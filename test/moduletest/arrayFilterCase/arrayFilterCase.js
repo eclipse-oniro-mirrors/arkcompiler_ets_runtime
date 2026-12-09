@@ -100,9 +100,9 @@
     var narr = filter();
     let res = Object.getOwnPropertyDescriptor(narr, 0);
     assert_equal(res.value, 6);
-    assert_equal(res.writable, true);
-    assert_equal(res.enumerable, true);
-    assert_equal(res.configurable, true);
+    assert_true(res.writable);
+    assert_true(res.enumerable);
+    assert_true(res.configurable);
 }
 
 {
@@ -121,8 +121,8 @@
     srcArr[9999999] = -6.6;
     var resArr = srcArr.filter(callbackfn);
 
-    assert_equal(bCalled, true);
-    assert_equal(bPar, true);
+    assert_true(bCalled);
+    assert_true(bPar);
 }
 
 {

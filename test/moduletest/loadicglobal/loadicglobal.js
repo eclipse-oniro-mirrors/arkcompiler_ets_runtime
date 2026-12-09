@@ -33,7 +33,7 @@ testGlobalUndefined();
 function testGlobalNaN() {
     for (let i = 0; i < 100; i++) {
         let res = NaN;
-        assert_equal(res !== res, true);
+        assert_true(res !== res);
     }
 }
 testGlobalNaN();
@@ -42,7 +42,7 @@ testGlobalNaN();
 function testGlobalInfinity() {
     for (let i = 0; i < 100; i++) {
         let res = Infinity;
-        assert_equal(res > 0, true);
+        assert_true(res > 0);
         assert_equal(1 / res, 0);
     }
 }

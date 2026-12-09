@@ -25,8 +25,9 @@ this[1024] = 4;
 const o = {
     ...this,
 };
-print(JSON.stringify(o));
+assert_equal(JSON.stringify(o), "{\"1024\":4}");
 
 var s = "abc";
 var t = {...s};
-print(t[1]);
+assert_equal(t[1], "b");
+test_end();

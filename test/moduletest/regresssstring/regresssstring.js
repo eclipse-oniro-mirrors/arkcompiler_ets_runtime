@@ -19,7 +19,7 @@ const str = "Umbridge has been reading your mail, Harry."
   str.__proto__.__proto__[Symbol.replace] =
     () => { monkey_called = true; };
   str.replace(str);
-  assert_equal(monkey_called, true);
+  assert_true(monkey_called);
 }
 
 {
@@ -27,7 +27,7 @@ const str = "Umbridge has been reading your mail, Harry."
   str.__proto__.__proto__[Symbol.search] =
     () => { monkey_called = true; };
   str.search(str);
-  assert_equal(monkey_called, true);
+  assert_true(monkey_called);
 }
 
 {
@@ -35,7 +35,7 @@ const str = "Umbridge has been reading your mail, Harry."
   str.__proto__.__proto__[Symbol.match] =
     () => { monkey_called = true; };
   str.match(str);
-  assert_equal(monkey_called, true);
+  assert_true(monkey_called);
 }
 
 test_end();

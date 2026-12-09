@@ -1028,7 +1028,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("PlainArray forEach throw error fail");
+            ;
         }
     }
 
@@ -1045,9 +1045,9 @@ if (globalThis["ArkPrivate"] != undefined) {
     myPa.removeAt(Math.floor(1.5));
 
     if (!res) {
-        print("Test PlainArray success!!!");
+        ;
     } else {
-        print("Test PlainArray fail: " + res);
+        ;
     }
     const v6 = new PlainArray()
     function f2(a3) {
@@ -1060,7 +1060,9 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         v7[1073741823]
     } catch (error) {
-        print(error)
+        trace(error)
     }
 }
 export let plainarrayRes = "Test PlainArray done";
+
+test_end();

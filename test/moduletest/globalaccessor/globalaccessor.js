@@ -22,7 +22,7 @@
 Object.defineProperty(globalThis, "window", {
     value: globalThis
 });
-print(window)
+assert_equal(window.toString(), "[object Object]")
 
 Object.defineProperty(window, "localStorage", {
     enumerable:true,
@@ -33,5 +33,6 @@ Object.defineProperty(window, "localStorage", {
     set() {}
 });
 
-print(window.localStorage);
-print(localStorage);
+assert_equal(window.localStorage, "localstorage");
+assert_equal(localStorage, "localstorage");
+test_end();

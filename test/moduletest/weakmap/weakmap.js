@@ -22,7 +22,7 @@
 let mp = new WeakMap();
 
 let registry = new FinalizationRegistry((result) => {
-    print(result);
+    assert_equal(result, "collect1 success");
 });
 
 {
@@ -36,3 +36,4 @@ let registry = new FinalizationRegistry((result) => {
     f();
     ArkTools.forceFullGC();
 }
+test_end();

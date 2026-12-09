@@ -29,5 +29,4 @@ export var numberC : number = 100;
 export var booleanD : bool = false;
 export function foo() {
     'use sendable'
-    print("foo");
 }

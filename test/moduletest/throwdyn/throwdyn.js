@@ -26,6 +26,8 @@ function throwError() {
 function catchSubError() {
     try {
         throwError()
+    
+        assert_unreachable();
     } catch (e) {
         assert_equal(e,"sub_error");
     }

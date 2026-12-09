@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <csignal>
+#include <string>
+#include <vector>
 
 #include "ecmascript/base/string_helper.h"
 #include "ecmascript/ecma_vm.h"
@@ -42,6 +45,8 @@ std::string GetHelper()
 }
 
 static bool g_testEnd = false;
+
+static std::vector<std::string> g_traceBuffer;
 
 bool IsEqual(EcmaVM *vm, Local<JSValueRef> jsArg0, Local<JSValueRef> jsArg1)
 {
@@ -130,6 +135,62 @@ Local<JSValueRef> AssertUnreachable(JsiRuntimeCallInfo *runtimeInfo)
     return JSValueRef::Undefined(vm);
 }
 
+Local<JSValueRef> Trace(JsiRuntimeCallInfo *runtimeInfo)
+{
+    EcmaVM *vm = runtimeInfo->GetVM();
+    uint32_t argsCount = runtimeInfo->GetArgsNumber();
+    if (argsCount < 1) { // 1: at least one argument
+        return JSValueRef::Undefined(vm);
+    }
+    Local<JSValueRef> jsArg0 = runtimeInfo->GetCallArgRef(0);
+    std::string str = jsArg0->ToString(vm)->ToString(vm);
+    g_traceBuffer.push_back(str);
+    return JSValueRef::Undefined(vm);
+}
+
+Local<JSValueRef> AssertTrace(JsiRuntimeCallInfo *runtimeInfo)
+{
+    EcmaVM *vm = runtimeInfo->GetVM();
+    uint32_t argsCount = runtimeInfo->GetArgsNumber();
+    auto fail = [&vm](const std::string &msg) {
+        g_traceBuffer.clear();
+        auto error = panda::Exception::TypeError(vm, StringRef::NewFromUtf8(vm, msg.c_str()));
+        panda::JSNApi::ThrowException(vm, error);
+    };
+    if (argsCount < 1) { // 1: at least one argument
+        fail("Assertion failed: assert_trace needs an expected array.");
+        return JSValueRef::Undefined(vm);
+    }
+    Local<JSValueRef> jsArg0 = runtimeInfo->GetCallArgRef(0);
+    if (!jsArg0->IsJSArray(vm)) {
+        fail("Assertion failed: assert_trace expected an array argument.");
+        return JSValueRef::Undefined(vm);
+    }
+    Local<ArrayRef> expected(jsArg0);
+    uint32_t expLen = expected->Length(vm);
+    uint32_t actLen = static_cast<uint32_t>(g_traceBuffer.size());
+    uint32_t minLen = std::min(actLen, expLen);
+    for (uint32_t i = 0; i < minLen; i++) { // compare element-wise, fail at first divergence
+        Local<JSValueRef> ev = ArrayRef::GetValueAt(vm, expected, i);
+        std::string expStr = ev->ToString(vm)->ToString(vm);
+        std::string actStr = g_traceBuffer[i];
+        if (expStr != actStr) {
+            std::string err = "Assertion failed: trace mismatch at index " + std::to_string(i) +
+                ": expected '" + expStr + "', got '" + actStr + "'.";
+            fail(err);
+            return JSValueRef::Undefined(vm);
+        }
+    }
+    if (actLen != expLen) {
+        std::string err = "Assertion failed: trace length mismatch: expected " + std::to_string(expLen) +
+            ", got " + std::to_string(actLen) + ".";
+        fail(err);
+        return JSValueRef::Undefined(vm);
+    }
+    g_traceBuffer.clear();
+    return JSValueRef::Undefined(vm);
+}
+
 bool ExecutePandaFile(EcmaVM *vm, JSRuntimeOptions &runtimeOptions, std::string &files)
 {
     bool ret = true;
@@ -153,6 +214,10 @@ bool ExecutePandaFile(EcmaVM *vm, JSRuntimeOptions &runtimeOptions, std::string 
         globalObj->Set(vm, StringRef::NewFromUtf8(vm, "assert_true"), assertTrue);
         Local<FunctionRef> assertUnreachable = FunctionRef::New(vm, AssertUnreachable);
         globalObj->Set(vm, StringRef::NewFromUtf8(vm, "assert_unreachable"), assertUnreachable);
+        Local<FunctionRef> trace = FunctionRef::New(vm, Trace);
+        globalObj->Set(vm, StringRef::NewFromUtf8(vm, "trace"), trace);
+        Local<FunctionRef> assertTrace = FunctionRef::New(vm, AssertTrace);
+        globalObj->Set(vm, StringRef::NewFromUtf8(vm, "assert_trace"), assertTrace);
         Local<FunctionRef> testEnd = FunctionRef::New(vm, TestEnd);
         globalObj->Set(vm, StringRef::NewFromUtf8(vm, "test_end"), testEnd);
     }

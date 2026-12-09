@@ -27,7 +27,7 @@
     }
     function getOrCreateLoad(loader, id) {
       let load = loader[REGISTRY][id];
-      print("id: " + id + " - load: "+ load);
+      trace("id: " + id + " - load: "+ load);
       load = loader[REGISTRY][id] = {};
       return load;
     }
@@ -94,21 +94,21 @@
         getOrCreateLoad(system, keyArray[i]);
     }
 
-    print("key1 === key2: ", key1 === key2);
-    print("key3 === key4: ", key3 === key4);
-    print("key5 === key6: ", key5 === key6);
-    print("key7 === key8: ", key7 === key8);
+    trace("" + "key1 === key2: " + " " + key1 === key2);
+    trace("" + "key3 === key4: " + " " + key3 === key4);
+    trace("" + "key5 === key6: " + " " + key5 === key6);
+    trace("" + "key7 === key8: " + " " + key7 === key8);
     getOrCreateLoad(system, key2);
     getOrCreateLoad(system, key4);
     getOrCreateLoad(system, key6);
     getOrCreateLoad(system, key8);
 
-    print("numkey1 === numkey2: ", numkey1 === numkey2);
-    print("numkey3 === numkey4: ", numkey3 === numkey4);
-    print("numkey5 === numkey6: ", numkey5 === numkey6);
-    print("numkey7 === numkey8: ", numkey7 === numkey8);
-    print("numkey9 === numkey10: ", numkey9 === numkey10);
-    print("numkey11 === numkey12: ", numkey11 === numkey12);
+    trace("" + "numkey1 === numkey2: " + " " + numkey1 === numkey2);
+    trace("" + "numkey3 === numkey4: " + " " + numkey3 === numkey4);
+    trace("" + "numkey5 === numkey6: " + " " + numkey5 === numkey6);
+    trace("" + "numkey7 === numkey8: " + " " + numkey7 === numkey8);
+    trace("" + "numkey9 === numkey10: " + " " + numkey9 === numkey10);
+    trace("" + "numkey11 === numkey12: " + " " + numkey11 === numkey12);
     getOrCreateLoad(system, numkey2);
     getOrCreateLoad(system, numkey4);
     getOrCreateLoad(system, numkey6);
@@ -130,7 +130,7 @@
         let key2 = tmp1 + tmp2;
         let res1 = obj[key1];
         let res2 = obj[key2]
-        print("res:", res1 === res2)
+        trace("" + "res:" + " " + res1 === res2)
     }
     {
         let key1 = "1一2二3三";
@@ -139,7 +139,7 @@
         let key2 = tmp1 + tmp2;
         let res1 = obj[key1];
         let res2 = obj[key2]
-        print("res:", res1 === res2)
+        trace("" + "res:" + " " + res1 === res2)
     }
     {
         let key1 = "123一二三";
@@ -148,7 +148,7 @@
         let key2 = tmp1 + tmp2;
         let res1 = obj[key1];
         let res2 = obj[key2]
-        print("res:", res1 !== res2)
+        trace("" + "res:" + " " + res1 !== res2)
     }
     {
         let key1 = "123456";
@@ -157,7 +157,7 @@
         let key2 = tmp1 + tmp2;
         let res1 = obj[key1];
         let res2 = obj[key2]
-        print("res:", res1 === res2)
+        trace("" + "res:" + " " + res1 === res2)
     }
     {
         let key1 = "123456";
@@ -166,23 +166,65 @@
         let key2 = tmp1 + tmp2;
         let res1 = obj[key1];
         let res2 = obj[key2]
-        print("res:", res1 !== res2)
+        trace("" + "res:" + " " + res1 !== res2)
     }
 }
 
 {
     var x = [];
     x[42949672964] = 1; // insert string to EcmaStringTable in ObjectOperator::HandleKey.
-    print(x["42949672964"]);
+    trace(x["42949672964"]);
 
     var x = [];
     x[12345.6789] = 2; // insert string to EcmaStringTable in ObjectOperator::HandleKey.
-    print(x["12345.6789"]);
+    trace(x["12345.6789"]);
 
     let obj = {
         "123456234": "value 123456",
     }
     let key = "123456234";
-    print(obj[key]);
+    trace(obj[key]);
 
 }
+assert_trace([
+  "id: no-schema:/src/xxx-js/instantiated-1af0bf5b.js - load: undefined",
+  "id: no-schema:/src/xxx-js/instantiation.js - load: undefined",
+  "id: no-schema:/src/xxx-js/cc.js - load: undefined",
+  "id: no-schema:/src/instantiated-1af0bf5b.js - load: undefined",
+  "id: 12022421 - load: undefined",
+  "id: 123420002 - load: undefined",
+  "id: 908890 - load: undefined",
+  "id: 9088000 - load: undefined",
+  "id: 999999999 - load: undefined",
+  "id: 1000000000 - load: undefined",
+  "id: 0100000 - load: undefined",
+  "false",
+  "false",
+  "false",
+  "false",
+  "id: no-schema:/src/xxx-js/instantiated-1af0bf5b.js - load: [object Object]",
+  "id: no-schema:/src/xxx-js/instantiation.js - load: [object Object]",
+  "id: no-schema:/src/xxx-js/cc.js - load: [object Object]",
+  "id: no-schema:/src/instantiated-1af0bf5b.js - load: [object Object]",
+  "false",
+  "false",
+  "false",
+  "false",
+  "false",
+  "false",
+  "id: 12022421 - load: [object Object]",
+  "id: 123420002 - load: [object Object]",
+  "id: 908890 - load: [object Object]",
+  "id: 9088000 - load: [object Object]",
+  "id: 999999999 - load: [object Object]",
+  "id: 1000000000 - load: [object Object]",
+  "false",
+  "false",
+  "true",
+  "false",
+  "true",
+  "1",
+  "2",
+  "value 123456",
+]);;
+test_end();

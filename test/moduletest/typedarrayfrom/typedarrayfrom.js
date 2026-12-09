@@ -32,9 +32,10 @@ try {
   let it = int8Arr[Symbol.iterator]();
   it.__proto__["next"] = new Map()[Symbol.iterator]().__proto__["next"];
   let newInt8Arr = Int8Array.from(int8Arr);
+
   assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 int8Arr = new Int8Array();
@@ -79,9 +80,10 @@ class C4 extends f2 {
 try {
     new C3()  // since ES2021, default ctor of derivative class does not call Array.prototype[Symbol.iterator]
     new C4()  // spread syntax still calls Array.prototype[Symbol.iterator]
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 test_end();

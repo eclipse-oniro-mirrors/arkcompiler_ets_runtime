@@ -13,31 +13,31 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("asyncgeneratornext") {
+host_moduletest_assert_action("asyncgeneratornext") {
   deps = []
 }
 
-host_moduletest_action("asyncgeneratorreturn") {
+host_moduletest_assert_action("asyncgeneratorreturn") {
   deps = []
 }
 
-host_moduletest_action("asyncgeneratorthrow") {
+host_moduletest_assert_action("asyncgeneratorthrow") {
   deps = []
 }
 
-host_moduletest_action("asyncgeneratoryieldstar") {
+host_moduletest_assert_action("asyncgeneratoryieldstar") {
   deps = []
 }
 
-host_moduletest_action("asyncgeneratorreturnstackoverflow") {
+host_moduletest_assert_action("asyncgeneratorreturnstackoverflow") {
   deps = []
 }
 
-host_moduletest_action("asyncgeneratorexception") {
+host_moduletest_assert_action("asyncgeneratorexception") {
   deps = []
 }
 
-host_moduletest_action("asyncgenerator") {
+host_moduletest_assert_action("asyncgenerator") {
   extra_modules = [
     "asyncgeneratornext",
     "asyncgeneratorreturn",

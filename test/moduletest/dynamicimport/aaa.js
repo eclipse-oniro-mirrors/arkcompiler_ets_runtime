@@ -15,5 +15,5 @@
 
 import {bbb} from "./bbb.js";
 import {ccc} from "./ccc.js";
-print(bbb);
-print(ccc);
+assert_equal(bbb, "bbb");
+assert_equal(ccc, "ccc");

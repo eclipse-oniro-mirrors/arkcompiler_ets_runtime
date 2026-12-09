@@ -13,16 +13,16 @@
  * limitations under the License.
  */
 function* g() {}
-print(Object.getOwnPropertyDescriptor(g.__proto__, "constructor").configurable);
-print(Object.getOwnPropertyDescriptor(g.prototype.__proto__, "constructor").configurable);
+assert_true(Object.getOwnPropertyDescriptor(g.__proto__, "constructor").configurable);
+assert_true(Object.getOwnPropertyDescriptor(g.prototype.__proto__, "constructor").configurable);
 
 function FakeGeneratorFunctionConstructor() {}
 Object.defineProperty(g.__proto__, "constructor", {value: FakeGeneratorFunctionConstructor});
-print(g.__proto__.constructor == FakeGeneratorFunctionConstructor);
+assert_true(g.__proto__.constructor == FakeGeneratorFunctionConstructor);
 
 function FakeGeneratorObjectConstructor() {}
 Object.defineProperty(g.prototype.__proto__, "constructor", {value: FakeGeneratorObjectConstructor});
-print(g.prototype.__proto__.constructor == FakeGeneratorObjectConstructor);
+assert_true(g.prototype.__proto__.constructor == FakeGeneratorObjectConstructor);
 
 const obj = {
     name: '小明',
@@ -33,7 +33,8 @@ const obj = {
   };
 
 const descriptors = Object.getOwnPropertyDescriptors(obj);
-print(descriptors.name.value === '小明');
-print(descriptors.age.value === 20);
-print(typeof descriptors.fullName.get === 'function');
-print(descriptors);
+assert_true(descriptors.name.value === '小明');
+assert_true(descriptors.age.value === 20);
+assert_true(typeof descriptors.fullName.get === 'function');
+assert_equal(descriptors.toString(), "[object Object]");
+test_end();

@@ -29,18 +29,20 @@ wm.set(s1, 1);
 let s2 = Symbol.for("symbol2");
 try {
     wm.set(s2, 2);
+
+    assert_unreachable();
 } catch (err) {
-    assert_equal(err instanceof TypeError, true);
+    assert_true(err instanceof TypeError);
 }
 
-assert_equal(wm.has(s1),true);
+assert_true(wm.has(s1));
 assert_equal(wm.get(s1),1);
-assert_equal(wm.delete(s1),true);
-assert_equal(wm.has(s1),false);
+assert_true(wm.delete(s1));
+assert_true(!(wm.has(s1)));
 
-assert_equal(wm.has(s2),false);
+assert_true(!(wm.has(s2)));
 assert_equal(wm.get(s2),undefined);
-assert_equal(wm.delete(s2),false);
+assert_true(!(wm.delete(s2)));
 
 const symbolFuncsSet = [
     Symbol.asyncIterator,
@@ -62,6 +64,6 @@ symbolFuncsSet.forEach(function (ctor, i) {
     wm.set(ctor, i);
 });
 
-assert_equal(wm.get(Symbol.match) == 4,true);
+assert_true(wm.get(Symbol.match) == 4);
 
 test_end();

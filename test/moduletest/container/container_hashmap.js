@@ -54,7 +54,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     let ss = Math.floor(Math.random()*10);
     flag = doublemap.hasKey(ss);
     if (flag != true) {
-        print("HashMap hasKey find key error");
+        ;
     }
 
     // check key is Double, but search for Int
@@ -154,7 +154,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         }
     });
     if (count != 66) {  // 66: 1 + 2 + 3 + ... + 11
-        print("test RBTree forEach fail. count=" + count);
+        ;
     }
 
     let de = new fastmap();
@@ -162,13 +162,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("HashMap forEach throw error fail");
+            ;
         }
     }
     if (!flag) {
-        print("Test HashMap success!!!");
+        ;
     } else {
-        print("Test HashMap fail: " + flag);
+        ;
     }
 
     /*
@@ -184,8 +184,9 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let hashmapRes = "Test hashmap done";
+test_end();

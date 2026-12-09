@@ -21,10 +21,10 @@
  */
 
 const arr0 = [0,undefined, , 1];
-print(arr0.indexOf(undefined));
+assert_equal(arr0.indexOf(undefined), 1);
 const arr1 = arr0.toReversed();
-print(arr0.indexOf(undefined));
-print(arr1.indexOf(undefined));
+assert_equal(arr0.indexOf(undefined), 1);
+assert_equal(arr1.indexOf(undefined), 1);
 
 const arr2 = new Array(1025);
 for(let i = 0; i < 1025; i = i + 1)
@@ -36,12 +36,13 @@ var arr6 = new Array();
 for (let i = 0; i < 10; i++) arr6[i] = i;
 
 var result1 = arr5.toReversed();
-print(result1);
+assert_equal(result1.join(","), "9,8,7,6,5,4,3,2,1,0");
 var result2 = arr6.toReversed();
-print(result2);
+assert_equal(result2.join(","), "9,8,7,6,5,4,3,2,1,0");
 
 const arrString = ["1","2", , "3"];
-print(arrString.indexOf(undefined));
+assert_equal(arrString.indexOf(undefined), -1);
 const arrString1 = arrString.toReversed();
-print(arrString.indexOf(undefined));
-print(arrString1.indexOf(undefined));
+assert_equal(arrString.indexOf(undefined), -1);
+assert_equal(arrString1.indexOf(undefined), 1);
+test_end();

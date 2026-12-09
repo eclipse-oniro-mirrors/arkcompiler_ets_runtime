@@ -23,25 +23,34 @@
 // no elements
 let fast = {"a":1}
 fast.b = "a"
+let keys1 = [];
 for (let i in fast) {
-    print(i)
+    keys1.push(i);
 }
+assert_equal(keys1.join(","), "a,b");
 
 // use enum cache
+let keys2 = [];
 for (let i in fast) {
-    print(i)
+    keys2.push(i);
 }
+assert_equal(keys2.join(","), "a,b");
 
 fast.c = 1
 // invalidate enum cache
+let keys3 = [];
 for (let i in fast) {
-    print(i)
+    keys3.push(i);
 }
+assert_equal(keys3.join(","), "a,b,c");
 
 // has elements
 let slow = {"s":222}
 slow[2] = "aa"
 slow[4] = 1
+let keys4 = [];
 for (let i in slow) {
-    print(i)
+    keys4.push(i);
 }
+assert_equal(keys4.join(","), "2,4,s");
+test_end();

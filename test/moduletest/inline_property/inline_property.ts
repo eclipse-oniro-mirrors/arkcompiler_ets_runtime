@@ -1115,48 +1115,50 @@ class A {
     p1099="v1099"
     p1100="v1100"
 }
+var resultArr1 = [];
 for(let i = 0 ;i < 5; i++) {
-    print("index:", i);
+    resultArr1.push(i);
     new A();
 }
+assert_equal(resultArr1.join(","), "0,1,2,3,4");
 
 let number = new Number(10);
-print("number:", ArkTools.getInlinedPropertiesCount(number));
+assert_equal(ArkTools.getInlinedPropertiesCount(number), 0);
 let date = new Date();
-print("date:", ArkTools.getInlinedPropertiesCount(date));
+assert_equal(ArkTools.getInlinedPropertiesCount(date), 0);
 let bool = new Boolean(true);
-print("bool:", ArkTools.getInlinedPropertiesCount(bool));
+assert_equal(ArkTools.getInlinedPropertiesCount(bool), 0);
 let set = new Set();
-print("set:", ArkTools.getInlinedPropertiesCount(set));
+assert_equal(ArkTools.getInlinedPropertiesCount(set), 0);
 let map = new Map();
-print("map:", ArkTools.getInlinedPropertiesCount(map));
+assert_equal(ArkTools.getInlinedPropertiesCount(map), 0);
 let weakSet = new WeakSet();
-print("weakSet:", ArkTools.getInlinedPropertiesCount(weakSet));
+assert_equal(ArkTools.getInlinedPropertiesCount(weakSet), 0);
 let weakMap = new WeakMap();
-print("weakMap:", ArkTools.getInlinedPropertiesCount(weakMap));
+assert_equal(ArkTools.getInlinedPropertiesCount(weakMap), 0);
 let buffer = new ArrayBuffer(100);
 let dataview = new DataView(buffer);
-print("dataview:", ArkTools.getInlinedPropertiesCount(dataview));
+assert_equal(ArkTools.getInlinedPropertiesCount(dataview), 0);
 let str = new String("123");
-print("str:", ArkTools.getInlinedPropertiesCount(str));
+assert_equal(ArkTools.getInlinedPropertiesCount(str), 1);
 let arr = new Array(10);
-print("arr:", ArkTools.getInlinedPropertiesCount(arr));
+assert_equal(ArkTools.getInlinedPropertiesCount(arr), 1);
 let execResult = /123/.exec("123");
-print("execResult:", ArkTools.getInlinedPropertiesCount(execResult));
+assert_equal(ArkTools.getInlinedPropertiesCount(execResult), 4);
 
 // BASE_CONSTRUCTOR
 const js_function = function () {
 
 };
 let cnt = ArkTools.getInlinedPropertiesCount(js_function);
-print("js_function count: " + cnt);
+assert_equal("js_function count: " + cnt, "js_function count: 3");
 
 // ARROW_FUNCTION
 let arrow_function = () => {
 
 };
 cnt = ArkTools.getInlinedPropertiesCount(arrow_function);
-print("arrow_function count: " + cnt);
+assert_equal("arrow_function count: " + cnt, "arrow_function count: 3");
 
 // GETTER/SETTER_FUNCTION
 const obj = {
@@ -1173,9 +1175,9 @@ const descriptor = Object.getOwnPropertyDescriptor(obj, 'value');
 const getterFunction = descriptor.get;
 const setterFunction = descriptor.set;
 cnt = ArkTools.getInlinedPropertiesCount(getterFunction);
-print("getterFunction count: " + cnt);
+assert_equal("getterFunction count: " + cnt, "getterFunction count: 3");
 cnt = ArkTools.getInlinedPropertiesCount(setterFunction);
-print("setterFunction count: " + cnt);
+assert_equal("setterFunction count: " + cnt, "setterFunction count: 3");
 
 // ============================================================
 // Part 1: 普通函数声明 — BASE_CONSTRUCTOR — FunctionClassWithProto
@@ -1188,35 +1190,35 @@ function normalFunc2(a) { return a; }
 function normalFunc3(a, b) { return a + b; }
 function normalFunc4(a, b, c) { return a + b + c; }
 function normalFunc5() { return 42; }
-print(ArkTools.getInlinedPropertiesCount(normalFunc1));
-print(ArkTools.getInlinedPropertiesCount(normalFunc2));
-print(ArkTools.getInlinedPropertiesCount(normalFunc3));
-print(ArkTools.getInlinedPropertiesCount(normalFunc4));
-print(ArkTools.getInlinedPropertiesCount(normalFunc5));
+assert_equal(ArkTools.getInlinedPropertiesCount(normalFunc1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(normalFunc2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(normalFunc3), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(normalFunc4), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(normalFunc5), 3);
 
 // 1.2 有默认参数的函数声明
 function defaultParam1(a = 1) { return a; }
 function defaultParam2(a = 1, b = 2) { return a + b; }
 function defaultParam3(a, b = 2, c = 3) { return a + b + c; }
-print(ArkTools.getInlinedPropertiesCount(defaultParam1));
-print(ArkTools.getInlinedPropertiesCount(defaultParam2));
-print(ArkTools.getInlinedPropertiesCount(defaultParam3));
+assert_equal(ArkTools.getInlinedPropertiesCount(defaultParam1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(defaultParam2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(defaultParam3), 3);
 
 // 1.3 有剩余参数的函数声明
 function restParam1(...args) { return args; }
 function restParam2(a, ...args) { return [a, ...args]; }
 function restParam3(a, b, ...args) { return [a, b, ...args]; }
-print(ArkTools.getInlinedPropertiesCount(restParam1));
-print(ArkTools.getInlinedPropertiesCount(restParam2));
-print(ArkTools.getInlinedPropertiesCount(restParam3));
+assert_equal(ArkTools.getInlinedPropertiesCount(restParam1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(restParam2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(restParam3), 3);
 
 // 1.4 有解构参数的函数声明
 function destructParam1({ a, b }) { return a + b; }
 function destructParam2([a, b]) { return a + b; }
 function destructParam3({ a = 1, b = 2 } = {}) { return a + b; }
-print(ArkTools.getInlinedPropertiesCount(destructParam1));
-print(ArkTools.getInlinedPropertiesCount(destructParam2));
-print(ArkTools.getInlinedPropertiesCount(destructParam3));
+assert_equal(ArkTools.getInlinedPropertiesCount(destructParam1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(destructParam2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(destructParam3), 3);
 
 // 1.5 嵌套函数声明
 function outerFunc1() {
@@ -1232,16 +1234,16 @@ function outerFunc2() {
     }
     return middleFunc();
 }
-print(ArkTools.getInlinedPropertiesCount(outerFunc1));
-print(ArkTools.getInlinedPropertiesCount(outerFunc2));
+assert_equal(ArkTools.getInlinedPropertiesCount(outerFunc1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(outerFunc2), 3);
 
 // 1.6 递归函数
 function recursive1(n) { return n <= 0 ? 0 : n + recursive1(n - 1); }
 function recursive2(n) { return n <= 1 ? 1 : n * recursive2(n - 1); }
 function recursive3fib(n) { return n <= 1 ? n : recursive3fib(n - 1) + recursive3fib(n - 2); }
-print(ArkTools.getInlinedPropertiesCount(recursive1));
-print(ArkTools.getInlinedPropertiesCount(recursive2));
-print(ArkTools.getInlinedPropertiesCount(recursive3fib));
+assert_equal(ArkTools.getInlinedPropertiesCount(recursive1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(recursive2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(recursive3fib), 3);
 
 // 1.7 闭包
 function closure1() { let x = 1; return function() { return x; }; }
@@ -1253,9 +1255,9 @@ function closure3() {
         get: function() { return count; }
     };
 }
-print(ArkTools.getInlinedPropertiesCount(closure1));
-print(ArkTools.getInlinedPropertiesCount(closure2));
-print(ArkTools.getInlinedPropertiesCount(closure3));
+assert_equal(ArkTools.getInlinedPropertiesCount(closure1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(closure2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(closure3), 3);
 
 // ============================================================
 // Part 2: 函数表达式 — 仍然是 BASE_CONSTRUCTOR / NORMAL_FUNCTION
@@ -1268,19 +1270,19 @@ const exprFunc2 = function(a) { return a; };
 const exprFunc3 = function(a, b) { return a + b; };
 const exprFunc4 = function() { return null; };
 const exprFunc5 = function() { return undefined; };
-print(ArkTools.getInlinedPropertiesCount(exprFunc1));
-print(ArkTools.getInlinedPropertiesCount(exprFunc2));
-print(ArkTools.getInlinedPropertiesCount(exprFunc3));
-print(ArkTools.getInlinedPropertiesCount(exprFunc4));
-print(ArkTools.getInlinedPropertiesCount(exprFunc5));
+assert_equal(ArkTools.getInlinedPropertiesCount(exprFunc1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(exprFunc2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(exprFunc3), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(exprFunc4), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(exprFunc5), 3);
 
 // 2.2 命名函数表达式
 const namedExpr1 = function named1() { return 1; };
 const namedExpr2 = function named2(a) { return a; };
 const namedExpr3 = function named3() { return named3; };
-print(ArkTools.getInlinedPropertiesCount(namedExpr1));
-print(ArkTools.getInlinedPropertiesCount(namedExpr2));
-print(ArkTools.getInlinedPropertiesCount(namedExpr3));
+assert_equal(ArkTools.getInlinedPropertiesCount(namedExpr1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(namedExpr2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(namedExpr3), 3);
 
 // 2.3 立即执行函数表达式 (IIFE)
 const iife1 = (function() { return 1; })();
@@ -1294,9 +1296,9 @@ const objWithMethod1 = {
     method2: function(a) { return a; },
     method3: function(a, b) { return a + b; }
 };
-print(ArkTools.getInlinedPropertiesCount(objWithMethod1.method1));
-print(ArkTools.getInlinedPropertiesCount(objWithMethod1.method2));
-print(ArkTools.getInlinedPropertiesCount(objWithMethod1.method3));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithMethod1.method1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithMethod1.method2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithMethod1.method3), 3);
 
 // 2.5 作为回调的函数表达式
 const arr1 = [1, 2, 3].map(function(x) { return x * 2; });
@@ -1310,8 +1312,8 @@ callWithCallback1(function(x) { return x + 1; });
 
 function callWithCallback2(cb) { return cb(1, 2); }
 callWithCallback2(function(a, b) { return a + b; });
-print(ArkTools.getInlinedPropertiesCount(callWithCallback1));
-print(ArkTools.getInlinedPropertiesCount(callWithCallback2));
+assert_equal(ArkTools.getInlinedPropertiesCount(callWithCallback1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(callWithCallback2), 3);
 
 // ============================================================
 // Part 3: 箭头函数 — ARROW_FUNCTION — FunctionClassWithoutProto
@@ -1324,11 +1326,11 @@ const arrow2 = () => 1;
 const arrow3 = () => 42;
 const arrow4 = () => { return 1; };
 const arrow5 = () => { return "hello"; };
-print(ArkTools.getInlinedPropertiesCount(arrow1));
-print(ArkTools.getInlinedPropertiesCount(arrow2));
-print(ArkTools.getInlinedPropertiesCount(arrow3));
-print(ArkTools.getInlinedPropertiesCount(arrow4));
-print(ArkTools.getInlinedPropertiesCount(arrow5));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow3), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow4), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow5), 3);
 
 // 3.2 带参数的箭头函数
 const arrow6 = (a) => a;
@@ -1336,43 +1338,43 @@ const arrow7 = (a) => { return a; };
 const arrow8 = (a, b) => a + b;
 const arrow9 = (a, b, c) => a + b + c;
 const arrow10 = (a, b, c, d) => a + b + c + d;
-print(ArkTools.getInlinedPropertiesCount(arrow6));
-print(ArkTools.getInlinedPropertiesCount(arrow7));
-print(ArkTools.getInlinedPropertiesCount(arrow8));
-print(ArkTools.getInlinedPropertiesCount(arrow9));
-print(ArkTools.getInlinedPropertiesCount(arrow10));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow6), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow7), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow8), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow9), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrow10), 3);
 
 // 3.3 带默认参数的箭头函数
 const arrowDefault1 = (a = 1) => a;
 const arrowDefault2 = (a = 1, b = 2) => a + b;
 const arrowDefault3 = (a, b = 2) => a + b;
-print(ArkTools.getInlinedPropertiesCount(arrowDefault1));
-print(ArkTools.getInlinedPropertiesCount(arrowDefault2));
-print(ArkTools.getInlinedPropertiesCount(arrowDefault3));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowDefault1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowDefault2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowDefault3), 3);
 
 // 3.4 带剩余参数的箭头函数
 const arrowRest1 = (...args) => args;
 const arrowRest2 = (a, ...args) => [a, ...args];
 const arrowRest3 = (a, b, ...args) => [a, b, ...args];
-print(ArkTools.getInlinedPropertiesCount(arrowRest1));
-print(ArkTools.getInlinedPropertiesCount(arrowRest2));
-print(ArkTools.getInlinedPropertiesCount(arrowRest3));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowRest1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowRest2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowRest3), 3);
 
 // 3.5 返回对象的箭头函数
 const arrowObj1 = () => ({ a: 1 });
 const arrowObj2 = (a) => ({ value: a });
 const arrowObj3 = (a, b) => ({ x: a, y: b });
-print(ArkTools.getInlinedPropertiesCount(arrowObj1));
-print(ArkTools.getInlinedPropertiesCount(arrowObj2));
-print(ArkTools.getInlinedPropertiesCount(arrowObj3));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowObj1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowObj2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowObj3), 3);
 
 // 3.6 返回数组的箭头函数
 const arrowArr1 = () => [1, 2, 3];
 const arrowArr2 = (a) => [a];
 const arrowArr3 = (a, b) => [a, b];
-print(ArkTools.getInlinedPropertiesCount(arrowArr1));
-print(ArkTools.getInlinedPropertiesCount(arrowArr2));
-print(ArkTools.getInlinedPropertiesCount(arrowArr3));
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowArr1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowArr2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(arrowArr3), 3);
 
 // 3.7 箭头函数作为回调
 const arrowMap1 = [1, 2, 3].map(x => x * 2);
@@ -1394,18 +1396,18 @@ const objWithArrow2 = {
     getName: () => "test",
     greet: () => "hello"
 };
-print(ArkTools.getInlinedPropertiesCount(objWithArrow1.getValue));
-print(ArkTools.getInlinedPropertiesCount(objWithArrow1.double));
-print(ArkTools.getInlinedPropertiesCount(objWithArrow2.getName));
-print(ArkTools.getInlinedPropertiesCount(objWithArrow2.greet));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithArrow1.getValue), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithArrow1.double), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithArrow2.getName), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithArrow2.greet), 3);
 
 // 3.9 嵌套箭头函数
 const nestedArrow1 = (a) => (b) => a + b;
 const nestedArrow2 = (a) => (b) => (c) => a + b + c;
 const nestedArrow3 = () => () => 42;
-print(ArkTools.getInlinedPropertiesCount(nestedArrow1));
-print(ArkTools.getInlinedPropertiesCount(nestedArrow2));
-print(ArkTools.getInlinedPropertiesCount(nestedArrow3));
+assert_equal(ArkTools.getInlinedPropertiesCount(nestedArrow1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(nestedArrow2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(nestedArrow3), 3);
 
 // 3.10 柯里化箭头函数
 const curry1 = (a) => (b) => (c) => a + b + c;
@@ -1413,10 +1415,10 @@ const curry2 = (a) => (b) => (c) => a * b * c;
 const curryAdd1 = curry1(1);
 const curryAdd2 = curryAdd1(2);
 const curryAddResult = curryAdd2(3);
-print(ArkTools.getInlinedPropertiesCount(curry1));
-print(ArkTools.getInlinedPropertiesCount(curry2));
-print(ArkTools.getInlinedPropertiesCount(curryAdd1));
-print(ArkTools.getInlinedPropertiesCount(curryAdd2));
+assert_equal(ArkTools.getInlinedPropertiesCount(curry1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(curry2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(curryAdd1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(curryAdd2), 3);
 
 // ============================================================
 // Part 4: Async 函数 — ASYNC_FUNCTION — AsyncFunctionClass
@@ -1428,28 +1430,28 @@ async function asyncFunc1() {}
 async function asyncFunc2() { return 1; }
 async function asyncFunc3() { return await Promise.resolve(1); }
 async function asyncFunc4() { return await Promise.resolve("hello"); }
-print(ArkTools.getInlinedPropertiesCount(asyncFunc1));
-print(ArkTools.getInlinedPropertiesCount(asyncFunc2));
-print(ArkTools.getInlinedPropertiesCount(asyncFunc3));
-print(ArkTools.getInlinedPropertiesCount(asyncFunc4));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncFunc1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncFunc2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncFunc3), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncFunc4), 4);
 
 // 4.2 带参数的 async 函数
 async function asyncWithParam1(a) { return a; }
 async function asyncWithParam2(a, b) { return a + b; }
 async function asyncWithParam3(a, b, c) { return a + b + c; }
-print(ArkTools.getInlinedPropertiesCount(asyncWithParam1));
-print(ArkTools.getInlinedPropertiesCount(asyncWithParam2));
-print(ArkTools.getInlinedPropertiesCount(asyncWithParam3));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncWithParam1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncWithParam2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncWithParam3), 4);
 
 // 4.3 async 函数表达式
 const asyncExpr1 = async function() {};
 const asyncExpr2 = async function() { return 1; };
 const asyncExpr3 = async function(a) { return a; };
 const asyncExpr4 = async function namedAsync() { return 1; };
-print(ArkTools.getInlinedPropertiesCount(asyncExpr1));
-print(ArkTools.getInlinedPropertiesCount(asyncExpr2));
-print(ArkTools.getInlinedPropertiesCount(asyncExpr3));
-print(ArkTools.getInlinedPropertiesCount(asyncExpr4));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncExpr1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncExpr2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncExpr3), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncExpr4), 4);
 
 // 4.4 async 函数中使用 try/catch
 async function asyncTry1() {
@@ -1470,9 +1472,9 @@ async function asyncTry3() {
         // cleanup
     }
 }
-print(ArkTools.getInlinedPropertiesCount(asyncTry1));
-print(ArkTools.getInlinedPropertiesCount(asyncTry2));
-print(ArkTools.getInlinedPropertiesCount(asyncTry3));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncTry1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncTry2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncTry3), 4);
 
 // 4.5 async 函数中使用 Promise.all
 async function asyncAll1() {
@@ -1488,8 +1490,8 @@ async function asyncAll2() {
     ]);
     return results.reduce((acc, x) => acc + x, 0);
 }
-print(ArkTools.getInlinedPropertiesCount(asyncAll1));
-print(ArkTools.getInlinedPropertiesCount(asyncAll2));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncAll1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncAll2), 4);
 
 // 4.6 async 嵌套
 async function asyncOuter1() {
@@ -1501,8 +1503,8 @@ async function asyncOuter2() {
     const asyncInner2 = async () => 2;
     return await asyncInner2();
 }
-print(ArkTools.getInlinedPropertiesCount(asyncOuter1));
-print(ArkTools.getInlinedPropertiesCount(asyncOuter2));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncOuter1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncOuter2), 4);
 
 // ============================================================
 // Part 5: Async 箭头函数 — ASYNC_ARROW_FUNCTION — AsyncFunctionClass
@@ -1515,21 +1517,21 @@ const asyncArrow2 = async () => 1;
 const asyncArrow3 = async () => { return 1; };
 const asyncArrow4 = async () => await Promise.resolve(1);
 const asyncArrow5 = async () => { return await Promise.resolve(1); };
-print(ArkTools.getInlinedPropertiesCount(asyncArrow1));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow2));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow3));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow4));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow5));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow3), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow4), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow5), 4);
 
 // 5.2 带参数的 async 箭头函数
 const asyncArrow6 = async (a) => a;
 const asyncArrow7 = async (a) => { return a; };
 const asyncArrow8 = async (a, b) => a + b;
 const asyncArrow9 = async (a, b, c) => a + b + c;
-print(ArkTools.getInlinedPropertiesCount(asyncArrow6));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow7));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow8));
-print(ArkTools.getInlinedPropertiesCount(asyncArrow9));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow6), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow7), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow8), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrow9), 4);
 
 // 5.3 async 箭头函数作为回调
 const asyncArrowCb1 = async () => {
@@ -1541,22 +1543,22 @@ const asyncArrowCb2 = async () => {
         return await Promise.resolve(x * 2);
     }));
 };
-print(ArkTools.getInlinedPropertiesCount(asyncArrowCb1));
-print(ArkTools.getInlinedPropertiesCount(asyncArrowCb2));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrowCb1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrowCb2), 4);
 
 // 5.4 async 箭头函数返回对象
 const asyncArrowObj1 = async () => ({ value: 1 });
 const asyncArrowObj2 = async (a) => ({ value: a });
 const asyncArrowObj3 = async (a, b) => ({ x: a, y: b });
-print(ArkTools.getInlinedPropertiesCount(asyncArrowObj1));
-print(ArkTools.getInlinedPropertiesCount(asyncArrowObj2));
-print(ArkTools.getInlinedPropertiesCount(asyncArrowObj3));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrowObj1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrowObj2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncArrowObj3), 4);
 
 // 5.5 嵌套 async 箭头
 const nestedAsyncArrow1 = async (a) => async (b) => a + b;
 const nestedAsyncArrow2 = async () => async () => 42;
-print(ArkTools.getInlinedPropertiesCount(nestedAsyncArrow1));
-print(ArkTools.getInlinedPropertiesCount(nestedAsyncArrow2));
+assert_equal(ArkTools.getInlinedPropertiesCount(nestedAsyncArrow1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(nestedAsyncArrow2), 4);
 
 // ============================================================
 // Part 6: Generator 函数 — GENERATOR_FUNCTION — GeneratorFunctionClass
@@ -1569,33 +1571,33 @@ function* gen2() { yield 1; yield 2; }
 function* gen3() { yield 1; yield 2; yield 3; }
 function* gen4() { yield* [1, 2, 3]; }
 function* gen5() { return 42; }
-print(ArkTools.getInlinedPropertiesCount(gen1));
-print(ArkTools.getInlinedPropertiesCount(gen2));
-print(ArkTools.getInlinedPropertiesCount(gen3));
-print(ArkTools.getInlinedPropertiesCount(gen4));
-print(ArkTools.getInlinedPropertiesCount(gen5));
+assert_equal(ArkTools.getInlinedPropertiesCount(gen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(gen2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(gen3), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(gen4), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(gen5), 4);
 
 // 6.2 带参数的 generator 函数
 function* genWithParam1(a) { yield a; }
 function* genWithParam2(a, b) { yield a; yield b; }
 function* genWithParam3(a, b, c) { yield a + b + c; }
-print(ArkTools.getInlinedPropertiesCount(genWithParam1));
-print(ArkTools.getInlinedPropertiesCount(genWithParam2));
-print(ArkTools.getInlinedPropertiesCount(genWithParam3));
+assert_equal(ArkTools.getInlinedPropertiesCount(genWithParam1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genWithParam2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genWithParam3), 4);
 
 // 6.3 generator 函数表达式
 const genExpr1 = function*() { yield 1; };
 const genExpr2 = function*() { yield 1; yield 2; };
 const genExpr3 = function* namedGen() { yield 1; yield 2; yield 3; };
-print(ArkTools.getInlinedPropertiesCount(genExpr1));
-print(ArkTools.getInlinedPropertiesCount(genExpr2));
-print(ArkTools.getInlinedPropertiesCount(genExpr3));
+assert_equal(ArkTools.getInlinedPropertiesCount(genExpr1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genExpr2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genExpr3), 4);
 
 // 6.4 无限 generator
 function* infiniteGen1() { let i = 0; while (true) { yield i++; } }
 function* infiniteGen2(start) { let i = start; while (true) { yield i++; } }
-print(ArkTools.getInlinedPropertiesCount(infiniteGen1));
-print(ArkTools.getInlinedPropertiesCount(infiniteGen2));
+assert_equal(ArkTools.getInlinedPropertiesCount(infiniteGen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(infiniteGen2), 4);
 
 // 6.5 generator 作为对象方法
 const objWithGen1 = {
@@ -1605,26 +1607,26 @@ const objWithGen1 = {
 const objWithGen2 = {
     *genMethod() { yield "a"; yield "b"; yield "c"; }
 };
-print(ArkTools.getInlinedPropertiesCount(objWithGen1[Symbol.iterator]));
-print(ArkTools.getInlinedPropertiesCount(objWithGen2.genMethod));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithGen1[Symbol.iterator]), 0);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithGen2.genMethod), 4);
 
 // 6.6 yield* 委托
 function* delegatingGen1() { yield* gen1(); yield* gen2(); }
 function* delegatingGen2() { yield* [1, 2, 3]; yield* "abc"; }
-print(ArkTools.getInlinedPropertiesCount(delegatingGen1));
-print(ArkTools.getInlinedPropertiesCount(delegatingGen2));
+assert_equal(ArkTools.getInlinedPropertiesCount(delegatingGen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(delegatingGen2), 4);
 
 // 6.7 generator 与 for...of
 function* forOfGen1() { yield 1; yield 2; yield 3; }
 const forOfResult1 = [];
 for (const x of forOfGen1()) { forOfResult1.push(x); }
-print(ArkTools.getInlinedPropertiesCount(forOfGen1));
+assert_equal(ArkTools.getInlinedPropertiesCount(forOfGen1), 4);
 
 // 6.8 generator 与 return
 function* genWithReturn1() { yield 1; return "done"; }
 function* genWithReturn2() { yield 1; yield 2; return 42; }
-print(ArkTools.getInlinedPropertiesCount(genWithReturn1));
-print(ArkTools.getInlinedPropertiesCount(genWithReturn2));
+assert_equal(ArkTools.getInlinedPropertiesCount(genWithReturn1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genWithReturn2), 4);
 
 // 6.9 generator 中的 try/finally
 function* genTryFinally1() {
@@ -1634,8 +1636,8 @@ function* genTryFinally1() {
 function* genTryFinally2() {
     try { yield 1; } catch(e) { yield e; } finally { yield "done"; }
 }
-print(ArkTools.getInlinedPropertiesCount(genTryFinally1));
-print(ArkTools.getInlinedPropertiesCount(genTryFinally2));
+assert_equal(ArkTools.getInlinedPropertiesCount(genTryFinally1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(genTryFinally2), 4);
 
 // ============================================================
 // Part 7: Async Generator 函数 — ASYNC_GENERATOR_FUNCTION — AsyncGeneratorFunctionClass
@@ -1646,29 +1648,29 @@ print(ArkTools.getInlinedPropertiesCount(genTryFinally2));
 async function* asyncGen1() { yield 1; }
 async function* asyncGen2() { yield await Promise.resolve(1); }
 async function* asyncGen3() { yield 1; yield await Promise.resolve(2); yield 3; }
-print(ArkTools.getInlinedPropertiesCount(asyncGen1));
-print(ArkTools.getInlinedPropertiesCount(asyncGen2));
-print(ArkTools.getInlinedPropertiesCount(asyncGen3));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGen2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGen3), 4);
 
 // 7.2 带参数的 async generator
 async function* asyncGenWithParam1(a) { yield a; }
 async function* asyncGenWithParam2(a, b) { yield a; yield b; }
-print(ArkTools.getInlinedPropertiesCount(asyncGenWithParam1));
-print(ArkTools.getInlinedPropertiesCount(asyncGenWithParam2));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGenWithParam1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGenWithParam2), 4);
 
 // 7.3 async generator 函数表达式
 const asyncGenExpr1 = async function*() { yield 1; };
 const asyncGenExpr2 = async function*() { yield await Promise.resolve(1); yield 2; };
 const asyncGenExpr3 = async function* namedAsyncGen() { yield 1; yield 2; yield 3; };
-print(ArkTools.getInlinedPropertiesCount(asyncGenExpr1));
-print(ArkTools.getInlinedPropertiesCount(asyncGenExpr2));
-print(ArkTools.getInlinedPropertiesCount(asyncGenExpr3));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGenExpr1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGenExpr2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncGenExpr3), 4);
 
 // 7.4 yield* 委托 async generator
 async function* delegatingAsyncGen1() { yield* asyncGen1(); yield* asyncGen2(); }
 async function* delegatingAsyncGen2() { yield* gen1(); }
-print(ArkTools.getInlinedPropertiesCount(delegatingAsyncGen1));
-print(ArkTools.getInlinedPropertiesCount(delegatingAsyncGen2));
+assert_equal(ArkTools.getInlinedPropertiesCount(delegatingAsyncGen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(delegatingAsyncGen2), 4);
 
 // 7.5 async generator 作为对象方法
 const objWithAsyncGen1 = {
@@ -1683,9 +1685,9 @@ const objWithAsyncGen2 = {
     *asyncGenMethod() { yield 1; yield 2; },
     async *asyncGenMethod2() { yield await Promise.resolve(1); yield await Promise.resolve(2); }
 };
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncGen1[Symbol.asyncIterator]));
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncGen2.asyncGenMethod));
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncGen2.asyncGenMethod2));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncGen1[Symbol.asyncIterator]), 0);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncGen2.asyncGenMethod), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncGen2.asyncGenMethod2), 4);
 
 // 7.6 async generator 与 for await...of
 async function consumeAsyncGen1() {
@@ -1699,8 +1701,8 @@ async function consumeAsyncGen2() {
     for await (const x of asyncGen3()) { result.push(x); }
     return result;
 }
-print(ArkTools.getInlinedPropertiesCount(consumeAsyncGen1));
-print(ArkTools.getInlinedPropertiesCount(consumeAsyncGen2));
+assert_equal(ArkTools.getInlinedPropertiesCount(consumeAsyncGen1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(consumeAsyncGen2), 4);
 
 // ============================================================
 // Part 8: Getter / Setter — GETTER_FUNCTION / SETTER_FUNCTION — FunctionClassWithoutProto
@@ -1722,11 +1724,11 @@ const objWithGetter3 = {
 };
 // getter/setter 函数无法直接获取引用来测 getInlinedPropertiesCount
 // 需通过 Object.getOwnPropertyDescriptor 获取
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter1, "value").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter2, "name").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter2, "age").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter3, "x").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter3, "doubleX").get));
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter1, "value").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter2, "name").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter2, "age").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter3, "x").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithGetter3, "doubleX").get), 3);
 
 // 8.2 对象字面量中的 setter
 const objWithSetter1 = {
@@ -1738,9 +1740,9 @@ const objWithSetter2 = {
     set name(n) { this._name = n; },
     set age(a) { if (a > 0) { this._age = a; } }
 };
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter1, "value").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter2, "name").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter2, "age").set));
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter1, "value").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter2, "name").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithSetter2, "age").set), 3);
 
 // 8.3 对象字面量中的 getter + setter
 const objWithAccessor1 = {
@@ -1758,12 +1760,12 @@ const objWithAccessor3 = {
     get count() { return this._count; },
     set count(c) { this._count = Math.max(0, c); }
 };
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor1, "val").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor1, "val").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor2, "data").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor2, "data").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor3, "count").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor3, "count").set));
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor1, "val").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor1, "val").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor2, "data").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor2, "data").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor3, "count").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithAccessor3, "count").set), 3);
 
 // 8.4 多个 getter/setter
 const objWithMultiAccessor1 = {
@@ -1772,12 +1774,12 @@ const objWithMultiAccessor1 = {
     get b() { return this._b; }, set b(v) { this._b = v; },
     get c() { return this._c; }, set c(v) { this._c = v; }
 };
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "a").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "a").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "b").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "b").set));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "c").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "c").set));
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "a").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "a").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "b").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "b").set), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "c").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithMultiAccessor1, "c").set), 3);
 
 // 8.5 getter 返回计算值
 const objWithComputedGetter1 = {
@@ -1789,9 +1791,9 @@ const objWithComputedGetter2 = {
     get length() { return this.items.length; },
     get sum() { return this.items.reduce((a, b) => a + b, 0); }
 };
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter1, "hypotenuse").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter2, "length").get));
-print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter2, "sum").get));
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter1, "hypotenuse").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter2, "length").get), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWithComputedGetter2, "sum").get), 3);
 
 // ============================================================
 // Part 9: Class — CLASS_CONSTRUCTOR / DERIVED_CONSTRUCTOR — ClassConstructorClass / 动态创建
@@ -1801,8 +1803,8 @@ print(ArkTools.getInlinedPropertiesCount(Object.getOwnPropertyDescriptor(objWith
 // 9.1 空 class
 class EmptyClass1 {}
 class EmptyClass2 { constructor() {} }
-print(ArkTools.getInlinedPropertiesCount(EmptyClass1));
-print(ArkTools.getInlinedPropertiesCount(EmptyClass2));
+assert_equal(ArkTools.getInlinedPropertiesCount(EmptyClass1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(EmptyClass2), 3);
 
 // 9.2 class 带构造函数
 class ClassWithCtor1 {
@@ -1814,9 +1816,9 @@ class ClassWithCtor2 {
 class ClassWithCtor3 {
     constructor(a, b) { this.a = a; this.b = b; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithCtor1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithCtor2));
-print(ArkTools.getInlinedPropertiesCount(ClassWithCtor3));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithCtor1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithCtor2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithCtor3), 3);
 
 // 9.3 class 带方法
 class ClassWithMethod1 {
@@ -1827,8 +1829,8 @@ class ClassWithMethod2 {
     method2() { return 2; }
     method3() { return 3; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithMethod1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithMethod2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithMethod1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithMethod2), 3);
 
 // 9.4 class 带 getter/setter
 class ClassWithAccessor1 {
@@ -1839,8 +1841,8 @@ class ClassWithAccessor2 {
     get val() { return this._val; }
     set val(v) { this._val = v; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithAccessor1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithAccessor2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithAccessor1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithAccessor2), 3);
 
 // 9.5 class 带 static 方法
 class ClassWithStatic1 {
@@ -1850,11 +1852,11 @@ class ClassWithStatic2 {
     static method1() { return 1; }
     static method2() { return 2; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithStatic1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStatic1.create));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStatic2));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStatic2.method1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStatic2.method2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStatic1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStatic1.create), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStatic2), 5);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStatic2.method1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStatic2.method2), 3);
 
 // 9.6 class 带 static 数据字段
 class ClassWithStaticField1 {
@@ -1869,9 +1871,9 @@ class ClassWithStaticField3 {
     static y = 2;
     static z = 3;
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticField1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticField2));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticField3));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticField1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticField2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticField3), 3);
 
 // 9.7 class 带实例字段
 class ClassWithField1 {
@@ -1887,9 +1889,9 @@ class ClassWithField3 {
     value = 42;
     active = true;
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithField1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithField2));
-print(ArkTools.getInlinedPropertiesCount(ClassWithField3));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithField1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithField2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithField3), 3);
 
 // 9.8 class extends — DERIVED_CONSTRUCTOR
 class BaseClass1 {
@@ -1908,19 +1910,19 @@ class DerivedClass3 extends BaseClass2 {
     constructor(x, y) { super(x); this.y = y; }
     getSum() { return this.x + this.y; }
 }
-print(ArkTools.getInlinedPropertiesCount(BaseClass1));
-print(ArkTools.getInlinedPropertiesCount(DerivedClass1));
-print(ArkTools.getInlinedPropertiesCount(DerivedClass2));
-print(ArkTools.getInlinedPropertiesCount(BaseClass2));
-print(ArkTools.getInlinedPropertiesCount(DerivedClass3));
+assert_equal(ArkTools.getInlinedPropertiesCount(BaseClass1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(DerivedClass1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(DerivedClass2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(BaseClass2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(DerivedClass3), 3);
 
 // 9.9 多层继承
 class Level1 { method1() { return 1; } }
 class Level2 extends Level1 { method2() { return 2; } }
 class Level3 extends Level2 { method3() { return 3; } }
-print(ArkTools.getInlinedPropertiesCount(Level1));
-print(ArkTools.getInlinedPropertiesCount(Level2));
-print(ArkTools.getInlinedPropertiesCount(Level3));
+assert_equal(ArkTools.getInlinedPropertiesCount(Level1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Level2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(Level3), 3);
 
 // 9.10 class 带静态 getter/setter
 class ClassWithStaticAccessor1 {
@@ -1931,8 +1933,8 @@ class ClassWithStaticAccessor2 {
     static get instance() { return ClassWithStaticAccessor2._instance; }
     static set instance(v) { ClassWithStaticAccessor2._instance = v; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticAccessor1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticAccessor2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticAccessor1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticAccessor2), 3);
 
 // 9.11 class 带 Symbol 方法
 class ClassWithSymbol1 {
@@ -1941,8 +1943,8 @@ class ClassWithSymbol1 {
 class ClassWithSymbol2 {
     [Symbol.toStringTag]() { return "CustomClass"; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithSymbol1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithSymbol2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithSymbol1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithSymbol2), 3);
 
 // 9.12 abstract-like class (构造函数保护)
 class AbstractLike1 {
@@ -1953,8 +1955,8 @@ class AbstractLike1 {
 class ConcreteLike1 extends AbstractLike1 {
     constructor() { super(); }
 }
-print(ArkTools.getInlinedPropertiesCount(AbstractLike1));
-print(ArkTools.getInlinedPropertiesCount(ConcreteLike1));
+assert_equal(ArkTools.getInlinedPropertiesCount(AbstractLike1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ConcreteLike1), 3);
 
 // 9.13 class 混合 (getter + setter + method + static + field)
 class ComplexClass1 {
@@ -1976,8 +1978,8 @@ class ComplexClass1 {
     double() { return this._value * 2; }
     static create(name, value) { return new ComplexClass1(name, value); }
 }
-print(ArkTools.getInlinedPropertiesCount(ComplexClass1));
-print(ArkTools.getInlinedPropertiesCount(ComplexClass1.create));
+assert_equal(ArkTools.getInlinedPropertiesCount(ComplexClass1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ComplexClass1.create), 3);
 
 // ============================================================
 // Part 10: Bound Function — BoundFunctionClass
@@ -1988,27 +1990,27 @@ print(ArkTools.getInlinedPropertiesCount(ComplexClass1.create));
 const boundFunc1 = normalFunc1.bind(null);
 const boundFunc2 = normalFunc2.bind(null, 1);
 const boundFunc3 = normalFunc3.bind(null, 1, 2);
-print(ArkTools.getInlinedPropertiesCount(boundFunc1));
-print(ArkTools.getInlinedPropertiesCount(boundFunc2));
-print(ArkTools.getInlinedPropertiesCount(boundFunc3));
+assert_equal(ArkTools.getInlinedPropertiesCount(boundFunc1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundFunc2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundFunc3), 4);
 
 // 10.2 绑定 this
 const boundThis1 = function() { return this.x; }.bind({ x: 1 });
 const boundThis2 = function() { return this.x + this.y; }.bind({ x: 1, y: 2 });
-print(ArkTools.getInlinedPropertiesCount(boundThis1));
-print(ArkTools.getInlinedPropertiesCount(boundThis2));
+assert_equal(ArkTools.getInlinedPropertiesCount(boundThis1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundThis2), 4);
 
 // 10.3 多次绑定
 const multiBound1 = normalFunc1.bind(null).bind(null);
 const multiBound2 = normalFunc2.bind(null, 1).bind(null);
-print(ArkTools.getInlinedPropertiesCount(multiBound1));
-print(ArkTools.getInlinedPropertiesCount(multiBound2));
+assert_equal(ArkTools.getInlinedPropertiesCount(multiBound1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(multiBound2), 4);
 
 // 10.4 绑定箭头函数 (箭头函数不能绑定 this，但可以绑定)
 const boundArrow1 = arrow1.bind(null);
 const boundArrow2 = arrow2.bind(null);
-print(ArkTools.getInlinedPropertiesCount(boundArrow1));
-print(ArkTools.getInlinedPropertiesCount(boundArrow2));
+assert_equal(ArkTools.getInlinedPropertiesCount(boundArrow1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundArrow2), 4);
 
 // 10.5 绑定 class 方法
 class BindTestClass {
@@ -2018,9 +2020,9 @@ class BindTestClass {
 }
 const boundMethod1 = (new BindTestClass()).getX;
 const boundMethod2 = (new BindTestClass()).getX.bind(new BindTestClass());
-print(ArkTools.getInlinedPropertiesCount(BindTestClass));
-print(ArkTools.getInlinedPropertiesCount(boundMethod1));
-print(ArkTools.getInlinedPropertiesCount(boundMethod2));
+assert_equal(ArkTools.getInlinedPropertiesCount(BindTestClass), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundMethod1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundMethod2), 4);
 
 // ============================================================
 // Part 11: 方法 (普通对象方法) — NORMAL_FUNCTION — FunctionClassWithoutProto
@@ -2038,11 +2040,11 @@ const objShorthand2 = {
     mul(a, b) { return a * b; },
     div(a, b) { return a / b; }
 };
-print(ArkTools.getInlinedPropertiesCount(objShorthand1.method1));
-print(ArkTools.getInlinedPropertiesCount(objShorthand1.method2));
-print(ArkTools.getInlinedPropertiesCount(objShorthand2.add));
-print(ArkTools.getInlinedPropertiesCount(objShorthand2.mul));
-print(ArkTools.getInlinedPropertiesCount(objShorthand2.div));
+assert_equal(ArkTools.getInlinedPropertiesCount(objShorthand1.method1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objShorthand1.method2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objShorthand2.add), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objShorthand2.mul), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(objShorthand2.div), 3);
 
 // 11.2 对象计算属性方法
 const computedMethodKey = "dynamicMethod";
@@ -2053,9 +2055,9 @@ const objComputed2 = {
     ["method_" + 1]() { return 1; },
     ["method_" + 2]() { return 2; }
 };
-print(ArkTools.getInlinedPropertiesCount(objComputed1[computedMethodKey]));
-print(ArkTools.getInlinedPropertiesCount(objComputed2["method_1"]));
-print(ArkTools.getInlinedPropertiesCount(objComputed2["method_2"]));
+assert_equal(ArkTools.getInlinedPropertiesCount(objComputed1[computedMethodKey]), 0);
+assert_equal(ArkTools.getInlinedPropertiesCount(objComputed2["method_1"]), 0);
+assert_equal(ArkTools.getInlinedPropertiesCount(objComputed2["method_2"]), 0);
 
 // 11.3 Generator 方法
 const objWithGenMethod1 = {
@@ -2065,8 +2067,8 @@ const objWithGenMethod1 = {
 const objWithGenMethod2 = {
     *numbers() { for (let i = 0; i < 5; i++) yield i; }
 };
-print(ArkTools.getInlinedPropertiesCount(objWithGenMethod1.genMethod));
-print(ArkTools.getInlinedPropertiesCount(objWithGenMethod2.numbers));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithGenMethod1.genMethod), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithGenMethod2.numbers), 4);
 
 // 11.4 Async 方法
 const objWithAsyncMethod1 = {
@@ -2079,9 +2081,9 @@ const objWithAsyncMethod2 = {
         return await Promise.all(items.map(i => this.processItem(i)));
     }
 };
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod1.fetchData));
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod2.processItem));
-print(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod2.processAll));
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod1.fetchData), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod2.processItem), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(objWithAsyncMethod2.processAll), 4);
 
 // ============================================================
 // Part 12: 混合场景
@@ -2093,9 +2095,9 @@ function createAdder(x) {
 }
 const add5 = createAdder(5);
 const add10 = createAdder(10);
-print(ArkTools.getInlinedPropertiesCount(createAdder));
-print(ArkTools.getInlinedPropertiesCount(add5));
-print(ArkTools.getInlinedPropertiesCount(add10));
+assert_equal(ArkTools.getInlinedPropertiesCount(createAdder), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(add5), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(add10), 3);
 
 // 12.2 高阶函数
 function compose(f, g) {
@@ -2104,19 +2106,19 @@ function compose(f, g) {
 const double = (x) => x * 2;
 const inc = (x) => x + 1;
 const doubleThenInc = compose(inc, double);
-print(ArkTools.getInlinedPropertiesCount(compose));
-print(ArkTools.getInlinedPropertiesCount(double));
-print(ArkTools.getInlinedPropertiesCount(inc));
-print(ArkTools.getInlinedPropertiesCount(doubleThenInc));
+assert_equal(ArkTools.getInlinedPropertiesCount(compose), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(double), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(inc), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(doubleThenInc), 3);
 
 // 12.3 函数作为 Map 值
 const funcMap = new Map();
 funcMap.set("add", (a, b) => a + b);
 funcMap.set("sub", (a, b) => a - b);
 funcMap.set("mul", (a, b) => a * b);
-print(ArkTools.getInlinedPropertiesCount(funcMap.get("add")));
-print(ArkTools.getInlinedPropertiesCount(funcMap.get("sub")));
-print(ArkTools.getInlinedPropertiesCount(funcMap.get("mul")));
+assert_equal(ArkTools.getInlinedPropertiesCount(funcMap.get("add")), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcMap.get("sub")), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcMap.get("mul")), 3);
 
 // 12.4 函数数组
 const funcArray = [
@@ -2126,15 +2128,15 @@ const funcArray = [
     function() { return 4; },
     function() { return 5; }
 ];
-print(ArkTools.getInlinedPropertiesCount(funcArray[0]));
-print(ArkTools.getInlinedPropertiesCount(funcArray[1]));
-print(ArkTools.getInlinedPropertiesCount(funcArray[2]));
-print(ArkTools.getInlinedPropertiesCount(funcArray[3]));
-print(ArkTools.getInlinedPropertiesCount(funcArray[4]));
+assert_equal(ArkTools.getInlinedPropertiesCount(funcArray[0]), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcArray[1]), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcArray[2]), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcArray[3]), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(funcArray[4]), 3);
 
 // 12.5 递归箭头 (不能直接引用自身，需要变量)
 const recursiveArrow = (n) => n <= 0 ? 0 : n + recursiveArrow(n - 1);
-print(ArkTools.getInlinedPropertiesCount(recursiveArrow));
+assert_equal(ArkTools.getInlinedPropertiesCount(recursiveArrow), 3);
 
 // 12.6 async 函数组合
 async function asyncCompose(...fns) {
@@ -2146,7 +2148,7 @@ async function asyncCompose(...fns) {
         return result;
     };
 }
-print(ArkTools.getInlinedPropertiesCount(asyncCompose));
+assert_equal(ArkTools.getInlinedPropertiesCount(asyncCompose), 4);
 
 // 12.7 class 内箭头函数字段 (实例属性)
 class ClassWithArrowField1 {
@@ -2159,8 +2161,8 @@ class ClassWithArrowField2 {
     getX = () => this.x;
     setX = (v) => { this.x = v; };
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithArrowField1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithArrowField2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithArrowField1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithArrowField2), 3);
 
 // 12.8 对象方法链
 const chainable1 = {
@@ -2169,15 +2171,15 @@ const chainable1 = {
     mul(n) { this._value *= n; return this; },
     value() { return this._value; }
 };
-print(ArkTools.getInlinedPropertiesCount(chainable1.add));
-print(ArkTools.getInlinedPropertiesCount(chainable1.mul));
-print(ArkTools.getInlinedPropertiesCount(chainable1.value));
+assert_equal(ArkTools.getInlinedPropertiesCount(chainable1.add), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(chainable1.mul), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(chainable1.value), 3);
 
 // 12.9 Proxy 包装的函数
 const proxiedFunc = new Proxy(function(a, b) { return a + b; }, {
     apply(target, thisArg, args) { return target(...args); }
 });
-print(ArkTools.getInlinedPropertiesCount(proxiedFunc));
+assert_equal(ArkTools.getInlinedPropertiesCount(proxiedFunc), 0);
 
 // ============================================================
 // Part 13: 边界情况
@@ -2186,8 +2188,8 @@ print(ArkTools.getInlinedPropertiesCount(proxiedFunc));
 // 13.1 空 generator
 function* emptyGen() {}
 async function* emptyAsyncGen() {}
-print(ArkTools.getInlinedPropertiesCount(emptyGen));
-print(ArkTools.getInlinedPropertiesCount(emptyAsyncGen));
+assert_equal(ArkTools.getInlinedPropertiesCount(emptyGen), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(emptyAsyncGen), 4);
 
 // 13.2 无限循环 async generator
 async function* infiniteAsyncGen() {
@@ -2196,27 +2198,27 @@ async function* infiniteAsyncGen() {
         yield await Promise.resolve(i++);
     }
 }
-print(ArkTools.getInlinedPropertiesCount(infiniteAsyncGen));
+assert_equal(ArkTools.getInlinedPropertiesCount(infiniteAsyncGen), 4);
 
 // 13.3 throw in generator
 function* throwingGen() {
     yield 1;
     throw new Error("generator error");
 }
-print(ArkTools.getInlinedPropertiesCount(throwingGen));
+assert_equal(ArkTools.getInlinedPropertiesCount(throwingGen), 4);
 
 // 13.4 return in generator
 function* returningGen() {
     yield 1;
     return "done";
 }
-print(ArkTools.getInlinedPropertiesCount(returningGen));
+assert_equal(ArkTools.getInlinedPropertiesCount(returningGen), 4);
 
 // 13.5 class with constructor returning object
 class ClassReturnObj1 {
     constructor() { return { overridden: true }; }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassReturnObj1));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassReturnObj1), 3);
 
 // 13.6 Proxy constructor
 const ProxiedClass = new Proxy(class {
@@ -2224,7 +2226,7 @@ const ProxiedClass = new Proxy(class {
 }, {
     construct(target, args) { return new target(...args); }
 });
-print(ArkTools.getInlinedPropertiesCount(ProxiedClass));
+assert_equal(ArkTools.getInlinedPropertiesCount(ProxiedClass), 0);
 
 // 13.7 Function.prototype.bind 多参数
 function multiParamFunc(a, b, c, d, e) { return a + b + c + d + e; }
@@ -2232,11 +2234,11 @@ const boundPartial1 = multiParamFunc.bind(null, 1);
 const boundPartial2 = multiParamFunc.bind(null, 1, 2);
 const boundPartial3 = multiParamFunc.bind(null, 1, 2, 3);
 const boundPartial4 = multiParamFunc.bind(null, 1, 2, 3, 4);
-print(ArkTools.getInlinedPropertiesCount(multiParamFunc));
-print(ArkTools.getInlinedPropertiesCount(boundPartial1));
-print(ArkTools.getInlinedPropertiesCount(boundPartial2));
-print(ArkTools.getInlinedPropertiesCount(boundPartial3));
-print(ArkTools.getInlinedPropertiesCount(boundPartial4));
+assert_equal(ArkTools.getInlinedPropertiesCount(multiParamFunc), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundPartial1), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundPartial2), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundPartial3), 4);
+assert_equal(ArkTools.getInlinedPropertiesCount(boundPartial4), 4);
 
 // 13.8 嵌套 class
 class OuterClass {
@@ -2246,17 +2248,17 @@ class OuterClass {
         return class { z = 3; };
     }
 }
-print(ArkTools.getInlinedPropertiesCount(OuterClass));
-print(ArkTools.getInlinedPropertiesCount(OuterClass.InnerClass1));
-print(ArkTools.getInlinedPropertiesCount(OuterClass.InnerClass2));
+assert_equal(ArkTools.getInlinedPropertiesCount(OuterClass), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(OuterClass.InnerClass1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(OuterClass.InnerClass2), 3);
 
 // 13.9 class 表达式
 const ClassExpr1 = class { x = 1; };
 const ClassExpr2 = class NamedClassExpr { x = 1; };
 const ClassExpr3 = class extends BaseClass1 { y = 2; };
-print(ArkTools.getInlinedPropertiesCount(ClassExpr1));
-print(ArkTools.getInlinedPropertiesCount(ClassExpr2));
-print(ArkTools.getInlinedPropertiesCount(ClassExpr3));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassExpr1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassExpr2), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassExpr3), 3);
 
 // 13.10 class 内部 static 代码块
 class ClassWithStaticBlock1 {
@@ -2272,5 +2274,6 @@ class ClassWithStaticBlock2 {
         ClassWithStaticBlock2.items.push(3);
     }
 }
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticBlock1));
-print(ArkTools.getInlinedPropertiesCount(ClassWithStaticBlock2));
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticBlock1), 3);
+assert_equal(ArkTools.getInlinedPropertiesCount(ClassWithStaticBlock2), 3);
+test_end();

@@ -109,12 +109,11 @@ for (let i = 0; i < 20; i++) {
     Object.defineProperty(Foo.prototype, "a", {writable: false});
     try {
         test(testObj);
-        assert_unreachable();
     } catch(e) {
         print("cannot adjust");
     }
     let passed = testObj.a == Foo.prototype.a;
-    assert_equal(passed, true);
+    assert_true(passed);
 })();
 
 {

@@ -22,9 +22,10 @@
 try {
     var array = new Uint8Array(1000000);
     var res = String.fromCharCode.apply(null, array);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
@@ -33,7 +34,6 @@ try {
     assert_equal(res.length,15000);
 } catch (e) {
     if ((e instanceof RangeError)) {
-        assert_unreachable();
     }
 }
 

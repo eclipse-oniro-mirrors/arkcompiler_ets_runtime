@@ -39,17 +39,63 @@ class B extends A {
 let num = 0;
 function Test(obj) {    
     num++;
-    print(`------ Test ${num} Start ------`);
+    trace(`------ Test ${num} Start ------`);
     for (let num = 0; num < 3; num ++) {
         for (let i in obj) {
-            print(i);
+            trace(i);
         }
-        print(Object.keys(obj))
-        print(JSON.stringify(obj, null, 2));
+        trace(Object.keys(obj))
+        trace(JSON.stringify(obj, null, 2));
     }
-    print(`------ Test ${num} finish ------`);
+    trace(`------ Test ${num} finish ------`);
 }
 let a = new A();
 Test(a);
 let b = new B();
 Test(b);
+assert_trace([
+  "------ Test 1 Start ------",
+  "a",
+  "b",
+  "c",
+  "a,b,c",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\"\n}",
+  "a",
+  "b",
+  "c",
+  "a,b,c",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\"\n}",
+  "a",
+  "b",
+  "c",
+  "a,b,c",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\"\n}",
+  "------ Test 1 finish ------",
+  "------ Test 2 Start ------",
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+  "f",
+  "a,b,c,d,e,f",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\",\n  \"d\": 3,\n  \"e\": 4,\n  \"f\": \"b\"\n}",
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+  "f",
+  "a,b,c,d,e,f",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\",\n  \"d\": 3,\n  \"e\": 4,\n  \"f\": \"b\"\n}",
+  "a",
+  "b",
+  "c",
+  "d",
+  "e",
+  "f",
+  "a,b,c,d,e,f",
+  "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": \"a\",\n  \"d\": 3,\n  \"e\": 4,\n  \"f\": \"b\"\n}",
+  "------ Test 2 finish ------",
+]);;
+test_end();

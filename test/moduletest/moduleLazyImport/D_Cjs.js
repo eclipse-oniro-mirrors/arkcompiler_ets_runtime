@@ -19,7 +19,6 @@
  * @tc.type: FUNC
  * @tc.require: issueI5RC2C
  */
-print("this is D_Cjs");
 module.exports = {
     foo: "module use cjsModule"
 }

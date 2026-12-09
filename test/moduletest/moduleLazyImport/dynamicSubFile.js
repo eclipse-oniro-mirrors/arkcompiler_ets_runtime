@@ -20,6 +20,5 @@
  * @tc.require: issueI5RC2C
  */
 
-print("this is dynamicSubFile");
 export let dynamicSubFile = "dynamicSubFile";
 

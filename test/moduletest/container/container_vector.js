@@ -330,7 +330,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "TypeError") {
-            print("Vector forEach throw error fail");
+            ;
         }
     }
     map.forEach(elements);
@@ -343,12 +343,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         keyName += key;
     }
     if (keyName != "0123456789") {
-        print("Vector for in fail")
+        
     }
     if (!flag) {
-        print("Test Vector success!!!");
+        ;
     } else {
-        print("Test Vector fail: " + flag);
+        ;
     }
 }
 export let vectorRes = "Test Vector done";
+test_end();

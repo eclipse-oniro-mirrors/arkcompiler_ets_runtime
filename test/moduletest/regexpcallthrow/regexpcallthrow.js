@@ -31,7 +31,7 @@ function Test262Error(message) {
     } catch (error) {
         log.push(error.name);
     }
-    print(log[0]);
+    assert_equal(log[0], "RangeError");
 }
 RegExp.prototype.exec = function() {
     throw new Test262Error();
@@ -41,7 +41,6 @@ let iter = /./[Symbol.matchAll]('abc');
 
 try{
     let res = iter.next();
-    print(res.value());
 } catch(error) {
-    print("call exec is throw error")
 }
+test_end();

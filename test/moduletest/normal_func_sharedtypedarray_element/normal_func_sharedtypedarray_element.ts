@@ -27,7 +27,6 @@
  */
 
 // @ts-nocheck
-declare function print(str: any): string;
 
 let sta = new SendableUint8Array(4);
 
@@ -40,13 +39,13 @@ function staStore(arr, v) {
     for (let i = 0; i < 2000; ++i) { arr[0] = v; }
 }
 staStore(sta, 7);
-print("sta store applied: " + (sta[0] === 7));
-print("sta store ic: " + ArkTools.getICState(staStore, 1, 3));
+assert_true(sta[0] === 7);
+assert_equal(ArkTools.getICState(staStore, 1, 3), "mono");
 
 // In-bounds writes land element-wise; the typed-array bounds contract is
 // unchanged through the hit path.
 staStore(sta, 9);
-print("sta store repeat: " + (sta[0] === 9));
+assert_true(sta[0] === 9);
 
 // Load site: warms into element MONO and reads back.
 // Site is ldobjbyvalue slot 1 (same loop shape), ICKind 2 = LoadIC.
@@ -56,8 +55,8 @@ function staLoad(arr) {
     return r;
 }
 sta[1] = 3;
-print("sta load: " + staLoad(sta));
-print("sta load ic: " + ArkTools.getICState(staLoad, 1, 2));
+assert_equal(staLoad(sta), 3);
+assert_equal(ArkTools.getICState(staLoad, 1, 2), "mono");
 
 // Mixed-site sanity: the same by-value site sees a JSSharedArray after the
 // typed array — different hclass, IC degrades but both receivers keep working
@@ -67,9 +66,9 @@ function mixedStore(o, v) {
     for (let i = 0; i < 2000; ++i) { o[0] = v; }
 }
 mixedStore(sta, 5);
-print("mixed sta store: " + (sta[0] === 5));
+assert_true(sta[0] === 5);
 mixedStore(sarr, 6);
-print("mixed sarr store: " + (sarr[0] === 6));
-print("mixed site ic: " + ArkTools.getICState(mixedStore, 1, 3));
+assert_true(sarr[0] === 6);
+assert_equal(ArkTools.getICState(mixedStore, 1, 3), "poly");
 
-print("normal func sharedtypedarray element over");
+test_end();

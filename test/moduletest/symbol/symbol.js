@@ -23,20 +23,24 @@
 const p = Symbol.prototype;
 try {
     p.toString();
+
+    assert_unreachable();
 } catch (e) {
-    print("test Symbol.prototype.toString successful !!!");
+    assert_equal("test Symbol.prototype.toString successful !!!", "test Symbol.prototype.toString successful !!!");
 }
 
 try {
     p.valueOf();
+
+    assert_unreachable();
 } catch (e) {
-    print("test Symbol.prototype.valueOf successful !!!");
+    assert_equal("test Symbol.prototype.valueOf successful !!!", "test Symbol.prototype.valueOf successful !!!");
 }
-print(JSON.stringify(Array.prototype[Symbol.unscopables]));
+assert_equal(JSON.stringify(Array.prototype[Symbol.unscopables]), "{\"at\":true,\"copyWithin\":true,\"entries\":true,\"fill\":true,\"find\":true,\"findIndex\":true,\"findLast\":true,\"findLastIndex\":true,\"flat\":true,\"flatMap\":true,\"includes\":true,\"keys\":true,\"values\":true,\"toReversed\":true,\"toSorted\":true,\"toSpliced\":true}");
 
-print(Symbol('foo').toString());
+assert_equal(Symbol('foo').toString(), "Symbol(foo)");
 
-print(Symbol.for("foo").toString());
+assert_equal(Symbol.for("foo").toString(), "Symbol(foo)");
 
 {
     let syArr = [];
@@ -47,13 +51,17 @@ print(Symbol.for("foo").toString());
     for (let i = 0; i < 100; i++) {
         hashSet.add(ArkTools.hashCode(syArr[i]));
     }
-    print(hashSet.size)
+    assert_equal(hashSet.size, 100)
 }
 
 {
     try {
         (0)[Symbol.replace] = 1;
+    
+        assert_unreachable();
     } catch (e) {
-        print(e.name);
+        assert_equal(e.name, "TypeError");
+        assert_equal(e.message, "Receiver is not a JSObject");
     }
 }
+test_end();

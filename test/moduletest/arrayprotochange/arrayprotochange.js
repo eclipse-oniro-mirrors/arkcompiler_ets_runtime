@@ -23,5 +23,6 @@
 var arr = [0, 1, 2, 3, 4];
 var arr2 = [0, , , 3, 4];
 arr2.__proto__ = arr;
-print(arr2[1]);
-print(arr2.at(1));
+assert_equal(arr2[1], 1);
+assert_equal(arr2.at(1), 1);
+test_end();

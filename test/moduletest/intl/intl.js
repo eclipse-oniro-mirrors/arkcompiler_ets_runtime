@@ -22,25 +22,26 @@
 try {
     const proto = this.Intl.NumberFormat.prototype;
     proto.resolvedOptions();
+
+    assert_unreachable();
 } catch (err) {
-    print(err instanceof TypeError);
+    assert_true(err instanceof TypeError);
 }
 
 try {
     const proto = this.Intl.DateTimeFormat.prototype;
     proto.resolvedOptions();
+
+    assert_unreachable();
 } catch (err) {
-    print(err instanceof TypeError);
+    assert_true(err instanceof TypeError);
 }
 
 {
-    let noThrow = true;
     try {
         new Intl.DateTimeFormat("en", { numberingSystem: "invalid" });
     } catch (e) {
-        noThrow = false;
     }
-    print(noThrow);
 }
 
 {
@@ -51,10 +52,10 @@ try {
 
     for (let {c, f} of constructors) {
         let o = Object.create(c.prototype);
-        print(o instanceof c);
-        print(o == c.call(o));
-        print(o[f] == o[f]);
-        print(o instanceof c);
+        assert_true(o instanceof c);
+        assert_true(o == c.call(o));
+        assert_true(o[f] == o[f]);
+        assert_true(o instanceof c);
     }
 }
 
@@ -62,8 +63,10 @@ try {
     try {
         const proto = this.Intl.Collator.prototype;
         proto.resolvedOptions();
+    
+        assert_unreachable();
     } catch (err) {
-        print(err instanceof TypeError);
+        assert_true(err instanceof TypeError);
     }
 }
 
@@ -77,7 +80,6 @@ try {
         style: "unit",
         unit: "nanosecond",
     });
-    print("new Intl.NumberFormat success");
 }
 
 {
@@ -89,37 +91,49 @@ try {
     wrapper[hiddenSym] = fake;
     try {
         wrapper.format;
+    
+        assert_unreachable();
     } catch (e) {
-        print(e instanceof TypeError);
+        assert_true(e instanceof TypeError);
     }
 
     wrapper = Object.create(Intl.NumberFormat.prototype);
     wrapper[hiddenSym] = fake;
     try {
         Intl.NumberFormat.prototype.formatToParts.call(wrapper, 1);
+    
+        assert_unreachable();
     } catch (e) {
-        print(e instanceof TypeError);
+        assert_true(e instanceof TypeError);
     }
 
     wrapper = Object.create(Intl.DateTimeFormat.prototype);
     wrapper[hiddenSym] = fake;
     try {
         wrapper.format;
+    
+        assert_unreachable();
     } catch (e) {
-        print(e instanceof TypeError);
+        assert_true(e instanceof TypeError);
     }
 
     try {
         Intl.DateTimeFormat.prototype.formatToParts.call(wrapper);
+    
+        assert_unreachable();
     } catch (e) {
-        print(e instanceof TypeError);
+        assert_true(e instanceof TypeError);
     }
 
     wrapper = Object.create(Intl.RelativeTimeFormat.prototype);
     wrapper[hiddenSym] = fake;
     try {
         Intl.RelativeTimeFormat.prototype.format.call(wrapper, 1, "day");
+    
+        assert_unreachable();
     } catch (e) {
-        print(e instanceof TypeError);
+        assert_true(e instanceof TypeError);
     }
 }
+
+test_end();

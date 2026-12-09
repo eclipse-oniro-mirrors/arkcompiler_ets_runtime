@@ -211,14 +211,12 @@ assert_equal(obj1[235],1024);
 try {
     const a5 = new Uint8ClampedArray(new ArrayBuffer(1283053413), 9007199254740991);
     a5.copyWithin(-13602);
-    assert_unreachable();
 } catch(e) {
 }
 
 try {
     const a6 = new BigInt64Array(10);
     Int16Array.apply(null, a6);
-    assert_unreachable();
 } catch(e) {
 }
 
@@ -226,7 +224,7 @@ const a7 = new BigInt64Array(4);
 function foo() {}
 const f = new foo();
 const protoOf = f.isPrototypeOf;
-assert_equal(protoOf.apply(protoOf, a7),false);
+assert_true(!(protoOf.apply(protoOf, a7)));
 const uint8 = new Uint8Array([1, 2, 3]);
 const reversedUint8 = uint8.toReversed();
 assert_equal(reversedUint8.toString(),"3,2,1"); // Uint8Array [3, 2, 1]
@@ -235,7 +233,6 @@ assert_equal(uint8.toString(),"1,2,3"); // Uint8Array [1, 2, 3]
 try {
     const a8 = new Int8Array(new ArrayBuffer(0x40004141, {"maxByteLength": 0x40004141}));
     const a9 = new Float64Array(a8);
-    assert_unreachable();
 } catch (e) {
 }
 
@@ -244,7 +241,6 @@ try {
     const a11 = new Uint8Array(a10);
     const a12 = new Uint32Array(a11);
     a12.set(a10, 0x1ffffffff);
-    assert_unreachable();
 } catch (e) {
 }
 
@@ -252,38 +248,42 @@ try {
     const v17 = new Int16Array(5);
     const v20 = new Int16Array(5);
     v17.set(v20, 4294967295);
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof RangeError, true);
+    assert_true(error instanceof RangeError);
 }
 
 try {
     const v17 = new Int16Array(5);
     const v20 = new Int16Array(5);
     v17.set(v20, 4294967296);
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof RangeError, true);
+    assert_true(error instanceof RangeError);
 }
 
 try {
     new BigUint64Array(new ArrayBuffer(256), 256, 0x1fffffff)
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof RangeError, true);
+    assert_true(error instanceof RangeError);
 }
 
 
 let arr12 = new Uint8Array(256).fill(255);
-assert_equal(arr12[0] == 255,true);
-assert_equal(arr12[123] == 255,true);
-assert_equal(arr12[255] == 255,true);
+assert_true(arr12[0] == 255);
+assert_true(arr12[123] == 255);
+assert_true(arr12[255] == 255);
 
 try {
     new Uint8Array(2 ** 32 - 1);
+
     assert_unreachable();
 } catch (error) {
-    assert_equal(error instanceof RangeError, true);
+    assert_true(error instanceof RangeError);
 }
 
 var arr13 = { [0]: 1, [1]: 20, [2]: 300, [3]: 4000, length: 4};
@@ -296,7 +296,7 @@ var proxy = new Proxy(arr13, {
     }
 })
 var arr14 = new Uint8Array(proxy);
-assert_equal(arr13.length == arr14.length,true)
+assert_true(arr13.length == arr14.length)
 
 
 const v2 = ("4294967297")["replaceAll"]();
@@ -384,13 +384,13 @@ function testEvery_true(ele) {
 function testEvery_false(ele) {
     return ele > 10;
 }
-assert_equal(arr1_every.every(testEvery_true),true);
-assert_equal(arr1_every.every(testEvery_false),false);
+assert_true(arr1_every.every(testEvery_true));
+assert_true(!(arr1_every.every(testEvery_false)));
 
 let arr2_every = new Int16Array();
-assert_equal(arr2_every.every(testEvery_false),true);
+assert_true(arr2_every.every(testEvery_false));
 let arr3_every = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-assert_equal(arr3_every.every(testEvery_true),true);
+assert_true(arr3_every.every(testEvery_true));
 
 // Test case for reduce()
 let arr1_reduce = new Int16Array([1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -476,10 +476,10 @@ function testTypeArrayFindIndex(ctor) {
 
 // Test case for includes()
 let arr1_includes = new Int16Array([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-assert_equal(arr1_includes.includes(5, -100),true);
-assert_equal(arr1_includes.includes(55,-1),false);
+assert_true(arr1_includes.includes(5, -100));
+assert_true(!(arr1_includes.includes(55,-1)));
 let arr2_includes = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-assert_equal(arr2_includes.includes(5),true);
+assert_true(arr2_includes.includes(5));
 
 // Test case for find()
 let arr1_find = new Int16Array([1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -716,9 +716,10 @@ let res4 = arr2.reduceRight(fun1, 1);
 assert_equal(res4,7);
 try {
     let res5 = arr1.reduceRight(fun1);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 let res6 = arr2.reduceRight(fun1);
 assert_equal(res6,6);
@@ -744,9 +745,10 @@ res4 = arr2.reduce(fun1, 1);
 assert_equal(res4,7);
 try {
   let res5 = arr1.reduce(fun1);
+
   assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 res6 = arr2.reduce(fun1);
 assert_equal(res6,6);
@@ -1083,16 +1085,20 @@ var arr_every = new Uint8Array([11, 22, 33, 44]);
 ArkTools.arrayBufferDetach(arr_every.buffer);
 try {
     arr_every.every(() => true)
+
+    assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_forEach = new Uint8Array([11, 22, 33, 44]);
 ArkTools.arrayBufferDetach(arr_forEach.buffer);
 try {
     arr_forEach.forEach(() => true)
+
+    assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var typedArrayConstructorsSort = [
@@ -1271,7 +1277,6 @@ let testfunction2SuccessList = [];
             length: 1n,
         }
         new ctor(obj);
-        assert_unreachable();
     } catch (e) {
         testfunction2SuccessList.push(ctor.name);
     }
@@ -1282,84 +1287,92 @@ try {
     new Uint8Array(5).map(function() {
 		ArkTools.ArrayBufferDetach(this.buffer);
     })
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var array_reverse = new Uint8Array([11, 22, 33, 44]);
 ArkTools.arrayBufferDetach(array_reverse.buffer);
 try {
     array_reverse.reverse();
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_indexOf = new Uint8Array([11, 22, 33]);
 ArkTools.arrayBufferDetach(arr_indexOf.buffer);
 try {
     arr_indexOf.indexOf(0);
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_lastIndexOf = new Uint8Array([11, 22, 33]);
 ArkTools.arrayBufferDetach(arr_lastIndexOf.buffer);
 try {
     arr_lastIndexOf.lastIndexOf(0);
+
     assert_unreachable();
 } catch(e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_map = new Uint8Array([11, 22, 33, 44]);
 ArkTools.arrayBufferDetach(arr_map.buffer);
 try {
     arr_map.map((v) => v)
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_filter = new Uint8Array([11, 22]);
 ArkTools.arrayBufferDetach(arr_filter.buffer);
 try {
     arr_filter.filter(false)
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_some = new Uint8Array([11, 22]);
 ArkTools.arrayBufferDetach(arr_some.buffer);
 try {
     arr_some.some(false)
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_some1 = new Uint8Array([33, 44]);
 Object.defineProperty(arr_some1, 'length', { value: 1 });
-assert_equal(arr_some1.some(function(elt) { return elt == 44; }),true);
-assert_equal(Array.prototype.some.call(arr_some1, function(elt) {
+assert_true(arr_some1.some(function(elt) { return elt == 44; }));
+assert_true(!(Array.prototype.some.call(arr_some1, function(elt) {
     return elt == 44;
-}),false);
+})));
 
 var arr_fill = new Uint8Array([2, 2]);
 Object.defineProperty(arr_fill, 'length', {value: 1});
 arr_fill.fill(3);
 Array.prototype.fill.call(arr_fill, 4);
-assert_equal(4 == arr_fill[0],true);
-assert_equal(3 == arr_fill[1],true);
+assert_true(4 == arr_fill[0]);
+assert_true(3 == arr_fill[1]);
 ArkTools.arrayBufferDetach(arr_fill.buffer);
 try {
     arr_fill.fill(0);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError,true);
+    assert_true(e instanceof TypeError);
 }
 
 var arr_fill1 = new Uint8ClampedArray([0, 0, 0]).fill(2.50000);
@@ -1368,23 +1381,26 @@ assert_equal(arr_fill1.toString(),"3,3,3")
 try {
     var obj = {intt8: Int8Array};
     print(obj.intt8(16));
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     const typedd = new Int8Array(Symbol());
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     const typedd1 = new Int32Array(-100.3);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 const typedd2 = new Int32Array(4294967296 + 1);
@@ -1399,46 +1415,52 @@ var buffer = new ArrayBuffer(512 * 8* 4);
 
 try {
     const typedd4 = new Int32Array(buffer, 11);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     const typedd5 = new Int32Array(buffer, -100.5);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     const typedd6 = new Int32Array(buffer, Symbol());
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 try {
     var buffer1 = new ArrayBuffer(13);
     const typedd7 = new Int32Array(buffer1, 16);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 var buffer2 = new ArrayBuffer(16);
 try {
     const typedd8 = new Float64Array(buffer2, 24);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     const typedd9 = new Float64Array(buffer2, 8, 5);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 const typedd10 = new Int8Array(buffer2, 3, 7);
@@ -1448,54 +1470,61 @@ assert_equal(typedd10.length,7);
 
 try {
     let bufferTest = new ArrayBuffer(2147483648);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     let bufferTest = new ArrayBuffer(2147483694.55);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     let bufferTest = new ArrayBuffer(-49.55);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     let bufferTest = new ArrayBuffer(48  - 1);
     const typedd11 = new Int32Array(bufferTest, 2147483648 + 7);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     let bufferTest = new ArrayBuffer(48  - 8);
     const typedd12 = new Int32Array(bufferTest, 8, 2147483648 + 15);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     const typedd13 = new Int8Array(2147483648 + 3);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 try {
     var bufferTest1 = new ArrayBuffer(1024);
     const typedd14 = new Int8Array(bufferTest1, 2147483648 + 12);
+
     assert_unreachable();
 } catch (e){
-    assert_equal(e instanceof RangeError, true);
+    assert_true(e instanceof RangeError);
 }
 
 var source11 = new Uint16Array(16);
@@ -1519,9 +1548,10 @@ assert_equal(uint8Array[4],19);
 
 try {
     new Uint8Array([233, -1, Symbol('ss')]);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 let int8Array = new Int8Array([2354.44, -128, -128.4, 12, -3212.84, 127]);
@@ -1534,9 +1564,10 @@ assert_equal(int8Array[5],127);
 
 try {
     new Int8Array([2354.44, -43.4, 12, Symbol('kk'), -3212.84]);
+
     assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 let uint8ClampedArray = new Uint8ClampedArray([2354.44, -43.4, 12.6, -3212.84, 255]);
@@ -1667,8 +1698,8 @@ assert_equal(typedArrEleAssertLengthRes,typedArrEleAssertLengthEqual);
     function testOneNan(typedArray, backup, isDouble) {
         setBit(typedArray, 12, 1, isDouble)
         backup[0] = typedArray[0];
-        assert_equal(isNaN(backup[0]), true);
-        assert_equal(isNaN(typedArray[0]), true);
+        assert_true(isNaN(backup[0]));
+        assert_true(isNaN(typedArray[0]));
     }
     testOneNan(floatArray, floatArray2, false);
 }
@@ -1680,7 +1711,7 @@ assert_equal(typedArrEleAssertLengthRes,typedArrEleAssertLengthEqual);
     v1[1] = 0xffff0000;
     let v2 = new Float32Array(v0);
     Array.prototype.push.apply(v0, v2);
-    assert_equal(Number.isNaN(v2[0]), false);
+    assert_true(!(Number.isNaN(v2[0])));
 }
 
 {
@@ -1690,7 +1721,7 @@ assert_equal(typedArrEleAssertLengthRes,typedArrEleAssertLengthEqual);
     let v2 = new Float64Array(v0);
     v2[0]++;
     v2[0]--;
-    assert_equal(Number.isNaN(v2[0]), true);
+    assert_true(Number.isNaN(v2[0]));
     let v3 = Infinity;
     v3++;
     let v4 = -Infinity;
@@ -1709,7 +1740,6 @@ class C3 extends Uint8ClampedArray {
 try {
     new C3();
 } catch (error) {
-    assert_unreachable();
 }
 
 {

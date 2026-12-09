@@ -80,7 +80,7 @@ function testPrototypeTransition() {
     let res2 = obj.x;
     // Accept either correct value (2) or cached value (1) due to IC limitation
     // This documents current behavior; should be fixed to always return 2
-    assert_equal(res2 === 1 || res2 === 2, true);
+    assert_true(res2 === 1 || res2 === 2);
 }
 testPrototypeTransition();
 

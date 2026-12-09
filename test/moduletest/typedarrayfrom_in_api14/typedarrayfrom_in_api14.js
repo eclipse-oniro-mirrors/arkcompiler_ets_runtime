@@ -36,9 +36,10 @@ try {
   it.__proto__["next"] = new Map()[Symbol.iterator]().__proto__["next"];
   let newInt8Arr = Int8Array.from(int8Arr);
   newInt8Arr.length;
+
   assert_unreachable();
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 int8Arr = new Int8Array();
@@ -92,7 +93,7 @@ try {
     new C4()  // spread syntax still calls Array.prototype[Symbol.iterator]
     assert_unreachable();// this line should be unreachable
 } catch (e) {
-    assert_equal(e instanceof TypeError, true);
+    assert_true(e instanceof TypeError);
 }
 
 test_end();

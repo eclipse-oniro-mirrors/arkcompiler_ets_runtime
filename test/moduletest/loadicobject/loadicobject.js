@@ -182,9 +182,9 @@ function testObjectPropertyLoadWithInOperator() {
         let res1 = "a" in obj;
         let res2 = "b" in obj;
         let res3 = "c" in obj;
-        assert_equal(res1, true);
-        assert_equal(res2, true);
-        assert_equal(res3, false);
+        assert_true(res1);
+        assert_true(res2);
+        assert_true(!(res3));
     }
 }
 testObjectPropertyLoadWithInOperator();
@@ -196,8 +196,8 @@ function testObjectHasOwnProperty() {
     for (let i = 0; i < 100; i++) {
         let res1 = obj.hasOwnProperty("own");
         let res2 = obj.hasOwnProperty("inherited");
-        assert_equal(res1, true);
-        assert_equal(res2, false);
+        assert_true(res1);
+        assert_true(!(res2));
     }
 }
 testObjectHasOwnProperty();

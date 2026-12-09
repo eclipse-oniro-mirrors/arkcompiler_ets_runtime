@@ -19,14 +19,15 @@
  * @tc.type: FUNC
  * @tc.require: issueI5NO8G
  */
-print(13 & 3)
-print(13 | 3)
-print(13 ^ 3)
-print(13 << 3)
-print(13 >> 3)
-print(13 >>> 3)
-print(0 | -1)
-print(1 & -1)
-print(0 ^ -1)
-print(-1 >>> 0)
-print(~13)
+assert_equal(13 & 3, 1)
+assert_equal(13 | 3, 15)
+assert_equal(13 ^ 3, 14)
+assert_equal(13 << 3, 104)
+assert_equal(13 >> 3, 1)
+assert_equal(13 >>> 3, 1)
+assert_equal(0 | -1, -1)
+assert_equal(1 & -1, 1)
+assert_equal(0 ^ -1, -1)
+assert_equal(-1 >>> 0, 4294967295)
+assert_equal(~13, -14)
+test_end();

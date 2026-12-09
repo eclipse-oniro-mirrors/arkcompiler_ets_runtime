@@ -29,9 +29,9 @@ if(!ArkTools.compareHClass(obj1, obj2) && ArkTools.compareHClass(obj1, obj3)) {
     res = true;
 }
 
-print(res);
+assert_true(res);
 
-print(ArkTools.forceFullGC());
+assert_true(ArkTools.forceFullGC());
 
 // MemoryReduceDegree::LOW
 ArkTools.hintGC(0);
@@ -39,4 +39,5 @@ ArkTools.hintGC(0);
 ArkTools.hintGC(1);
 // MemoryReduceDegree::HIGH
 ArkTools.hintGC(2);
-print("call hintGC to make vm decide to trigger GC or do noting");
+assert_equal("call hintGC to make vm decide to trigger GC or do noting", "call hintGC to make vm decide to trigger GC or do noting");
+test_end();

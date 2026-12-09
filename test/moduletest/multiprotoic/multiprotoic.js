@@ -30,7 +30,7 @@ conditionArray.push(ArkTools.compareHClass(proto, protoT));
 conditionArray.push(!ArkTools.isPrototype(proto));
 conditionArray.push(!ArkTools.isPrototype(protoT));
 
-print("start test!!!")
+assert_equal("start test!!!", "start test!!!")
 let obj1 = {"b": "2b"};
 let obj2 = {"c": "3c"};
 let obj3 = {"d": "4d"};
@@ -114,4 +114,5 @@ for (let i of conditionArray) {
 if (str == "") {
     str = "Test mutli proto ic success!!!";
 }
-print(str);
+assert_equal(str, "Test mutli proto ic success!!!");
+test_end();

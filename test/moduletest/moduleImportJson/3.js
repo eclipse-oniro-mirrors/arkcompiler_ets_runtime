@@ -23,7 +23,9 @@
 import {a} from './moduleCircularCheck'
 try {
     print(a);
+
+    assert_unreachable();
 } catch (e) {
-    print(e)
+    assert_equal(e.toString(), "ReferenceError: a is not initialized");
 }
 export let b = "3";

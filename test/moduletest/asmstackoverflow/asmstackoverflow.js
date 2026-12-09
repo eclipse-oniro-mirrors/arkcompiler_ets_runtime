@@ -24,7 +24,8 @@ function foo(x, y, z, a, b) {
 }
 try {
     foo(1, 2, 3, 4, 5)
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -34,7 +35,8 @@ function foo2() {
 }
 try {
     foo2()
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -44,7 +46,8 @@ const pro = new Proxy({}, obj);
 obj.__proto__ = pro;
 try {
     obj[10];
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -52,7 +55,8 @@ try {
     function func() { }
     Function.prototype.__proto__ = new Proxy(func, {})
     Function.prototype.__proto__ = new Proxy(func, {})
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (error) {
     assert_equal(error instanceof RangeError, true);
 }
@@ -63,7 +67,8 @@ function callarg0() {
 }
 try {
     callarg0();
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -73,7 +78,8 @@ function callarg1(a) {
 }
 try {
     callarg1(1);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -83,7 +89,8 @@ function callarg2(a, b) {
 }
 try {
     callarg2(1, 2);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -93,7 +100,8 @@ function callarg3(a, b, c) {
 }
 try {
     callarg3(1, 2, 3);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -103,7 +111,8 @@ function callrange(a, b, c, d) {
 }
 try {
     callrange(1, 2, 3, 4);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -128,31 +137,36 @@ var obj2 = {
 }
 try {
     obj2.callthis0();
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     obj2.callthis1(1);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     obj2.callthis2(1, 2);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     obj2.callthis3(1, 2, 3);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     obj2.callthisrange(1, 2, 3, 4);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -177,31 +191,36 @@ class MyClass {
 }
 try {
     MyClass.callstatic0();
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     MyClass.callstatic1(1);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     MyClass.callstatic2(1, 2);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     MyClass.callstatic3(1, 2, 3);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
 try {
     MyClass.callstaticrange(1, 2, 3, 4);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -214,7 +233,8 @@ class MyClass2 {
 }
 try {
     new MyClass2();
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -226,7 +246,8 @@ class MyClass3 {
 }
 try {
     new MyClass3(1, 2, 3, 4);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -242,7 +263,8 @@ function callarg0_with_callthis() {
 
 try {
     foo_arg0();
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof ReferenceError, true);
 }
@@ -258,7 +280,8 @@ function callarg1_with_callthis(a) {
 
 try {
     callarg1_with_callthis(1);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -274,7 +297,8 @@ function callarg2_with_callthis(a, b) {
 
 try {
     callarg2_with_callthis(1, 2);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -290,7 +314,8 @@ function callarg3_with_callthis(a, b, c) {
 
 try {
     callarg3_with_callthis(1, 2, 3);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -306,7 +331,8 @@ function callrange_with_callthis(a, b, c, d) {
 
 try {
     callrange_with_callthis(1, 2, 3, 4);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e instanceof RangeError, true);
 }
@@ -316,7 +342,8 @@ var source = Array(2500).join("(") + "a" + Array(2500).join(")");
 try {
     var r = RegExp(source);
     r.test("\x80");
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (e) {
     assert_equal(e.name, "SyntaxError");
 }
@@ -330,14 +357,17 @@ try {
     }
     const instance4 = new MyClass4();
     instance4.f = false;
+
+    assert_unreachable();
 } catch (e) {
-    print(e.name);
+    assert_equal("" + (e.name), "RangeError");
 }
 try {
     var arr = [1];
     arr.push(arr);
     const v7 = arr.flat(65535);
-	assert_unreachable();
+
+    assert_unreachable();
 } catch (error) {
     assert_equal(error.name, "RangeError");
 }
@@ -354,6 +384,7 @@ class C1 extends f0 {
 }
 try {
     new C1(f0);
+
     assert_unreachable();
 } catch(e) {
     assert_equal(e.name, "RangeError");
@@ -393,5 +424,5 @@ function runNearStackLimit(f) {
 runNearStackLimit(f);
 const result2 = "matchAll success";
 assert_equal(result2, "matchAll success");
-
+;;
 test_end();

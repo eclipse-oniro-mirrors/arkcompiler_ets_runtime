@@ -278,9 +278,9 @@ function testClassInstanceof() {
         let res1 = dog instanceof Dog;
         let res2 = dog instanceof Animal;
         let res3 = dog instanceof Object;
-        assert_equal(res1, true);
-        assert_equal(res2, true);
-        assert_equal(res3, true);
+        assert_true(res1);
+        assert_true(res2);
+        assert_true(res3);
     }
 }
 testClassInstanceof();

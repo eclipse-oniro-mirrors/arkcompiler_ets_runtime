@@ -13,7 +13,7 @@
 
 import("//arkcompiler/ets_runtime/test/test_helper.gni")
 
-host_moduletest_action("sendableirbaseline") {
+host_moduletest_assert_action("sendableirbaseline") {
   deps = []
   entry_point = "--entry-point=sendableirbaseline"
   is_merge = true

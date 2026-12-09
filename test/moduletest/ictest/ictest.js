@@ -26,12 +26,12 @@ var I = t.prototype
 I.toInt = function() {}
 I.toNumber = function() {}
 I.toString = function() {}
-print(Object.getOwnPropertyDescriptor(I, 'toString').enumerable)
+assert_true(Object.getOwnPropertyDescriptor(I, 'toString').enumerable);
 
 const o6 = {
   ..."function",
 }
-print(Object.getOwnPropertyDescriptor(o6, 0).configurable)
+assert_true(Object.getOwnPropertyDescriptor(o6, 0).configurable);
 
 try {
   const v2 = ("string").match(ArrayBuffer)
@@ -59,13 +59,13 @@ Object.defineProperty(arr,"a", {
 arr["b"] = "b"
 for (let i = 0; i < 1; ++i) {
     arr["a"] = 1;
-    print(arr["a"])
+    assert_equal("" + (arr["a"]), "undefined");
 }
 
 let obj = {
   get a() {
       Reflect.deleteProperty(this, "b")
-      print("get")
+      trace("get")
       return "a";
   },
   b:"b"
@@ -93,7 +93,7 @@ arr2["b"] = "b"
 for(let i = 0; i <i ;++i) {
     arr2["a"] = 1;
 }
-print(arr2["a"])
+trace(arr2["a"])
 
 let v1 = 0;
 class c0 {
@@ -111,7 +111,7 @@ class c1 extends c0 {
 class c2 extends c1 {}
 let v2 = new c2();
 for (let v5 = 0;v5 < 2; v5++) {
-    print(v5);
+    trace(v5);
     v2.y = 42;
 }
 
@@ -126,8 +126,8 @@ function fun1(n) {
     return fun2(obj);
 }
 
-print(fun1(100));
-print(fun1(1));
+trace(fun1(100));
+trace(fun1(1));
 
 const v0 = [4.0, 3.0, -1.7976931348623157e+308, 1000000000.0];
 const v3 = { __proto__: v0 };
@@ -135,7 +135,7 @@ const v4 = { __proto__: v3 };
 v4[3] = v4;
 v0[1] = v0;
 v3.splice(0, 0);
-print(v3.length);
+trace(v3.length);
 
 class C3 {
   constructor() {
@@ -144,7 +144,7 @@ class C3 {
           defineProperty: () => {}
       });
       v6.h = 4;
-      print("v6");
+      trace("v6");
   }
 }
 new C3();
@@ -153,4 +153,16 @@ globalThis.a = 123;
 for (let i = 0; i < 1000; i++) {
   globalThis.a = 321;
 }
-print(globalThis.a);
+assert_equal("" + (globalThis.a), "321");
+assert_trace([
+  "get",
+  "get",
+  "undefined",
+  "0",
+  "1",
+  "1",
+  "1",
+  "4",
+  "v6",
+]);;
+test_end();

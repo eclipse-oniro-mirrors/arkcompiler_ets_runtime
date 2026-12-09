@@ -19,17 +19,18 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 let x = new String('old');
 
 delete String.prototype.valueOf;
 
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(!(isValid));
 
 // If valueOf doesn't exist, then toString is used.
 String.prototype.toString = function() { return 'new'; };
 
 let result = 'got ' + x;
-print(result === 'got new');
+assert_true(result === 'got new');
+test_end();

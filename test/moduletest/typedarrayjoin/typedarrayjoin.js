@@ -39,7 +39,7 @@ const separator = {
 
 constructors.forEach(([constructor, arr]) => {
   typedArray = new constructor(arr);
-  assert_equal(typedArray.join(separator) == '*',true);
+  assert_true(typedArray.join(separator) == '*');
 });
 
 let typedArrays;
@@ -54,8 +54,8 @@ BigInt.prototype.toLocaleString = detachBuffer;
 
 constructs.forEach(([constructor, arr]) => {
   typedArrays = new constructor(arr);
-  assert_equal(typedArrays.join() == '0,1',true);
-  assert_equal(typedArrays.toLocaleString() == 'a,',true);
+  assert_true(typedArrays.join() == '0,1');
+  assert_true(typedArrays.toLocaleString() == 'a,');
 });
 
 test_end();

@@ -22,6 +22,9 @@ const v0 = [746660.144619491,-3.13292893636182e+307,530.966841143204,2.225073858
 v0.length = 2465979003;
 try {
     isNaN.apply(undefined, v0);
+
+    assert_unreachable();
 } catch (error) {
-    print(error);
+    assert_equal(error.toString(), "TypeError: len is bigger than 2^32 - 1");
 }
+test_end();

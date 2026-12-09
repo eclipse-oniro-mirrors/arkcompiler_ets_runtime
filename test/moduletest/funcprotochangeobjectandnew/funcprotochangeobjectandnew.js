@@ -18,7 +18,7 @@ class C1 {
 }
 const v2 = new C1();
 Date.__proto__ = v2;
-print("C1")
+assert_equal("C1", "C1")
 
 try {
     function f0() {
@@ -32,6 +32,9 @@ try {
     let c = {}
     C9.__proto__ = c;
     new C9();
+
+    assert_unreachable();
 } catch (error) {
-    print(error);
+    assert_equal(error.toString(), "TypeError: Constructor is false");
 }
+test_end();

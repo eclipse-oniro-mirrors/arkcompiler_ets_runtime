@@ -129,9 +129,9 @@
     obj[2147483648] = "over int32";
     obj[1000000000000] = "large number";
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"4294967295"'), true);
-    assert_equal(result.includes('"2147483648"'), true);
-    assert_equal(result.includes('"1000000000000"'), true);
+    assert_true(result.includes('"4294967295"'));
+    assert_true(result.includes('"2147483648"'));
+    assert_true(result.includes('"1000000000000"'));
 }
 
 // Test 12: Array with holes (sparse array)
@@ -224,8 +224,8 @@
         }
     };
     let result = JSON.stringify(obj, null, 2);
-    assert_equal(result.includes('  "a": 1'), true);
-    assert_equal(result.includes('  "b": {'), true);
+    assert_true(result.includes('  "a": 1'));
+    assert_true(result.includes('  "b": {'));
 }
 
 // Test 21: Gap parameter - string
@@ -237,7 +237,7 @@
         }
     };
     let result = JSON.stringify(obj, null, "  ");
-    assert_equal(result.includes('  "a": 1'), true);
+    assert_true(result.includes('  "a": 1'));
 }
 
 // Test 22: Gap parameter - empty string
@@ -250,7 +250,7 @@
 {
     let obj = { a: 1, b: 2 };
     let result = JSON.stringify(obj, null, " ");
-    assert_equal(result.includes(' "a": 1'), true);
+    assert_true(result.includes(' "a": 1'));
 }
 
 // Test 24: Nested arrays
@@ -327,9 +327,10 @@
     try {
         let obj = { big: 123n };
         JSON.stringify(obj);
+    
         assert_unreachable();
     } catch (err) {
-        assert_equal(err instanceof TypeError, true);
+        assert_true(err instanceof TypeError);
     }
 }
 
@@ -363,9 +364,9 @@
     let longStr = "a".repeat(1000);
     let obj = { long: longStr };
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"long"'), true);
-    assert_equal(result.includes('aaaaaaaaaa'), true);
-    assert_equal(result.length > 1000, true);
+    assert_true(result.includes('"long"'));
+    assert_true(result.includes('aaaaaaaaaa'));
+    assert_true(result.length > 1000);
 }
 
 // Test 36: Deep nesting (circular detection)
@@ -374,10 +375,11 @@
         let obj = {};
         obj.self = obj;
         JSON.stringify(obj);
+    
         assert_unreachable();
     } catch (err) {
         assert_equal(err.name, 'TypeError');
-        assert_equal(err.message.includes("circular"), true);
+        assert_true(err.message.includes("circular"));
     }
 }
 
@@ -387,6 +389,7 @@
         let arr = [1, 2, 3];
         arr.push(arr);
         JSON.stringify(arr);
+    
         assert_unreachable();
     } catch (err) {
         assert_equal(err.name, 'TypeError');
@@ -399,6 +402,7 @@
         let obj = { arr: [1, 2] };
         obj.arr.push(obj);
         JSON.stringify(obj);
+    
         assert_unreachable();
     } catch (err) {
         assert_equal(err.name, 'TypeError');
@@ -414,8 +418,8 @@
         normal: "value"
     };
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"computed":42'), true);
-    assert_equal(result.includes('"normal":"value"'), true);
+    assert_true(result.includes('"computed":42'));
+    assert_true(result.includes('"normal":"value"'));
 }
 
 // Test 40: Getter that deletes properties
@@ -468,9 +472,9 @@
     }
     let result = JSON.stringify(arr);
     
-    assert_equal(result.startsWith('['), true);
-    assert_equal(result.endsWith(']'), true);
-    assert_equal(result.includes(',999'), true);
+    assert_true(result.startsWith('['));
+    assert_true(result.endsWith(']'));
+    assert_true(result.includes(',999'));
 }
 
 // Test 44: Object with many properties
@@ -479,7 +483,7 @@
     for (let i = 0; i < 100; i++) {
         obj["prop" + i] = i;
     }
-    assert_equal(JSON.stringify(obj).includes('"prop99":99'), true);
+    assert_true(JSON.stringify(obj).includes('"prop99":99'));
 }
 
 // Test 45: Typed arrays
@@ -537,7 +541,7 @@
         epsilon: Number.EPSILON
     };
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"maxSafe":9007199254740991'), true);
+    assert_true(result.includes('"maxSafe":9007199254740991'));
 }
 
 // Test 52: Negative zero
@@ -578,7 +582,7 @@
 // Test 56: String with all control characters
 {
     let str = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F";
-    assert_equal(JSON.stringify(str).includes('\\u0000'), true);
+    assert_true(JSON.stringify(str).includes('\\u0000'));
 }
 
 // Test 57: Property descriptor in object
@@ -730,12 +734,12 @@
     obj["tab"] = "col1\tcol2";
     obj["normal"] = "no escape needed";
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"key49":49.5'), true);
-    assert_equal(result.includes('\\"hello\\"'), true);
-    assert_equal(result.includes('\\\\to\\\\'), true);
-    assert_equal(result.includes('\\n'), true);
-    assert_equal(result.includes('\\t'), true);
-    assert_equal(result.includes('"normal":"no escape needed"'), true);
+    assert_true(result.includes('"key49":49.5'));
+    assert_true(result.includes('\\"hello\\"'));
+    assert_true(result.includes('\\\\to\\\\'));
+    assert_true(result.includes('\\n'));
+    assert_true(result.includes('\\t'));
+    assert_true(result.includes('"normal":"no escape needed"'));
 }
 
 // Test 72: Duplicate keys (later value wins)
@@ -800,15 +804,15 @@
         key12: -999.999
     };
     let result = JSON.stringify(obj);
-    assert_equal(result.includes('"key2":"contains \\"quotes\\""'), true);
-    assert_equal(result.includes('"key3":"backslash\\\\here"'), true);
-    assert_equal(result.includes('\\n'), true);
-    assert_equal(result.includes('\\t'), true);
-    assert_equal(result.includes('"key8":42.5'), true);
-    assert_equal(result.includes('"key9":0.123456789'), true);
-    assert_equal(result.includes('"key10":"no special chars"'), true);
-    assert_equal(result.includes('\\u0000'), true);
-    assert_equal(result.includes('"key12":-999.999'), true);
+    assert_true(result.includes('"key2":"contains \\"quotes\\""'));
+    assert_true(result.includes('"key3":"backslash\\\\here"'));
+    assert_true(result.includes('\\n'));
+    assert_true(result.includes('\\t'));
+    assert_true(result.includes('"key8":42.5'));
+    assert_true(result.includes('"key9":0.123456789'));
+    assert_true(result.includes('"key10":"no special chars"'));
+    assert_true(result.includes('\\u0000'));
+    assert_true(result.includes('"key12":-999.999'));
 }
 
 // Test 76: Duplicate keys with doubles and escapes

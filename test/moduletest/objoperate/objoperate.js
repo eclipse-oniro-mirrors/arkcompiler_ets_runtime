@@ -23,9 +23,9 @@ function assertEqual(a, b) {
     var t1 = JSON.stringify(a);
     var t2 = JSON.stringify(b);
     if (t1 == t2) {
-        print("PASS");
+        assert_equal("PASS", "PASS");
     } else {
-        print("FAIL");
+        assert_equal("FAIL", "PASS");
     }
 }
 
@@ -53,31 +53,32 @@ var v1 = new Int32Array(b);
 var str = '-' + '0';
 var str1 = '4.' + '67';
 var str2 = "jjj" + "kk";
-print(v1[str2]);
+assert_equal(v1[str2], undefined);
 v1[str2] = 5;
-print(v1[str2]);
+assert_equal(v1[str2], 5);
 
 
 var obj1 = {};
 
 obj1.__proto__ = v1;
 
-print(obj1[str]);
+assert_equal(obj1[str], undefined);
 obj1[str] = 5;
-print(obj1[str]);
+assert_equal(obj1[str], 5);
 
 v1[4] = 123;
 v1[5] = 23;
-print(obj1[str1]);
+assert_equal(obj1[str1], undefined);
 obj1[str1] = 5;
-print(obj1[str1]);
+assert_equal(obj1[str1], 5);
 
 let key = 1 + {};
-print("abc"[key])
+assert_equal("abc"[key], undefined)
 
 let v3 = /a/;
 let v4=v3.exec(v3);
 for(let i=0;i<5;i++){
     v4[{}]=print;
 }
-print("set obj by name test success!")
+assert_equal("set obj by name test success!", "set obj by name test success!")
+test_end();

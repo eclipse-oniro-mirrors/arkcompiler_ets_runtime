@@ -21,56 +21,54 @@ Object.defineProperty(Array, Symbol.species, {value: CustomArray})
 function testSpeciesEffect(custom) {
     // Array.prototype.concat
     let result = custom.concat([4, 5]);
-    print("concat:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.map
     result = custom.map(x => x * 2);
-    print("map:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.filter
     result = custom.filter(x => x > 1);
-    print("filter:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.slice
     result = custom.slice(1);
-    print("slice:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.flatMap
     result = custom.flatMap(x => [x, x * 2]);
-    print("flatMap:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.flat
     result = custom.flat();
-    print("flat:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.splice
     result = custom.splice(1,2,3);
-    print("splice:", result instanceof CustomArray); // true
+    assert_true(result instanceof CustomArray);
 
     // Array.prototype.toReversed
     result = custom.toReversed();
-    print("toReversed:", result instanceof Array); // true
+    assert_true(result instanceof Array);
 
     // Array.prototype.toSorted
     result = custom.toSorted();
-    print("toSorted:", result instanceof Array); // true
+    assert_true(result instanceof Array);
 
     // Array.prototype.toSpliced
     result = custom.toSpliced(0,1);
-    print("toSpliced:", result instanceof Array); // true
+    assert_true(result instanceof Array);
 
-    // Array.prototype.toSpliced
+    // Array.prototype.with
     result = custom.with(0,1);
-    print("with:", result instanceof Array); // true
+    assert_true(result instanceof Array);
 }
 
 // test unstable array
 let unstableArray = new Array(2000);
-print("Testing unstable array methods affected by symbol.species:");
 testSpeciesEffect(unstableArray)
 
-// test unstable array
+// test stable array
 let stableArray = new Array(1, 2, 3);
-print("Testing stable array methods affected by symbol.species:");
 testSpeciesEffect(stableArray)
-
+test_end();

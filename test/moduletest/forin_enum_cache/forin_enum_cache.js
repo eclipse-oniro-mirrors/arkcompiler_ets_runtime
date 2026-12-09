@@ -34,23 +34,23 @@ own.__proto__ = parent
 parent.__proto__ = grandparent
 
 // generate enum cache
-print("===generate enum cache===")
+trace("===generate enum cache===")
 for (let i in own) {
-    print(i)
+    trace(i)
 }
 // use enum cache
-print("===use enum cache===")
+trace("===use enum cache===")
 for (let i in own) {
-    print(i)
+    trace(i)
 }
 // invalid enum cache and re-generate enum cache
-print("===re-generate enum cache===")
+trace("===re-generate enum cache===")
 grandparent['e'] = 1
 for (let i in own) {
-    print(i)
+    trace(i)
 }
 // change attribute
-print("===change attribute===")
+trace("===change attribute===")
 Object.defineProperty(grandparent, "e", {
     configurable:true,
     enumerable:false,
@@ -58,12 +58,36 @@ Object.defineProperty(grandparent, "e", {
     writable:true
 })
 for (let i in own) {
-    print(i)
+    trace(i)
 }
 // delete property
-print("===delete property===")
+trace("===delete property===")
 grandparent['f'] = 1
 for (let i in own) {
-    print(i)
+    trace(i)
     delete grandparent['f']
 }
+assert_trace([
+  "===generate enum cache===",
+  "a",
+  "b",
+  "c",
+  "===use enum cache===",
+  "a",
+  "b",
+  "c",
+  "===re-generate enum cache===",
+  "a",
+  "b",
+  "c",
+  "e",
+  "===change attribute===",
+  "a",
+  "b",
+  "c",
+  "===delete property===",
+  "a",
+  "b",
+  "c",
+]);;
+test_end();

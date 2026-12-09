@@ -20,5 +20,4 @@
  * @tc.require: issueI5RC2C
  */
 
-print("this is dynamicLazySequence2");
 export let dynamicLazySequence2 = "dynamicLazySequence2";

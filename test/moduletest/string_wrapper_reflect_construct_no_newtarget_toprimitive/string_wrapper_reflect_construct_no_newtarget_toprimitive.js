@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 class MyNotString {
  [Symbol.toPrimitive]() {
@@ -32,21 +32,24 @@ let x1 = Reflect.construct(String, ["old"]);
 // The protector is not invalidated when calling Reflect.construct without a
 // separate new.target.
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 let result = 'got ' + x1;
-print(result === 'got old');
+assert_true(result === 'got old');
 
 let x2 = Reflect.construct(MyNotString, ["old"], String);
 
 // The protector is not invalidated when not constructing string wrappers.
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 // x2 is not a string, so concatenation should throw or behave differently
 try {
     let testResult = 'throws ' + x2;
-    print(true);
+
+    assert_unreachable();
 } catch (e) {
-    print(true);
+    assert_true(true);
 }
+
+test_end();

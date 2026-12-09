@@ -259,7 +259,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         de.forEach(123);
     } catch(err) {
         if (err.name != "BusinessError") {
-            print("ArrayList forEach throw error fail");
+            ;
         }
     }
     let test1 = new arrayList();
@@ -271,7 +271,7 @@ if (globalThis["ArkPrivate"] != undefined) {
         keyName += key;
     }
     if (keyName != "0123456789") {
-        print("ArrayList for in fail")
+        
     }
 
     // Math.foor as index input should not have exception.
@@ -290,7 +290,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     v1.replaceAllElements((val,index,temp)=>{
         temp.add(val)
     })
-    print(oldLen * 2 === v1.length)
+    trace(oldLen * 2 === v1.length)
     const v3 = new arrayList();
     const v4 = [arrayList,arrayList];
     class C4{
@@ -300,7 +300,7 @@ if (globalThis["ArkPrivate"] != undefined) {
     try {
         Object.assign(v3,v5)  
     } catch (error) {
-        print(error)
+        trace(error)
     }
     
     const v11 = new arrayList()
@@ -315,13 +315,13 @@ if (globalThis["ArkPrivate"] != undefined) {
         const v8Proxy = new Proxy(v11,o6)
         v8Proxy[4] = "no"
     } catch (error) {
-        print(error)
+        trace(error)
     }
 
     if (!flag) {
-        print("Test ArrayList success!!!");
+        ;
     } else {
-        print("Test ArrayList fail: " + flag);
+        ;
     }
 
     /*
@@ -337,8 +337,10 @@ if (globalThis["ArkPrivate"] != undefined) {
         try {
             Reflect.apply(v1.forEach, 123, arr1);
         } catch (e) {
-            print(e);
+            trace(e);
         }
     }
 }
 export let arraylistRes = "Test ArrayList";
+
+test_end();

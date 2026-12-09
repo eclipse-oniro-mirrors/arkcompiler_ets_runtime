@@ -19,7 +19,7 @@
  * @tc.type: FUNC
  */
 let isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(isValid);
 
 class MyNotString {
  [Symbol.toPrimitive]() {
@@ -31,7 +31,8 @@ let x = Reflect.construct(String, ["old"], MyNotString);
 
 // The protector is invalidated when we create the instance.
 isValid = ArkTools.isStringWrapperToPrimitiveDetectorValid();
-print(isValid);
+assert_true(!(isValid));
 
 let result = 'got ' + x;
-print(result === 'got new');
+assert_true(result === 'got new');
+test_end();

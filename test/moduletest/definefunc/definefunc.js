@@ -15,7 +15,7 @@
 
 function t1() {
     return function t2(obj) {
-        print(obj.x);
+        assert_equal(obj.x, 123);
     };
 }
 
@@ -45,4 +45,5 @@ var repo2 = makeAuthorRepo({
         name: 'prop2'
     }
 });
-print('repo1 ' + repo1.author.name);
+assert_equal('repo1 ' + repo1.author.name, "repo1 prop1");
+test_end();

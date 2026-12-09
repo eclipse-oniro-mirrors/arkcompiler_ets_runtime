@@ -13,7 +13,7 @@
 
 import("../../test_helper.gni")
 
-host_moduletest_action("moduleHandleException") {
+host_moduletest_assert_action("moduleHandleException") {
   deps = []
   entry_point = "--entry-point=moduleHandleException"
   is_module = true

@@ -27,9 +27,10 @@ import {a} from './moduleCircularCheck';
 import {chinese} from './中文路径';
 import lazy data4 from "./4.json"
 
-print(data.name);
-print(compareEsm.name);
+assert_equal(data.name, "esmJsonFile");
+assert_equal(compareEsm.name, "override cjsJsonFile");
 fun();
-print(a);
-print(chinese);
-print(data4.name);
+assert_equal(a, "moduleCircularCheck");
+assert_equal(chinese, "中文路径");
+assert_equal(data4.name, "lazyJsonFile");
+test_end();

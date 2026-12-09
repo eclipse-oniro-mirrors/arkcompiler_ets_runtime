@@ -29,12 +29,12 @@ class C32 extends String {
 
 }
 let obj1 = new C32();
-assert_equal(obj1.__proto__ == C32.prototype,true);
-assert_equal(C32.__proto__ == String,true);
+assert_true(obj1.__proto__ == C32.prototype);
+assert_true(C32.__proto__ == String);
 C32.__proto__ = Array;
 let obj2 = new C32();
-assert_equal(obj2.__proto__ == C32.prototype,true);
-assert_equal(C32.__proto__ == Array,true);
+assert_true(obj2.__proto__ == C32.prototype);
+assert_true(C32.__proto__ == Array);
 
 Float64Array.__proto__ = Float32Array
 new Float64Array();
@@ -93,7 +93,7 @@ function TestSetPrototypeOf2() {
     return true;
 }
 
-assert_equal(TestSetPrototypeOf2(),true);
+assert_true(TestSetPrototypeOf2());
 
 function TestSetPrototypeOf(object, proto) {
     return (Object.setPrototypeOf(object, proto) === object) &&
@@ -112,7 +112,7 @@ function TestSetPrototypeOf3() {
     }
     return true;
 }
-assert_equal(TestSetPrototypeOf3(),true);
+assert_true(TestSetPrototypeOf3());
 
 function TestSetPrototypeOf4() {
     let log =  [];
@@ -140,9 +140,9 @@ TestSetPrototypeOf4();
     const map = new Map();
     map.set("key", -0.0);
     const mapValue = map.get("key");
-    assert_equal(mapValue === 0, true);
-    assert_equal(Object.is(mapValue, 0), false);
-    assert_equal(Object.is(mapValue, -0), true);
+    assert_true(mapValue === 0);
+    assert_true(!(Object.is(mapValue, 0)));
+    assert_true(Object.is(mapValue, -0));
 
     // Test Set - SameValueZero for -0.0 (SameValueZero treats 0 and -0 as equal)
     // Expected: Set([0, -0]) should have only 1 element because -0 is canonicalized to 0
@@ -150,7 +150,7 @@ TestSetPrototypeOf4();
     const setVisited = [];
     set.forEach(value => setVisited.push(value));
     assert_equal(setVisited.length, 1);
-    assert_equal(Object.is(setVisited[0], 0), true);
+    assert_true(Object.is(setVisited[0], 0));
 
     // Test Map with regular elements
     const map2 = new Map();
@@ -164,7 +164,7 @@ TestSetPrototypeOf4();
     // Test Map with NaN (SameValueZero treats NaN as equal to NaN)
     const map3 = new Map();
     map3.set("nan", NaN);
-    assert_equal(Object.is(map3.get("nan"), NaN), true);
+    assert_true(Object.is(map3.get("nan"), NaN));
 
     // Test Map with Infinity
     const map4 = new Map();
@@ -178,9 +178,9 @@ TestSetPrototypeOf4();
     set2.add(1);
     set2.add(2);
     set2.add(3);
-    assert_equal(set2.has(1), true);
-    assert_equal(set2.has(2), true);
-    assert_equal(set2.has(3), true);
+    assert_true(set2.has(1));
+    assert_true(set2.has(2));
+    assert_true(set2.has(3));
 
     // Test Set with NaN (SameValueZero treats NaN as equal to NaN)
     // Expected: Set([NaN, NaN]) should have only 1 element
@@ -209,10 +209,10 @@ TestSetPrototypeOf4();
     assert_equal(set4Count, 1);
 
     // Additional verification
-    assert_equal(Object.is(-0, 0),false);
-    assert_equal(-0 === 0, true);
-    assert_equal(Object.is(NaN, NaN), true);
-    assert_equal(NaN === NaN, false);
+    assert_true(!(Object.is(-0, 0)));
+    assert_true(-0 === 0);
+    assert_true(Object.is(NaN, NaN));
+    assert_true(!(NaN === NaN));
 
 }
 

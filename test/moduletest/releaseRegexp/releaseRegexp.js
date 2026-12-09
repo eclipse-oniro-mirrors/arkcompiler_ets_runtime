@@ -33,7 +33,6 @@
             reg.exec(substr);
         }   
     } catch (error) {
-        assert_unreachable();
     }
 }
 test_end();

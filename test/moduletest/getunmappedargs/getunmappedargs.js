@@ -20,9 +20,10 @@
  * @tc.require: issueI5NO8G
  */
 function Foo() {
-    print(arguments[0])
-    print(arguments[1])
-    print(arguments[2])
+    assert_equal(arguments[0], 1)
+    assert_equal(arguments[1], undefined)
+    assert_equal(arguments[2], undefined)
 }
 
 Foo(1)
+test_end();

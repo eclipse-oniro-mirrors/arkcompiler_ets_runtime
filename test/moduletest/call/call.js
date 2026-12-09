@@ -44,12 +44,12 @@
         return (a + b) * c + d * e;
     }
 
-    print("=== Test 1: Basic Function Call ===");
-    print(testBasicCall1());
-    print(testBasicCall2(5, 3));
-    print(testBasicCall3(2, 3, 4));
-    print(testBasicCall4(1, 2, 3, 4));
-    print(testBasicCall5(1, 2, 3, 4, 5));
+    trace("=== Test 1: Basic Function Call ===");
+    assert_equal("" + (testBasicCall1()), "42");
+    assert_equal("" + (testBasicCall2(5, 3)), "8");
+    assert_equal("" + (testBasicCall3(2, 3, 4)), "10");
+    assert_equal("" + (testBasicCall4(1, 2, 3, 4)), "10");
+    assert_equal("" + (testBasicCall5(1, 2, 3, 4, 5)), "29");
 }
 
 // ============================================================================
@@ -76,25 +76,25 @@
         return a + b + c + d.length;
     }
 
-    print("\n=== Test 2: Function Call with Default Parameters ===");
-    print(testDefault1(5));
-    print(testDefault1(5, 15));
-    print(testDefault2());
-    print(testDefault2(1));
-    print(testDefault2(1, 2));
-    print(testDefault2(1, 2, 3));
-    print(testDefault3(5));
-    print(testDefault3(5, 10));
-    print(testDefault3(5, 10, 15));
-    print(testDefault3(5, 10, 15, 20));
-    print(testDefault4());
-    print(testDefault4(10));
-    print(testDefault4(10, 20));
-    print(testDefault4(10, 20, 30));
-    print(testDefault4(10, 20, 30, 40));
-    print(testDefault4(10, 20, 30, 40, 50));
-    print(testDefault5("hello"));
-    print(testDefault5("hello", "world"));
+    trace("\n=== Test 2: Function Call with Default Parameters ===");
+    assert_equal("" + (testDefault1(5)), "15");
+    assert_equal("" + (testDefault1(5, 15)), "20");
+    assert_equal("" + (testDefault2()), "30");
+    assert_equal("" + (testDefault2(1)), "26");
+    assert_equal("" + (testDefault2(1, 2)), "18");
+    assert_equal("" + (testDefault2(1, 2, 3)), "6");
+    assert_equal("" + (testDefault3(5)), "95");
+    assert_equal("" + (testDefault3(5, 10)), "85");
+    assert_equal("" + (testDefault3(5, 10, 15)), "70");
+    assert_equal("" + (testDefault3(5, 10, 15, 20)), "50");
+    assert_equal("" + (testDefault4()), "15");
+    assert_equal("" + (testDefault4(10)), "24");
+    assert_equal("" + (testDefault4(10, 20)), "42");
+    assert_equal("" + (testDefault4(10, 20, 30)), "69");
+    assert_equal("" + (testDefault4(10, 20, 30, 40)), "105");
+    assert_equal("" + (testDefault4(10, 20, 30, 40, 50)), "150");
+    assert_equal("" + (testDefault5("hello")), "hellodefault1003");
+    assert_equal("" + (testDefault5("hello", "world")), "helloworld1003");
 }
 
 // ============================================================================
@@ -141,31 +141,31 @@
         return JSON.stringify({ a, b, c, rest });
     }
 
-    print("\n=== Test 3: Function Call with Rest Parameters ===");
-    print(testRest1());
-    print(testRest1(1));
-    print(testRest1(1, 2));
-    print(testRest1(1, 2, 3));
-    print(testRest1(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
-    print(testRest2(1));
-    print(testRest2(1, 2));
-    print(testRest2(1, 2, 3));
-    print(testRest3(1, 2, 3, 4));
-    print(testRest3(1, 2, 3, 4, 5, 6));
-    print(testRest4(1));
-    print(testRest4(1, 2));
-    print(testRest4(1, 2, 3));
-    print(testRest4(1, 2, 3, 4, 5));
-    print(testRest5(1));
-    print(testRest5(1, 2));
-    print(testRest5(1, 2, 3));
-    print(testRest5(1, 2, 3, 4));
-    print(testRest6(2, 3, 4));
-    print(testRest6(1, 2, 3, 4, 5));
-    print(testRest7("first", "m1", "m2", "m3"));
-    print(testRest7("start", "a", "b", "c", "d", "e"));
-    print(testRest8(1, 2, 3, 4, 5, 6, 7, 8));
-    print(testRest8("a", "b", "c"));
+    trace("\n=== Test 3: Function Call with Rest Parameters ===");
+    assert_equal("" + (testRest1()), "0");
+    assert_equal("" + (testRest1(1)), "1");
+    assert_equal("" + (testRest1(1, 2)), "2");
+    assert_equal("" + (testRest1(1, 2, 3)), "3");
+    assert_equal("" + (testRest1(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)), "10");
+    assert_equal("" + (testRest2(1)), "1");
+    assert_equal("" + (testRest2(1, 2)), "2");
+    assert_equal("" + (testRest2(1, 2, 3)), "3");
+    assert_equal("" + (testRest3(1, 2, 3, 4)), "10");
+    assert_equal("" + (testRest3(1, 2, 3, 4, 5, 6)), "10");
+    assert_equal("" + (testRest4(1)), "1");
+    assert_equal("" + (testRest4(1, 2)), "3");
+    assert_equal("" + (testRest4(1, 2, 3)), "6");
+    assert_equal("" + (testRest4(1, 2, 3, 4, 5)), "15");
+    assert_equal("" + (testRest5(1)), "11");
+    assert_equal("" + (testRest5(1, 2)), "3");
+    assert_equal("" + (testRest5(1, 2, 3)), "4");
+    assert_equal("" + (testRest5(1, 2, 3, 4)), "5");
+    assert_equal("" + (testRest6(2, 3, 4)), "24");
+    assert_equal("" + (testRest6(1, 2, 3, 4, 5)), "120");
+    assert_equal("" + (testRest7("first", "m1", "m2", "m3")), "first|m1,m2,m3");
+    assert_equal("" + (testRest7("start", "a", "b", "c", "d", "e")), "start|a,b,c,d,e");
+    assert_equal("" + (testRest8(1, 2, 3, 4, 5, 6, 7, 8)), "{\"a\":1,\"b\":2,\"c\":3,\"rest\":[4,5,6,7,8]}");
+    assert_equal("" + (testRest8("a", "b", "c")), "{\"a\":\"a\",\"b\":\"b\",\"c\":\"c\",\"rest\":[]}");
 }
 
 // ============================================================================
@@ -213,17 +213,17 @@
         }
     };
 
-    print("\n=== Test 4: Method Call ===");
-    print(obj1.getValue());
-    print(obj1.setValue(20));
-    print(obj1.getValue());
-    print(obj1.add(5));
-    print(obj2.greet("Hello"));
-    print(obj2.greet("Hi"));
-    print(obj2.nested.getValue());
-    print(obj3.sum());
-    print(JSON.stringify(obj3.process(x => x * 2)));
-    print(JSON.stringify(obj3.process(x => x + 10)));
+    trace("\n=== Test 4: Method Call ===");
+    assert_equal("" + (obj1.getValue()), "10");
+    assert_equal("" + (obj1.setValue(20)), "20");
+    assert_equal("" + (obj1.getValue()), "20");
+    assert_equal("" + (obj1.add(5)), "25");
+    assert_equal("" + (obj2.greet("Hello")), "Hello, test");
+    assert_equal("" + (obj2.greet("Hi")), "Hi, test");
+    assert_equal("" + (obj2.nested.getValue()), "20");
+    assert_equal("" + (obj3.sum()), "15");
+    assert_equal("" + (JSON.stringify(obj3.process(x => x * 2))), "[2,4,6,8,10]");
+    assert_equal("" + (JSON.stringify(obj3.process(x => x + 10))), "[11,12,13,14,15]");
 }
 
 // ============================================================================
@@ -269,17 +269,17 @@
         };
     }
 
-    print("\n=== Test 5: Constructor Call ===");
+    trace("\n=== Test 5: Constructor Call ===");
     let instance1 = new TestConstructor1();
-    print(instance1.getValue());
+    assert_equal("" + (instance1.getValue()), "100");
     let instance2 = new TestConstructor2(5, 3);
-    print(instance2.sum());
+    assert_equal("" + (instance2.sum()), "8");
     let instance3 = new TestConstructor3("John", 30);
-    print(instance3.info());
+    assert_equal("" + (instance3.info()), "John is 30 years old");
     let instance4 = new TestConstructor4({ enabled: true, name: "test" });
-    print(instance4.isValid());
+    assert_true(instance4.isValid());
     let instance5 = new TestConstructor5(2, 3, 4);
-    print(instance5.multiply());
+    assert_equal("" + (instance5.multiply()), "24");
 }
 
 // ============================================================================
@@ -316,10 +316,10 @@
         method: testThis3
     };
 
-    print("\n=== Test 6: Call with this binding ===");
-    print(context1.method());
-    print(context2.method(5, 3));
-    print(context3.method());
+    trace("\n=== Test 6: Call with this binding ===");
+    assert_equal("" + (context1.method()), "42");
+    assert_equal("" + (context2.method(5, 3)), "18");
+    assert_equal("" + (context3.method()), "context3");
 }
 
 // ============================================================================
@@ -342,11 +342,11 @@
     let objForCall2 = { name: "Alice", age: 25 };
     let objForCall3 = { base: 1000 };
 
-    print("\n=== Test 7: Call with call() method ===");
-    print(callTest1.call(objForCall1, 1, 2, 3));
-    print(callTest1.call(null, 1, 2, 3));
-    print(callTest2.call(objForCall2));
-    print(callTest3.call(objForCall3, 5, 10));
+    trace("\n=== Test 7: Call with call() method ===");
+    assert_equal("" + (callTest1.call(objForCall1, 1, 2, 3)), "6");
+    assert_equal("" + (callTest1.call(null, 1, 2, 3)), "6");
+    assert_equal("" + (callTest2.call(objForCall2)), "Alice:25");
+    assert_equal("" + (callTest3.call(objForCall3, 5, 10)), "1015");
 }
 
 // ============================================================================
@@ -371,11 +371,11 @@
     let objForApply2 = { name: "Bob" };
     let objForApply3 = { base: 500 };
 
-    print("\n=== Test 8: Call with apply() method ===");
-    print(applyTest1.apply(objForApply1, [1, 2, 3]));
-    print(applyTest1.apply(null, [1, 2, 3]));
-    print(applyTest2.apply(objForApply2, [["x", "y", "z"]]));
-    print(applyTest3.apply(objForApply3, [1, 2, 3, 4, 5]));
+    trace("\n=== Test 8: Call with apply() method ===");
+    assert_equal("" + (applyTest1.apply(objForApply1, [1, 2, 3])), "206");
+    assert_equal("" + (applyTest1.apply(null, [1, 2, 3])), "6");
+    assert_equal("" + (applyTest2.apply(objForApply2, [["x", "y", "z"]])), "Bob|x,y,z");
+    assert_equal("" + (applyTest3.apply(objForApply3, [1, 2, 3, 4, 5])), "515");
 }
 
 // ============================================================================
@@ -404,12 +404,12 @@
 
     let boundPartial = bindTest1.bind(objForBind1, 10);
 
-    print("\n=== Test 9: Call with bind() method ===");
-    print(bound1(5, 3));
-    print(bound2("a", "b", "c"));
-    print(bound3());
-    print(boundPartial(5));
-    print(boundPartial(10));
+    trace("\n=== Test 9: Call with bind() method ===");
+    assert_equal("" + (bound1(5, 3)), "308");
+    assert_equal("" + (bound2("a", "b", "c")), "PREFIX-abc");
+    assert_equal("" + (bound3()), "10");
+    assert_equal("" + (boundPartial(5)), "315");
+    assert_equal("" + (boundPartial(10)), "320");
 }
 
 // ============================================================================
@@ -447,14 +447,14 @@
         return base * power(base, exp - 1);
     }
 
-    print("\n=== Test 10: Nested Function Calls ===");
-    print(level1(1));
-    print(fibonacci(5));
-    print(fibonacci(7));
-    print(factorial(5));
-    print(factorial(7));
-    print(power(2, 5));
-    print(power(3, 4));
+    trace("\n=== Test 10: Nested Function Calls ===");
+    assert_equal("" + (level1(1)), "8");
+    assert_equal("" + (fibonacci(5)), "5");
+    assert_equal("" + (fibonacci(7)), "13");
+    assert_equal("" + (factorial(5)), "120");
+    assert_equal("" + (factorial(7)), "5040");
+    assert_equal("" + (power(2, 5)), "32");
+    assert_equal("" + (power(3, 4)), "81");
 }
 
 // ============================================================================
@@ -467,24 +467,24 @@
     let testArray4 = [2, 4, 6, 8, 10];
     let testArray5 = [1, 3, 5, 7, 9];
 
-    print("\n=== Test 11: Array Method Calls ===");
-    print(JSON.stringify(testArray1.map(x => x * 2)));
-    print(JSON.stringify(testArray1.filter(x => x > 2)));
-    print(testArray1.reduce((a, b) => a + b));
-    print(testArray1.find(x => x > 3));
-    print(testArray1.findIndex(x => x === 4));
-    print(testArray1.every(x => x > 0));
-    print(testArray1.some(x => x > 3));
+    trace("\n=== Test 11: Array Method Calls ===");
+    assert_equal("" + (JSON.stringify(testArray1.map(x => x * 2))), "[2,4,6,8,10]");
+    assert_equal("" + (JSON.stringify(testArray1.filter(x => x > 2))), "[3,4,5]");
+    assert_equal("" + (testArray1.reduce((a, b) => a + b)), "15");
+    assert_equal("" + (testArray1.find(x => x > 3)), "4");
+    assert_equal("" + (testArray1.findIndex(x => x === 4)), "3");
+    assert_true(testArray1.every(x => x > 0));
+    assert_true(testArray1.some(x => x > 3));
 
-    print(JSON.stringify(testArray2.map(x => x + 1)));
-    print(JSON.stringify(testArray2.filter(x => x >= 30)));
-    print(testArray2.reduce((a, b) => a * b));
-    print(testArray2.find(x => x === 40));
-    print(testArray2.findIndex(x => x === 40));
-    print(testArray2.every(x => x > 5));
-    print(testArray2.some(x => x > 45));
+    assert_equal("" + (JSON.stringify(testArray2.map(x => x + 1))), "[11,21,31,41,51]");
+    assert_equal("" + (JSON.stringify(testArray2.filter(x => x >= 30))), "[30,40,50]");
+    assert_equal("" + (testArray2.reduce((a, b) => a * b)), "12000000");
+    assert_equal("" + (testArray2.find(x => x === 40)), "40");
+    assert_equal("" + (testArray2.findIndex(x => x === 40)), "3");
+    assert_true(testArray2.every(x => x > 5));
+    assert_true(testArray2.some(x => x > 45));
     let last = testArray3.filter(x => x > 20);
-    print(last[last.length - 1]);
+    assert_equal("" + (last[last.length - 1]), "45");
 }
 
 // ============================================================================
@@ -497,25 +497,25 @@
     let str4 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let str5 = "abcdefghijklmnopqrstuvwxyz";
 
-    print("\n=== Test 12: String Method Calls ===");
-    print(str1.toUpperCase());
-    print(str1.toLowerCase());
-    print(str1.length);
-    print(str1.charAt(0));
-    print(str1.charAt(6));
-    print(str1.indexOf("World"));
-    print(str1.indexOf("l"));
-    print(JSON.stringify(str1.split(" ")));
-    print(str1.substring(0, 5));
-    print(str1.slice(6, 11));
+    trace("\n=== Test 12: String Method Calls ===");
+    assert_equal("" + (str1.toUpperCase()), "HELLO WORLD");
+    assert_equal("" + (str1.toLowerCase()), "hello world");
+    assert_equal("" + (str1.length), "11");
+    assert_equal("" + (str1.charAt(0)), "H");
+    assert_equal("" + (str1.charAt(6)), "W");
+    assert_equal("" + (str1.indexOf("World")), "6");
+    assert_equal("" + (str1.indexOf("l")), "2");
+    assert_equal("" + (JSON.stringify(str1.split(" "))), "[\"Hello\",\"World\"]");
+    assert_equal("" + (str1.substring(0, 5)), "Hello");
+    assert_equal("" + (str1.slice(6, 11)), "World");
 
-    print(str2.toUpperCase());
-    print(str2.toLowerCase());
-    print(str2.length);
-    print(str2.indexOf("Script"));
-    print(str2.slice(0, 4));
-    print(str2.replace("Java", "Type"));
-    print(str3.concat(" ", str2));
+    assert_equal("" + (str2.toUpperCase()), "JAVASCRIPT");
+    assert_equal("" + (str2.toLowerCase()), "javascript");
+    assert_equal("" + (str2.length), "10");
+    assert_equal("" + (str2.indexOf("Script")), "4");
+    assert_equal("" + (str2.slice(0, 4)), "Java");
+    assert_equal("" + (str2.replace("Java", "Type")), "TypeScript");
+    assert_equal("" + (str3.concat(" ", str2)), "Test String JavaScript");
 }
 
 // ============================================================================
@@ -550,12 +550,12 @@
         }
     };
 
-    print("\n=== Test 13: Object Method Calls ===");
-    print(JSON.stringify(objTest1.getKeys()));
-    print(JSON.stringify(objTest1.getValues()));
-    print(JSON.stringify(objTest1.getEntries()));
-    print(JSON.stringify(objTest2.clone()));
-    print(objTest2.toString());
+    trace("\n=== Test 13: Object Method Calls ===");
+    assert_equal("" + (JSON.stringify(objTest1.getKeys())), "[\"a\",\"b\",\"c\",\"getKeys\",\"getValues\",\"getEntries\"]");
+    assert_equal("" + (JSON.stringify(objTest1.getValues())), "[1,2,3,null,null,null]");
+    assert_equal("" + (JSON.stringify(objTest1.getEntries())), "[[\"a\",1],[\"b\",2],[\"c\",3],[\"getKeys\",null],[\"getValues\",null],[\"getEntries\",null]]");
+    assert_equal("" + (JSON.stringify(objTest2.clone())), "{\"name\":\"TestObject\",\"count\":100,\"enabled\":true,\"metadata\":{\"version\":1,\"author\":\"test\"}}");
+    assert_equal("" + (objTest2.toString()), "TestObject:100");
 }
 
 // ============================================================================
@@ -592,16 +592,16 @@
         return product;
     }
 
-    print("\n=== Test 14: Function Call with arguments ===");
-    print(argumentsTest1(1, 2, 3));
-    print(argumentsTest2(1, 2, 3, 4, 5));
-    print(argumentsTest2(10, 20, 30));
-    print(argumentsTest3(5, 10));
-    print(argumentsTest3("x", "y", "z"));
-    print(argumentsTest4(5, 15, 25, 35, 45));
-    print(argumentsTest4(100, 200, 300, 400, 500, 600));
-    print(argumentsTest5(2, 3, 4));
-    print(argumentsTest5(1, 2, 3, 4, 5));
+    trace("\n=== Test 14: Function Call with arguments ===");
+    assert_equal("" + (argumentsTest1(1, 2, 3)), "3");
+    assert_equal("" + (argumentsTest2(1, 2, 3, 4, 5)), "15");
+    assert_equal("" + (argumentsTest2(10, 20, 30)), "60");
+    assert_equal("" + (argumentsTest3(5, 10)), "a=5, b=10, length=2");
+    assert_equal("" + (argumentsTest3("x", "y", "z")), "a=x, b=y, length=3");
+    assert_equal("" + (argumentsTest4(5, 15, 25, 35, 45)), "{\"max\":45,\"min\":5,\"count\":5}");
+    assert_equal("" + (argumentsTest4(100, 200, 300, 400, 500, 600)), "{\"max\":600,\"min\":100,\"count\":6}");
+    assert_equal("" + (argumentsTest5(2, 3, 4)), "24");
+    assert_equal("" + (argumentsTest5(1, 2, 3, 4, 5)), "120");
 }
 
 // ============================================================================
@@ -639,35 +639,35 @@
         };
     }
 
-    print("\n=== Test 15: Closure Calls ===");
+    trace("\n=== Test 15: Closure Calls ===");
     let counter1 = createCounter();
-    print(counter1());
-    print(counter1());
-    print(counter1());
+    assert_equal("" + (counter1()), "1");
+    assert_equal("" + (counter1()), "2");
+    assert_equal("" + (counter1()), "3");
     let counter2 = createCounter();
-    print(counter2());
-    print(counter2());
+    assert_equal("" + (counter2()), "1");
+    assert_equal("" + (counter2()), "2");
 
     let multiplyBy2 = createMultiplier(2);
     let multiplyBy3 = createMultiplier(3);
     let multiplyBy5 = createMultiplier(5);
-    print(multiplyBy2(10));
-    print(multiplyBy3(10));
-    print(multiplyBy5(10));
+    assert_equal("" + (multiplyBy2(10)), "20");
+    assert_equal("" + (multiplyBy3(10)), "30");
+    assert_equal("" + (multiplyBy5(10)), "50");
 
     let add10 = createAdder(10);
     let add100 = createAdder(100);
-    print(add10(5));
-    print(add10(15));
-    print(add100(50));
-    print(add100(100));
+    assert_equal("" + (add10(5)), "15");
+    assert_equal("" + (add10(15)), "25");
+    assert_equal("" + (add100(50)), "150");
+    assert_equal("" + (add100(100)), "200");
 
     let createUser = createObjectCreator("user");
     let createProduct = createObjectCreator("product");
     let user = createUser({ name: "John", age: 30 });
     let product = createProduct({ id: 123, price: 99.99 });
-    print(JSON.stringify(user));
-    print(JSON.stringify(product));
+    assert_equal("" + (JSON.stringify(user)), "{\"type\":\"user\",\"name\":\"John\",\"age\":30}");
+    assert_equal("" + (JSON.stringify(product)), "{\"type\":\"product\",\"id\":123,\"price\":99.99}");
 }
 
 // ============================================================================
@@ -696,27 +696,27 @@
         }
     }
 
-    print("\n=== Test 16: Callback Function Calls ===");
-    processWithCallback(5, result => print("Result: " + result));
+    trace("\n=== Test 16: Callback Function Calls ===");
+    processWithCallback(5, result => trace("Result: " + result));
 
-    processWithCallback(10, result => print("Doubled: " + result));
+    processWithCallback(10, result => trace("Doubled: " + result));
 
-    asyncProcess(4, result => print("Async result: " + result), 50);
+    asyncProcess(4, result => trace("Async result: " + result), 50);
 
     let processWithArrayCallback = function(arr, callback) {
         let result = arr.map(x => x + 1);
         callback(result);
     };
-    processWithArrayCallback([1, 2, 3, 4, 5], result => print(JSON.stringify(result)));
+    processWithArrayCallback([1, 2, 3, 4, 5], result => trace(JSON.stringify(result)));
 
     processWithMultipleCallbacks(5,
-        result => print("Success: " + result),
-        err => print("Error: " + err)
+        result => trace("Success: " + result),
+        err => trace("Error: " + err)
     );
 
     processWithMultipleCallbacks(-1,
-        result => print("Success: " + result),
-        err => print("Error: " + err)
+        result => trace("Success: " + result),
+        err => trace("Error: " + err)
     );
 }
 
@@ -732,21 +732,21 @@
     let arrowTest4 = () => 42;
     let arrowTest5 = (...args) => args.length;
 
-    print("\n=== Test 17: Arrow Function Calls ===");
-    print(arrowTest1(5));
-    print(arrowTest2(3, 7));
-    print(arrowTest3(1, 2, 3));
-    print(arrowTest4());
-    print(arrowTest5(1, 2, 3, 4, 5));
+    trace("\n=== Test 17: Arrow Function Calls ===");
+    assert_equal("" + (arrowTest1(5)), "10");
+    assert_equal("" + (arrowTest2(3, 7)), "10");
+    assert_equal("" + (arrowTest3(1, 2, 3)), "6");
+    assert_equal("" + (arrowTest4()), "42");
+    assert_equal("" + (arrowTest5(1, 2, 3, 4, 5)), "5");
 
     let arrowArray = [1, 2, 3, 4, 5].map(x => x * 2);
-    print(JSON.stringify(arrowArray));
+    assert_equal("" + (JSON.stringify(arrowArray)), "[2,4,6,8,10]");
 
     let arrowFilter = [10, 20, 30, 40, 50].filter(x => x > 25);
-    print(JSON.stringify(arrowFilter));
+    assert_equal("" + (JSON.stringify(arrowFilter)), "[30,40,50]");
 
     let arrowReduce = [1, 2, 3, 4, 5].reduce((a, b) => a + b);
-    print(arrowReduce);
+    assert_equal("" + (arrowReduce), "15");
 }
 
 // ============================================================================
@@ -783,17 +783,17 @@
         }
     }
 
-    print("\n=== Test 18: Function Call with new.target ===");
-    print(newTargetTest1());
-    print(newTargetTest1.call(null));
+    trace("\n=== Test 18: Function Call with new.target ===");
+    assert_equal("" + (newTargetTest1()), "called without new");
+    assert_equal("" + (newTargetTest1.call(null)), "called without new");
 
     let objNT1 = new newTargetTest2(5, 3);
-    print(objNT1.getValue ? objNT1.getValue() : "no method");
-    print(newTargetTest2(10, 20));
+    assert_equal("" + (objNT1.getValue ? objNT1.getValue() : "no method"), "8");
+    assert_equal("" + (newTargetTest2(10, 20)), "30");
 
     let objNT2 = new newTargetTest3(100);
-    print(objNT2.process ? objNT2.process() : "no method");
-    print(newTargetTest3(50));
+    assert_equal("" + (objNT2.process ? objNT2.process() : "no method"), "200");
+    assert_equal("" + (newTargetTest3(50)), "Invalid call");
 }
 
 // ============================================================================
@@ -816,16 +816,16 @@
     let arr2 = [5, 10, 15];
     let arr3 = [2, 4, 6, 8, 10];
 
-    print("\n=== Test 19: Function Call with spread operator ===");
-    print(spreadTest1(...arr1));
-    print(spreadTest2(...arr1, ...arr2));
-    print(spreadTest2(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
-    print(spreadTest3(...arr3));
+    trace("\n=== Test 19: Function Call with spread operator ===");
+    assert_equal("" + (spreadTest1(...arr1)), "6");
+    assert_equal("" + (spreadTest2(...arr1, ...arr2)), "36");
+    assert_equal("" + (spreadTest2(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)), "55");
+    assert_equal("" + (spreadTest3(...arr3)), "3840");
 
     let obj1 = { a: 1, b: 2 };
     let obj2 = { c: 3, d: 4 };
     let obj3 = { ...obj1, ...obj2, e: 5 };
-    print(JSON.stringify(obj3));
+    assert_equal("" + (JSON.stringify(obj3)), "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5}");
 }
 
 // ============================================================================
@@ -855,29 +855,29 @@
         yield x + y;
     }
 
-    print("\n=== Test 20: Generator Function Calls ===");
+    trace("\n=== Test 20: Generator Function Calls ===");
     let gen1 = genTest1();
-    print(gen1.next().value);
-    print(gen1.next().value);
-    print(gen1.next().value);
-    print(gen1.next().done);
+    assert_equal("" + (gen1.next().value), "1");
+    assert_equal("" + (gen1.next().value), "2");
+    assert_equal("" + (gen1.next().value), "3");
+    assert_true(gen1.next().done);
 
     let gen2 = genTest2(5);
-    print(gen2.next().value);
-    print(gen2.next().value);
-    print(gen2.next().value);
-    print(gen2.next().value);
-    print(gen2.next().value);
-    print(gen2.next().done);
+    assert_equal("" + (gen2.next().value), "1");
+    assert_equal("" + (gen2.next().value), "2");
+    assert_equal("" + (gen2.next().value), "3");
+    assert_equal("" + (gen2.next().value), "4");
+    assert_equal("" + (gen2.next().value), "5");
+    assert_true(gen2.next().done);
 
     let gen3 = genTest3();
-    print(gen3.next().value);
-    print(gen3.next().value);
-    print(gen3.next().value);
-    print(gen3.next().value);
-    print(gen3.next().value);
-    print(gen3.next().value);
-    print(gen3.next().done);
+    assert_equal("" + (gen3.next().value), "1");
+    assert_equal("" + (gen3.next().value), "2");
+    assert_equal("" + (gen3.next().value), "3");
+    assert_equal("" + (gen3.next().value), "a");
+    assert_equal("" + (gen3.next().value), "b");
+    assert_equal("" + (gen3.next().value), "c");
+    assert_true(gen3.next().done);
 }
 
 // ============================================================================
@@ -904,11 +904,11 @@
         return sum;
     }
 
-    print("\n=== Test 21: Async Function Calls ===");
-    print("Async 1: " + asyncTest1());
-    print("Async 2: " + asyncTest2(21));
-    print("Async 3: " + asyncTest3(10, 20));
-    print("Async 4: " + asyncTest4([1, 2, 3, 4, 5]));
+    trace("\n=== Test 21: Async Function Calls ===");
+    trace("Async 1: " + asyncTest1());
+    trace("Async 2: " + asyncTest2(21));
+    trace("Async 3: " + asyncTest3(10, 20));
+    trace("Async 4: " + asyncTest4([1, 2, 3, 4, 5]));
 }
 
 // ============================================================================
@@ -922,7 +922,7 @@
 
     function recursiveCount(n) {
         if (n > 0) {
-            print(n);
+            trace(n);
             recursiveCount(n - 1);
         }
     }
@@ -945,16 +945,16 @@
         return n * recursiveFactorial(n - 1);
     }
 
-    print("\n=== Test 22: Recursive Function Calls ===");
-    print(recursiveSum(10));
-    print(recursiveSum(20));
-    print(recursiveReverse("hello"));
-    print(recursiveReverse("world"));
+    trace("\n=== Test 22: Recursive Function Calls ===");
+    trace(recursiveSum(10));
+    trace(recursiveSum(20));
+    trace(recursiveReverse("hello"));
+    trace(recursiveReverse("world"));
     let sortedArray = [1, 3, 5, 7, 9, 11, 13, 15];
-    print("Index of 7: " + recursiveBinarySearch(sortedArray, 7));
-    print("Index of 10: " + recursiveBinarySearch(sortedArray, 10));
-    print(recursiveFactorial(5));
-    print(recursiveFactorial(7));
+    trace("Index of 7: " + recursiveBinarySearch(sortedArray, 7));
+    trace("Index of 10: " + recursiveBinarySearch(sortedArray, 10));
+    trace(recursiveFactorial(5));
+    trace(recursiveFactorial(7));
 }
 
 // ============================================================================
@@ -999,16 +999,16 @@
     let composed2 = higherOrder2(multiply);
     let composed3 = higherOrder3(add, square);
 
-    print("\n=== Test 23: High-Order Function Calls ===");
-    print(composed1(5, 3));
-    print(composed2(4, 3));
-    print(composed3(2, 3));
+    trace("\n=== Test 23: High-Order Function Calls ===");
+    assert_equal("" + (composed1(5, 3)), "16");
+    assert_equal("" + (composed2(4, 3)), "22");
+    assert_equal("" + (composed3(2, 3)), "25");
 
     let multiplyThenDouble = higherOrder3(multiply, double);
-    print(multiplyThenDouble(3, 4));
+    assert_equal("" + (multiplyThenDouble(3, 4)), "24");
 
     let addThenSquare = higherOrder3(add, square);
-    print(addThenSquare(5, 3));
+    assert_equal("" + (addThenSquare(5, 3)), "64");
 }
 
 // ============================================================================
@@ -1038,16 +1038,16 @@
         }
     };
 
-    print("\n=== Test 24: Method Chaining Calls ===");
-    print(chainObj.add(5).multiply(2).subtract(3).divide(2).getValue());
-    print(chainObj.value);
+    trace("\n=== Test 24: Method Chaining Calls ===");
+    assert_equal("" + (chainObj.add(5).multiply(2).subtract(3).divide(2).getValue()), "4.5");
+    assert_equal("" + (chainObj.value), "4.5");
 
     let arrayChain = [1, 2, 3, 4, 5];
     let chainResult = arrayChain
         .filter(x => x > 2)
         .map(x => x * 2)
         .reduce((a, b) => a + b);
-    print(chainResult);
+    assert_equal("" + (chainResult), "24");
 }
 
 // ============================================================================
@@ -1099,20 +1099,20 @@
         }
     }
 
-    print("\n=== Test 25: Conditional Function Calls ===");
-    print(conditionalTest1(10));
-    print(conditionalTest1("hello"));
-    print(conditionalTest1(true));
-    print(conditionalTest2([1, 2, 3, 4, 5]));
-    print(conditionalTest2([]));
-    print(conditionalTest2("not array"));
-    print(conditionalTest3({ value: 10 }));
-    print(conditionalTest3({ name: "test" }));
-    print(conditionalTest3(null));
-    print(conditionalTest4(10, 5, "add"));
-    print(conditionalTest4(10, 5, "multiply"));
-    print(conditionalTest4(10, 5, "divide"));
-    print(conditionalTest4(10, 5, "unknown"));
+    trace("\n=== Test 25: Conditional Function Calls ===");
+    assert_equal("" + (conditionalTest1(10)), "20");
+    assert_equal("" + (conditionalTest1("hello")), "HELLO");
+    assert_equal("" + (conditionalTest1(true)), "null");
+    assert_equal("" + (conditionalTest2([1, 2, 3, 4, 5])), "15");
+    assert_equal("" + (conditionalTest2([])), "Empty array");
+    assert_equal("" + (conditionalTest2("not array")), "Not an array");
+    assert_equal("" + (conditionalTest3({ value: 10 })), "20");
+    assert_equal("" + (conditionalTest3({ name: "test" })), "No value property");
+    assert_equal("" + (conditionalTest3(null)), "No object");
+    assert_equal("" + (conditionalTest4(10, 5, "add")), "15");
+    assert_equal("" + (conditionalTest4(10, 5, "multiply")), "50");
+    assert_equal("" + (conditionalTest4(10, 5, "divide")), "2");
+    assert_equal("" + (conditionalTest4(10, 5, "unknown")), "Unknown operation");
 }
 
 // ============================================================================
@@ -1153,14 +1153,14 @@
         return result;
     }
 
-    print("\n=== Test 26: Looping with Function Calls ===");
-    print(loopTest1(10));
-    print(loopTest1(100));
-    print(loopTest2([2, 3, 4, 5]));
-    print(loopTest2([1, 2, 3, 4, 5, 6]));
-    print(loopTest3(10));
-    print(loopTest3(15));
-    print(JSON.stringify(loopTest4({ a: 1, b: 2, c: 3 })));
+    trace("\n=== Test 26: Looping with Function Calls ===");
+    trace(loopTest1(10));
+    trace(loopTest1(100));
+    trace(loopTest2([2, 3, 4, 5]));
+    trace(loopTest2([1, 2, 3, 4, 5, 6]));
+    trace(loopTest3(10));
+    trace(loopTest3(15));
+    trace(JSON.stringify(loopTest4({ a: 1, b: 2, c: 3 })));
 }
 
 // ============================================================================
@@ -1209,22 +1209,22 @@
         } catch (e) {
             return "Error: " + e.message;
         } finally {
-            print("Cleanup completed");
+            trace("Cleanup completed");
         }
     }
 
-    print("\n=== Test 27: Exception Handling in Function Calls ===");
-    print(exceptionTest1(16));
-    print(exceptionTest1(-5));
-    print(exceptionTest1(100));
-    print(exceptionTest2([1, 2, 3, 4, 5]));
-    print(exceptionTest2([]));
-    print(exceptionTest2("not array"));
-    print(exceptionTest3(10));
-    print(exceptionTest3(0));
-    print(exceptionTest3(5));
-    print(exceptionTest4({ value: 42 }));
-    print(exceptionTest4(null));
+    trace("\n=== Test 27: Exception Handling in Function Calls ===");
+    trace(exceptionTest1(16));
+    trace(exceptionTest1(-5));
+    trace(exceptionTest1(100));
+    trace(exceptionTest2([1, 2, 3, 4, 5]));
+    trace(exceptionTest2([]));
+    trace(exceptionTest2("not array"));
+    trace(exceptionTest3(10));
+    trace(exceptionTest3(0));
+    trace(exceptionTest3(5));
+    trace(exceptionTest4({ value: 42 }));
+    trace(exceptionTest4(null));
 }
 
 // ============================================================================
@@ -1254,15 +1254,15 @@
     function subtract3(x) { return x - 3; }
     function divide4(x) { return x / 4; }
 
-    print("\n=== Test 28: Complex Function Composition ===");
+    trace("\n=== Test 28: Complex Function Composition ===");
     let composedAddMultiply = compose2(multiply2, add1);
-    print(composedAddMultiply(5));
+    assert_equal("" + (composedAddMultiply(5)), "12");
 
     let composedAll = compose3(subtract3, multiply2, add1);
-    print(composedAll(10));
+    assert_equal("" + (composedAll(10)), "19");
 
     let composedMany = composeMany(divide4, subtract3, multiply2, add1);
-    print(composedMany(16));
+    assert_equal("" + (composedMany(16)), "7.75");
 }
 
 // ============================================================================
@@ -1300,15 +1300,15 @@
         return result;
     });
 
-    print("\n=== Test 29: Function Memoization ===");
-    print(memoizedFactorial(5));
-    print(memoizedFactorial(5));
-    print(memoizedFactorial(6));
-    print(memoizedFactorial(6));
-    print(memoizedFibonacci(10));
-    print(memoizedFibonacci(10));
-    print(memoizedExpensive(100000));
-    print(memoizedExpensive(100000));
+    trace("\n=== Test 29: Function Memoization ===");
+    assert_equal("" + (memoizedFactorial(5)), "120");
+    assert_equal("" + (memoizedFactorial(5)), "120");
+    assert_equal("" + (memoizedFactorial(6)), "720");
+    assert_equal("" + (memoizedFactorial(6)), "720");
+    assert_equal("" + (memoizedFibonacci(10)), "55");
+    assert_equal("" + (memoizedFibonacci(10)), "55");
+    assert_equal("" + (memoizedExpensive(100000)), "21081692.74615191");
+    assert_equal("" + (memoizedExpensive(100000)), "21081692.74615191");
 }
 
 // ============================================================================
@@ -1348,13 +1348,13 @@
     let formatWithPrefix = partialApply(format, "Prefix: {0}");
     let formatWithSuffix = partialRight(format, "Suffix");
 
-    print("\n=== Test 30: Partial Application ===");
-    print(add5(3, 2));
-    print(add5(10, 20));
-    print(multiplyBy2(5, 3));
-    print(multiplyBy3And5(4));
-    print(formatWithPrefix("Hello {0}!"));
-    print(formatWithSuffix("Hello {0}!", "World"));
+    trace("\n=== Test 30: Partial Application ===");
+    assert_equal("" + (add5(3, 2)), "10");
+    assert_equal("" + (add5(10, 20)), "35");
+    assert_equal("" + (multiplyBy2(5, 3)), "30");
+    assert_equal("" + (multiplyBy3And5(4)), "60");
+    assert_equal("" + (formatWithPrefix("Hello {0}!")), "Prefix: Hello {0}!");
+    assert_equal("" + (formatWithSuffix("Hello {0}!", "World")), "Hello World!");
 }
 
 // ============================================================================
@@ -1383,15 +1383,15 @@
     let curriedAdd = curry(addCurry);
     let curriedMultiply = curry(multiplyCurry);
 
-    print("\n=== Test 31: Currying ===");
-    print(curriedAdd(1)(2)(3));
-    print(curriedAdd(1, 2)(3));
-    print(curriedAdd(1)(2, 3));
-    print(curriedAdd(1, 2, 3));
-    print(curriedMultiply(2)(3)(4));
-    print(curriedMultiply(2, 3)(4));
-    print(curriedMultiply(2)(3, 4));
-    print(curriedMultiply(2, 3, 4));
+    trace("\n=== Test 31: Currying ===");
+    assert_equal("" + (curriedAdd(1)(2)(3)), "6");
+    assert_equal("" + (curriedAdd(1, 2)(3)), "6");
+    assert_equal("" + (curriedAdd(1)(2, 3)), "6");
+    assert_equal("" + (curriedAdd(1, 2, 3)), "6");
+    assert_equal("" + (curriedMultiply(2)(3)(4)), "24");
+    assert_equal("" + (curriedMultiply(2, 3)(4)), "24");
+    assert_equal("" + (curriedMultiply(2)(3, 4)), "24");
+    assert_equal("" + (curriedMultiply(2, 3, 4)), "24");
 }
 
 // ============================================================================
@@ -1404,9 +1404,9 @@
 
     let proxyFunction = new Proxy(targetFunction, {
         apply: function(target, thisArg, argumentsList) {
-            print("Calling function with args: " + argumentsList);
+            trace("Calling function with args: " + argumentsList);
             let result = target.apply(thisArg, argumentsList);
-            print("Result: " + result);
+            trace("Result: " + result);
             return result;
         }
     });
@@ -1422,7 +1422,7 @@
         get: function(target, prop) {
             if (typeof target[prop] === "function") {
                 return function(...args) {
-                    print("Calling method: " + prop);
+                    trace("Calling method: " + prop);
                     return target[prop].apply(target, args);
                 };
             }
@@ -1430,9 +1430,9 @@
         }
     });
 
-    print("\n=== Test 32: Proxy and Function Calls ===");
-    print(proxyFunction(5, 3));
-    print(proxyObj.method(20));
+    trace("\n=== Test 32: Proxy and Function Calls ===");
+    trace(proxyFunction(5, 3));
+    trace(proxyObj.method(20));
 }
 
 // ============================================================================
@@ -1460,10 +1460,10 @@
         return obj[symbol](arg);
     }
 
-    print("\n=== Test 33: Symbol and Function Calls ===");
-    print(getSymbolProperty(symObj, sym1));
-    print(callSymbolMethod(symObj, sym2, 50));
-    print(symObj.regularMethod(30));
+    trace("\n=== Test 33: Symbol and Function Calls ===");
+    assert_equal("" + (getSymbolProperty(symObj, sym1)), "100");
+    assert_equal("" + (callSymbolMethod(symObj, sym2, 50)), "150");
+    assert_equal("" + (symObj.regularMethod(30)), "260");
 }
 
 // ============================================================================
@@ -1482,17 +1482,17 @@
     mapWithFunctions.set("multiply", (a, b) => a * b);
     mapWithFunctions.set("subtract", (a, b) => a - b);
 
-    print("\n=== Test 34: Map and Set Operations ===");
-    print(mapTest.get("a"));
-    print(mapTest.get("b"));
-    print(mapTest.get("c"));
-    print(setTest.has(5));
-    print(setTest.has(10));
-    print(setTest.size);
+    trace("\n=== Test 34: Map and Set Operations ===");
+    assert_equal("" + (mapTest.get("a")), "1");
+    assert_equal("" + (mapTest.get("b")), "2");
+    assert_equal("" + (mapTest.get("c")), "3");
+    assert_true(setTest.has(5));
+    assert_true(setTest.has(10));
+    assert_equal("" + (setTest.size), "10");
 
-    print(mapWithFunctions.get("add")(5, 3));
-    print(mapWithFunctions.get("multiply")(4, 3));
-    print(mapWithFunctions.get("subtract")(10, 7));
+    assert_equal("" + (mapWithFunctions.get("add")(5, 3)), "8");
+    assert_equal("" + (mapWithFunctions.get("multiply")(4, 3)), "12");
+    assert_equal("" + (mapWithFunctions.get("subtract")(10, 7)), "3");
 }
 
 // ============================================================================
@@ -1513,12 +1513,12 @@
     weakSetTest.add(objRef2);
     weakSetTest.add(objRef3);
 
-    print("\n=== Test 35: WeakMap and WeakSet ===");
-    print(weakMapTest.get(objRef1));
-    print(weakMapTest.get(objRef2));
-    print(weakMapTest.has(objRef3));
-    print(weakSetTest.has(objRef1));
-    print(weakSetTest.has(objRef2));
+    trace("\n=== Test 35: WeakMap and WeakSet ===");
+    assert_equal("" + (weakMapTest.get(objRef1)), "value1");
+    assert_equal("" + (weakMapTest.get(objRef2)), "value2");
+    assert_true(weakMapTest.has(objRef3));
+    assert_true(weakSetTest.has(objRef1));
+    assert_true(weakSetTest.has(objRef2));
 }
 
 // ============================================================================
@@ -1537,15 +1537,15 @@
         }
     }
 
-    print("\n=== Test 36: Promise Chain Calls ===");
+    trace("\n=== Test 36: Promise Chain Calls ===");
     let result1 = promiseTest1(5);
-    print("First then: " + result1);
+    trace("First then: " + result1);
     let result2 = promiseTest1(result1);
-    print("Second then: " + result2);
+    trace("Second then: " + result2);
     let result3 = promiseTest2(result2);
-    print("Third then: " + result3);
+    trace("Third then: " + result3);
     let finalResult = promiseTest2(result3);
-    print("Final result: " + finalResult);
+    trace("Final result: " + finalResult);
 }
 
 // ============================================================================
@@ -1562,16 +1562,16 @@
     view16[1] = 1024;
     view32[0] = 0x12345678;
 
-    print("\n=== Test 37: ArrayBuffer and TypedArray ===");
-    print(view8[0]);
-    print(view8[1]);
-    print(view16[1]);
-    print(view32[0]);
+    trace("\n=== Test 37: ArrayBuffer and TypedArray ===");
+    assert_equal("" + (view8[0]), "120");
+    assert_equal("" + (view8[1]), "86");
+    assert_equal("" + (view16[1]), "4660");
+    assert_equal("" + (view32[0]), "305419896");
 
     let typedArray = new Float32Array([1.5, 2.5, 3.5, 4.5, 5.5]);
-    print(typedArray.length);
-    print(typedArray[0]);
-    print(typedArray[typedArray.length - 1]);
+    assert_equal("" + (typedArray.length), "5");
+    assert_equal("" + (typedArray[0]), "1.5");
+    assert_equal("" + (typedArray[typedArray.length - 1]), "5.5");
 }
 
 // ============================================================================
@@ -1587,12 +1587,12 @@
     dataView.setUint32(4, 0x12345678);
     dataView.setFloat64(0, 3.14159);
 
-    print("\n=== Test 38: DataView Operations ===");
-    print(dataView.getInt8(0));
-    print(dataView.getInt8(1));
-    print(dataView.getUint16(2));
-    print(dataView.getUint32(4));
-    print(dataView.getFloat64(0));
+    trace("\n=== Test 38: DataView Operations ===");
+    assert_equal("" + (dataView.getInt8(0)), "64");
+    assert_equal("" + (dataView.getInt8(1)), "9");
+    assert_equal("" + (dataView.getUint16(2)), "8697");
+    assert_equal("" + (dataView.getUint32(4)), "4028335726");
+    assert_equal("" + (dataView.getFloat64(0)), "3.14159");
 }
 
 // ============================================================================
@@ -1604,18 +1604,18 @@
     let regex3 = /\w+@\w+\.\w+/;
     let regex4 = new RegExp("\\d+", "g");
 
-    print("\n=== Test 40: Regular Expression ===");
-    print(regex1.test("123"));
-    print(regex1.test("abc"));
-    print(regex2.test("Hello"));
-    print(regex2.test("123"));
-    print(regex3.test("test@example.com"));
-    print(regex3.test("invalid"));
-    print(regex4.test("123 abc 456"));
+    trace("\n=== Test 40: Regular Expression ===");
+    assert_true(regex1.test("123"));
+    assert_true(!(regex1.test("abc")));
+    assert_true(regex2.test("Hello"));
+    assert_true(!(regex2.test("123")));
+    assert_true(regex3.test("test@example.com"));
+    assert_true(!(regex3.test("invalid")));
+    assert_true(regex4.test("123 abc 456"));
 
     let str = "There are 123 apples and 456 oranges";
     let matches = str.match(/\d+/g);
-    print(matches ? matches.join(",") : "No matches");
+    assert_equal("" + (matches ? matches.join(",") : "No matches"), "123,456");
 }
 
 // ============================================================================
@@ -1635,11 +1635,11 @@
     let jsonStr = JSON.stringify(jsonObj);
     let parsedObj = JSON.parse(jsonStr);
 
-    print("\n=== Test 41: JSON Operations ===");
-    print(jsonStr);
-    print(parsedObj.name);
-    print(parsedObj.nested.array[0]);
-    print(JSON.stringify(jsonObj, null, 2));
+    trace("\n=== Test 41: JSON Operations ===");
+    trace(jsonStr);
+    trace(parsedObj.name);
+    trace(parsedObj.nested.array[0]);
+    trace(JSON.stringify(jsonObj, null, 2));
 }
 
 // ============================================================================
@@ -1654,7 +1654,7 @@
         } catch (e) {
             return "Caught: " + e.message;
         } finally {
-            print("Finally block executed");
+            trace("Finally block executed");
         }
     }
 
@@ -1673,14 +1673,14 @@
         return value * 2;
     }
 
-    print("\n=== Test 42: Error Handling ===");
-    print(errorTest1());
-    print(errorTest2());
+    trace("\n=== Test 42: Error Handling ===");
+    trace(errorTest1());
+    trace(errorTest2());
     try {
-        print(errorTest3(5));
-        print(errorTest3(null));
+        trace(errorTest3(5));
+        trace(errorTest3(null));
     } catch (e) {
-        print("Caught error: " + e.message);
+        trace("Caught error: " + e.message);
     }
 }
 
@@ -1688,39 +1688,39 @@
 // Test 43: Math Operations
 // ============================================================================
 {
-    print("\n=== Test 43: Math Operations ===");
-    print(Math.abs(-10));
-    print(Math.ceil(3.14));
-    print(Math.floor(3.14));
-    print(Math.round(3.5));
-    print(Math.max(1, 2, 3, 4, 5));
-    print(Math.min(1, 2, 3, 4, 5));
-    print(Math.sqrt(16));
-    print(Math.pow(2, 3));
-    print(Math.sin(0));
-    print(Math.cos(0));
-    print(Math.log(1));
-    print(Math.log10 ? Math.log10(100) : Math.log(100) / Math.LN10);
+    trace("\n=== Test 43: Math Operations ===");
+    assert_equal("" + (Math.abs(-10)), "10");
+    assert_equal("" + (Math.ceil(3.14)), "4");
+    assert_equal("" + (Math.floor(3.14)), "3");
+    assert_equal("" + (Math.round(3.5)), "4");
+    assert_equal("" + (Math.max(1, 2, 3, 4, 5)), "5");
+    assert_equal("" + (Math.min(1, 2, 3, 4, 5)), "1");
+    assert_equal("" + (Math.sqrt(16)), "4");
+    assert_equal("" + (Math.pow(2, 3)), "8");
+    assert_equal("" + (Math.sin(0)), "0");
+    assert_equal("" + (Math.cos(0)), "1");
+    assert_equal("" + (Math.log(1)), "0");
+    assert_equal("" + (Math.log10 ? Math.log10(100) : Math.log(100) / Math.LN10), "2");
 }
 
 // ============================================================================
 // Test 44: Number Operations
 // ============================================================================
 {
-    print("\n=== Test 44: Number Operations ===");
-    print(Number.parseInt("42"));
-    print(Number.parseInt("3.14"));
-    print(Number.parseFloat("3.14"));
-    print(Number.parseFloat("42"));
-    print(Number.isNaN(NaN));
-    print(Number.isNaN(42));
-    print(Number.isFinite(42));
-    print(Number.isFinite(Infinity));
-    print(Number.isInteger(42));
-    print(Number.isInteger(3.14));
-    print((42).toString());
-    print((3.14159).toFixed(2));
-    print((3.14159).toFixed(4));
+    trace("\n=== Test 44: Number Operations ===");
+    assert_equal("" + (Number.parseInt("42")), "42");
+    assert_equal("" + (Number.parseInt("3.14")), "3");
+    assert_equal("" + (Number.parseFloat("3.14")), "3.14");
+    assert_equal("" + (Number.parseFloat("42")), "42");
+    assert_true(Number.isNaN(NaN));
+    assert_true(!(Number.isNaN(42)));
+    assert_true(Number.isFinite(42));
+    assert_true(!(Number.isFinite(Infinity)));
+    assert_true(Number.isInteger(42));
+    assert_true(!(Number.isInteger(3.14)));
+    assert_equal("" + ((42).toString()), "42");
+    assert_equal("" + ((3.14159).toFixed(2)), "3.14");
+    assert_equal("" + ((3.14159).toFixed(4)), "3.1416");
 }
 
 // ============================================================================
@@ -1728,21 +1728,21 @@
 // ============================================================================
 {
     let strTest = "Hello World";
-    print("\n=== Test 45: String Operations ===");
-    print(strTest.length);
-    print(strTest.charAt(0));
-    print(strTest.charAt(6));
-    print(strTest.indexOf("World"));
-    print(strTest.indexOf("l"));
-    print(strTest.lastIndexOf("l"));
-    print(strTest.substring(0, 5));
-    print(strTest.slice(6, 11));
-    print(strTest.toUpperCase());
-    print(strTest.toLowerCase());
-    print(JSON.stringify(strTest.split(" ")));
-    print(strTest.replace("World", "JavaScript"));
-    print(strTest.concat("!"));
-    print(strTest.trim ? strTest.trim() : strTest);
+    trace("\n=== Test 45: String Operations ===");
+    assert_equal("" + (strTest.length), "11");
+    assert_equal("" + (strTest.charAt(0)), "H");
+    assert_equal("" + (strTest.charAt(6)), "W");
+    assert_equal("" + (strTest.indexOf("World")), "6");
+    assert_equal("" + (strTest.indexOf("l")), "2");
+    assert_equal("" + (strTest.lastIndexOf("l")), "9");
+    assert_equal("" + (strTest.substring(0, 5)), "Hello");
+    assert_equal("" + (strTest.slice(6, 11)), "World");
+    assert_equal("" + (strTest.toUpperCase()), "HELLO WORLD");
+    assert_equal("" + (strTest.toLowerCase()), "hello world");
+    assert_equal("" + (JSON.stringify(strTest.split(" "))), "[\"Hello\",\"World\"]");
+    assert_equal("" + (strTest.replace("World", "JavaScript")), "Hello JavaScript");
+    assert_equal("" + (strTest.concat("!")), "Hello World!");
+    assert_equal("" + (strTest.trim ? strTest.trim() : strTest), "Hello World");
 }
 
 // ============================================================================
@@ -1751,20 +1751,20 @@
 {
     let arrTest = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    print("\n=== Test 46: Array Operations ===");
-    print(arrTest.length);
-    print(arrTest.indexOf(5));
-    print(arrTest.includes(5));
-    print(arrTest.push(11));
-    print(arrTest.pop());
-    print(arrTest.shift());
-    print(arrTest.unshift(0));
-    print(JSON.stringify(arrTest.slice(2, 5)));
-    print(JSON.stringify(arrTest.splice(2, 3)));
-    print(arrTest.join(","));
+    trace("\n=== Test 46: Array Operations ===");
+    assert_equal("" + (arrTest.length), "10");
+    assert_equal("" + (arrTest.indexOf(5)), "4");
+    assert_true(arrTest.includes(5));
+    assert_equal("" + (arrTest.push(11)), "11");
+    assert_equal("" + (arrTest.pop()), "11");
+    assert_equal("" + (arrTest.shift()), "1");
+    assert_equal("" + (arrTest.unshift(0)), "10");
+    assert_equal("" + (JSON.stringify(arrTest.slice(2, 5))), "[3,4,5]");
+    assert_equal("" + (JSON.stringify(arrTest.splice(2, 3))), "[3,4,5]");
+    assert_equal("" + (arrTest.join(",")), "0,2,6,7,8,9,10");
     let sortedArr = [...arrTest].sort((a, b) => a - b);
-    print(sortedArr.join(","));
-    print(JSON.stringify(arrTest.reverse ? arrTest.reverse() : "reverse not available"));
+    assert_equal("" + (sortedArr.join(",")), "0,2,6,7,8,9,10");
+    assert_equal("" + (JSON.stringify(arrTest.reverse ? arrTest.reverse() : "reverse not available")), "[10,9,8,7,6,2,0]");
 }
 
 // ============================================================================
@@ -1779,16 +1779,16 @@
         e: 5
     };
 
-    print("\n=== Test 47: Object Operations ===");
-    print(Object.keys(objTest).length);
-    print(Object.values(objTest).length);
-    print(Object.entries(objTest).length);
-    print(objTest.hasOwnProperty("a"));
-    print(objTest.hasOwnProperty("z"));
-    print(JSON.stringify(Object.assign({}, objTest, { f: 6 })));
-    print(Object.is(objTest, objTest));
-    print(Object.is(objTest, {}));
-    print(Object.freeze ? Object.freeze(objTest) : "freeze not available");
+    trace("\n=== Test 47: Object Operations ===");
+    assert_equal("" + (Object.keys(objTest).length), "5");
+    assert_equal("" + (Object.values(objTest).length), "5");
+    assert_equal("" + (Object.entries(objTest).length), "5");
+    assert_true(objTest.hasOwnProperty("a"));
+    assert_true(!(objTest.hasOwnProperty("z")));
+    assert_equal("" + (JSON.stringify(Object.assign({}, objTest, { f: 6 }))), "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6}");
+    assert_true(Object.is(objTest, objTest));
+    assert_true(!(Object.is(objTest, {})));
+    assert_equal("" + (Object.freeze ? Object.freeze(objTest) : "freeze not available"), "[object Object]");
 }
 
 // ============================================================================
@@ -1821,14 +1821,14 @@
         }
     }
 
-    print("\n=== Test 48: Class Operations ===");
+    trace("\n=== Test 48: Class Operations ===");
     let classObj1 = new TestClass1(42);
-    print(classObj1.getValue());
-    print(classObj1.setValue(100));
+    assert_equal("" + (classObj1.getValue()), "42");
+    assert_equal("" + (classObj1.setValue(100)), "100");
 
     let classObj2 = new TestClass2(10, 2);
-    print(classObj2.getValue());
-    print(classObj2.process());
+    assert_equal("" + (classObj2.getValue()), "10");
+    assert_equal("" + (classObj2.process()), "20");
 }
 
 // ============================================================================
@@ -1846,13 +1846,13 @@ template`;
     let obj = { name: "Alice", age: 25 };
     let template6 = `User: ${obj.name}, Age: ${obj.age}`;
 
-    print("\n=== Test 49: Template Literals ===");
-    print(template1);
-    print(template2);
-    print(template3);
-    print(template4);
-    print(template5);
-    print(template6);
+    trace("\n=== Test 49: Template Literals ===");
+    assert_equal("" + (template1), "Hello World");
+    assert_equal("" + (template2), "Value: 42");
+    assert_equal("" + (template3), "Result: 10");
+    assert_equal("" + (template4), "Name: John, Age: 30");
+    assert_equal("" + (template5), "Multi\nline\ntemplate");
+    assert_equal("" + (template6), "User: Alice, Age: 25");
 }
 
 // ============================================================================
@@ -1867,18 +1867,18 @@ template`;
     let { x, y, z } = objDest;
     let { x: newX, y: newY } = objDest;
 
-    print("\n=== Test 50: Destructuring ===");
-    print(a);
-    print(b);
-    print(c);
-    print(d);
-    print(e);
-    print(rest.join(","));
-    print(x);
-    print(y);
-    print(z);
-    print(newX);
-    print(newY);
+    trace("\n=== Test 50: Destructuring ===");
+    assert_equal("" + (a), "1");
+    assert_equal("" + (b), "2");
+    assert_equal("" + (c), "3");
+    assert_equal("" + (d), "1");
+    assert_equal("" + (e), "2");
+    assert_equal("" + (rest.join(",")), "3,4,5");
+    assert_equal("" + (x), "10");
+    assert_equal("" + (y), "20");
+    assert_equal("" + (z), "30");
+    assert_equal("" + (newX), "10");
+    assert_equal("" + (newY), "20");
 }
 
 // ============================================================================
@@ -1893,16 +1893,16 @@ template`;
     let obj2 = { c: 3, d: 4 };
     let obj3 = { ...obj1, ...obj2, e: 5 };
 
-    print("\n=== Test 51: Spread Operator ===");
-    print(arr3.join(","));
-    print(JSON.stringify(obj3));
+    trace("\n=== Test 51: Spread Operator ===");
+    assert_equal("" + (arr3.join(",")), "1,2,3,4,5,6,7,8,9");
+    assert_equal("" + (JSON.stringify(obj3)), "{\"a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5}");
 
     function testSpread(a, b, c, d, e) {
-        print(a);
-        print(b);
-        print(c);
-        print(d);
-        print(e);
+        assert_equal("" + (a), "1");
+        assert_equal("" + (b), "2");
+        assert_equal("" + (c), "3");
+        assert_equal("" + (d), "4");
+        assert_equal("" + (e), "5");
     }
 
     testSpread(...arr1, ...arr2);
@@ -1916,24 +1916,24 @@ template`;
     let forOfStr = "Hello";
     let forOfSet = new Set([1, 2, 3, 4, 5]);
 
-    print("\n=== Test 52: For...Of Loop ===");
+    trace("\n=== Test 52: For...Of Loop ===");
     let sum1 = 0;
     for (let value of forOfArray) {
         sum1 += value;
     }
-    print("Sum: " + sum1);
+    trace("Sum: " + sum1);
 
     let concatStr = "";
     for (let char of forOfStr) {
         concatStr += char;
     }
-    print("String: " + concatStr);
+    trace("String: " + concatStr);
 
     let sum2 = 0;
     for (let value of forOfSet) {
         sum2 += value;
     }
-    print("Set Sum: " + sum2);
+    trace("Set Sum: " + sum2);
 }
 
 // ============================================================================
@@ -1949,26 +1949,26 @@ template`;
 
     let forInArray = [10, 20, 30, 40, 50];
 
-    print("\n=== Test 53: For...In Loop ===");
+    trace("\n=== Test 53: For...In Loop ===");
     let keys1 = [];
     for (let key in forInObj) {
         keys1.push(key);
     }
-    print("Keys: " + keys1.join(","));
+    trace("Keys: " + keys1.join(","));
 
     let indices = [];
     for (let index in forInArray) {
         indices.push(index);
     }
-    print("Indices: " + indices.join(","));
+    trace("Indices: " + indices.join(","));
 }
 
 // ============================================================================
 // Test 54: Import/Export Operations
 // ============================================================================
 {
-    print("\n=== Test 54: Import/Export Operations ===");
-    print("Module system check completed");
+    trace("\n=== Test 54: Import/Export Operations ===");
+    trace("Module system check completed");
 }
 
 // ============================================================================
@@ -1982,11 +1982,11 @@ template`;
         ["computed" + "Prop"]: 3
     };
 
-    print("\n=== Test 55: Dynamic Property Names ===");
-    print(objDynamic.static);
-    print(objDynamic.dynamic);
-    print(objDynamic.computedProp);
-    print(JSON.stringify(objDynamic));
+    trace("\n=== Test 55: Dynamic Property Names ===");
+    assert_equal("" + (objDynamic.static), "1");
+    assert_equal("" + (objDynamic.dynamic), "2");
+    assert_equal("" + (objDynamic.computedProp), "3");
+    assert_equal("" + (JSON.stringify(objDynamic)), "{\"static\":1,\"dynamic\":2,\"computedProp\":3}");
 }
 
 // ============================================================================
@@ -2001,41 +2001,41 @@ template`;
         }
     };
 
-    print("\n=== Test 56: Optional Chaining ===");
+    trace("\n=== Test 56: Optional Chaining ===");
     let value56 = optionalObj?.a?.b?.c;
-    print("Value: " + value56);
+    trace("Value: " + value56);
     let value56b = optionalObj?.x?.y?.z;
-    print("Undefined: " + value56b);
+    trace("Undefined: " + value56b);
 }
 
 // ============================================================================
 // Test 57: Nullish Coalescing
 // ============================================================================
 {
-    print("\n=== Test 57: Nullish Coalescing ===");
+    trace("\n=== Test 57: Nullish Coalescing ===");
     let value57a = null ?? "default";
-    print("Null coalesce: " + value57a);
+    trace("Null coalesce: " + value57a);
     let value57b = undefined ?? "default";
-    print("Undefined coalesce: " + value57b);
+    trace("Undefined coalesce: " + value57b);
     let value57c = 0 ?? "default";
-    print("Zero coalesce: " + value57c);
+    trace("Zero coalesce: " + value57c);
     let value57d = "" ?? "default";
-    print("Empty string coalesce: " + value57d);
+    trace("Empty string coalesce: " + value57d);
 }
 
 // ============================================================================
 // Test 58: BigInt
 // ============================================================================
 {
-    print("\n=== Test 58: BigInt ===");
+    trace("\n=== Test 58: BigInt ===");
     try {
         let big1 = 123456789012345678901234567890n;
         let big2 = 987654321098765432109876543210n;
-        print("BigInt support available");
-        print((big1 + big2).toString());
-        print((big1 * 2n).toString());
+        trace("BigInt support available");
+        assert_equal("" + ((big1 + big2).toString()), "1111111110111111111011111111100");
+        assert_equal("" + ((big1 * 2n).toString()), "246913578024691357802469135780");
     } catch (e) {
-        print("BigInt not fully supported: " + e.message);
+        trace("BigInt not fully supported: " + e.message);
     }
 }
 
@@ -2055,10 +2055,10 @@ template`;
         }
     }
 
-    print("\n=== Test 59: Static Methods ===");
-    print(StaticClass.staticMethod());
-    print(StaticClass.staticProp);
-    print(StaticClass.sum(5, 3));
+    trace("\n=== Test 59: Static Methods ===");
+    assert_equal("" + (StaticClass.staticMethod()), "Static method called");
+    assert_equal("" + (StaticClass.staticProp), "Static property");
+    assert_equal("" + (StaticClass.sum(5, 3)), "8");
 }
 
 // ============================================================================
@@ -2077,16 +2077,150 @@ template`;
         }
     }
 
-    print("\n=== Test 60: Private Fields ===");
+    trace("\n=== Test 60: Private Fields ===");
     let privateObj = new PrivateClass();
-    print(privateObj.getPrivateValue());
+    assert_equal("" + (privateObj.getPrivateValue()), "42");
 }
 
 // ============================================================================
 // Final Summary
 // ============================================================================
 {
-    print("\n=== Test Suite Completed ===");
-    print("Total tests executed: 60");
-    print("Comprehensive Call operations test completed successfully");
+    trace("\n=== Test Suite Completed ===");
+    trace("Total tests executed: 60");
+    trace("Comprehensive Call operations test completed successfully");
 }
+assert_trace([
+  "=== Test 1: Basic Function Call ===",
+  "\n=== Test 2: Function Call with Default Parameters ===",
+  "\n=== Test 3: Function Call with Rest Parameters ===",
+  "\n=== Test 4: Method Call ===",
+  "\n=== Test 5: Constructor Call ===",
+  "\n=== Test 6: Call with this binding ===",
+  "\n=== Test 7: Call with call() method ===",
+  "\n=== Test 8: Call with apply() method ===",
+  "\n=== Test 9: Call with bind() method ===",
+  "\n=== Test 10: Nested Function Calls ===",
+  "\n=== Test 11: Array Method Calls ===",
+  "\n=== Test 12: String Method Calls ===",
+  "\n=== Test 13: Object Method Calls ===",
+  "\n=== Test 14: Function Call with arguments ===",
+  "\n=== Test 15: Closure Calls ===",
+  "\n=== Test 16: Callback Function Calls ===",
+  "Result: 10",
+  "Doubled: 20",
+  "Async result: 12",
+  "[2,3,4,5,6]",
+  "Success: 10",
+  "Error: Invalid data",
+  "\n=== Test 17: Arrow Function Calls ===",
+  "\n=== Test 18: Function Call with new.target ===",
+  "\n=== Test 19: Function Call with spread operator ===",
+  "\n=== Test 20: Generator Function Calls ===",
+  "\n=== Test 21: Async Function Calls ===",
+  "Async 1: 42",
+  "Async 2: 42",
+  "Async 3: 30",
+  "Async 4: 15",
+  "\n=== Test 22: Recursive Function Calls ===",
+  "55",
+  "210",
+  "olleh",
+  "dlrow",
+  "Index of 7: 3",
+  "Index of 10: -1",
+  "120",
+  "5040",
+  "\n=== Test 23: High-Order Function Calls ===",
+  "\n=== Test 24: Method Chaining Calls ===",
+  "\n=== Test 25: Conditional Function Calls ===",
+  "\n=== Test 26: Looping with Function Calls ===",
+  "55",
+  "5050",
+  "120",
+  "720",
+  "55",
+  "610",
+  "{\"a\":2,\"b\":4,\"c\":6}",
+  "\n=== Test 27: Exception Handling in Function Calls ===",
+  "4",
+  "Error: Negative value",
+  "10",
+  "15",
+  "Error: Empty array",
+  "Error: Not an array",
+  "10",
+  "Infinity",
+  "20",
+  "Cleanup completed",
+  "42",
+  "Cleanup completed",
+  "Error: Null object",
+  "\n=== Test 28: Complex Function Composition ===",
+  "\n=== Test 29: Function Memoization ===",
+  "\n=== Test 30: Partial Application ===",
+  "\n=== Test 31: Currying ===",
+  "\n=== Test 32: Proxy and Function Calls ===",
+  "Calling function with args: 5,3",
+  "Result: 8",
+  "8",
+  "Calling method: method",
+  "30",
+  "\n=== Test 33: Symbol and Function Calls ===",
+  "\n=== Test 34: Map and Set Operations ===",
+  "\n=== Test 35: WeakMap and WeakSet ===",
+  "\n=== Test 36: Promise Chain Calls ===",
+  "First then: 10",
+  "Second then: 20",
+  "Third then: 30",
+  "Final result: 40",
+  "\n=== Test 37: ArrayBuffer and TypedArray ===",
+  "\n=== Test 38: DataView Operations ===",
+  "\n=== Test 40: Regular Expression ===",
+  "\n=== Test 41: JSON Operations ===",
+  "{\"name\":\"Test\",\"value\":42,\"nested\":{\"array\":[1,2,3],\"boolean\":true,\"nullValue\":null}}",
+  "Test",
+  "1",
+  "{\n  \"name\": \"Test\",\n  \"value\": 42,\n  \"nested\": {\n    \"array\": [\n      1,\n      2,\n      3\n    ],\n    \"boolean\": true,\n    \"nullValue\": null\n  }\n}",
+  "\n=== Test 42: Error Handling ===",
+  "Finally block executed",
+  "Infinity",
+  "Error: Custom error",
+  "10",
+  "Caught error: Invalid value",
+  "\n=== Test 43: Math Operations ===",
+  "\n=== Test 44: Number Operations ===",
+  "\n=== Test 45: String Operations ===",
+  "\n=== Test 46: Array Operations ===",
+  "\n=== Test 47: Object Operations ===",
+  "\n=== Test 48: Class Operations ===",
+  "\n=== Test 49: Template Literals ===",
+  "\n=== Test 50: Destructuring ===",
+  "\n=== Test 51: Spread Operator ===",
+  "\n=== Test 52: For...Of Loop ===",
+  "Sum: 15",
+  "String: Hello",
+  "Set Sum: 15",
+  "\n=== Test 53: For...In Loop ===",
+  "Keys: a,b,c,d",
+  "Indices: 0,1,2,3,4",
+  "\n=== Test 54: Import/Export Operations ===",
+  "Module system check completed",
+  "\n=== Test 55: Dynamic Property Names ===",
+  "\n=== Test 56: Optional Chaining ===",
+  "Value: 42",
+  "Undefined: undefined",
+  "\n=== Test 57: Nullish Coalescing ===",
+  "Null coalesce: default",
+  "Undefined coalesce: default",
+  "Zero coalesce: 0",
+  "Empty string coalesce: ",
+  "\n=== Test 58: BigInt ===",
+  "BigInt support available",
+  "\n=== Test 59: Static Methods ===",
+  "\n=== Test 60: Private Fields ===",
+  "\n=== Test Suite Completed ===",
+  "Total tests executed: 60",
+  "Comprehensive Call operations test completed successfully",
+]);;
+test_end();
