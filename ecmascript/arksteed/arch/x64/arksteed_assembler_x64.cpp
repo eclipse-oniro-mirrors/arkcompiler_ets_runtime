@@ -241,8 +241,8 @@ void ArkSteedAssembler::LoadTypedArrayDataPointer(ArkSteedRegister dst, ArkSteed
     Add(dst, scratch);
 }
 
-void ArkSteedAssembler::LoadTypedArrayIntElement(ArkSteedRegister dst, ArkSteedRegister data, ArkSteedRegister index,
-                                                 JSType elementType)
+void ArkSteedAssembler::LoadTypedArrayIntElementByIndex(ArkSteedRegister dst, ArkSteedRegister data,
+                                                        ArkSteedRegister index, JSType elementType)
 {
     switch (elementType) {
         case JSType::JS_INT8_ARRAY:
@@ -270,9 +270,38 @@ void ArkSteedAssembler::LoadTypedArrayIntElement(ArkSteedRegister dst, ArkSteedR
     }
 }
 
-void ArkSteedAssembler::LoadTypedArrayDoubleElement(ArkSteedDoubleRegister dst, ArkSteedRegister data,
-                                                    ArkSteedRegister index, ArkSteedRegister scratch,
-                                                    JSType elementType)
+void ArkSteedAssembler::LoadTypedArrayIntElementByOffset(ArkSteedRegister dst, ArkSteedRegister data, int32_t offset,
+                                                         JSType elementType)
+{
+    switch (elementType) {
+        case JSType::JS_INT8_ARRAY:
+            assembler_.Movzbl(x64::Operand(data, offset), dst);
+            Int32ShiftLeft(dst, 24U);
+            Int32ShiftRightArithmetic(dst, 24U);
+            break;
+        case JSType::JS_UINT8_ARRAY:
+        case JSType::JS_UINT8_CLAMPED_ARRAY:
+            assembler_.Movzbl(x64::Operand(data, offset), dst);
+            break;
+        case JSType::JS_INT16_ARRAY:
+            assembler_.Movzwq(x64::Operand(data, offset), dst);
+            Int32ShiftLeft(dst, 16U);
+            Int32ShiftRightArithmetic(dst, 16U);
+            break;
+        case JSType::JS_UINT16_ARRAY:
+            assembler_.Movzwq(x64::Operand(data, offset), dst);
+            break;
+        case JSType::JS_INT32_ARRAY:
+            assembler_.Movl(x64::Operand(data, offset), dst);
+            break;
+        default:
+            UNREACHABLE();
+    }
+}
+
+void ArkSteedAssembler::LoadTypedArrayDoubleElementByIndex(ArkSteedDoubleRegister dst, ArkSteedRegister data,
+                                                           ArkSteedRegister index, ArkSteedRegister scratch,
+                                                           JSType elementType)
 {
     switch (elementType) {
         case JSType::JS_UINT32_ARRAY:
@@ -285,6 +314,27 @@ void ArkSteedAssembler::LoadTypedArrayDoubleElement(ArkSteedDoubleRegister dst, 
             break;
         case JSType::JS_FLOAT64_ARRAY:
             assembler_.Movsd(dst, x64::Operand(data, index, x64::Scale::Times8, 0));
+            break;
+        default:
+            UNREACHABLE();
+    }
+}
+
+void ArkSteedAssembler::LoadTypedArrayDoubleElementByOffset(ArkSteedDoubleRegister dst, ArkSteedRegister data,
+                                                            int32_t offset, ArkSteedRegister scratch,
+                                                            JSType elementType)
+{
+    switch (elementType) {
+        case JSType::JS_UINT32_ARRAY:
+            assembler_.Movl(x64::Operand(data, offset), scratch);
+            assembler_.Cvtsi2sd(scratch, dst);
+            break;
+        case JSType::JS_FLOAT32_ARRAY:
+            assembler_.Movss(dst, x64::Operand(data, offset));
+            assembler_.Cvtss2sd(dst, dst);
+            break;
+        case JSType::JS_FLOAT64_ARRAY:
+            assembler_.Movsd(dst, x64::Operand(data, offset));
             break;
         default:
             UNREACHABLE();
@@ -470,6 +520,18 @@ void ArkSteedAssembler::Add(ArkSteedRegister dst, int64_t immediate)
     assembler_.Addq(scratch, dst);
 }
 
+void ArkSteedAssembler::Add(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right)
+{
+    if (dst == right) {
+        Add(dst, left);
+    } else {
+        if (dst != left) {
+            Move(dst, left);
+        }
+        Add(dst, right);
+    }
+}
+
 void ArkSteedAssembler::Sub(ArkSteedRegister dst, ArkSteedRegister src)
 {
     assembler_.Subq(src, dst);
@@ -478,6 +540,24 @@ void ArkSteedAssembler::Sub(ArkSteedRegister dst, ArkSteedRegister src)
 void ArkSteedAssembler::Sub(ArkSteedRegister dst, int32_t immediate)
 {
     assembler_.Subq(x64::Immediate(immediate), dst);
+}
+
+void ArkSteedAssembler::Sub(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right)
+{
+    if (dst == left) {
+        Sub(dst, right);
+        return;
+    }
+    if (dst == right) {
+        TemporaryRegisterScope scope(this);
+        auto subtrahend = scope.AcquireScratch();
+        Move(subtrahend, dst);
+        Move(dst, left);
+        Sub(dst, subtrahend);
+        return;
+    }
+    Move(dst, left);
+    Sub(dst, right);
 }
 
 void ArkSteedAssembler::SignExtendInt32ToInt64(ArkSteedRegister dst, ArkSteedRegister src)
@@ -886,6 +966,14 @@ void ArkSteedAssembler::Int32BNot(ArkSteedRegister dst)
     assembler_.Notl(dst);
 }
 
+void ArkSteedAssembler::Int32BNot(ArkSteedRegister dst, ArkSteedRegister src)
+{
+    if (dst != src) {
+        Move(dst, src);
+    }
+    Int32BNot(dst);
+}
+
 bool ArkSteedAssembler::CanUseLogicalImmediate(uint64_t bits)
 {
     return FitsSignedInt32Immediate(bits);
@@ -1012,6 +1100,22 @@ void ArkSteedAssembler::ShiftRightLogical(ArkSteedRegister dst, uint32_t shift)
 void ArkSteedAssembler::ShiftLeft(ArkSteedRegister dst, uint32_t shift)
 {
     assembler_.Shlq(x64::Immediate(static_cast<int32_t>(shift)), dst);
+}
+
+void ArkSteedAssembler::ShiftRightLogical(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift)
+{
+    if (dst != src) {
+        Move(dst, src);
+    }
+    ShiftRightLogical(dst, shift);
+}
+
+void ArkSteedAssembler::ShiftLeft(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift)
+{
+    if (dst != src) {
+        Move(dst, src);
+    }
+    ShiftLeft(dst, shift);
 }
 
 void ArkSteedAssembler::ShiftRightLogical32(ArkSteedRegister dst, uint32_t shift)

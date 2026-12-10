@@ -681,13 +681,17 @@ void DeoptIfReferenceNotEqualVertex::SetValueLocationConstraints()
 
 void DeoptIfHClassMismatchVertex::SetValueLocationConstraints()
 {
-    SetTemporariesNeeded(2);  // 2: actual hclass and tag/address mask
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for actual hclass
+#endif
     UseRegister(Arg(RECEIVER_INDEX));
 }
 
 void DeoptIfHClassNotInVertex::SetValueLocationConstraints()
 {
-    SetTemporariesNeeded(2);  // 2: actual hclass and tag/address mask
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for actual hclass
+#endif
     UseRegister(Arg(RECEIVER_INDEX));
 }
 
@@ -720,49 +724,57 @@ void DeoptIfFloat64ConditionVertex::SetValueLocationConstraints()
 void DeoptIfNotNumberVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for tag mask bits
+#endif
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfNotBooleanVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfNotBigIntVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for object type
+#endif
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfNotUndefinedOrNullVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfNotHeapObjectVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for heap-object tag bits
+#endif
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfNotJSHClassVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: for loaded hclass
+#endif
     UseEagerDeoptFrameSlots(this);
 }
 
 void DeoptIfArrayBufferDetachedVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(RECEIVER_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: hclass bitfield and data pointer
+#endif
     UseEagerDeoptFrameSlots(this);
 }
 
@@ -770,7 +782,9 @@ void DeoptIfCOWElementsVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(ELEMENTS_INDEX));
     UseEagerDeoptFrameSlots(this);
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: object type
+#endif
 }
 
 void DeoptIfElementsUnstableVertex::SetValueLocationConstraints()
@@ -868,7 +882,12 @@ void TypedArrayIntLoadElementVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
     UseRegister(Arg(RECEIVER_INDEX));
-    UseRegister(Arg(ELEMENT_INDEX));
+    const auto index = TryGetInt32Constant(GetInput(ELEMENT_INDEX));
+    if (ArkSteedAssembler::TryGetScaledElementOffset(index, TypedArrayElementShift(GetElementType()))) {
+        UseAny(Arg(ELEMENT_INDEX));
+    } else {
+        UseRegister(Arg(ELEMENT_INDEX));
+    }
     UseRegister(Arg(STORAGE_INDEX));
     SetTemporariesNeeded(2);  // 2: data-pointer and element-load scratches
 }
@@ -877,7 +896,12 @@ void TypedArrayDoubleLoadElementVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
     UseRegister(Arg(RECEIVER_INDEX));
-    UseRegister(Arg(ELEMENT_INDEX));
+    const auto index = TryGetInt32Constant(GetInput(ELEMENT_INDEX));
+    if (ArkSteedAssembler::TryGetScaledElementOffset(index, TypedArrayElementShift(GetElementType()))) {
+        UseAny(Arg(ELEMENT_INDEX));
+    } else {
+        UseRegister(Arg(ELEMENT_INDEX));
+    }
     UseRegister(Arg(STORAGE_INDEX));
     SetTemporariesNeeded(2);  // 2: data-pointer and element-load scratches
 }
@@ -913,7 +937,11 @@ void LoadPrototypeHolderByHClassVertex::SetValueLocationConstraints()
 
 void ConvertHoleToUndefinedVertex::SetValueLocationConstraints()
 {
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
     UseRegister(Arg(VALUE_INDEX));
 }
 
@@ -1191,14 +1219,18 @@ void CheckedTaggedIntToI32Vertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
     UseRegister(Arg(INPUT_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: tag mask bits
+#endif
 }
 
 void CheckedTaggedStringVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(INPUT_INDEX));
     DefineSameAsFirst(this);
-    SetTemporariesNeeded(2);  // 2: scratches for the string hclass type-range check
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: hclass type-range check
+#endif
 }
 
 void I32ConditionCheckVertex::SetValueLocationConstraints()
@@ -1211,8 +1243,8 @@ void I32ConditionCheckVertex::SetValueLocationConstraints()
 void I64ConditionCheckVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
-    UseRegister(Arg(LEFT_INDEX));
-    UseRegister(Arg(RIGHT_INDEX));
+    SetCompareInputConstraints(this, GetCondition(), TryGetInt64Constant(GetInput(LEFT_INDEX)),
+                               TryGetInt64Constant(GetInput(RIGHT_INDEX)));
 }
 
 void F64ConditionCheckVertex::SetValueLocationConstraints()
@@ -1426,7 +1458,11 @@ void CheckedNonNegativeI32ToTaggedIntVertex::SetValueLocationConstraints()
 void I32BNotVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
 }
 
 #if defined(PANDA_TARGET_AMD64)
@@ -1561,7 +1597,7 @@ void F64NegVertex::SetValueLocationConstraints()
 #if defined(PANDA_TARGET_AMD64)
     DefineSameAsFirst(this);
 #else
-    DefineAsRegister(this);
+    DefineAsRegisterReusingInputs(this);
 #endif
 }
 
@@ -1600,19 +1636,22 @@ void BranchIfTrueVertex::SetValueLocationConstraints()
 void BranchIfTaggedNumberVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: tag mask bits
+#endif
 }
 
 void BranchIfTaggedBooleanVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
 }
 
 void BranchIfTaggedStringVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(2);  // 2: scratches for the string hclass type-range check
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: hclass type-range check
+#endif
 }
 
 void BranchIfHClassInVertex::SetValueLocationConstraints()
@@ -1649,13 +1688,17 @@ void BranchIfReferenceEqualVertex::SetValueLocationConstraints()
 void BranchIfObjectTypeVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: object type
+#endif
 }
 
 void BranchIfCallableVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: hclass bitfield
+#endif
 }
 
 void ReturnVertex::SetValueLocationConstraints()
@@ -1673,7 +1716,9 @@ void ThrowVertex::SetValueLocationConstraints()
 void BranchIfTaggedHeapObjectVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(VALUE_INDEX));
-    SetTemporariesNeeded(1);
+#if defined(PANDA_TARGET_AMD64)
+    SetTemporariesNeeded(1);  // 1: heap-object tag bits
+#endif
 }
 
 void BranchIfJSConstructorFunctionVertex::SetValueLocationConstraints()
@@ -1730,8 +1775,12 @@ void I32ToTaggedIntVertex::SetValueLocationConstraints()
 
 void I64ToTaggedIntVertex::SetValueLocationConstraints()
 {
-    DefineAsRegister(this);
     UseRegister(Arg(INPUT_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
+    DefineSameAsFirst(this);
+#endif
 }
 
 void U32ToTaggedNumberVertex::SetValueLocationConstraints()
@@ -1743,7 +1792,7 @@ void U32ToTaggedNumberVertex::SetValueLocationConstraints()
 
 void TaggedToRawI64Vertex::SetValueLocationConstraints()
 {
-    DefineAsRegister(this);
+    DefineSameAsFirst(this);
     UseRegister(Arg(INPUT_INDEX));
 }
 
@@ -1751,26 +1800,42 @@ void I64AddVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(LEFT_INDEX));
     UseRegister(Arg(RIGHT_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
 }
 
 void I64SubVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(LEFT_INDEX));
     UseRegister(Arg(RIGHT_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
 }
 
 void I64ShiftLeftVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(INPUT_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
 }
 
 void I64ShiftRightLogicalVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(INPUT_INDEX));
+#if defined(PANDA_TARGET_ARM64)
+    DefineAsRegisterReusingInputs(this);
+#else
     DefineSameAsFirst(this);
+#endif
 }
 
 void I64BitwiseBinaryVertex::SetValueLocationConstraints()

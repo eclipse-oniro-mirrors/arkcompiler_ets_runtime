@@ -218,10 +218,14 @@ public:
                                 ArkSteedRegister lengthAndFlags);
     void LoadTypedArrayDataPointer(ArkSteedRegister dst, ArkSteedRegister receiver, ArkSteedRegister storage,
                                    ArkSteedRegister scratch, bool isOnHeap);
-    void LoadTypedArrayIntElement(ArkSteedRegister dst, ArkSteedRegister data, ArkSteedRegister index,
-                                  JSType elementType);
-    void LoadTypedArrayDoubleElement(ArkSteedDoubleRegister dst, ArkSteedRegister data, ArkSteedRegister index,
-                                     ArkSteedRegister scratch, JSType elementType);
+    void LoadTypedArrayIntElementByIndex(ArkSteedRegister dst, ArkSteedRegister data, ArkSteedRegister index,
+                                         JSType elementType);
+    void LoadTypedArrayIntElementByOffset(ArkSteedRegister dst, ArkSteedRegister data, int32_t offset,
+                                          JSType elementType);
+    void LoadTypedArrayDoubleElementByIndex(ArkSteedDoubleRegister dst, ArkSteedRegister data, ArkSteedRegister index,
+                                            ArkSteedRegister scratch, JSType elementType);
+    void LoadTypedArrayDoubleElementByOffset(ArkSteedDoubleRegister dst, ArkSteedRegister data, int32_t offset,
+                                             ArkSteedRegister scratch, JSType elementType);
     void StoreTypedArrayIntElement(ArkSteedRegister value, ArkSteedRegister data, ArkSteedRegister index,
                                    JSType elementType);
     // Full-width direct constant data is encoded as signed imm32 or the target zero register.
@@ -259,6 +263,7 @@ public:
     void Add(ArkSteedRegister dst, ArkSteedRegister src);
     void Add(ArkSteedRegister dst, int32_t immediate);
     void Add(ArkSteedRegister dst, int64_t immediate);
+    void Add(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right);
     // Encodes a Float64 as a tagged value with a canonical NaN on tag overflow.
     // Preserves the input and may clobber an assembler scratch register and flags.
     void EncodeTaggedDouble(ArkSteedRegister dst, ArkSteedDoubleRegister input);
@@ -266,6 +271,7 @@ public:
     void DecodeTaggedDouble(ArkSteedRegister dst, ArkSteedRegister value, ArkSteedRegister tagMarkScratch);
     void Sub(ArkSteedRegister dst, ArkSteedRegister src);
     void Sub(ArkSteedRegister dst, int32_t immediate);
+    void Sub(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right);
     void SignExtendInt32ToInt64(ArkSteedRegister dst, ArkSteedRegister src);
     static bool CanUseAddSubImmediate(int32_t value);
     // Immediate forms allow a separate result; the checked forms set signed-overflow flags.
@@ -363,12 +369,15 @@ public:
     void ExtractBitField(ArkSteedRegister dst, uint32_t startBit, uint32_t bitWidth);
     void ShiftRightLogical(ArkSteedRegister dst, uint32_t shift);
     void ShiftLeft(ArkSteedRegister dst, uint32_t shift);
+    void ShiftRightLogical(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift);
+    void ShiftLeft(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift);
     void ShiftRightLogical32(ArkSteedRegister dst, uint32_t shift);
     void MoveBitMask32(ArkSteedRegister dst, ArkSteedRegister bitIndex);
     void Int32Neg(ArkSteedRegister dst, ArkSteedRegister src);
     void Int32Inc(ArkSteedRegister dst, ArkSteedRegister src);
     void Int32Dec(ArkSteedRegister dst, ArkSteedRegister src);
     void Int32BNot(ArkSteedRegister dst);
+    void Int32BNot(ArkSteedRegister dst, ArkSteedRegister src);
     void Int32And(ArkSteedRegister dst, ArkSteedRegister src);
     void Int32And(ArkSteedRegister dst, int32_t immediate);
     void Int32Or(ArkSteedRegister dst, ArkSteedRegister src);
@@ -435,9 +444,9 @@ public:
     void TestTaggedNumber(ArkSteedRegister value);
     // Falls through on success and branches to deopt on failure.
     void CheckTaggedNumber(ArkSteedRegister value, Label *deopt);
-    // Checks a tagged receiver's HClass. Uses two node temporaries.
+    // Checks a tagged receiver's HClass.
     void CheckHClass(ArkSteedRegister receiver, uint32_t expectedHandleIndex, Label *deopt);
-    // Checks that a tagged receiver's HClass matches at least one expected candidate. Uses two node temporaries.
+    // Checks that a tagged receiver's HClass matches at least one expected candidate.
     void CheckHClassIn(ArkSteedRegister receiver, const uint32_t *expectedHandleIndices, uint32_t count,
                        Label *deopt);
     // Checks the receiver's stable-elements bit. Uses one node temporary.
@@ -613,8 +622,6 @@ private:
         SUBS,
     };
 
-    void Add(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right);
-    void ShiftLeft(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift);
     void TestMask(ArkSteedRegister value, ArkSteedRegister mask);
     void TestDoubleEncodeOverflow(ArkSteedRegister raw, ArkSteedRegister encodeOffset);
     void TestInt32Mask(ArkSteedRegister value, uint32_t mask);

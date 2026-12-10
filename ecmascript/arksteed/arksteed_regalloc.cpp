@@ -494,9 +494,9 @@ void ArkSteedRegisterAllocator::AssignDeoptInput(ValueVertex *vertex, InputLocat
     if (!vertexInfo->IsSpilled()) {
         AllocateSpillSlot(vertex);
     }
+    ASSERT(vertexInfo->HasValidLiveRange());
     AllocatedState spillSlot = AllocatedState::Cast(vertexInfo->GetSpillSlot());
     location->SetAllocated(spillSlot);
-    AddMoveBeforeCurrentVertex(vertex, currentLocation, spillSlot);
     UpdateUse(vertex, location);
     vertexInfo->ClearHint();
 }
@@ -1606,14 +1606,9 @@ void ArkSteedRegisterAllocator::InitializeBranchTargetRegisterValues(ControlVert
             }
         }
         state.SetValue(vertex);
-        if (vertex != nullptr) {
-            if (target->PredecessorCount() > 1 && !vertex->GetRegallocInfo()->IsLoadable()) {
-                AllocatedState source(LocationState::LocationKind::REGISTER, vertex->GetMachineRepresentation(),
-                                      reg.Code());
-                AllocateSpillSlot(vertex);
-                AddMoveBeforeCurrentVertex(vertex, source,
-                                           AllocatedState::Cast(vertex->GetRegallocInfo()->GetSpillSlot()));
-            }
+        if (vertex != nullptr && target->PredecessorCount() > 1 && !vertex->GetRegallocInfo()->IsLoadable()) {
+            ASSERT(vertex->GetRegallocInfo()->HasValidLiveRange());
+            AllocateSpillSlot(vertex);
         }
     };
     HoistLoopReloads(target);
@@ -1639,10 +1634,8 @@ void ArkSteedRegisterAllocator::CreateRegisterMerge(RegisterSnapshot<RegisterT> 
     if (vertex == nullptr) {
         auto *incomingInfo = incoming->GetRegallocInfo();
         if (!incomingInfo->IsLoadable()) {
-            AllocatedState source(LocationState::LocationKind::REGISTER, incoming->GetMachineRepresentation(),
-                                  reg.Code());
+            ASSERT(incomingInfo->HasValidLiveRange());
             AllocateSpillSlot(incoming);
-            AddMoveBeforeCurrentVertex(incoming, source, AllocatedState::Cast(incomingInfo->GetSpillSlot()));
         }
         infoSoFar = incomingInfo->GetSpillSlot();
     } else {
