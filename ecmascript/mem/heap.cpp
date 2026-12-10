@@ -14,6 +14,7 @@
  */
 
 #include "ecmascript/checkpoint/thread_state_transition.h"
+#include "ecmascript/mem/heap.h"
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
 #endif
@@ -29,7 +30,7 @@
 #include "ecmascript/mem/module_space.h"
 #include "ecmascript/mem/local_cmc/cc_evacuator-inl.h"
 #include "ecmascript/mem/mem_map_allocator.h"
-#include "ecmascript/mem/local_cmc/concurrent_copy_gc.h"
+#include "ecmascript/mem/native_area_allocator.h"
 #include "ecmascript/mem/native_pointer_space.h"
 #include "ecmascript/mem/partial_gc.h"
 #include "ecmascript/mem/parallel_evacuator.h"
@@ -340,6 +341,7 @@ void SharedHeap::Initialize(NativeAreaAllocator *nativeAreaAllocator, HeapRegion
     const JSRuntimeOptions &option, DaemonThread *dThread)
 {
     sGCStats_ = new SharedGCStats(this, option.EnableGCTracer());
+    sharedMemController_ = new SharedMemController(this);
     nativeAreaAllocator_ = nativeAreaAllocator;
     heapRegionAllocator_ = heapRegionAllocator;
     shouldVerifyHeap_ = option.EnableHeapVerify();
@@ -363,7 +365,6 @@ void SharedHeap::Initialize(NativeAreaAllocator *nativeAreaAllocator, HeapRegion
     sCompressSpace_ = new SharedOldSpace(this, oldSpaceCapacity, oldSpaceCapacity);
     sReadOnlySpace_ = new SharedReadOnlySpace(this, readOnlySpaceCapacity, readOnlySpaceCapacity);
     sHugeObjectSpace_ = new SharedHugeObjectSpace(this, heapRegionAllocator_, oldSpaceCapacity, oldSpaceCapacity);
-    sharedMemController_ = new SharedMemController(this);
     externalStringTable_ = new ExternalStringTable();
     sAppSpawnSpace_ = new SharedAppSpawnSpace(this, oldSpaceCapacity);
     // String table entries move here at runtime, so the space starts small and grows on
@@ -580,7 +581,7 @@ bool SharedHeap::ParallelMarkTask::RunInternal(uint32_t threadIndex)
         case SharedParallelMarkPhase::SHARED_COMPRESS_TASK:
             sHeap_->GetSharedGCMovableMarker()->ProcessMarkStack(threadIndex);
             break;
-        default: // LOCV_EXCL_BR_LINE
+        default:
             break;
     }
     monitor_->NotifyFinish();
@@ -1020,6 +1021,7 @@ void SharedHeap::ReclaimRegions(TriggerGCType gcType, bool gcThread)
     sHugeObjectSpace_->ReclaimHugeRegion();
     sOldSpace_->ReclaimCSets();
     sWorkManager_->FinishBase();
+    sSweeper_->WaitAllTaskFinished();
 #if ENABLE_HUGE_PAGE_MEM
     if (shouldBatchHugeSlotRelease) {
         MemMapAllocator::GetInstance()->EndHugePageSlotReleaseBatch();
@@ -1287,7 +1289,6 @@ void SharedHeap::MoveOldSpaceToAppspawn()
 #endif
     sOldSpace_->EnumerateRegions([&](Region *region) {
         region->SetRegionSpaceFlag(RegionSpaceFlag::IN_SHARED_APPSPAWN_SPACE);
-        region->ResetRegionTypeFlag();
         // Region in SharedHeap do not need PageTag threadId.
         PageTag(region, region->GetCapacity(), PageTagType::HEAP, region->GetSpaceTypeName());
         sOldSpace_->RemoveRegion(region);
@@ -1811,6 +1812,10 @@ void Heap::Destroy()
     if (evacuator_ != nullptr) {
         delete evacuator_;
         evacuator_ = nullptr;
+    }
+    if (idleGCTrigger_ != nullptr) {
+        delete idleGCTrigger_;
+        idleGCTrigger_ = nullptr;
     }
     if (GetEcmaVM()->GetJSOptions().GetEnableJitFort() && jitFort_ != nullptr) {
         delete jitFort_;
@@ -2842,7 +2847,7 @@ bool Heap::CheckAndTriggerHintGC(MemoryReduceDegree degree, GCReason reason)
             }
             return result;
         }
-        default: // LCOV_EXCL_BR_LINE
+        default:
             LOG_GC(INFO) << "HintGC invalid degree value: " << static_cast<int>(degree);
             break;
     }
@@ -2891,7 +2896,7 @@ bool Heap::CheckOngoingConcurrentMarkingImpl(ThreadType threadType, int threadIn
     }
     TRACE_GC(GCStats::Scope::ScopeId::WaitConcurrentMarkFinished, GetEcmaVM()->GetEcmaGCStats());
     if (thread_->IsMarking()) {
-        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, traceName, "");
+        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "Heap::CheckOngoingConcurrentMarkingImpl", "");
         if (threadType == ThreadType::JS_THREAD) {
             MEM_ALLOCATE_AND_GC_TRACE(ecmaVm_, WaitConcurrentMarkingFinished);
             GetNonMovableMarker()->ProcessMarkStack(threadIndex);
@@ -3088,6 +3093,7 @@ void Heap::TryTriggerFullMarkOrGCByNativeSize()
 {
     // In high sensitive scene and native size larger than limit, trigger old gc directly
     if (InSensitiveStatus() && GlobalNativeSizeLargerToTriggerGC()) {
+        LOG_ECMA(INFO) << "Global native size larger than 1GB, size: " << GetGlobalNativeSize();
         CollectGarbage(TriggerGCType::OLD_GC, GCReason::NATIVE_LIMIT);
     } else if (GlobalNativeSizeLargerThanLimit()) {
         if (concurrentMarker_->IsEnabled()) {
@@ -3841,6 +3847,13 @@ size_t Heap::GetHeapLimitSize() const
     return config_.GetMaxHeapSize();
 }
 
+void Heap::ProcessGCListeners()
+{
+    for (auto &&[listener, data] : gcListeners_) {
+        listener(data);
+    }
+}
+
 bool BaseHeap::IsAlive(TaggedObject *object) const
 {
     if (g_isEnableCMCGC) {
@@ -4076,19 +4089,6 @@ std::tuple<uint64_t, uint8_t *, int, kungfu::CalleeRegAndOffsetVec> Heap::CalCal
     return code->CalCallSiteInfo();
 };
 
-GCListenerId Heap::AddGCListener(FinishGCListener listener, void *data)
-{
-    gcListeners_.emplace_back(std::make_pair(listener, data));
-    return std::prev(gcListeners_.cend());
-}
-
-void Heap::ProcessGCListeners()
-{
-    for (auto &&[listener, data] : gcListeners_) {
-        listener(data);
-    }
-}
-
 void SharedHeap::ProcessAllGCListeners()
 {
     Runtime::GetInstance()->GCIterateThreadList([](JSThread *thread) {
@@ -4175,11 +4175,6 @@ void Heap::ThresholdReachedDump()
     HeapProfilerInterface::Destroy(ecmaVm_);
 }
 #endif
-
-void Heap::RemoveGCListener(GCListenerId listenerId)
-{
-    gcListeners_.erase(listenerId);
-}
 
 void BaseHeap::WaitAllMarkTaskFinished()
 {

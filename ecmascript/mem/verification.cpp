@@ -279,6 +279,7 @@ void VerifyObjectVisitor::VerifyMarkFull(TaggedObject *object, ObjectSlotBase<re
 {
     Region *objectRegion = Region::ObjectAddressToRange(object);
     Region *valueRegion = Region::ObjectAddressToRange(value);
+
     if (objectRegion->InGeneralOldSpace() && valueRegion->InYoungSpace()) { // LCOV_EXCL_START
         if (!objectRegion->TestOldToNew<refType>(slot.SlotAddress())) {
             LogErrorForObjSlot(heap_, "Verify MarkFull: Old object, slot miss old_to_new bit.", object, slot, value);

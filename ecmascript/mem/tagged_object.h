@@ -49,7 +49,6 @@ public:
     void SetClassWithoutBarrier(JSHClass *hclass);
     void SetFreeObjectClass(JSHClass *hclass);
     void TransitionClassWithoutBarrier(JSHClass *hclass);
-
     JSHClass *SynchronizedGetClass() const;
     void SetForwardingPointerAfterExclusive(BaseObject *fwdPtr)
     {

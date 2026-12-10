@@ -177,7 +177,7 @@ size_t CalculateFreeSlotRefillLimit(size_t quotaLimit)
 bool DoesDfxTagMatch(char slotTag, char targetTag)
 {
     return slotTag == targetTag ||
-        (targetTag == ToTagChar(HugePageTag::OLD) && slotTag == ToTagChar(HugePageTag::PROMOTED));
+           (targetTag == ToTagChar(HugePageTag::OLD) && slotTag == ToTagChar(HugePageTag::PROMOTED));
 }
 #endif
 
@@ -1790,4 +1790,4 @@ void HugeMemMapPool::DumpUsageDfx(const std::string &reason)
 }
 #endif
 }  // namespace panda::ecmascript
-#endif // ENABLE_HUGE_PAGE_MEM
+#endif  // ENABLE_HUGE_PAGE_MEM
