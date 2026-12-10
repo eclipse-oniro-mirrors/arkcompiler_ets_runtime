@@ -392,8 +392,10 @@ void GlobalCC::PrepareLocalHeapsForEvacuation()
         thread->SetCCStatus(CCStatus::GLOBAL_COPYING);
         heap->SelectFromSpace();
         // LocalCC sweeps ModuleSpace in place, while GlobalCC compacts it.
+        heap->GetModuleSpace()->SelectCSet();
         heap->GetModuleSpace()->PrepareEvacuation();
         if constexpr (!G_USE_CMS_GC) {
+            heap->GetNativePointerSpace()->SelectCSet();
             heap->GetNativePointerSpace()->PrepareEvacuation();
         }
         heap->GetCCGC()->GetTlabAllocator(MAIN_THREAD_INDEX)->Initialize();

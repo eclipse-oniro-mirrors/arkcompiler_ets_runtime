@@ -172,6 +172,7 @@ void ConcurrentMarker::Reset(bool revertCSet)
         if constexpr (!G_USE_CMS_GC) {
             heap_->GetOldSpace()->RevertCSet();
             heap_->GetNonMovableSpace()->RevertCSet();
+            heap_->GetNativePointerSpace()->RevertCSet();
         }
         auto callback = [](Region *region) {
             region->ResetRegionTypeFlag();
@@ -259,6 +260,9 @@ void ConcurrentMarker::InitializeMarking()
             heap_->GetOldSpace()->SelectCSet();
             if (heap_->GetEvacuateNonMovableSpace()) {
                 heap_->GetNonMovableSpace()->SelectCSet();
+            }
+            if (!heap_->GetCmsGC()) {
+                heap_->GetNativePointerSpace()->SelectCSet();
             }
         }
         heap_->EnumerateNonNewSpaceRegions([](Region *current) {

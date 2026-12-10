@@ -220,6 +220,7 @@ void ConcurrentCopyGC::InitializeCopyPhase()
     thread_->AcquireReadBarrier(ReadBarrierOwner::LOCAL_CC);
     thread_->SetCCStatus(CCStatus::COPYING);
     heap_->SelectFromSpace();
+    heap_->GetNativePointerSpace()->SelectCSet();
     heap_->GetNativePointerSpace()->PrepareEvacuation();
     ccUpdateFinished_ = false;
     GetTlabAllocator(MAIN_THREAD_INDEX)->Initialize();

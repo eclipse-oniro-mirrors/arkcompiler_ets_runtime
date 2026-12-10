@@ -745,4 +745,183 @@ HWTEST_F_L0(NativePointerVerificationTest, ConcurrentFullMarkClearsNativePointer
     thread->ManagedCodeEnd();
     JSNApi::DestroyJSVM(vm);
 }
+
+HWTEST_F_L0(NativePointerVerificationTest, ConcurrentFullMarkInvokesDeadNativePointerCallback)
+{
+    JSRuntimeOptions options;
+    options.SetEnableForceGC(true);
+    options.SetArkProperties(options.GetArkProperties() | ArkProperties::PARALLEL_GC |
+        ArkProperties::CONCURRENT_MARK);
+    auto *vm = JSNApi::CreateEcmaVM(options);
+    ASSERT_TRUE(vm != nullptr);
+    auto *heap = vm->GetHeap();
+    auto *thread = vm->GetJSThread();
+    if (!ShouldRunNativePointerSpaceTest() || !heap->CheckCanTriggerConcurrentMarking()) {
+        JSNApi::DestroyJSVM(vm);
+        return;
+    }
+
+    thread->ManagedCodeBegin();
+    ResetNativePointerCallbackCount();
+    size_t bindingSizeBefore = heap->GetNativeBindingSize();
+    int externalPointer = 1;
+    {
+        [[maybe_unused]] EcmaHandleScope outerScope(thread);
+        {
+            [[maybe_unused]] EcmaHandleScope innerScope(thread);
+            vm->GetFactory()->NewJSNativePointer(
+                &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+        }
+        JSHandle<JSNativePointer> livePointer = vm->GetFactory()->NewJSNativePointer(
+            &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+        {
+            heap->SetMarkType(MarkType::MARK_FULL);
+            heap->TriggerConcurrentMarking(MarkReason::OTHER);
+            ASSERT_TRUE(heap->GetConcurrentMarker()->IsTriggeredConcurrentMark());
+            heap->WaitConcurrentMarkingFinished();
+            heap->GetConcurrentMarker()->HandleMarkingFinished(GCReason::OTHER);
+        }
+        heap->WaitClearTaskFinished();
+        ASSERT_TRUE(WaitForNativePointerCallbackCount(1));
+
+        EXPECT_EQ(livePointer->GetExternalPointer(), &externalPointer);
+        EXPECT_EQ(g_callbackCount.load(std::memory_order_relaxed), 1);
+        EXPECT_EQ(heap->GetNativeBindingSize(), bindingSizeBefore + 16);
+        EXPECT_TRUE(thread->GetEcmaVM()->GetConcurrentNativePointerCallbacks().empty());
+        EXPECT_EQ(thread->GetEcmaVM()->GetAsyncNativePointerCallbacksPack().GetNumCallBacks(), 0U);
+    }
+    thread->ManagedCodeEnd();
+    JSNApi::DestroyJSVM(vm);
+}
+
+HWTEST_F_L0(NativePointerVerificationTest, ConcurrentFullMarkRevertsNativePointerCSet)
+{
+    JSRuntimeOptions options;
+    options.SetEnableForceGC(true);
+    options.SetArkProperties(options.GetArkProperties() | ArkProperties::PARALLEL_GC |
+        ArkProperties::CONCURRENT_MARK);
+    auto *vm = JSNApi::CreateEcmaVM(options);
+    ASSERT_TRUE(vm != nullptr);
+    auto *heap = vm->GetHeap();
+    auto *thread = vm->GetJSThread();
+    if (!ShouldRunNativePointerSpaceTest() || !heap->CheckCanTriggerConcurrentMarking()) {
+        JSNApi::DestroyJSVM(vm);
+        return;
+    }
+
+    thread->ManagedCodeBegin();
+    ResetNativePointerCallbackCount();
+    int externalPointer = 1;
+    {
+        [[maybe_unused]] EcmaHandleScope scope(thread);
+        JSHandle<JSNativePointer> pointer = vm->GetFactory()->NewJSNativePointer(
+            &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+        uint32_t regionCountBefore = heap->GetNativePointerSpace()->GetRegionCount();
+        Region *regionBefore = Region::ObjectAddressToRange(*pointer);
+        heap->SetMarkType(MarkType::MARK_FULL);
+        heap->TriggerConcurrentMarking(MarkReason::OTHER);
+        heap->WaitConcurrentMarkingFinished();
+        heap->GetConcurrentMarker()->Reset();
+
+        EXPECT_EQ(heap->GetNativePointerSpace()->GetRegionCount(), regionCountBefore);
+        EXPECT_FALSE(regionBefore->IsFromRegion());
+        EXPECT_FALSE(regionBefore->IsGCFlagSet(RegionGCFlags::IN_COLLECT_SET));
+        JSHandle<JSNativePointer> newPointer = vm->GetFactory()->NewJSNativePointer(
+            &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+        EXPECT_TRUE(Region::ObjectAddressToRange(*newPointer)->InNativePointerSpace());
+        heap->CollectGarbage(TriggerGCType::FULL_GC, GCReason::OTHER);
+        EXPECT_EQ(g_callbackCount.load(std::memory_order_relaxed), 0);
+    }
+    thread->ManagedCodeEnd();
+    JSNApi::DestroyJSVM(vm);
+}
+
+HWTEST_F_L0(NativePointerVerificationTest, ConcurrentFullMarkIncludesNewNativePointerRegions)
+{
+    JSRuntimeOptions options;
+    options.SetEnableForceGC(false);
+    options.SetArkProperties(options.GetArkProperties() | ArkProperties::PARALLEL_GC |
+        ArkProperties::CONCURRENT_MARK);
+    auto *vm = JSNApi::CreateEcmaVM(options);
+    ASSERT_TRUE(vm != nullptr);
+    auto *heap = vm->GetHeap();
+    auto *thread = vm->GetJSThread();
+    if (!ShouldRunNativePointerSpaceTest()) {
+        JSNApi::DestroyJSVM(vm);
+        return;
+    }
+
+    thread->ManagedCodeBegin();
+    ResetNativePointerCallbackCount();
+    int externalPointer = 1;
+    {
+        [[maybe_unused]] EcmaHandleScope scope(thread);
+        heap->SetMarkType(MarkType::MARK_FULL);
+        Region *newRegions[2] = {nullptr, nullptr};
+        for (size_t statusIndex = 0; statusIndex < 2; ++statusIndex) {
+            if (statusIndex == 0) {
+                heap->TriggerConcurrentMarking(MarkReason::OTHER);
+                ASSERT_TRUE(heap->GetConcurrentMarker()->IsTriggeredConcurrentMark());
+            } else {
+                heap->WaitConcurrentMarkingFinished();
+                ASSERT_TRUE(thread->IsMarkFinished());
+            }
+            uint32_t regionCount = heap->GetNativePointerSpace()->GetRegionCount();
+            {
+                [[maybe_unused]] EcmaHandleScope fillScope(thread);
+                constexpr uint32_t maxFillCount = 20000;
+                for (uint32_t index = 0; index < maxFillCount; ++index) {
+                    [[maybe_unused]] auto newPointer = vm->GetFactory()->NewJSNativePointer(
+                        &externalPointer, nullptr, nullptr, false, 0);
+                    if (heap->GetNativePointerSpace()->GetRegionCount() != regionCount) {
+                        newRegions[statusIndex] = Region::ObjectAddressToRange(*newPointer);
+                        break;
+                    }
+                }
+                ASSERT_NE(heap->GetNativePointerSpace()->GetRegionCount(), regionCount);
+            }
+            ASSERT_TRUE(newRegions[statusIndex]->IsGCFlagSet(RegionGCFlags::IN_COLLECT_SET));
+        }
+
+        heap->GetConcurrentMarker()->Reset(true);
+        for (Region *newRegion : newRegions) {
+            EXPECT_FALSE(newRegion->IsGCFlagSet(RegionGCFlags::IN_COLLECT_SET));
+            EXPECT_TRUE(newRegion->InNativePointerSpace());
+        }
+    }
+    thread->ManagedCodeEnd();
+    JSNApi::DestroyJSVM(vm);
+}
+
+HWTEST_F_L0(NativePointerVerificationTest, OldGCInvokesDeadNativePointerCallbackWithoutConcurrentMark)
+{
+    JSRuntimeOptions options;
+    options.SetEnableForceGC(true);
+    options.SetArkProperties(options.GetArkProperties() & ~ArkProperties::CONCURRENT_MARK);
+    auto *vm = JSNApi::CreateEcmaVM(options);
+    ASSERT_TRUE(vm != nullptr);
+    auto *heap = vm->GetHeap();
+    auto *thread = vm->GetJSThread();
+    if (!ShouldRunNativePointerSpaceTest() || heap->CheckCanTriggerConcurrentMarking()) {
+        JSNApi::DestroyJSVM(vm);
+        return;
+    }
+
+    thread->ManagedCodeBegin();
+    ResetNativePointerCallbackCount();
+    size_t bindingSizeBefore = heap->GetNativeBindingSize();
+    int externalPointer = 1;
+    {
+        [[maybe_unused]] EcmaHandleScope scope(thread);
+        vm->GetFactory()->NewJSNativePointer(
+            &externalPointer, CountNativePointerCallback, nullptr, false, 16);
+    }
+    heap->CollectGarbage(TriggerGCType::OLD_GC, GCReason::OTHER);
+
+    ASSERT_TRUE(WaitForNativePointerCallbackCount(1));
+    EXPECT_EQ(g_callbackCount.load(std::memory_order_relaxed), 1);
+    EXPECT_EQ(heap->GetNativeBindingSize(), bindingSizeBefore);
+    thread->ManagedCodeEnd();
+    JSNApi::DestroyJSVM(vm);
+}
 }  // namespace panda::test

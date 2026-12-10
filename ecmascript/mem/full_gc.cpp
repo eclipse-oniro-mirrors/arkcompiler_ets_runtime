@@ -114,7 +114,9 @@ void FullGC::Initialize()
         heap_->GetSlotSpace()->PrepareCompact();
     } else {
         heap_->SwapNewSpace();
+        heap_->GetModuleSpace()->SelectCSet();
         heap_->GetModuleSpace()->PrepareEvacuation();
+        heap_->GetNativePointerSpace()->SelectCSet();
         heap_->GetNativePointerSpace()->PrepareEvacuation();
     }
 #if ENABLE_MEMORY_OPTIMIZATION

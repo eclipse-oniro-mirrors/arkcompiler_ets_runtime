@@ -94,6 +94,13 @@ void SpecializedSlotSpace::ExpandAllocator(size_t expandSize)
         this, expandSize, localHeap_->GetJSThread(), localHeap_, false, slotSize_);
     allocator_.Expand(region);
     IncreaseCommitted(region->GetCapacity());
+    // Publish the CSet flag before mutators can allocate from the new region;
+    // OLD_GC otherwise misses regions expanded during marking or mark-finished.
+    if (spaceType_ == MemSpaceType::NATIVE_POINTER_SPACE && !localHeap_->IsYoungMark() &&
+        !localHeap_->GetCmsGC() && !localHeap_->GetJSThread()->IsReadyToConcurrentMark()) {
+        region->SetGCFlag(RegionGCFlags::IN_COLLECT_SET);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+    }
 }
 
 void SpecializedSlotSpace::ExpandInGC()
@@ -125,11 +132,22 @@ void SpecializedSlotSpace::PrepareEvacuation()
         ASSERT(pendingReclaimFromRegions_.empty());
         pendingReclaimFromRegions_.reserve(GetRegionCount());
         regionChainManager_.PrepareCompact(pendingReclaimFromRegions_);
-        for (Region *region : pendingReclaimFromRegions_) {
-            region->SetGCFlag(RegionGCFlags::IN_COLLECT_SET);
-        }
     }
     allocateAfterLastGC_ = 0;
+}
+
+void SpecializedSlotSpace::SelectCSet()
+{
+    EnumerateRegions([](Region *region) {
+        region->SetGCFlag(RegionGCFlags::IN_COLLECT_SET);
+    });
+}
+
+void SpecializedSlotSpace::RevertCSet()
+{
+    EnumerateRegions([](Region *region) {
+        region->ClearGCFlag(RegionGCFlags::IN_COLLECT_SET);
+    });
 }
 
 void SpecializedSlotSpace::Reset()

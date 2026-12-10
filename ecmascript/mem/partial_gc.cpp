@@ -120,6 +120,7 @@ void PartialGC::Initialize()
             if (heap_->GetEvacuateNonMovableSpace()) {
                 heap_->GetNonMovableSpace()->SelectCSet();
             }
+            heap_->GetNativePointerSpace()->SelectCSet();
             heap_->GetNativePointerSpace()->PrepareEvacuation();
             heap_->GetAppSpawnSpace()->EnumerateRegions([](Region *current) {
                 current->ClearMarkGCBitset();
@@ -130,6 +131,8 @@ void PartialGC::Initialize()
             });
         }
         workManager_->Initialize(TriggerGCType::OLD_GC, ParallelGCTaskPhase::HANDLE_GLOBAL_POOL_TASK);
+    } else if (heap_->IsConcurrentFullMark() && !heap_->GetCmsGC()) {
+        heap_->GetNativePointerSpace()->PrepareEvacuation();
     }
 }
 
