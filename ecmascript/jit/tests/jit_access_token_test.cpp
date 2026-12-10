@@ -83,7 +83,6 @@ HWTEST_F_L0(JitAccessTokenTest, PostForkRequiresBothFortPermissions)
     // Test the application gate without starting a compiler or allocating executable memory.
     options.SetEnableAsmInterpreter(false);
     options.SetEnableJIT(false);
-    options.SetEnableBaselineJIT(false);
     std::unique_ptr<EcmaVM, decltype(&JSNApi::DestroyJSVM)> vm(JSNApi::CreateEcmaVM(options), JSNApi::DestroyJSVM);
     ASSERT_NE(vm, nullptr);
 

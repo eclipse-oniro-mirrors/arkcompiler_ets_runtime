@@ -150,11 +150,8 @@ void Runtime::InitializeIfFirstVm(EcmaVM *vm)
         if (++vmCount_ == 1) {
             ThreadManagedScope managedScope(vm->GetAssociatedJSThread());
             PreInitialization(vm);
-            bool isEnableFastJit = vm->GetJSOptions().IsEnableJIT() && vm->GetJSOptions().GetEnableAsmInterpreter();
-            bool isEnableBaselineJit =
-                vm->GetJSOptions().IsEnableBaselineJIT() && vm->GetJSOptions().GetEnableAsmInterpreter();
 #ifndef EXCLUDE_JIT
-            Jit::GetInstance()->SetEnableOrDisable(vm->GetJSOptions(), isEnableFastJit, isEnableBaselineJit);
+            Jit::GetInstance()->SetEnableOrDisable(vm->GetJSOptions());
 #endif
             vm->Initialize();
             PostInitialization(vm);

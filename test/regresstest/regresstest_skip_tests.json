@@ -3702,5 +3702,11 @@
         "mjsunit/regress/regress-crbug-820312.js",
         "intl/regress-1130489.js"
       ]
+    },
+    {
+        "reason": "ArkTools.compileBaseline was removed with baseline JIT",
+        "files": [
+            "mjsunit/regress/regress-1242306.js"
+        ]
     }
 ]

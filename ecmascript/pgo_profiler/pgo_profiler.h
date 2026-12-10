@@ -43,7 +43,6 @@ namespace panda::ecmascript {
 class ProfileTypeInfo;
 class JSFunction;
 class GlobalIndex;
-class JITProfiler;
 
 namespace pgo {
 class PGORecordDetailInfos;
@@ -82,7 +81,6 @@ public:
                                           JSTaggedType rootHcValue,
                                           ProfileType::Kind kind = ProfileType::Kind::NapiId);
     void UpdateRootProfileTypeSafe(JSHClass* oldHClass, JSHClass* newHClass);
-    void InitJITProfiler();
     void PGOPreDump(JSTaggedType func);
     void PGODump(JSTaggedType func);
     void SuspendByGC();
@@ -101,7 +99,6 @@ public:
     void Reset(bool isEnable);
     void InsertSkipCtorMethodIdSafe(EntityId ctorMethodId);
     void SetSaveTimestamp(std::chrono::system_clock::time_point timestamp);
-    JITProfiler* PUBLIC_API GetJITProfile();
     void SetStopAndNotify();
     bool SetStartIfStop();
     void TrySave();
@@ -394,7 +391,6 @@ private:
     CUnorderedSet<uint32_t> definedCtorMethodId_;
     CUnorderedSet<uint32_t> skipCtorMethodId_;
     Mutex skipCtorMethodIdMutex_;
-    JITProfiler* jitProfiler_ {nullptr};
     CVector<ProfileType> recordedTransRootType_;
     ThreadHolder *holder_ {nullptr};
     friend class PGOProfilerManager;

@@ -60,7 +60,6 @@ const std::string FULL = "full";
 // Compiler argument names (dynamic AOT)
 const std::string COMPILER_OPT_BC_RANGE = "compiler-opt-bc-range";
 const std::string COMPILER_DEVICE_STATE = "compiler-device-state";
-const std::string COMPILER_BASELINE_PGO = "compiler-baseline-pgo";
 const std::string COMPILER_EXTERNAL_PKG_INFO = "compiler-external-pkg-info";
 
 // Compiler argument names (static AOT)

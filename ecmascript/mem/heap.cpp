@@ -2283,7 +2283,7 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         GetEcmaGCKeyStats()->ProcessLongGCEvent();
     }
 
-    if (GetEcmaVM()->IsEnableBaselineJit() || GetEcmaVM()->IsEnableFastJit()) {
+    if (GetEcmaVM()->IsEnableJit()) {
         // check machine code space if enough
         int remainSize = static_cast<int>(config_.GetDefaultMachineCodeSpaceSize()) -
             static_cast<int>(GetMachineCodeSpace()->GetHeapObjectSize());

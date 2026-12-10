@@ -70,7 +70,6 @@ CompilationOptions::CompilationOptions(JSRuntimeOptions &runtimeOptions)
     isEnableEscapeAnalysis_ = runtimeOptions.IsEnableEscapeAnalysis();
     isEnableInductionVariableAnalysis_ = runtimeOptions.IsEnableInductionVariableAnalysis();
     isEnableVerifierPass_ = !runtimeOptions.IsTargetCompilerMode();
-    isEnableBaselinePgo_ = runtimeOptions.IsEnableBaselinePgo();
     isEnableMergePoly_ = runtimeOptions.IsEnableMergePoly();
 #ifdef ENABLE_BRANCH_ELIMINATION
     isEnableBranchElimination_ = runtimeOptions.IsEnableBranchElimination();

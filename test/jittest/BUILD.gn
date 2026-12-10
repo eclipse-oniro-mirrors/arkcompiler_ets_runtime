@@ -194,15 +194,9 @@ group("ark_jit_ts_test") {
   deps = [ "pgo_roottype_test:pgo_roottype_test" ]
   foreach(test, test_list) {
     deps += [ "${test}:${test}JitAction" ]
-    if (enable_jit_lite_compile_test) {
-      deps += [ "${test}:${test}JitLiteCompileAction" ]
-    }
   }
   foreach(test, callable_test_list) {
     deps += [ "${test}:${test}JitActionCallable" ]
-    if (enable_jit_lite_compile_test) {
-      deps += [ "${test}:${test}JitLiteCompileActionCallable" ]
-    }
   }
 }
 

@@ -774,7 +774,7 @@ static RunningState GetRunningStateRawTagged(const SignalSafeProfilerFrameIterat
         return GetNativeFunctionExtraInfoNoBarrier(function).CheckIsJSNativePointer()
             ? RunningState::ARKUI_ENGINE : RunningState::BUILTIN;
     }
-    if (it.IsFastJitFunctionFrame() || it.IsSteedFunctionFrame()) {
+    if (it.IsSteedFunctionFrame()) {
         return RunningState::JIT;
     }
     if (it.IsOptimizedJSFunctionFrame()) {
@@ -818,7 +818,7 @@ static RawFrameKind ClassifyRawFrameKind(const SignalSafeProfilerFrameIterator &
     if (isNative) {
         return RawFrameKind::BUILTIN;
     }
-    if (it.IsFastJitFunctionFrame() || it.IsSteedFunctionFrame()) {
+    if (it.IsSteedFunctionFrame()) {
         return RawFrameKind::JIT;
     }
     if (it.IsOptimizedJSFunctionFrame()) {

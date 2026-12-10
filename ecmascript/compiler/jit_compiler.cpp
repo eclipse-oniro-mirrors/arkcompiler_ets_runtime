@@ -15,171 +15,12 @@
 
 
 #include "ecmascript/compiler/jit_compiler.h"
+#include "ecmascript/jit/jit.h"
 #if ECMASCRIPT_ENABLE_ARK_STEED && defined(COMPILE_MAPLE)
 #include "ecmascript/arksteed/arksteed_compiler.h"
 #endif
 
 namespace panda::ecmascript::kungfu {
-JitCompiler *JitCompiler::GetInstance(JSRuntimeOptions *options)
-{
-    static JitCompiler instance(options);
-    return &instance;
-}
-
-void JitCompiler::UpdatePassOptions(CompilationEnv *env)
-{
-    EcmaVM *vm = env->GetHostThread()->GetEcmaVM();
-    bool builtinsLazyEnabled = vm->GetJSOptions().IsWorker() && vm->GetJSOptions().GetEnableBuiltinsLazy();
-    passOptions_.SetLoweringBuiltin(!builtinsLazyEnabled);
-}
-
-JitCompilationOptions::JitCompilationOptions(JSRuntimeOptions runtimeOptions)
-{
-#if defined(PANDA_TARGET_AMD64)
-    triple_ = TARGET_X64;
-#elif defined(PANDA_TARGET_ARM64)
-    triple_ = TARGET_AARCH64;
-#else
-    LOG_JIT(FATAL) << "jit unsupport arch";
-    UNREACHABLE();
-#endif
-    // refactor: remove JitCompilationOptions, reuse CompilationOptions
-    optLevel_ = runtimeOptions.GetOptLevel();
-    relocMode_ = runtimeOptions.GetRelocMode();
-    logOption_ = runtimeOptions.GetCompilerLogOption();
-    logMethodsList_ = runtimeOptions.GetMethodsListForLog();
-    compilerLogTime_ = runtimeOptions.IsEnableCompilerLogTime();
-    enableCompilerLogAllMethodsTime_ = runtimeOptions.IsEnableCompilerLogAllMethodsTime();
-    deviceIsScreenOff_ = runtimeOptions.GetDeviceState();
-    deviceThermalLevel_ = runtimeOptions.GetThermalLevel();
-    hotnessThreshold_ = runtimeOptions.GetPGOHotnessThreshold();
-    profilerIn_ = std::string(runtimeOptions.GetPGOProfilerPath());
-    isEnableArrayBoundsCheckElimination_ = runtimeOptions.IsEnableArrayBoundsCheckElimination();
-    isEnableTypeLowering_ = (runtimeOptions.IsEnableTypeLowering()) && (!runtimeOptions.IsEnableJitFastCompile());
-    isEnableTraceCallNum_ = runtimeOptions.IsEnableTraceCallNum();
-    isEnableEarlyElimination_ = runtimeOptions.IsEnableEarlyElimination();
-    isEnableLaterElimination_ = runtimeOptions.IsEnableLaterElimination();
-    isEnableValueNumbering_ = runtimeOptions.IsEnableValueNumbering();
-    isEnableOptInlining_ = runtimeOptions.IsEnableAPPJIT() ? false : runtimeOptions.IsEnableOptInlining();
-    isEnableOptString_ = runtimeOptions.IsEnableOptString();
-    isEnableOptPGOType_ = runtimeOptions.IsEnableOptPGOType();
-    isEnableOptTrackField_ = runtimeOptions.IsEnableOptTrackField();
-    isEnableOptLoopPeeling_ = runtimeOptions.IsEnableOptLoopPeeling();
-    isEnableOptOnHeapCheck_ = runtimeOptions.IsEnableOptOnHeapCheck();
-    isEnableOptLoopInvariantCodeMotion_ = runtimeOptions.IsEnableOptLoopInvariantCodeMotion();
-    isEnableOptConstantFolding_ = runtimeOptions.IsEnableOptConstantFolding();
-    isEnableLexenvSpecialization_ = runtimeOptions.IsEnableLexenvSpecialization();
-    isEnableNativeInline_ = false;
-    isEnableLoweringBuiltin_ = runtimeOptions.IsEnableLoweringBuiltin();
-    isEnableLazyDeopt_ = runtimeOptions.IsEnableJitLazyDeopt();
-}
-
-void JitCompiler::Init(JSRuntimeOptions runtimeOptions)
-{
-    BytecodeStubCSigns::Initialize();
-    CommonStubCSigns::Initialize();
-    BuiltinsStubCSigns::Initialize();
-    RuntimeStubCSigns::Initialize();
-
-    JitCompilationOptions jitOptions(runtimeOptions);
-    jitOptions_ = jitOptions;
-    log_.SetEnableCompilerLogTime(jitOptions_.compilerLogTime_);
-    log_.SetEnableCompilerLogAllMethodsTime(jitOptions_.enableCompilerLogAllMethodsTime_);
-    PassOptions::Builder optionsBuilder;
-    passOptions_ =
-        optionsBuilder.EnableArrayBoundsCheckElimination(jitOptions_.isEnableArrayBoundsCheckElimination_)
-            .EnableTypeLowering(jitOptions_.isEnableTypeLowering_)
-            .EnableTraceCallNum(jitOptions_.isEnableTraceCallNum_)
-            .EnableEarlyElimination(jitOptions_.isEnableEarlyElimination_)
-            .EnableLaterElimination(jitOptions_.isEnableLaterElimination_)
-            .EnableValueNumbering(jitOptions_.isEnableValueNumbering_)
-            .EnableOptInlining(jitOptions_.isEnableOptInlining_)
-            .EnableOptString(jitOptions_.isEnableOptString_)
-            .EnableOptPGOType(jitOptions_.isEnableOptPGOType_)
-            .EnableOptTrackField(jitOptions_.isEnableOptTrackField_)
-            .EnableOptLoopPeeling(jitOptions_.isEnableOptLoopPeeling_)
-            .EnableOptLoopInvariantCodeMotion(jitOptions_.isEnableOptLoopInvariantCodeMotion_)
-            .EnableOptConstantFolding(jitOptions_.isEnableOptConstantFolding_)
-            .EnableLexenvSpecialization(jitOptions_.isEnableLexenvSpecialization_)
-            .EnableInlineNative(jitOptions_.isEnableNativeInline_)
-            .EnableLoweringBuiltin(jitOptions_.isEnableLoweringBuiltin_)
-            .EnableLazyDeopt(jitOptions_.isEnableLazyDeopt_)
-            .Build();
-}
-
-JitCompilerTask *JitCompilerTask::CreateJitCompilerTask(JitTask *jitTask)
-{
-    return new (std::nothrow) JitCompilerTask(jitTask);
-}
-
-bool JitCompilerTask::Compile()
-{
-    if (compilerTier_.IsBaseLine()) {
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-        auto baselineCompiler = new (std::nothrow) BaselineCompiler(jitCompilationEnv_->GetHostThread()->GetEcmaVM(),
-            jitCompilationEnv_.get());
-        if (baselineCompiler == nullptr) {
-            return false;
-        }
-        baselineCompiler_.reset(baselineCompiler);
-        baselineCompiler_->Compile(jitCompilationEnv_->GetJSPandaFile(), jitCompilationEnv_->GetMethodLiteral());
-        return true;
-#else
-        return false;
-#endif
-    }
-
-    JitCompiler *jitCompiler = JitCompiler::GetInstance();
-    jitCompiler->UpdatePassOptions(jitCompilationEnv_.get());
-    auto jitPassManager = new (std::nothrow) JitPassManager(jitCompilationEnv_.get(),
-                                                            jitCompiler->GetJitOptions().triple_,
-                                                            jitCompiler->GetJitOptions().optLevel_,
-                                                            jitCompiler->GetJitOptions().relocMode_,
-                                                            &jitCompiler->GetCompilerLog(),
-                                                            &jitCompiler->GetLogList(),
-                                                            jitCompiler->GetProfilerDecoder(),
-                                                            &jitCompiler->GetPassOptions());
-    if (jitPassManager == nullptr) {
-        return false;
-    }
-    passManager_.reset(jitPassManager);
-    auto aotFileGenerator = new (std::nothrow) AOTFileGenerator(&jitCompiler->GetCompilerLog(),
-        &jitCompiler->GetLogList(), jitCompilationEnv_.get(),
-        jitCompiler->GetJitOptions().triple_, IsLiteCGEnabled(jitCompilationEnv_.get()));
-    if (aotFileGenerator == nullptr) {
-        return false;
-    }
-    jitCodeGenerator_.reset(aotFileGenerator);
-    return passManager_->Compile(profileTypeInfo_, *jitCodeGenerator_, offset_);
-}
-
-void JitCompilerTask::ReleaseJitPassManager()
-{
-    // release passManager before jitCompilerTask release,
-    // in future release JitCompilerTask when compile finish
-    JitPassManager *passManager = passManager_.release();
-    delete passManager;
-}
-
-bool JitCompilerTask::Finalize(JitTask *jitTask)
-{
-    if (jitTask == nullptr) {
-        return false;
-    }
-    if (compilerTier_.IsBaseLine()) {
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-        return baselineCompiler_->CollectMemoryCodeInfos(jitTask->GetMachineCodeDesc());
-#else
-        return false;
-#endif
-    }
-    jitCodeGenerator_->JitCreateLitecgModule();
-    bool result = true;
-    result &= passManager_->RunCg();
-    result &= jitCodeGenerator_->GetMemoryCodeInfos(jitTask->GetMachineCodeDesc());
-    ReleaseJitPassManager();
-    return result;
-}
 
 void InitJitCompiler(JSRuntimeOptions options)
 {
@@ -188,11 +29,6 @@ void InitJitCompiler(JSRuntimeOptions options)
         arksteed::InitArkSteedCompiler(options);
     }
 #endif
-    if (options.IsEnableBaselineJIT() ||
-        (options.IsEnableJIT() && options.GetCompilerJitBackend() == JitBackend::FASTJIT)) {
-        JitCompiler *jitCompiler = JitCompiler::GetInstance(&options);
-        jitCompiler->Init(options);
-    }
 }
 
 void *CreateJitCompilerTask(JitTask *jitTask)
@@ -205,7 +41,7 @@ void *CreateJitCompilerTask(JitTask *jitTask)
         return arksteed::CreateArkSteedCompilerTask(static_cast<arksteed::ArkSteedTask *>(jitTask));
     }
 #endif
-    return JitCompilerTask::CreateJitCompilerTask(jitTask);
+    return nullptr;
 }
 
 bool JitCompile(void *compilerTask, JitTask *jitTask)
@@ -218,8 +54,7 @@ bool JitCompile(void *compilerTask, JitTask *jitTask)
         return arksteed::ArkSteedCompile(compilerTask, static_cast<arksteed::ArkSteedTask *>(jitTask));
     }
 #endif
-    auto jitCompilerTask = reinterpret_cast<JitCompilerTask*>(compilerTask);
-    return jitCompilerTask->Compile();
+    return false;
 }
 
 bool JitFinalize(void *compilerTask, JitTask *jitTask)
@@ -232,8 +67,7 @@ bool JitFinalize(void *compilerTask, JitTask *jitTask)
         return arksteed::ArkSteedFinalize(compilerTask, static_cast<arksteed::ArkSteedTask *>(jitTask));
     }
 #endif
-    auto jitCompilerTask = reinterpret_cast<JitCompilerTask*>(compilerTask);
-    return jitCompilerTask->Finalize(jitTask);
+    return false;
 }
 
 void DeleteJitCompilerTask(void *compilerTask, [[maybe_unused]] bool isArkSteed)
@@ -247,6 +81,5 @@ void DeleteJitCompilerTask(void *compilerTask, [[maybe_unused]] bool isArkSteed)
         return;
     }
 #endif
-    delete reinterpret_cast<JitCompilerTask*>(compilerTask);
 }
 }  // namespace panda::ecmascript::kungfu

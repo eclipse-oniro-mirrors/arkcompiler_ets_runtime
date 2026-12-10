@@ -25,7 +25,7 @@
 // the reference is a necessary but not sufficient check. This is not the
 // failing JIT-off sensitivity control, which is reported separately.
 
-//! PARAMS --compiler-enable-jit=false --compiler-enable-baselinejit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false
+//! PARAMS --compiler-enable-jit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false
 //! COMPILE_COUNT * 0
 //! EXEC_COUNT * 0
 

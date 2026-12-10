@@ -159,7 +159,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {"compiler-pgo-profiler-path", required_argument, nullptr, OPTION_COMPILER_PGO_PROFILER_PATH},
         {"compiler-pgo-hotness-threshold", required_argument, nullptr, OPTION_COMPILER_PGO_HOTNESS_THRESHOLD},
         {"compiler-pgo-save-min-interval", required_argument, nullptr, OPTION_COMPILER_PGO_SAVE_MIN_INTERVAL},
-        {"compiler-baseline-pgo", required_argument, nullptr, OPTION_COMPILER_BASELINE_PGO},
         {"compiler-verify-vtable", required_argument, nullptr, OPTION_COMPILER_VERIFY_VTABLE},
         {"compiler-select-methods", required_argument, nullptr, OPTION_COMPILER_SELECT_METHODS},
         {"compiler-skip-methods", required_argument, nullptr, OPTION_COMPILER_SKIP_METHODS},
@@ -214,13 +213,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {"compiler-memory-analysis", required_argument, nullptr, OPTION_COMPILER_MEMORY_ANALYSIS},
         {"compiler-check-pgo-version", required_argument, nullptr, OPTION_COMPILER_CHECK_PGO_VERSION},
         {"compiler-enable-mega-ic", required_argument, nullptr, OPTION_COMPILER_ENABLE_MEGA_IC},
-        {"compiler-enable-baselinejit", required_argument, nullptr, OPTION_COMPILER_ENABLE_BASELINEJIT},
-        {"compiler-baselinejit-hotness-threshold", required_argument, nullptr,
-         OPTION_COMPILER_BASELINEJIT_HOTNESS_THRESHOLD},
-        {"compiler-force-baselinejit-compile-main", required_argument, nullptr,
-         OPTION_COMPILER_FORCE_BASELINEJIT_COMPILE_MAIN},
-        {"compiler-enable-jit-fast-compile", required_argument, nullptr, OPTION_COMPILER_ENABLE_JIT_FAST_COMPILE},
-        {"compiler-enable-jit-lite-compile", required_argument, nullptr, OPTION_COMPILER_ENABLE_JIT_LITE_COMPILE},
         {"compiler-enable-jitfort", required_argument, nullptr, OPTION_ENABLE_JITFORT},
         {"compiler-codesign-disable", required_argument, nullptr, OPTION_CODESIGN_DISABLE},
         {"compiler-enable-async-copytofort", required_argument, nullptr, OPTION_ENABLE_ASYNC_COPYTOFORT},
@@ -240,7 +232,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
         {"compiler-enable-lazy-deopt-trace", required_argument, nullptr, OPTION_COMPILER_ENABLE_LAZY_DEOPT_TRACE},
         {"compiler-an-file-max-size", required_argument, nullptr, OPTION_COMPILER_AN_FILE_MAX_SIZE},
         {"compiler-trace-builtins", required_argument, nullptr, OPTION_COMPILER_TRACE_BUILTINS},
-        {"compile-enable-jit-verify-pass", required_argument, nullptr, OPTION_ENABLE_JIT_VERIFY_PASS},
         {"compiler-jit-method-dichotomy", required_argument, nullptr, OPTION_COMPILER_JIT_METHOD_DICHOTOMY},
         {"compiler-jit-method-path", required_argument, nullptr, OPTION_COMPILER_JIT_METHOD_PATH},
         {"compiler-enable-merge-poly", required_argument, nullptr, OPTION_COMPILER_ENABLE_MERGE_POLY},
@@ -926,14 +917,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                     return false;
                 }
                 break;
-            case OPTION_COMPILER_BASELINE_PGO:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableBaselinePgo(argBool);
-                } else {
-                    return false;
-                }
-                break;
             case OPTION_RELOCATION_MODE:
                 ret = ParseUint32Param("reloc-mode", &argUint32);
                 if (ret) {
@@ -1257,11 +1240,9 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
             case OPTION_COMPILER_JIT_BACKEND:
                 if (std::string(optarg) == "arksteed") {
                     SetCompilerJitBackend(JitBackend::ARKSTEED);
-                } else if (std::string(optarg) == "fastjit") {
-                    SetCompilerJitBackend(JitBackend::FASTJIT);
                 } else {
                     LOG_ECMA(ERROR) << "Invalid compiler-jit-backend: '" << optarg
-                                    << "', expected 'arksteed' or 'fastjit'";
+                                    << "', expected 'arksteed'";
                     return false;
                 }
                 break;
@@ -1412,14 +1393,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                     return false;
                 }
                 break;
-            case OPTION_COMPILER_ENABLE_BASELINEJIT:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableBaselineJIT(argBool);
-                } else {
-                    return false;
-                }
-                break;
             case OPTION_COMPILER_METHODS_RANGE:
                 ParseListArgParam(optarg, &argListStr, COLON);
                 SetCompilerMethodsRange(&argListStr);
@@ -1460,16 +1433,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                     return false;
                 }
                 break;
-            case OPTION_COMPILER_BASELINEJIT_HOTNESS_THRESHOLD:
-                ret = ParseUint32Param("compiler-baselinejit-hotness-threshold", &argUint32);
-                if (ret) {
-                    uint16_t val = argUint32 > std::numeric_limits<uint16_t>::max() ?
-                        std::numeric_limits<uint16_t>::max() : static_cast<uint16_t>(argUint32);
-                    SetBaselineJitHotnessThreshold(val);
-                } else {
-                    return false;
-                }
-                break;
             case OPTION_COMPILER_MEMORY_ANALYSIS:
                 ret = ParseBoolParam(&argBool);
                 if (ret) {
@@ -1482,30 +1445,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                 ret = ParseBoolParam(&argBool);
                 if (ret) {
                     SetCheckPgoVersion(argBool);
-                } else {
-                    return false;
-                }
-                break;
-            case OPTION_COMPILER_FORCE_BASELINEJIT_COMPILE_MAIN:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetForceBaselineCompileMain(argBool);
-                } else {
-                    return false;
-                }
-                break;
-            case OPTION_COMPILER_ENABLE_JIT_FAST_COMPILE:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableJitFastCompile(argBool);
-                } else {
-                    return false;
-                }
-                break;
-            case OPTION_COMPILER_ENABLE_JIT_LITE_COMPILE:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableJitLiteCompile(argBool);
                 } else {
                     return false;
                 }
@@ -1610,14 +1549,6 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                  ret = ParseBoolParam(&argBool);
                 if (ret) {
                     SetEnableInlinePropertyOptimization(argBool);
-                } else {
-                    return false;
-                }
-                break;
-            case OPTION_ENABLE_JIT_VERIFY_PASS:
-                 ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableJitVerifyPass(argBool);
                 } else {
                     return false;
                 }

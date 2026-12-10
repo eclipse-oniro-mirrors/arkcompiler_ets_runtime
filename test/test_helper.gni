@@ -17,9 +17,6 @@ import("$build_root/test.gni")
 
 declare_args() {
   TEST_LLVM_ONLY = false
-
-  # Turn off to disable lite compile version JIT tests
-  enable_jit_lite_compile_test = true
 }
 
 if (is_standard_system || ark_standalone_build) {
@@ -5272,7 +5269,7 @@ template("host_jit_js_test_action") {
     _root_out_dir_ = get_label_info(_host_jsvm_target_, "root_out_dir")
     _jit_run_options_ =
         " --asm-interpreter=true" + " --compiler-enable-jit=true" +
-        " --compiler-jit-backend=fastjit" +
+        " --compiler-jit-backend=arksteed" +
         " --compiler-jit-hotness-threshold=5" + " --enable-pgo-profiler=true" +
         " --compiler-enable-litecg=true" + " --entry-point=${_target_name_} "
     _jit_run_options_ += common_options
@@ -5319,68 +5316,6 @@ template("host_jit_js_test_action") {
     outputs = [ "$target_out_dir/${_target_name_}/" ]
   }
 
-  # run jit test with --compiler-enable-jit-lite-compile=true
-  if (enable_jit_lite_compile_test) {
-    action("${_target_name_}JitLiteCompileAction") {
-      testonly = true
-      script = "//arkcompiler/ets_runtime/script/run_ark_executable.py"
-
-      _host_jsvm_target_ = "//arkcompiler/ets_runtime/ecmascript/js_vm:ark_js_vm(${host_toolchain})"
-      _host_jsoptimizer_lib_ = "//arkcompiler/ets_runtime/ecmascript/compiler:libark_jsoptimizer(${host_toolchain})"
-      _root_out_dir_ = get_label_info(_host_jsvm_target_, "root_out_dir")
-
-      _jit_run_options_ =
-          " --enable-force-gc=false" +
-          " --asm-interpreter=true" +
-          " --compiler-enable-jit=true" +
-          " --compiler-jit-backend=fastjit" +
-          " --compiler-jit-hotness-threshold=5" +
-          " --compiler-enable-litecg=true" +
-          " --compiler-enable-jit-lite-compile=true" +
-          " --entry-point=${_target_name_} "
-      _jit_run_options_ += common_options
-
-      if (defined(invoker.enable_osr) && invoker.enable_osr) {
-        _jit_run_options_ += " --compiler-enable-osr=true "
-        _jit_run_options_ += " --compiler-osr-hotness-threshold=1 "
-      }
-      if (defined(invoker.extra_option)) {
-        _jit_run_options_ += invoker.extra_option
-      }
-
-      deps = [
-        ":gen_${_target_name_}_abc",
-        _host_jsoptimizer_lib_,
-        _host_jsvm_target_,
-      ]
-      deps += _deps_
-
-      args = [
-        "--script-file",
-        rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime/ark_js_vm",
-        "--script-options",
-        _jit_run_options_,
-        "--script-args",
-        _script_args_,
-        "--expect-file",
-        rebase_path(_test_expect_path_),
-        "--env-path",
-        rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime:" +
-            rebase_path(_root_out_dir_) + "/${_icu_path_}:" +
-            rebase_path(_root_out_dir_) + "/thirdparty/zlib:" +
-            rebase_path(_root_out_dir_) + "/thirdparty/lz4:" +
-            rebase_path(_root_out_dir_) + "/resourceschedule/frame_aware_sched:" +
-            rebase_path(_root_out_dir_) + "/hiviewdfx/hilog:" +
-            rebase_path(_root_out_dir_) +
-            "/thirdparty/bounds_checking_function:" +
-            rebase_path("//prebuilts/clang/ohos/linux-x86_64/llvm/lib:") +
-            rebase_path(_root_out_dir_) + "/hmosbundlemanager/zlib_override/",
-      ]
-
-      inputs = [ _test_abc_path_ ]
-      outputs = [ "$target_out_dir/${_target_name_}_jit_lite_compile/" ]
-    }
-  }
 }
 
 template("host_jit_test_action") {
@@ -5446,7 +5381,7 @@ template("host_jit_test_action") {
   _root_out_dir_ = get_label_info(_host_jsvm_target_, "root_out_dir")
   _jit_run_options_ =
       " --asm-interpreter=true" + " --compiler-enable-jit=true" +
-      " --compiler-jit-backend=fastjit" +
+      " --compiler-jit-backend=arksteed" +
       " --compiler-jit-hotness-threshold=5" + " --enable-pgo-profiler=true" +
       " --compiler-enable-litecg=true" + " --enable-force-gc=false" +
       " --entry-point=${_target_name_} "
@@ -5514,146 +5449,6 @@ template("host_jit_test_action") {
     }
   }
 
-  # run jit test with --compiler-enable-jit-lite-compile=true
-  if (enable_jit_lite_compile_test) {
-    _jit_lite_run_options_ =
-        " --enable-force-gc=false" +
-        " --asm-interpreter=true" +
-        " --compiler-enable-jit=true" +
-        " --compiler-jit-backend=fastjit" +
-        " --compiler-jit-hotness-threshold=5" +
-        " --compiler-enable-litecg=true" +
-        " --compiler-enable-jit-lite-compile=true" +
-        " --entry-point=${_target_name_} "
-    _jit_lite_run_options_ += common_options
-    _jit_lite_run_options_ += _icu_data_path_options_
-
-    if (defined(invoker.enable_osr) && invoker.enable_osr) {
-      _jit_lite_run_options_ += " --compiler-enable-osr=true "
-      _jit_lite_run_options_ += " --compiler-osr-hotness-threshold=1 "
-    }
-    if (defined(invoker.extra_option)) {
-      _jit_lite_run_options_ += invoker.extra_option
-    }
-
-    foreach(_variant_, _jit_variants_) {
-      action("${_target_name_}JitLiteCompileAction${_variant_.suffix}") {
-        testonly = true
-        script = "//arkcompiler/ets_runtime/script/run_ark_executable.py"
-
-        deps = [
-          ":gen_${_target_name_}_abc${_variant_.suffix}",
-          _host_jsoptimizer_lib_,
-          _host_jsvm_target_,
-        ]
-        deps += _deps_
-
-        args = [
-          "--script-file",
-          rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime/ark_js_vm",
-          "--script-options",
-          _jit_lite_run_options_,
-          "--script-args",
-          _variant_.script_args,
-          "--expect-file",
-          rebase_path(_variant_.expect_path),
-          "--env-path",
-          rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime:" +
-              rebase_path(_root_out_dir_) + "/${_icu_path_}:" +
-              rebase_path(_root_out_dir_) + "/thirdparty/zlib:" +
-              rebase_path(_root_out_dir_) + "/thirdparty/lz4:" +
-              rebase_path(_root_out_dir_) + "/resourceschedule/frame_aware_sched:" +
-              rebase_path(_root_out_dir_) + "/hiviewdfx/hilog:" +
-              rebase_path(_root_out_dir_) +
-              "/thirdparty/bounds_checking_function:" +
-              rebase_path("//prebuilts/clang/ohos/linux-x86_64/llvm/lib:") +
-              rebase_path(_root_out_dir_) + "/hmosbundlemanager/zlib_override/",
-        ]
-
-        inputs = [ _variant_.abc_path ]
-        outputs = [ "$target_out_dir/${_target_name_}_jit_lite_compile${_variant_.suffix}/" ]
-      }
-    }
-  }
-}
-
-template("host_baseline_jit_test_action") {
-  _target_name_ = "${target_name}"
-  _deps_ = invoker.deps
-
-  _test_ts_path_ = "./${_target_name_}.ts"
-  _test_abc_path_ = "$target_out_dir/${_target_name_}.abc"
-  _script_args_ = rebase_path(_test_abc_path_)
-  _test_expect_path_ = "./expect_output.txt"
-
-  es2abc_gen_newest_abc("gen_${_target_name_}_abc") {
-    extra_visibility = [ ":*" ]  # Only targets in this file can depend on this.
-
-    if (defined(invoker.run_multi_file_tests) && invoker.run_multi_file_tests) {
-      src_js = rebase_path("./")
-    } else {
-      src_js = rebase_path(_test_ts_path_)
-    }
-    dst_file = rebase_path(_test_abc_path_)
-    extension = "ts"
-    extra_args = [
-      "--module",
-      "--merge-abc",
-    ]
-    in_puts = [ _test_ts_path_ ]
-    out_puts = [ _test_abc_path_ ]
-  }
-
-  action("${_target_name_}BaselineJitAction") {
-    testonly = true
-    script = "//arkcompiler/ets_runtime/script/run_ark_executable.py"
-
-    _host_jsvm_target_ = "//arkcompiler/ets_runtime/ecmascript/js_vm:ark_js_vm(${host_toolchain})"
-    _host_jsoptimizer_lib_ = "//arkcompiler/ets_runtime/ecmascript/compiler:libark_jsoptimizer(${host_toolchain})"
-    _root_out_dir_ = get_label_info(_host_jsvm_target_, "root_out_dir")
-    _baseline_jit_run_options_ =
-        " --asm-interpreter=true" + " --enable-force-gc=false" +
-        " --compiler-enable-baselinejit=true" +
-        " --entry-point=${_target_name_} "
-    _baseline_jit_run_options_ += common_options
-
-    if (defined(invoker.extra_option)) {
-      _baseline_jit_run_options_ += invoker.extra_option
-    }
-
-    deps = [
-      ":gen_${_target_name_}_abc",
-      _host_jsoptimizer_lib_,
-      _host_jsvm_target_,
-    ]
-    deps += _deps_
-
-    args = [
-      "--script-file",
-      rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime/ark_js_vm",
-      "--script-options",
-      _baseline_jit_run_options_,
-      "--script-args",
-      _script_args_,
-      "--expect-file",
-      rebase_path(_test_expect_path_),
-      "--env-path",
-      rebase_path(_root_out_dir_) + "/arkcompiler/ets_runtime:" +
-          rebase_path(_root_out_dir_) + "/${_icu_path_}:" +
-          rebase_path(_root_out_dir_) + "/thirdparty/zlib:" +
-          rebase_path(_root_out_dir_) + "/thirdparty/lz4:" +
-          rebase_path(_root_out_dir_) + "/resourceschedule/frame_aware_sched:" +
-          rebase_path(_root_out_dir_) + "/hiviewdfx/hilog:" +
-          rebase_path(_root_out_dir_) +
-          "/thirdparty/bounds_checking_function:" +
-          rebase_path("//prebuilts/clang/ohos/linux-x86_64/llvm/lib:") +
-          rebase_path(_root_out_dir_) + "/hmosbundlemanager/zlib_override/",
-    ]
-
-    inputs = [ _test_abc_path_ ]
-
-    outputs = [ "$target_out_dir/${_target_name_}/" ]
-  }
 }
 
 template("host_aot_js_double_pgo_test_action") {

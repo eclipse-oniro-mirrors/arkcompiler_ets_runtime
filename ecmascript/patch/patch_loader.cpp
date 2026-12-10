@@ -246,7 +246,7 @@ void PatchLoader::ReplaceMethod(JSThread *thread,
     destMethod->SetDeoptCount(0);
     const JSPandaFile *jsPandaFile = ConstantPool::Cast(srcConstpool.GetTaggedObject())->GetJSPandaFile();
     uint32_t codeSize = MethodLiteral::GetCodeSize(jsPandaFile, srcMethodLiteral->GetMethodId());
-    if (thread->GetEcmaVM()->IsEnableFastJit()) {
+    if (thread->GetEcmaVM()->IsEnableJit()) {
         JSHandle<Method> method(thread, destMethod);
         destMethod->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, method, codeSize));
     } else {

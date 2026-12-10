@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=60000 --compiler-jit-call-threshold=60000 --compiler-enable-baselinejit=false --enable-cmc-gc=false
+//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=60000 --compiler-jit-call-threshold=60000 --enable-cmc-gc=false
 //! DEOPT_COUNT * 0
 
 // These constraints prove code shape, not execution of the capacity-failure edge.

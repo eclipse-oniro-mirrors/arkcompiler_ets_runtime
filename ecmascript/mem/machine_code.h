@@ -31,8 +31,6 @@
 
 namespace panda::ecmascript {
 enum class MachineCodeType : uint8_t {
-    BASELINE_CODE,
-    FAST_JIT_CODE,
     ARKSTEED_CODE,
 };
 
@@ -56,7 +54,7 @@ struct MachineCodeDesc {
 #endif
     uintptr_t codeCommentsAddr { 0 };
     size_t codeCommentsSize { 0 };
-    MachineCodeType codeType {MachineCodeType::FAST_JIT_CODE};
+    MachineCodeType codeType {MachineCodeType::ARKSTEED_CODE};
 #ifdef JIT_ENABLE_CODE_SIGN
     uintptr_t codeSigner {0};
 #endif
@@ -399,7 +397,6 @@ public:
         Barriers::SetPrimitive(this, OSR_EXECUTE_CNT_OFFSET, count);
     }
 private:
-    bool SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method);
 #if ECMASCRIPT_ENABLE_ARK_STEED
     bool SetArkSteedData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method);
     bool SetArkSteedTranslationData(const MachineCodeDesc &desc);

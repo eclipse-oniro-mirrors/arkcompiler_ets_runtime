@@ -1257,8 +1257,8 @@ JSTaggedValue RuntimeStubs::SendableFunctionNotifyIC(JSThread *thread, const JSH
     if (g_isEnableCMCGC != 0) {
         return JSTaggedValue::Undefined();
     }
-    // ArkSteed/Fast-jit: keep Sendable IC disabled until adapted.
-    if (thread->GetEcmaVM()->IsEnableFastJit()) {
+    // ArkSteed: keep Sendable IC disabled until adapted.
+    if (thread->GetEcmaVM()->IsEnableJit()) {
         return JSTaggedValue::Undefined();
     }
     // Non-atomic read PTI from function to judge quickly
@@ -3408,10 +3408,7 @@ JSTaggedType *RuntimeStubs::GetActualArgv(JSThread *thread)
     ASSERT(it.IsLeaveFrame());
     it.Advance<GCVisitedFlag::VISITED>();
     ASSERT(it.IsAotOrJitFunctionFrame());
-    if (it.IsFastJitFunctionFrame()) {
-        auto optimizedJSJITFunctionFrame = it.GetFrame<FASTJITFunctionFrame>();
-        return optimizedJSJITFunctionFrame->GetArgv(it);
-    } else if (it.IsSteedFunctionFrame()) {
+    if (it.IsSteedFunctionFrame()) {
         auto steedFunctionFrame = it.GetFrame<SteedFunctionFrame>();
         return steedFunctionFrame->GetArgv(it);
     } else {
@@ -3429,10 +3426,7 @@ JSTaggedType *RuntimeStubs::GetActualArgvFromStub(JSThread *thread)
     ASSERT(it.IsOptimizedFrame());
     it.Advance<GCVisitedFlag::VISITED>();
     ASSERT(it.IsAotOrJitFunctionFrame());
-    if (it.IsFastJitFunctionFrame()) {
-        auto optimizedJSJITFunctionFrame = it.GetFrame<FASTJITFunctionFrame>();
-        return optimizedJSJITFunctionFrame->GetArgv(it);
-    } else if (it.IsSteedFunctionFrame()) {
+    if (it.IsSteedFunctionFrame()) {
         auto steedFunctionFrame = it.GetFrame<SteedFunctionFrame>();
         return steedFunctionFrame->GetArgv(it);
     } else {

@@ -257,14 +257,8 @@ enum CommandValues {
     OPTION_ENABLE_ASYNC_COPYTOFORT,
     OPTION_COMPILER_OPT_INDUCTION_VARIABLE,
     OPTION_COMPILER_TRACE_INDUCTION_VARIABLE,
-    OPTION_COMPILER_ENABLE_BASELINEJIT,
-    OPTION_COMPILER_BASELINEJIT_HOTNESS_THRESHOLD,
-    OPTION_COMPILER_FORCE_BASELINEJIT_COMPILE_MAIN,
     OPTION_ENABLE_AOT_CRASH_ESCAPE,
-    OPTION_COMPILER_ENABLE_JIT_FAST_COMPILE,
-    OPTION_COMPILER_ENABLE_JIT_LITE_COMPILE,
     OPTION_COMPILER_ENABLE_MEGA_IC,
-    OPTION_COMPILER_BASELINE_PGO,
     OPTION_ASYNC_LOAD_ABC,
     OPTION_ASYNC_LOAD_ABC_TEST,
     OPTION_PGO_TRACE,
@@ -278,7 +272,6 @@ enum CommandValues {
     OPTION_COMPILER_ENABLE_PGO_SPACE,
     OPTION_ENABLE_INLINE_PROPERTY_OPTIMIZATION,
     OPTION_COMPILER_ENABLE_AOT_CODE_COMMENT,
-    OPTION_ENABLE_JIT_VERIFY_PASS,
     OPTION_COMPILER_AN_FILE_MAX_SIZE,
     OPTION_COMPILER_TRACE_BUILTINS,
     OPTION_ENABLE_HEAP_VERIFY,
@@ -316,7 +309,6 @@ enum CommandValues {
 
 enum class JitBackend : uint8_t {
     ARKSTEED,
-    FASTJIT,
 };
 
 class PUBLIC_API JSRuntimeOptions {
@@ -1588,16 +1580,6 @@ public:
         return pgoProfilerPath_;
     }
 
-    void SetEnableBaselinePgo(bool value)
-    {
-        enableBaselinePgo_ = value;
-    }
-
-    bool IsEnableBaselinePgo() const
-    {
-        return enableBaselinePgo_;
-    }
-
     void SetPGOProfilerPath(const std::string& value)
     {
         pgoProfilerPath_ = panda::os::file::File::GetExtendedFilePath(value);
@@ -1838,36 +1820,6 @@ public:
     bool IsEnableForceJitCompileMain() const
     {
         return forceJitCompileMain_;
-    }
-
-    void SetEnableBaselineJIT(bool value)
-    {
-        enableBaselineJIT_ = value;
-    }
-
-    bool IsEnableBaselineJIT() const
-    {
-        return enableBaselineJIT_;
-    }
-
-    void SetBaselineJitHotnessThreshold(uint16_t value)
-    {
-        baselineJitHotnessThreshold_ = value;
-    }
-
-    uint16_t GetBaselineJitHotnessThreshold() const
-    {
-        return baselineJitHotnessThreshold_;
-    }
-
-    void SetForceBaselineCompileMain(bool value)
-    {
-        forceBaselineCompileMain_ = value;
-    }
-
-    bool IsEnableForceBaselineCompileMain() const
-    {
-        return forceBaselineCompileMain_;
     }
 
     void SetEnableNewValueNumbering(bool value)
@@ -2514,26 +2466,6 @@ public:
         return checkPgoVersion_;
     }
 
-    void SetEnableJitFastCompile(bool value)
-    {
-        enableJitFastCompile_ = value;
-    }
-
-    bool IsEnableJitFastCompile() const
-    {
-        return enableJitFastCompile_;
-    }
-
-    void SetEnableJitLiteCompile(bool value)
-    {
-        enableJitLiteCompile_ = value;
-    }
-
-    bool IsEnableJitLiteCompile() const
-    {
-        return enableJitLiteCompile_;
-    }
-
     bool IsEnableCompilerLogAllMethodsTime() const
     {
         return enableCompilerLogAllMethodsTime_;
@@ -2688,16 +2620,6 @@ public:
     bool IsEnableInlinePropertyOptimization() const
     {
         return enableInlinePropertyOptimization_;
-    }
-
-    void SetEnableJitVerifyPass(bool value)
-    {
-        enableJitVerifyPass_ = value;
-    }
-
-    bool IsEnableJitVerifyPass() const
-    {
-        return enableJitVerifyPass_;
     }
 
     void SetCompilerAnFileMaxByteSize(uint64_t value)
@@ -3109,11 +3031,7 @@ private:
     bool enableTraceCallNum_{false};
     bool enableOptPGOType_ {true};
     bool enableFastJIT_ {false};
-#if ECMASCRIPT_ENABLE_ARK_STEED
     JitBackend compilerJitBackend_ {JitBackend::ARKSTEED};
-#else
-    JitBackend compilerJitBackend_ {JitBackend::FASTJIT};
-#endif
     uint32_t compilerJitWorkerCount_ {3}; // 3: default JIT worker count
     bool enableDFXHiSysEvent_ {true};
     bool enableAPPJIT_ {false};
@@ -3125,9 +3043,6 @@ private:
     uint32_t jitIcFeedbackThreshold_ {0};
     uint16_t osrHotnessThreshold_ {2};
     bool forceJitCompileMain_ {false};
-    bool enableBaselineJIT_ {false};
-    uint16_t baselineJitHotnessThreshold_ {1};
-    bool forceBaselineCompileMain_ {false};
     bool enableOptTrackField_ {true};
     uint32_t compilerModuleMethods_ {100};
     bool enableContext_ {false};
@@ -3195,15 +3110,12 @@ private:
     bool traceInductionVariableAnalysis_ {false};
     bool enableMemoryAnalysis_ {true};
     bool checkPgoVersion_ {false};
-    bool enableJitFastCompile_ {false};
-    bool enableJitLiteCompile_ {false};
     bool enableJitFrame_ {false};
     bool enableMegaIC_ {false};
     bool isMegaICInitialized {false};
     bool disableCodeSign_ {true};
     bool enableJitFort_ {true};
     bool enableAsyncCopyToFort_ {true};
-    bool enableBaselinePgo_ {false};
     bool enableLargeHeap_ {false};
     bool asyncLoadAbc_ {true};
     bool asyncLoadAbcTest_ {false};
@@ -3220,7 +3132,6 @@ private:
     bool enableCMCGCConcurrentRootMarking_ {true};
     bool storeBarrierOpt_ {true};
     uint64_t CompilerAnFileMaxByteSize_ {0_MB};
-    bool enableJitVerifyPass_ {true};
     bool enableBreProfiling_ {false};
     bool enableMergePoly_ {true};
     bool multiContext_ {false};

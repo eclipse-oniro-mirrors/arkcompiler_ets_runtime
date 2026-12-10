@@ -16,7 +16,7 @@
 // Test: ThrowVertex with no catch jumps to the same shared exit
 // as the regular call sites — exactly ONE exit per method.
 
-//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=0 --compiler-enable-baselinejit=false --enable-cmc-gc=false
+//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=0 --enable-cmc-gc=false
 //! METHOD throwAndCallNoCatch
 //! CODEGEN_COUNT *Return with pending exception* 1
 

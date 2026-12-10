@@ -1119,8 +1119,7 @@ public:
     }
 
     Jit *GetJit() const;
-    bool PUBLIC_API IsEnableFastJit() const;
-    bool PUBLIC_API IsEnableBaselineJit() const;
+    bool IsEnableJit() const;
 
     bool IsEnableOsr() const
     {

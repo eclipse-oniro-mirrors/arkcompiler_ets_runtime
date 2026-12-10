@@ -104,8 +104,6 @@ void Jit::SetJitEnablePostFork(EcmaVM *vm, const std::string &bundleName)
     jitEnable &= ohos::JitTools::IsSupportJitCodeSigner();
     jitEnable &= HasJitFortACL();
     if (jitEnable) {
-        bool isEnableFastJit = options.IsEnableJIT() && options.GetEnableAsmInterpreter();
-        bool isEnableBaselineJit = options.IsEnableBaselineJIT() && options.GetEnableAsmInterpreter();
         options.SetEnableJitFrame(ohos::JitTools::GetJitFrameEnable());
         options.SetEnableAPPJIT(true);
         isApp_ = true;
@@ -132,8 +130,8 @@ void Jit::SetJitEnablePostFork(EcmaVM *vm, const std::string &bundleName)
         }
         options.SetJitColdCodeAgeThreshold(coldJitCodeAgeSeconds);
         bundleName_ = bundleName;
-        SetEnableOrDisable(options, isEnableFastJit, isEnableBaselineJit);
-        if (fastJitEnable_ || baselineJitEnable_) {
+        SetEnableOrDisable(options);
+        if (initialized_) {
             ConfigJit(vm);
         }
     }
@@ -168,7 +166,6 @@ void Jit::SwitchProfileStubs(EcmaVM *vm)
         thread->SetPGOProfilerEnable(true);
         thread->CheckOrSwitchPGOStubs();
     }
-    pgoProfiler->InitJITProfiler();
 #else
     (void)vm;
 #endif
@@ -199,9 +196,6 @@ void Jit::ConfigOptions(EcmaVM *vm) const
 
     bool jitEnableJitFort = ohos::JitTools::GetEnableJitFort(options.GetEnableJitFort());
     options.SetEnableJitFort(jitEnableJitFort);
-
-    bool jitEnableVerifyPass = ohos::JitTools::GetEnableJitVerifyPass(options.IsEnableJitVerifyPass());
-    options.SetEnableJitVerifyPass(jitEnableVerifyPass);
 
     bool jitEnableAsyncCopyToFort = ohos::JitTools::GetEnableAsyncCopyToFort(options.GetEnableAsyncCopyToFort());
     options.SetEnableAsyncCopyToFort(jitEnableAsyncCopyToFort);
@@ -237,26 +231,16 @@ void Jit::ConfigJitFortOptions(EcmaVM *vm)
     SetEnableAsyncCopyToFort(vm->GetJSOptions().GetEnableAsyncCopyToFort());
 }
 
-void Jit::SetEnableOrDisable(const JSRuntimeOptions &options, bool isEnableFastJit, bool isEnableBaselineJit)
+void Jit::SetEnableOrDisable(const JSRuntimeOptions &options)
 {
     LockHolder holder(setEnableLock_);
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    if (isEnableBaselineJit || (isEnableFastJit && options.GetCompilerJitBackend() != JitBackend::ARKSTEED)) {
-        LOG_JIT(ERROR) << "This build supports only ArkSteed JIT; legacy and baseline JIT are unavailable";
-        return;
-    }
-#else
-    if (isEnableFastJit && options.GetCompilerJitBackend() == JitBackend::ARKSTEED) {
+    bool enableJit = options.IsEnableJIT() && options.GetEnableAsmInterpreter();
+#if !ECMASCRIPT_ENABLE_ARK_STEED
+    if (enableJit && options.GetCompilerJitBackend() == JitBackend::ARKSTEED) {
         LOG_JIT(ERROR) << "ArkSteed JIT backend is not available in this build";
         return;
     }
 #endif
-#if !defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-    // Keep this clamp before enableJit/resource initialization. Runtime options must not
-    // enable Baseline handlers absent from stub.an; Fast JIT remains independently available.
-    isEnableBaselineJit = false;
-#endif
-    bool enableJit = isEnableFastJit || isEnableBaselineJit;
     if (enableJit) {
         if (!initialized_) {
             jitBackend_ = options.GetCompilerJitBackend();
@@ -283,8 +267,6 @@ void Jit::SetEnableOrDisable(const JSRuntimeOptions &options, bool isEnableFastJ
     }
 
     if (initialized_) {
-        fastJitEnable_ = isEnableFastJit;
-        baselineJitEnable_ = isEnableBaselineJit;
         hotnessThreshold_ = options.GetJitHotnessThreshold();
     }
 }
@@ -297,21 +279,9 @@ void Jit::Destroy()
     }
 
     initialized_ = false;
-    fastJitEnable_ = false;
-    baselineJitEnable_ = false;
     ASSERT(jitResources_ != nullptr);
     jitResources_->Destroy();
     jitResources_ = nullptr;
-}
-
-bool Jit::IsEnableFastJit() const
-{
-    return fastJitEnable_;
-}
-
-bool Jit::IsEnableBaselineJit() const
-{
-    return baselineJitEnable_;
 }
 
 bool Jit::IsEnableJitFort() const
@@ -366,8 +336,7 @@ void Jit::Compile(EcmaVM *vm, JSHandle<JSFunction> &jsFunction, CompilerTier tie
                   int32_t osrOffset, JitCompileMode mode)
 {
     auto jit = Jit::GetInstance();
-    if ((!jit->IsEnableBaselineJit() && tier.IsBaseLine()) ||
-        (!jit->IsEnableFastJit() && tier.IsFastJit())) {
+    if (!jit->IsInitialized() && tier.IsFastJit()) {
         return;
     }
 
@@ -408,13 +377,8 @@ void Jit::Compile(EcmaVM *vm, const CompileDecision &decision)
 
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
         ConvertToStdString("JIT::Compile:" + methodInfo).c_str(), "");
-    if (tier.IsFastJit()) {
-        jsFunction->SetJitCompilingFlag(true);
-    } else {
-        ASSERT(tier.IsBaseLine());
-        jsFunction->SetBaselinejitCompilingFlag(true);
-    }
-    GetJitDfx()->SetTriggerCount(tier);
+    jsFunction->SetJitCompilingFlag(true);
+    GetJitDfx()->SetTriggerCount();
 
     {
         std::shared_ptr<JitTask> jitTask = std::make_shared<JitTask>(vm->GetJSThread(), nullptr,
@@ -425,11 +389,7 @@ void Jit::Compile(EcmaVM *vm, const CompileDecision &decision)
         if (!JitTaskpool::GetCurrentTaskpool()->PostTask(
             std::make_unique<JitTask::AsyncTask>(jitTask, vm->GetJSThread()->GetThreadId()))) {
             jitTask->FinishWithoutCompile();
-            if (tier.IsFastJit()) {
-                jsFunction->SetJitCompilingFlag(false);
-            } else {
-                jsFunction->SetBaselinejitCompilingFlag(false);
-            }
+            jsFunction->SetJitCompilingFlag(false);
             return;
         }
         if (mode.IsSync()) {
@@ -575,7 +535,7 @@ void Jit::CheckMechineCodeSpaceMemory(JSThread *thread, int remainSize)
 
 void Jit::ChangeTaskPoolState(bool inBackground)
 {
-    if (fastJitEnable_ || baselineJitEnable_) {
+    if (initialized_) {
         if (inBackground) {
             JitTaskpool::GetCurrentTaskpool()->SetThreadPriority(common::PriorityMode::BACKGROUND);
         } else {
@@ -659,7 +619,7 @@ void Jit::CompileArkSteed(EcmaVM *vm, JSHandle<JSFunction> &jsFunction,
             ", osrOffset: " << osrOffset;
         return;
     }
-    if (!jit->IsEnableFastJit() || jit->GetJitBackend() != JitBackend::ARKSTEED) {
+    if (!jit->IsInitialized() || jit->GetJitBackend() != JitBackend::ARKSTEED) {
         return;
     }
     ASSERT(tier.IsArkSteed());
@@ -695,15 +655,8 @@ void Jit::CompileArkSteed(EcmaVM *vm, JSHandle<JSFunction> &jsFunction,
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
         ConvertToStdString("ArkSteed::Compile:" + methodInfo).c_str(), "");
 
-    if (tier.IsArkSteed()) {
-        jsFunction->SetJitCompilingFlag(true);
-    } else {
-        // to do: fit baseline
-        UNREACHABLE();
-        ASSERT(tier.IsBaseLine());
-        jsFunction->SetBaselinejitCompilingFlag(true);
-    }
-    jit->GetJitDfx()->SetTriggerCount(tier);
+    jsFunction->SetJitCompilingFlag(true);
+    jit->GetJitDfx()->SetTriggerCount();
 
     jit->SubmitArkSteedCompileTask(vm, jsFunction, tier, osrOffset, mode, scope);
 }

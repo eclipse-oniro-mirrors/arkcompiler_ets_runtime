@@ -22,7 +22,7 @@
 // reference; it is a successful semantic run, never the failing JIT-off
 // sensitivity control.
 
-//! PARAMS --compiler-enable-jit=false --compiler-enable-baselinejit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false
+//! PARAMS --compiler-enable-jit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false
 //! COMPILE_COUNT * 0
 //! EXEC_COUNT * 0
 

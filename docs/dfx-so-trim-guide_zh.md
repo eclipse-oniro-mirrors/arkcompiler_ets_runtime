@@ -13,13 +13,13 @@
 
 裁剪通过两处构建配置组合实现，均定义于 `js_runtime_config.gni` / `BUILD.gn`：
 
-1. **源文件排除**（`dfx_trim_exclude_sources`，共 25 个文件）：
+1. **源文件排除**（`dfx_trim_exclude_sources`，共 24 个文件）：
    - `ecmascript/pgo_profiler/` 全部实现文件（pgo_profiler、pgo_profiler_decoder、
      pgo_profiler_encoder、pgo_profiler_manager、pgo_state、pgo_utils 等）
    - `ecmascript/compiler/pgo_type/`（pgo_type_manager、pgo_type_parser、
      pgo_type_recorder、pgo_hclass_generator）
    - `ecmascript/compiler/pgo_bc_info.cpp`
-   - `ecmascript/jit/` 全部实现文件（jit、jit_task、jit_thread、jit_profiler、
+   - `ecmascript/jit/` 全部实现文件（jit、jit_task、jit_thread、
      jit_resources、jit_dfx、compile_decision）
    - `ecmascript/dfx/dump_code/jit_dump_elf.cpp`
 

@@ -174,116 +174,13 @@ bool MachineCode::SetData(JSThread *thread, const MachineCodeDesc& desc, JSHandl
     }
     SetIsFastCall(false);
     SetCalleeRegisterNum(0);
-    if (desc.codeType == MachineCodeType::BASELINE_CODE) {
-        return SetBaselineCodeData(thread, desc, method);
-    }
-    if (isArkSteed) {
+    ASSERT(desc.codeType == MachineCodeType::ARKSTEED_CODE);
 #if ECMASCRIPT_ENABLE_ARK_STEED
-        return SetArkSteedData(thread, desc, method);
+    return SetArkSteedData(thread, desc, method);
 #else
-        UNREACHABLE();
+    UNREACHABLE();
+    return false;
 #endif
-    }
-
-    SetLocalHeapAddress(reinterpret_cast<uint64_t>(thread->GetEcmaVM()->GetHeap()));
-
-    SetOSROffset(MachineCode::INVALID_OSR_OFFSET);
-    SetOsrDeoptFlag(false);
-    SetOsrExecuteCnt(0);
-
-    size_t instrSize = desc.rodataSizeBeforeTextAlign + desc.codeSizeAlign + desc.rodataSizeAfterTextAlign;
-
-    SetInstructionsSize(instrSize);
-    SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
-    SetHeapConstantTableSize(desc.heapConstantTableSizeAlign);
-    SetHeapConstantTableAddr(reinterpret_cast<uint64_t>(GetHeapConstantTableAddress()));
-    [[maybe_unused]] size_t codeAndMetadataSize = GetCodeAndMetadataSize();
-    if (IsJitFortEnabled()) {
-        SetInstructionsAddr(desc.instructionsAddr);
-        ASSERT(desc.instructionsAddr != 0);
-        ASSERT(codeAndMetadataSize ==
-                   (desc.funcEntryDesSizeAlign + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign) ||
-               codeAndMetadataSize ==
-                   (desc.funcEntryDesSizeAlign + instrSize + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign));
-    } else {
-        ASSERT(codeAndMetadataSize ==
-               (desc.funcEntryDesSizeAlign + instrSize + desc.stackMapSizeAlign + desc.heapConstantTableSizeAlign));
-    }
-    if (!SetText(desc)) {
-        return false;
-    }
-    if (!SetNonText(desc, method->GetMethodId())) {
-        return false;
-    }
-
-    uint8_t *textStart = reinterpret_cast<uint8_t*>(GetText());
-
-    if (!SetPageProtect(textStart, GetCodeAndMetadataSize())) {
-        LOG_JIT(ERROR) << "MachineCode::SetData SetPageProtect failed";
-        return false;
-    }
-    return true;
-}
-
-bool MachineCode::SetBaselineCodeData(JSThread *thread, const MachineCodeDesc &desc, JSHandle<Method> &method)
-{
-    DISALLOW_GARBAGE_COLLECTION;
-
-    size_t instrSizeAlign = desc.codeSizeAlign;
-    SetInstructionsSize(instrSizeAlign);
-
-    // Baseline code has no heap constant table. Its header may reuse a previous JIT allocation.
-    SetHeapConstantTableSize(0);
-    SetHeapConstantTableAddr(0);
-    SetStackMapOrOffsetTableSize(desc.stackMapSizeAlign);
-    [[maybe_unused]] size_t codeAndMetadataSize = GetCodeAndMetadataSize();
-    if (IsJitFortEnabled()) {
-        ASSERT(desc.instructionsAddr != 0);
-        ASSERT(codeAndMetadataSize == (desc.stackMapSizeAlign) || // reg. obj
-               codeAndMetadataSize == (instrSizeAlign + desc.stackMapSizeAlign)); // huge obj
-        SetInstructionsAddr(desc.instructionsAddr);
-    } else {
-        ASSERT(codeAndMetadataSize == (instrSizeAlign + desc.stackMapSizeAlign));
-    }
-
-    uint8_t *textStart = reinterpret_cast<uint8_t*>(GetText());
-    if (IsJitFortEnabled()) {
-        // relax assert for now until machine code padding for JitFort resolved
-        ASSERT(IsAligned(reinterpret_cast<uintptr_t>(textStart), TEXT_ALIGN) ||
-            IsAligned(reinterpret_cast<uintptr_t>(textStart), DATA_ALIGN));
-    } else {
-        ASSERT(IsAligned(reinterpret_cast<uintptr_t>(textStart), TEXT_ALIGN));
-    }
-    uint8_t *pText = textStart;
-
-    if (!IsJitFortEnabled() || !IsAsyncCopyToFortEnabled() ||
-        !desc.isAsyncCompileMode) {
-        if (MachineCodeCopyToCache(desc, pText) == false) {
-            return false;
-        }
-    }
-    pText += instrSizeAlign;
-
-    uint8_t *stackmapAddr = GetStackMapOrOffsetTableAddress();
-    if (memcpy_s(stackmapAddr, desc.stackMapOrOffsetTableSize, // LCOV_EXCL_BR_LINE
-                 reinterpret_cast<uint8_t*>(desc.stackMapOrOffsetTableAddr),
-                 desc.stackMapOrOffsetTableSize) != EOK) { // LCOV_EXCL_BR_LINE
-        LOG_BASELINEJIT(ERROR) << "memcpy fail in copy fast baselineJIT offsetTable";
-        return false;
-    }
-
-    SetFuncAddr(reinterpret_cast<uintptr_t>(textStart));
-
-    CString methodName = method->GetRecordNameStr(thread) + "." + CString(method->GetMethodName(thread));
-    LOG_BASELINEJIT(DEBUG) << "BaselineCode :" << methodName << ", "  << " text addr:" <<
-        reinterpret_cast<void*>(GetText()) << ", size:" << instrSizeAlign  <<
-        ", stackMap addr: 0, size: 0";
-
-    if (!SetPageProtect(textStart, GetCodeAndMetadataSize())) {
-        LOG_BASELINEJIT(ERROR) << "MachineCode::SetBaseLineCodeData SetPageProtect failed";
-        return false;
-    }
-    return true;
 }
 
 #if ECMASCRIPT_ENABLE_ARK_STEED

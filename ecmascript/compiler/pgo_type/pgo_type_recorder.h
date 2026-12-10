@@ -16,7 +16,6 @@
 #ifndef ECMASCRIPT_COMPILER_PGO_TYPE_PGO_TYPE_RECORD_H
 #define ECMASCRIPT_COMPILER_PGO_TYPE_PGO_TYPE_RECORD_H
 
-#include "ecmascript/jit/jit_profiler.h"
 #include "ecmascript/pgo_profiler/pgo_profiler_decoder.h"
 #include "ecmascript/pgo_profiler/types/pgo_profiler_type.h"
 
@@ -27,6 +26,7 @@ using PGODefineOpType = pgo::PGODefineOpType;
 using PGOProtoTransitionType = pgo::PGOProtoTransitionType;
 using RootHClassLayoutDesc = pgo::RootHClassLayoutDesc;
 using PGORWOpType = pgo::PGORWOpType;
+using PGOTypeRef = pgo::PGOTypeRef;
 
 class PGOTypeRecorder {
 public:
@@ -69,14 +69,6 @@ public:
     void IterateProtoTransitionPool(Callback callback) const
     {
         decoder_.IterateProtoTransitionPool(callback);
-    }
-
-    void InitMap(JITProfiler* jitProfile)
-    {
-        bcOffsetPGOOpTypeMap_ = jitProfile->GetOpTypeMap();
-        bcOffsetPGODefOpTypeMap_ = jitProfile->GetDefOpTypeMap();
-        bcOffsetPGORwTypeMap_ = jitProfile->GetRwTypeMap();
-        bcOffsetBoolMap_ = jitProfile->GetBoolMap();
     }
 
     bool IsValidPt(ProfileType type) const;

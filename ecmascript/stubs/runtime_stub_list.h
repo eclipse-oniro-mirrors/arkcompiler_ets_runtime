@@ -547,7 +547,6 @@ namespace panda::ecmascript {
     V(PGOPreDump)                                              \
     V(JitCompile)                                              \
     V(CountInterpExecFuncs)                                    \
-    V(BaselineJitCompile)                                      \
     V(UpdateHotnessCounterWithProf)                            \
     V(CreateSharedClass)                                       \
     V(LdSendableClass)                                         \

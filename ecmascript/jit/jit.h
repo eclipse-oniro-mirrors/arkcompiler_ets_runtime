@@ -51,14 +51,12 @@ public:
     void SwitchProfileStubs(EcmaVM *vm);
     void ConfigOptions(EcmaVM *vm) const;
     void ConfigJitFortOptions(EcmaVM *vm);
-    void SetEnableOrDisable(const JSRuntimeOptions &options, bool isEnableFastJit, bool isEnableBaselineJit);
-    bool PUBLIC_API IsEnableFastJit() const;
+    void SetEnableOrDisable(const JSRuntimeOptions &options);
     JitBackend GetJitBackend() const
     {
         return jitBackend_;
     }
 
-    bool PUBLIC_API IsEnableBaselineJit() const;
     bool PUBLIC_API IsEnableJitFort() const;
     void SetEnableJitFort(bool isEnableJitFort);
     bool PUBLIC_API IsDisableCodeSign() const;
@@ -215,8 +213,7 @@ public:
         explicit JitGCLockHolder(JSThread *thread) : thread_(thread)
         {
             ASSERT(!thread->IsJitThread());
-            if (!g_isEnableCMCGC || Jit::GetInstance()->IsEnableFastJit() ||
-                Jit::GetInstance()->IsEnableBaselineJit()) {
+            if (!g_isEnableCMCGC || Jit::GetInstance()->IsInitialized()) {
                 LockJit(thread_);
                 locked_ = true;
             }
@@ -274,15 +271,7 @@ private:
     void CreateJitResources();
     bool IsLibResourcesResolved() const;
     bool initialized_ { false };
-    bool fastJitEnable_ { false };
-    // Effective capability, not a copy of the runtime option. Keep enabling writes in
-    // SetEnableOrDisable(): bypassing its build guard can call absent Baseline handlers.
-    bool baselineJitEnable_ { false };
-#if ECMASCRIPT_ENABLE_ARK_STEED
     JitBackend jitBackend_ { JitBackend::ARKSTEED };
-#else
-    JitBackend jitBackend_ { JitBackend::FASTJIT };
-#endif
     bool isApp_ { false };
     bool isProfileNeedDump_ { true };
     uint32_t hotnessThreshold_ { 0 };

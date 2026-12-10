@@ -101,18 +101,4 @@ void CompilationDriver::StoreConstantPoolInfo() const
     PGOTypeManager *ptManager = compilationEnv_->GetPTManager();
     ptManager->GetAOTSnapshot().StoreConstantPoolInfo(collector_);
 }
-
-bool JitCompilationDriver::RunCg()
-{
-    IncCompiledMethod();
-    bool enableCodeSign = !compilationEnv_->GetJSOptions().GetDisableCodeSign();
-    CompileModuleThenDestroyIfNeeded(enableCodeSign);  // isJit AND !DisabelCodeSign
-    return true;
-}
-
-Module *JitCompilationDriver::GetModule()
-{
-    return IsCurModuleFull() ? fileGenerator_->AddModule(fileName_, triple_, *lOptions_, outputAsm_, true) :
-        fileGenerator_->GetLatestModule();
-}
 } // namespace panda::ecmascript::kungfu

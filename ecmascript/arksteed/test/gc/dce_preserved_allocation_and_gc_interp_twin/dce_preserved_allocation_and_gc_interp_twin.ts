@@ -24,7 +24,7 @@
 // warm-up requests no collection, so the `Trigger by JS` witness of this case
 // is the single interpreter invocation that does, like the compiled twin.
 
-//! PARAMS --compiler-enable-jit=false --compiler-enable-baselinejit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false --gc-long-paused-time=0
+//! PARAMS --compiler-enable-jit=false --compiler-enable-osr=false --compiler-enable-framework-aot=false --gc-long-paused-time=0
 //! COMPILE_COUNT * 0
 //! EXEC_COUNT * 0
 //! GC_COUNT_GE *Trigger by JS* 1

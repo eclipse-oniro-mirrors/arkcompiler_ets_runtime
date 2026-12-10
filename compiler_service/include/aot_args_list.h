@@ -142,10 +142,6 @@ std::unordered_set<std::string> aotArgsList {
     "compiler-trace-induction-variable",
     "compiler-memory-analysis",
     "compiler-check-pgo-version",
-    "compiler-enable-baselinejit",
-    "compiler-baselinejit-hotness-threshold",
-    "compiler-force-baselinejit-compile-main",
-    "compiler-baseline-pgo",
     "compiler-trace-builtins",
     "hap-fd",
 };

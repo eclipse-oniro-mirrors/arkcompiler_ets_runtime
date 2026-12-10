@@ -188,9 +188,9 @@ enum class FixtureMethodKind : uint8_t {
  *                      profile of the host VM (`SetUp`). Break: create the host
  *                      VM with fast JIT disabled, or with a taskpool that has
  *                      no compiler VM or whose current worker never publishes
- *                      one. Observed: `fast JIT is not enabled for
+ *                      one. Observed: `JIT is not enabled for
  *                      the fixture VM; observed:
- *                      Jit::IsEnableFastJit()=false`, `the JIT worker did not
+ *                      Jit::IsInitialized()=false`, `the JIT worker did not
  *                      complete the readiness handshake; observed: ...` (the
  *                      current worker never ran the handshake task; the pool is
  *                      stopped before teardown, so the outstanding handshake

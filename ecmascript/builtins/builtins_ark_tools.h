@@ -134,7 +134,6 @@
     V("is64Bit",                                   Is64Bit,                                   0, INVALID)     \
     V("finalizeOptimization",                      FinalizeOptimization,                      0, INVALID)     \
     V("ensureFeedbackVectorForFunction",           EnsureFeedbackVectorForFunction,           1, INVALID)     \
-    V("compileBaseline",                           CompileBaseline,                           1, INVALID)     \
     V("debugGetLoadedScriptIds",                   DebugGetLoadedScriptIds,                   0, INVALID)     \
     V("toFastProperties",                          ToFastProperties,                          1, INVALID)     \
     V("abortJS",                                   AbortJS,                                   1, INVALID)     \
@@ -423,8 +422,6 @@ public:
     static JSTaggedValue FinalizeOptimization(EcmaRuntimeCallInfo *info);
 
     static JSTaggedValue EnsureFeedbackVectorForFunction(EcmaRuntimeCallInfo *info);
-
-    static JSTaggedValue CompileBaseline(EcmaRuntimeCallInfo *info);
 
     static JSTaggedValue DebugGetLoadedScriptIds(EcmaRuntimeCallInfo *info);
 

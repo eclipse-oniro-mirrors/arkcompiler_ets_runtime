@@ -408,10 +408,6 @@ config("ark_jsruntime_public_config") {
     defines += [ "REMOVE_PGO_HANDLE" ]
   }
 
-  if (compile_baseline_stub) {
-    defines += [ "ECMASCRIPT_ENABLE_BASELINE_STUB" ]
-  }
-
   if (ark_hybrid) {
     defines += [ "ARK_HYBRID" ]
 
@@ -1169,12 +1165,10 @@ ecma_source = [
   "ecmascript/jit/tiering_manager.cpp",
   "ecmascript/jit/compile_decision.cpp",
   "ecmascript/jit/jit.cpp",
-  "ecmascript/jit/jit_compat_util.cpp",
   "ecmascript/jit/jit_dfx.cpp",
   "ecmascript/jit/jit_task.cpp",
   "ecmascript/jit/jit_resources.cpp",
   "ecmascript/jit/jit_thread.cpp",
-  "ecmascript/jit/jit_profiler.cpp",
   "ecmascript/jobs/micro_job_queue.cpp",
   "ecmascript/jspandafile/constpool_snapshot.cpp",
   "ecmascript/jspandafile/js_pandafile.cpp",

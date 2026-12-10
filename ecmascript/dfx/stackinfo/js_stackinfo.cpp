@@ -56,17 +56,6 @@ static_local_trace JSStackTrace::arkStaticLocalTracePtr_ = nullptr;
 #endif
 static std::mutex nameMapMutex;
 
-bool IsFastJitFunctionFrame(const FrameType frameType)
-{
-    return frameType == FrameType::FASTJIT_FUNCTION_FRAME || frameType == FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME;
-}
-
-bool IsFastJitFunctionFrame(uintptr_t frameType)
-{
-    return static_cast<FrameType>(frameType) == FrameType::FASTJIT_FUNCTION_FRAME ||
-           static_cast<FrameType>(frameType) == FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME;
-}
-
 bool IsSteedFunctionFrame(const FrameType frameType)
 {
     return frameType == FrameType::STEED_FUNCTION_FRAME;
@@ -362,7 +351,7 @@ void JsStackInfo::AppendJsStackTraceInfo(std::string &data, JSThread *thread, Me
                                          bool needBaselineSpecialHandling, uint32_t pcOffset)
 {
     FrameType frameType = it.GetFrameType();
-    if (IsFastJitFunctionFrame(frameType) || IsSteedFunctionFrame(frameType)) {
+    if (IsSteedFunctionFrame(frameType)) {
         JSFunction *func = static_cast<JSFunction*>(it.GetFunction().GetTaggedObject());
         if (!jsErrorObj.GetTaggedValue().IsUndefined()) {
             AssembleJitCodeMap(thread, jsErrorObj, func, method, it.GetOptimizedReturnAddr());
@@ -404,7 +393,7 @@ void JsStackInfo::BuildCrashInfo(bool isJsCrash, uintptr_t pc, JSThread *thread)
     }
     bool isAotOrJitOrPgoEnabled = JsStackInfo::loader->IsEnableAOT();
 #ifndef EXCLUDE_JIT
-    isAotOrJitOrPgoEnabled = isAotOrJitOrPgoEnabled || Jit::GetInstance()->IsEnableFastJit();
+    isAotOrJitOrPgoEnabled = isAotOrJitOrPgoEnabled || Jit::GetInstance()->IsInitialized();
 #endif
 #ifndef EXCLUDE_PGO
     isAotOrJitOrPgoEnabled = isAotOrJitOrPgoEnabled || pgo::PGOProfilerManager::GetInstance()->IsEnable();
@@ -639,11 +628,6 @@ __attribute__((no_sanitize("hwaddress"))) bool GetTypeOffsetAndPrevOffsetFromFra
         case FrameType::ASM_INTERPRETER_BRIDGE_FRAME:
             typeOffset = AsmInterpretedBridgeFrame::GetTypeOffset();
             prevOffset = AsmInterpretedBridgeFrame::GetPrevOffset();
-            break;
-        case FrameType::FASTJIT_FUNCTION_FRAME:
-        case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME:
-            typeOffset = FASTJITFunctionFrame::GetTypeOffset();
-            prevOffset = FASTJITFunctionFrame::GetPrevOffset();
             break;
         case FrameType::STEED_FUNCTION_FRAME:
             typeOffset = SteedFunctionFrame::GetTypeOffset();
@@ -990,11 +974,9 @@ static void CaptureFrameReturnAddr(void *ctx, ReadMemFunc readMem, uintptr_t typ
     uintptr_t returnAddr = 0;
     bool hasSlot = true;
     switch (type) {
-        // STEED/FASTJIT: the return address lives at fp + sizeof(uintptr_t),
+        // STEED: the return address lives at fp + sizeof(uintptr_t),
         // where fp is the prev-frame slot address.
-        case FrameType::STEED_FUNCTION_FRAME:
-        case FrameType::FASTJIT_FUNCTION_FRAME:
-        case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
+        case FrameType::STEED_FUNCTION_FRAME: {
             uintptr_t slot = typeSlot - SteedFunctionFrame::GetTypeOffset() +
                              SteedFunctionFrame::GetPrevOffset() + sizeof(uintptr_t);
             hasSlot = readMem(ctx, slot, &returnAddr);
@@ -1296,12 +1278,6 @@ __attribute__((no_sanitize("hwaddress"))) uintptr_t GetBytecodeOffset(void *ctx,
             readMem(ctx, currentPtr, &bytecodePc);
             return bytecodePc;
         }
-        case FrameType::FASTJIT_FUNCTION_FRAME:
-        case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
-            currentPtr -= FASTJITFunctionFrame::GetTypeOffset();
-            readMem(ctx, currentPtr, &bytecodePc);
-            return bytecodePc;
-        }
 #if ECMASCRIPT_ENABLE_ARK_STEED
         case FrameType::STEED_FUNCTION_FRAME: {
             // Consume the unwind continuity state: the first STEED frame of a
@@ -1407,12 +1383,6 @@ uintptr_t ArkGetFunction(void *ctx, ReadMemFunc readMem, uintptr_t frameType, ui
     // only for jit frame
     uintptr_t funcAddr = currentPtr;
     switch (static_cast<FrameType>(frameType)) {
-        case FrameType::FASTJIT_FUNCTION_FRAME:
-        case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
-            funcAddr -= FASTJITFunctionFrame::GetTypeOffset();
-            funcAddr += FASTJITFunctionFrame::GetFunctionOffset();
-            break;
-        }
         case FrameType::STEED_FUNCTION_FRAME: {
             funcAddr -= SteedFunctionFrame::GetTypeOffset();
             funcAddr += SteedFunctionFrame::GetFunctionOffset();
@@ -1625,7 +1595,7 @@ bool ArkGetNextFrameWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t &currentPt
                                                     frameType, currentPtr);
             ret = true;
         }
-    } else if (IsFastJitFunctionFrame(frameType) || IsSteedFunctionFrame(frameType)) {
+    } else if (IsSteedFunctionFrame(frameType)) {
         *arkUnwindParam->pc = GetBytecodeOffset(arkUnwindParam->ctx, arkUnwindParam->readMem, frameType, currentPtr);
         ret = ArkGetMethodIdWithJit(arkUnwindParam, frameType, currentPtr);
     }
@@ -1734,7 +1704,6 @@ bool StepArkWithRecordJit(ArkUnwindParam *arkUnwindParam)
             *arkUnwindParam->sp = currentPtr;
             // js && jit -> true, native -> false
             *arkUnwindParam->isJsFrame = IsJsFunctionFrame(frameType) ||
-                IsFastJitFunctionFrame(frameType) ||
                 IsSteedFunctionFrame(frameType);
             if (*arkUnwindParam->isJsFrame) {
                 *arkUnwindParam->frameType = StepFrameType::JS_FRAME;

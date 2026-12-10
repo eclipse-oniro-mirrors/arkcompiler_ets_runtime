@@ -126,7 +126,7 @@ void ReAnchorMethodsBeforePublish(JSThread* thread, const JSPandaFile* pandafile
         method->SetTieringDecision(TieringDecision::PENDING);
         method->SetDeoptCount(0);
         uint32_t codeSize = MethodLiteral::GetCodeSize(pandafile, methodLiteral->GetMethodId());
-        if (thread->GetEcmaVM()->IsEnableFastJit()) {
+        if (thread->GetEcmaVM()->IsEnableJit()) {
             method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, method, codeSize));
         } else {
             method->SetHotnessCounter(EcmaInterpreter::GetHotnessCounter(codeSize));

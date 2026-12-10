@@ -6377,7 +6377,6 @@ void JSNApi::PostFork(EcmaVM *vm, const RuntimeOption &option)
     jsOption.SetEnablePGOProfiler(option.GetEnableProfile());
     jsOption.SetEnableJIT(option.GetEnableJIT());
     jsOption.SetEnableDFXHiSysEvent(option.GetEnableDFXHiSysEvent());
-    jsOption.SetEnableBaselineJIT(option.GetEnableBaselineJIT());
     jsOption.SetMaxAotMethodSize(JSRuntimeOptions::MAX_APP_COMPILE_METHOD_SIZE);
     jsOption.SetArkTSMode(option.GetArkTSMode());
 #ifndef EXCLUDE_PGO

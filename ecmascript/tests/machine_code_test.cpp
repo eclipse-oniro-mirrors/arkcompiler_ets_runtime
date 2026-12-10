@@ -50,112 +50,13 @@ public:
     }
 };
 
-HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest001)
-{
-    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
-    JSHandle<Method> method(thread, func->GetMethod(thread));
-    MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::BASELINE_CODE;
-    desc.instructionsSize = 100;
-    desc.instructionsAddr = 1000;
-    desc.stackMapSizeAlign = 100;
-    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
-    auto *code = MachineCode::Cast(machineCode);
-    code->SetHeapConstantTableSize(sizeof(JSTaggedType));
-    code->SetHeapConstantTableAddr(reinterpret_cast<uintptr_t>(code));
-    factory->SetMachineCodeObjectData(machineCode, length, desc, method);
-    EXPECT_EQ(code->GetHeapConstantTableSize(), 0U);
-    EXPECT_EQ(code->GetHeapConstantTableAddr(), 0U);
-}
-
-HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest004)
-{
-    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
-    JSHandle<Method> method(thread, func->GetMethod(thread));
-    MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
-    desc.instructionsSize = 100;
-    desc.instructionsAddr = 1000;
-    desc.stackMapSizeAlign = 100;
-    desc.rodataSizeAfterTextAlign = 0;
-    desc.rodataSizeBeforeTextAlign = 0;
-    desc.isAsyncCompileMode = true;
-    Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    Jit::GetInstance()->SetEnableJitFort(true);
-    ASSERT_EQ(Jit::GetInstance()->IsEnableAsyncCopyToFort(), true);
-    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
-    factory->SetMachineCodeObjectData(machineCode, length, desc, method);
-}
-
-HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest006)
-{
-    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
-    JSHandle<Method> method(thread, func->GetMethod(thread));
-    MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
-    desc.instructionsSize = 100;
-    desc.instructionsAddr = 1000;
-    desc.stackMapSizeAlign = 100;
-    desc.rodataSizeAfterTextAlign = 0;
-    desc.rodataSizeBeforeTextAlign = 0;
-    desc.codeSizeAlign = 0;
-    desc.isAsyncCompileMode = true;
-    desc.funcEntryDesSizeAlign = 0;
-    desc.stackMapOrOffsetTableSize = 100;
-    Jit::GetInstance()->SetEnableJitFort(true);
-    Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
-    MachineCode *code = MachineCode::Cast(machineCode);
-    const char src[] = "hello";
-    const char src2[] = "world";
-    desc.stackMapOrOffsetTableAddr = reinterpret_cast<uintptr_t>(src);
-    desc.funcEntryDesAddr = reinterpret_cast<uintptr_t>(src2);
-    desc.funcEntryDesSize = 100;
-    ASSERT_EQ(code->SetData(thread, desc, method, length), true);
-}
-
-HWTEST_F_L0(MachineCodeTest, SetMachineCodeObjectDataTest007)
-{
-    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
-    JSHandle<Method> method(thread, func->GetMethod(thread));
-    MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
-    desc.instructionsSize = 100;
-    desc.instructionsAddr = 1000;
-    desc.stackMapSizeAlign = -100;
-    desc.rodataSizeAfterTextAlign = 0;
-    desc.rodataSizeBeforeTextAlign = 0;
-    desc.codeSizeAlign = 0;
-    desc.isAsyncCompileMode = true;
-    desc.funcEntryDesSizeAlign = 0;
-    desc.stackMapOrOffsetTableSize = 100;
-    Jit::GetInstance()->SetEnableJitFort(true);
-    Jit::GetInstance()->SetEnableAsyncCopyToFort(true);
-    const size_t length = MachineCode::CALLEE_REG_TABLE_SIZE + 100;
-    TaggedObject *machineCode = factory->NewMachineCodeObject(length, desc);
-    MachineCode *code = MachineCode::Cast(machineCode);
-    const char src[] = "hello";
-    const char src2[] = "world";
-    desc.stackMapOrOffsetTableAddr = reinterpret_cast<uintptr_t>(src);
-    desc.funcEntryDesAddr = reinterpret_cast<uintptr_t>(src2);
-    desc.funcEntryDesSize = 100;
-    ASSERT_EQ(code->SetData(thread, desc, method, -100), false);
-}
-
 HWTEST_F_L0(MachineCodeTest, SetText001)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
     JSHandle<Method> method(thread, func->GetMethod(thread));
     MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
     desc.instructionsSize = 100;
     uint8_t textBuf[100] = {0};  // 100: byte count advertised by desc.instructionsSize.
     desc.instructionsAddr = reinterpret_cast<uintptr_t>(textBuf);
@@ -184,7 +85,7 @@ HWTEST_F_L0(MachineCodeTest, SetText002)
     JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
     JSHandle<Method> method(thread, func->GetMethod(thread));
     MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
     desc.instructionsSize = 100;
     uint8_t textBuf[100] = {0};  // 100: byte count advertised by desc.instructionsSize.
     desc.instructionsAddr = reinterpret_cast<uintptr_t>(textBuf);
@@ -213,7 +114,7 @@ HWTEST_F_L0(MachineCodeTest, SetText003)
     JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
     JSHandle<Method> method(thread, func->GetMethod(thread));
     MachineCodeDesc desc;
-    desc.codeType = MachineCodeType::FAST_JIT_CODE;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
     desc.instructionsSize = 100;
     uint8_t textBuf[100] = {0};  // 100: byte count advertised by desc.instructionsSize.
     desc.instructionsAddr = reinterpret_cast<uintptr_t>(textBuf);
@@ -310,4 +211,5 @@ HWTEST_F_L0(MachineCodeTest, ClearAwaitInstallReturnsFortRangeToAllocator)
     ExpectFortRecoveryAfterDiscard(fort, 4096, false);
     ExpectFortRecoveryAfterDiscard(fort, 128 * 1024, true);
 }
-}
+
+}  // namespace panda::test

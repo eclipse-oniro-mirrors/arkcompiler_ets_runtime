@@ -193,7 +193,7 @@ void NonMovableMarker::ProcessOldGCMarkStack(uint32_t threadId)
 {
 #if ECMASCRIPT_ENABLE_ARK_STEED
     if constexpr (!enableColdJitCodeMark) {
-        if (heap_->GetEcmaVM()->IsEnableFastJit() && heap_->GetJitFort() != nullptr) {
+        if (heap_->GetEcmaVM()->IsEnableJit() && heap_->GetJitFort() != nullptr) {
             ProcessOldGCMarkStack<cmsGC, evacuateNonMovableSpace, true>(threadId);
             return;
         }
@@ -274,7 +274,7 @@ void CompressGCMarker::ProcessMarkStackImpl(uint32_t threadId)
 {
 #if ECMASCRIPT_ENABLE_ARK_STEED
     if constexpr (!enableColdJitCodeMark) {
-        if (heap_->GetEcmaVM()->IsEnableFastJit() && heap_->GetJitFort() != nullptr) {
+        if (heap_->GetEcmaVM()->IsEnableJit() && heap_->GetJitFort() != nullptr) {
             ProcessMarkStackImpl<evacuateNonMovableSpace, true>(threadId);
             return;
         }

@@ -34,9 +34,8 @@ bool IsArkSteedTask(JitTask* jitTask)
 // Keep the generic JIT ABI used by JitResources, without rooting the legacy compiler.
 void InitJitCompiler(JSRuntimeOptions options)
 {
-    if (options.IsEnableBaselineJIT()
-        || (options.IsEnableJIT() && options.GetCompilerJitBackend() != JitBackend::ARKSTEED)) {
-        LOG_JIT(ERROR) << "This optimizer supports only ArkSteed JIT; legacy and baseline JIT are unavailable";
+    if (options.IsEnableJIT() && options.GetCompilerJitBackend() != JitBackend::ARKSTEED) {
+        LOG_JIT(ERROR) << "This optimizer supports only ArkSteed JIT; legacy JIT is unavailable";
         return;
     }
     if (options.IsEnableJIT()) {

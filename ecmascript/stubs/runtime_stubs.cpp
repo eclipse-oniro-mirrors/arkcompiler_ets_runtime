@@ -1813,17 +1813,6 @@ DEF_RUNTIME_STUBS(JitCompile)
     return JSTaggedValue::Undefined().GetRawData();
 }
 
-DEF_RUNTIME_STUBS(BaselineJitCompile)
-{
-    RUNTIME_STUBS_HEADER(BaselineJitCompile);
-    JSHandle<JSFunction> thisFunc = GetHArg<JSFunction>(argv, argc, 0);  // 0: means the zeroth parameter
-#ifndef EXCLUDE_JIT
-    Jit::Compile(thread->GetEcmaVM(), thisFunc, CompilerTier::Tier::BASELINE,
-                 MachineCode::INVALID_OSR_OFFSET, JitCompileMode::Mode::ASYNC);
-#endif
-    return JSTaggedValue::Undefined().GetRawData();
-}
-
 #if ECMASCRIPT_ENABLE_ARK_STEED
 DEF_RUNTIME_STUBS(ArkSteedCompile)
 {
@@ -3739,10 +3728,7 @@ JSTaggedType RuntimeStubs::GetActualArgvNoGC(uintptr_t argGlue)
     ASSERT(it.IsOptimizedFrame());
     it.Advance<GCVisitedFlag::VISITED>();
     ASSERT(it.IsAotOrJitFunctionFrame());
-    if (it.IsFastJitFunctionFrame()) {
-        auto fastJitFunctionFrame = it.GetFrame<FASTJITFunctionFrame>();
-        return reinterpret_cast<uintptr_t>(fastJitFunctionFrame->GetArgv(it));
-    } else if (it.IsSteedFunctionFrame()) {
+    if (it.IsSteedFunctionFrame()) {
         auto steedFunctionFrame = it.GetFrame<SteedFunctionFrame>();
         return reinterpret_cast<uintptr_t>(steedFunctionFrame->GetArgv(it));
     } else {

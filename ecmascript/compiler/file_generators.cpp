@@ -544,11 +544,6 @@ Module* StubFileGenerator::AddModule(NativeAreaAllocator *allocator, const std::
         case StubFileKind::BUILTIN:
             m->SetUpForBuiltinsStubs();
             break;
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-        case StubFileKind::BASELINE:
-            m->SetUpForBaselineStubs();
-            break;
-#endif
         case StubFileKind::BC_STW_COPY:
             m->SetUpForBytecodeStwCopyHandlerStubs();
             break;
@@ -783,84 +778,6 @@ bool AOTFileGenerator::SaveAOTFile(int anFd, const std::string &filename, const 
         return false;
     }
     // Skip SetFileModeAsDefault/SetSecurityLabel/CodeSignatureForAOTFile - child process has dropped privs
-    return true;
-}
-
-bool AOTFileGenerator::GetMemoryCodeInfos(MachineCodeDesc &machineCodeDesc)
-{
-    if (aotInfo_.GetTotalCodeSize() == 0) {
-        LOG_COMPILER(WARN) << "error: code size of generated an file is empty!";
-        return false;
-    }
-
-    if (log_->OutputASM()) {
-        PrintMergedCodeComment();
-    }
-    if (!GenerateMergedStackmapSection()) {
-        LOG_COMPILER(ERROR) << "Fail to generate merged stackmap section";
-        return false;
-    }
-
-    // get func entry Map
-    aotInfo_.GenerateMethodToEntryIndexMap();
-
-    uint64_t funcEntryAddr = reinterpret_cast<uint64_t>(aotInfo_.GetStubs().data());
-    ASSERT(aotInfo_.GetStubs().size() <= 2); // jsfunc + __llvm_deoptimize, 2 : size
-    uint32_t funcEntrySize = sizeof(AOTFileInfo::FuncEntryDes) * aotInfo_.GetStubs().size();
-
-    ASSERT(aotInfo_.GetModuleSectionDes().size() == 1);
-    auto &moduleSectionDes = aotInfo_.GetModuleSectionDes()[0];
-    // get code data
-    uint64_t textAddr = moduleSectionDes.GetSecAddr(ElfSecName::TEXT);
-    size_t textSize = moduleSectionDes.GetSecSize(ElfSecName::TEXT);
-
-    uint64_t rodataAddrBeforeText = 0;
-    uint32_t rodataSizeBeforeText = 0;
-    uint64_t rodataAddrAfterText = 0;
-    uint32_t rodataSizeAfterText = 0;
-    std::tie(rodataAddrBeforeText, rodataSizeBeforeText, rodataAddrAfterText, rodataSizeAfterText) =
-        moduleSectionDes.GetMergedRODataAddrAndSize(textAddr);
-
-    machineCodeDesc.rodataAddrBeforeText = rodataAddrBeforeText;
-    machineCodeDesc.rodataSizeBeforeText = rodataSizeBeforeText;
-    machineCodeDesc.rodataAddrAfterText = rodataAddrAfterText;
-    machineCodeDesc.rodataSizeAfterText = rodataSizeAfterText;
-
-#ifdef JIT_ENABLE_CODE_SIGN
-    machineCodeDesc.codeSigner = 0;
-    JitSignCode *singleton = JitSignCode::GetInstance();
-    if (singleton->GetCodeSigner() != 0) {
-        LOG_JIT(DEBUG) << "In GetMemoryCodeInfos, signer = " << singleton->GetCodeSigner();
-        LOG_JIT(DEBUG) << "     signTableSize = " << singleton->signTableSize_;
-        machineCodeDesc.codeSigner = reinterpret_cast<uintptr_t>(singleton->GetCodeSigner());
-    }
-#endif
-
-    uint64_t stackMapPtr = reinterpret_cast<uint64_t>(moduleSectionDes.GetArkStackMapSharePtr().get());
-    size_t stackMapSize = moduleSectionDes.GetArkStackMapSize();
-
-    auto *jitCompilationEnv = static_cast<JitCompilationEnv*>(compilationEnv_);
-    jitHeapConstantHandles_.clear();
-    jitHeapConstantHandles_.reserve(jitCompilationEnv->GetHeapConstantCount());
-    for (const auto *entry : jitCompilationEnv->GetHeapConstantTable()) {
-        jitHeapConstantHandles_.push_back(entry->GetHandle());
-    }
-    machineCodeDesc.heapConstantTableAddr =
-        jitHeapConstantHandles_.empty() ? 0 : reinterpret_cast<uintptr_t>(jitHeapConstantHandles_.data());
-    machineCodeDesc.heapConstantTableSize = jitHeapConstantHandles_.size() * sizeof(uintptr_t);
-
-    machineCodeDesc.codeAddr = textAddr;
-    machineCodeDesc.codeSize = textSize;
-    machineCodeDesc.funcEntryDesAddr = funcEntryAddr;
-    machineCodeDesc.funcEntryDesSize = funcEntrySize;
-    machineCodeDesc.stackMapOrOffsetTableAddr = stackMapPtr;
-    machineCodeDesc.stackMapOrOffsetTableSize = stackMapSize;
-    machineCodeDesc.codeType = MachineCodeType::FAST_JIT_CODE;
-
-    if (Jit::GetInstance()->IsEnableJitFort() && Jit::GetInstance()->IsEnableAsyncCopyToFort() &&
-        JitCompiler::AllocFromFortAndCopy(*compilationEnv_, machineCodeDesc) == false) {
-        return false;
-    }
     return true;
 }
 

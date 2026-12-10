@@ -22,12 +22,13 @@
 #include "ecmascript/ic/napi_ic_runtime.h"
 #include "ecmascript/ic/profile_type_info.h"
 #include "ecmascript/js_function.h"
+#include "ecmascript/jit/jit.h"
 #include "ecmascript/tagged_array-inl.h"
 
 namespace panda::ecmascript {
 IcAccessorLockScope::IcAccessorLockScope(JSThread *thread)
 {
-    if (thread->GetEcmaVM()->IsEnableFastJit() || thread->GetEcmaVM()->IsEnableBaselineJit()) {
+    if (thread->GetEcmaVM()->IsEnableJit()) {
         lockHolder_.emplace(thread->GetIcAccessorLock());
     }
 }

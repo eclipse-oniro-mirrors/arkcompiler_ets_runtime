@@ -213,15 +213,6 @@ libark_jsoptimizer_sources = [
 
 arksteed_jit_sources = []
 
-if (compile_baseline_stub) {
-  libark_jsoptimizer_sources += [
-    "baseline/baseline_assembler.cpp",
-    "baseline/baseline_call_signature.cpp",
-    "baseline/baseline_compiler.cpp",
-    "baseline/baseline_stubs.cpp",
-  ]
-}
-
 if (enable_branch_elimination) {
   libark_jsoptimizer_sources += [
     "branch_elimination.cpp",

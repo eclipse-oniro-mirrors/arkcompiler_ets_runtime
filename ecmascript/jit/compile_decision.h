@@ -47,7 +47,6 @@ private:
 class CompilerTier {
 public:
     enum class Tier : uint8_t {
-        BASELINE,
         FAST,
         ARKSTEED,
     };
@@ -64,11 +63,6 @@ public:
         return tier_ == Tier::FAST;
     }
 
-    bool IsBaseLine() const
-    {
-        return tier_ == Tier::BASELINE;
-    }
-
     bool IsArkSteed() const
     {
         return tier_ == Tier::ARKSTEED;
@@ -78,10 +72,8 @@ public:
     {
         if (tier.IsFast()) {
             os << "[fastjit] ";
-        } else if (tier.IsArkSteed()) {
-            os << "[arksteed] ";
         } else {
-            os << " [baselinejit] ";
+            os << "[arksteed] ";
         }
         return os;
     }

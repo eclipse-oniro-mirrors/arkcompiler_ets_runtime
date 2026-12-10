@@ -130,47 +130,5 @@ protected:
     bool outputAsm_ {false};
     size_t maxMethodsInModule_ {0};
 };
-
-class JitCompilationDriver : public CompilationDriver {
-public:
-    JitCompilationDriver(PGOProfilerDecoder &profilerDecoder,
-                         BytecodeInfoCollector* collector,
-                         AOTFileGenerator *fileGenerator,
-                         const std::string &fileName,
-                         const std::string &triple,
-                         LOptions *lOptions,
-                         CompilerLog *log,
-                         bool outputAsm,
-                         size_t maxMethodsInModule)
-        : CompilationDriver(profilerDecoder, collector, fileGenerator, fileName, triple, lOptions,
-                            log, outputAsm, maxMethodsInModule) { };
-    ~JitCompilationDriver() = default;
-    bool RunCg();
-    Module *GetModule();
-
-    template <class Callback>
-    bool CompileMethod(const JSPandaFile *jsPandaFile, MethodLiteral *methodLiteral,
-                       JSHandle<ProfileTypeInfo> &profileTypeInfo, const uint8_t *pcStart,
-                       const panda_file::File::Header *header, ApEntityId abcId, const Callback &cb)
-    {
-        SetCurrentCompilationFile();
-        if (methodLiteral == nullptr || methodLiteral->IsShared()) {
-            return false;
-        }
-        const std::string methodName(MethodLiteral::GetMethodName(jsPandaFile, methodLiteral->GetMethodId()));
-
-        auto &methodList = bytecodeInfo_.GetMethodList();
-        const auto &methodPcInfos = bytecodeInfo_.GetMethodPcInfos();
-        auto &methodInfo = methodList.at(methodLiteral->GetMethodId().GetOffset());
-
-        auto &methodPcInfo = methodPcInfos[methodInfo.GetMethodPcInfoIndex()];
-        auto methodOffset = methodLiteral->GetMethodId().GetOffset();
-        bytecodeInfo_.EraseSkippedMethod(methodOffset);
-
-        Module *module = GetModule();
-        return cb(bytecodeInfo_.GetRecordNameWithIndex(0), methodName, methodLiteral, profileTypeInfo,
-            methodOffset, methodPcInfo, methodInfo, module, pcStart, header, abcId);
-    }
-};
 } // namespace panda::ecmascript::kungfu
 #endif  // ECMASCRIPT_COMPILER_COMPILATION_DRIVER_H

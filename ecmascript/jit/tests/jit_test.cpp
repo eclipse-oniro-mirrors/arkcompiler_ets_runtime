@@ -157,14 +157,14 @@ public:
 };
 
 /**
- * @tc.name: IsEnableFastJit
+ * @tc.name: IsInitialized
  * @tc.desc: check jit is enable fast.
  * @tc.type: FUNC
  * @tc.require:
  */
-HWTEST_F_L0(JitTest, IsEnableFastJit)
+HWTEST_F_L0(JitTest, IsInitialized)
 {
-    EXPECT_TRUE(jit_->IsEnableFastJit());
+    EXPECT_TRUE(jit_->IsInitialized());
 }
 
 /**
@@ -204,68 +204,37 @@ HWTEST_F_L0(JitTest, LegacyTaskBindsCompilerOnWorker)
 HWTEST_F_L0(JitTest, CancelledLegacyTasksFinishAndClearFlags)
 {
     auto *pool = JitTaskpool::GetCurrentTaskpool();
-    for (auto tier : {CompilerTier::Tier::FAST, CompilerTier::Tier::BASELINE}) {
-        for (auto mode : {JitCompileMode::Mode::SYNC, JitCompileMode::Mode::ASYNC}) {
-            auto function = instance_->GetFactory()->NewJSFunction(instance_->GetGlobalEnv());
-            bool fast = tier == CompilerTier::Tier::FAST;
-            function->SetJitCompilingFlag(fast);
-            function->SetBaselinejitCompilingFlag(!fast);
-            CString name("cancelled-legacy");
-            auto task = std::make_shared<JitTask>(thread_, nullptr, jit_, function, tier, name,
-                                                 MachineCode::INVALID_OSR_OFFSET, mode);
-            auto asyncTask = std::make_unique<JitTask::AsyncTask>(task, thread_->GetThreadId());
-            asyncTask->Terminated();
-            ASSERT_TRUE(pool->PostTask(std::move(asyncTask)));
-            task->WaitFinish();
-            {
-                ThreadNativeScope native(thread_);
-                pool->Destroy();
-            }
-            EXPECT_FALSE(task->IsCompileSuccess());
-            EXPECT_EQ(task->GetCompilerThread(), nullptr);
-            EXPECT_EQ(task->GetCompilerTask(), nullptr);
-            if (mode == JitCompileMode::Mode::SYNC) {
-                task->InstallCode();
-            } else {
-                jit_->InstallTasks(thread_);
-            }
-            EXPECT_FALSE(function->IsJitCompiling());
-            EXPECT_FALSE(function->IsBaselinejitCompiling());
-            task.reset();
-            EXPECT_EQ(jit_->GetRunningTaskCnt(instance_), 0U);
-            {
-                ThreadNativeScope native(thread_);
-                pool->Initialize(!jit_->IsDisableCodeSign(), 1);
-                ASSERT_TRUE(pool->WaitForJitTaskPoolReady());
-            }
+    for (auto mode : {JitCompileMode::Mode::SYNC, JitCompileMode::Mode::ASYNC}) {
+        auto function = instance_->GetFactory()->NewJSFunction(instance_->GetGlobalEnv());
+        function->SetJitCompilingFlag(true);
+        CString name("cancelled-legacy");
+        auto task = std::make_shared<JitTask>(thread_, nullptr, jit_, function, CompilerTier::Tier::FAST, name,
+                                             MachineCode::INVALID_OSR_OFFSET, mode);
+        auto asyncTask = std::make_unique<JitTask::AsyncTask>(task, thread_->GetThreadId());
+        asyncTask->Terminated();
+        ASSERT_TRUE(pool->PostTask(std::move(asyncTask)));
+        task->WaitFinish();
+        {
+            ThreadNativeScope native(thread_);
+            pool->Destroy();
+        }
+        EXPECT_FALSE(task->IsCompileSuccess());
+        EXPECT_EQ(task->GetCompilerThread(), nullptr);
+        EXPECT_EQ(task->GetCompilerTask(), nullptr);
+        if (mode == JitCompileMode::Mode::SYNC) {
+            task->InstallCode();
+        } else {
+            jit_->InstallTasks(thread_);
+        }
+        EXPECT_FALSE(function->IsJitCompiling());
+        task.reset();
+        EXPECT_EQ(jit_->GetRunningTaskCnt(instance_), 0U);
+        {
+            ThreadNativeScope native(thread_);
+            pool->Initialize(!jit_->IsDisableCodeSign(), 1);
+            ASSERT_TRUE(pool->WaitForJitTaskPoolReady());
         }
     }
-}
-/**
- * @tc.name: SetEnableOrDisable_BaselineStubBuildGate
- * @tc.desc: Build capability constrains Baseline requests without coupling the Fast JIT state.
- * @tc.type: FUNC
- * @tc.require: 20260803825096
- */
-HWTEST_F(JitTest, SetEnableOrDisable_BaselineStubBuildGate, TestSize.Level1)
-{
-    ASSERT_NE(jit_, nullptr);
-    const auto &options = instance_->GetJSOptions();
-    for (bool fastRequested : {false, true}) {
-        for (bool baselineRequested : {false, true}) {
-            jit_->SetEnableOrDisable(options, fastRequested, baselineRequested);
-            EXPECT_EQ(jit_->IsEnableFastJit(), fastRequested);
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-            EXPECT_EQ(jit_->IsEnableBaselineJit(), baselineRequested);
-#else
-            EXPECT_FALSE(jit_->IsEnableBaselineJit());
-#endif
-        }
-    }
-    // Restore the fixture's initial policy before its VM and task pool are destroyed.
-    jit_->SetEnableOrDisable(options, true, false);
-    EXPECT_TRUE(jit_->IsEnableFastJit());
-    EXPECT_FALSE(jit_->IsEnableBaselineJit());
 }
 
 /**
@@ -439,7 +408,7 @@ HWTEST_F_L0(ParallelJitTest, DestroyHostDrainsPendingResults)
     ASSERT_FALSE(pending.expired());
     EXPECT_EQ(jit->GetRunningTaskCnt(vm_), 1U);
 
-    EXPECT_TRUE(jit->IsEnableFastJit());
+    EXPECT_TRUE(jit->IsInitialized());
     TestHelper::DestroyEcmaVMWithScope(vm_, handles_);
     vm_ = nullptr;
     host_ = nullptr;
@@ -856,10 +825,10 @@ HWTEST_F_L0(ParallelJitTest, DisabledJitPreservesColdEntry)
     struct RestoreJit {
         Jit *jit;
         const JSRuntimeOptions &options;
-        ~RestoreJit() { jit->SetEnableOrDisable(options, true, false); }
+        ~RestoreJit() { jit->SetEnableOrDisable(options); }
     } restore{jit, vm_->GetJSOptions()};
-    jit->SetEnableOrDisable(vm_->GetJSOptions(), false, false);
-    ASSERT_FALSE(vm_->IsEnableFastJit());
+    jit->Destroy();
+    ASSERT_FALSE(vm_->IsEnableJit());
     for (auto type : {TriggerGCType::OLD_GC, TriggerGCType::FULL_GC}) {
         MachineCode::Cast(function->GetMachineCode(host_).GetTaggedObject())->SetAge(UINT32_MAX);
         vm_->CollectGarbage(type);

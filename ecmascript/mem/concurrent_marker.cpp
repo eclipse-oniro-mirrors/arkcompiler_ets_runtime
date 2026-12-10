@@ -219,7 +219,7 @@ void ConcurrentMarker::InitializeMarking()
         heap_->GetNewSpace()->RecordCurrentRegionAsHalfFresh();
     }
 #if ECMASCRIPT_ENABLE_ARK_STEED
-    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+    if (heap_->GetEcmaVM()->IsEnableJit()) {
         if (auto *fort = heap_->GetJitFort(); fort && heap_->IsFullMark()) {
             fort->BeginColdJitCodeMark(heap_);
         }

@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-//! PARAMS --asm-interpreter=true --compiler-enable-baselinejit=false --enable-force-gc=true
+//! PARAMS --asm-interpreter=true --enable-force-gc=true
 //! METHOD spreadArrayGc
 //! BYTECODE_COUNT starrayspread 1
 //! COUNT StoreArraySpreadFast 2

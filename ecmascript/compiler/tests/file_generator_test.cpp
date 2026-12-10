@@ -58,17 +58,6 @@ public:
         return true;
     }
 
-    bool TestGetMemoryCodeInfos(MachineCodeDesc &machineCodeDesc)
-    {
-        if (aotInfo_.GetTotalCodeSize() == 0) {
-            return false;
-        }
-        if (!GenerateMergedStackmapSection()) {
-            return false;
-        }
-        return false;
-    }
-
     // Test method that simulates GenerateMergedStackmapSection when stackMapInfo_ is nullptr
     // Since stackMapInfo_ is nullptr in constructor, this simulates the failure path
     bool TestGenerateMergedStackmapSectionWithNullptr()
@@ -96,18 +85,6 @@ HWTEST_F_L0(AOTFileGeneratorTests, SaveAOTFile_FailsWhenGenerateMergedStackmapSe
     std::unordered_map<CString, uint32_t> fileNameToChecksumMap;
 
     bool result = generator.TestSaveAOTFile(filename, appSignature, fileNameToChecksumMap);
-    ASSERT_EQ(result, false);
-}
-
-// Test GetMemoryCodeInfos fails when GenerateMergedStackmapSection returns false
-HWTEST_F_L0(AOTFileGeneratorTests, GetMemoryCodeInfos_FailsWhenGenerateMergedStackmapSectionFails)
-{
-    MockAOTFileGenerator generator;
-    generator.SetCodeSize(100);
-
-    MachineCodeDesc machineCodeDesc = {};
-
-    bool result = generator.TestGetMemoryCodeInfos(machineCodeDesc);
     ASSERT_EQ(result, false);
 }
 

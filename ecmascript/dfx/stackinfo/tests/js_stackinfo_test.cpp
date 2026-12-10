@@ -143,13 +143,6 @@ HWTEST_F_L0(JsStackInfoTest, TestGetTypeOffsetAndPrevOffsetFromFrameType)
     EXPECT_EQ(typeOffset, SteedFunctionFrame::GetTypeOffset());
     EXPECT_EQ(prevOffset, SteedFunctionFrame::GetPrevOffset());
 
-    // Existing FASTJIT frame geometry unchanged.
-    ret = GetTypeOffsetAndPrevOffsetFromFrameType(ToUintPtr(FrameType::FASTJIT_FUNCTION_FRAME),
-                                                  typeOffset, prevOffset);
-    EXPECT_TRUE(ret);
-    EXPECT_EQ(typeOffset, FASTJITFunctionFrame::GetTypeOffset());
-    EXPECT_EQ(prevOffset, FASTJITFunctionFrame::GetPrevOffset());
-
     // Interpreter frame geometry unchanged.
     ret = GetTypeOffsetAndPrevOffsetFromFrameType(ToUintPtr(FrameType::INTERPRETER_FRAME),
                                                   typeOffset, prevOffset);
@@ -194,25 +187,6 @@ HWTEST_F_L0(JsStackInfoTest, TestIsJsFunctionFrame)
             i == ToUintPtr(FrameType::INTERPRETER_CONSTRUCTOR_FRAME) ||
             i == ToUintPtr(FrameType::INTERPRETER_FRAME) ||
             i == ToUintPtr(FrameType::INTERPRETER_FAST_NEW_FRAME)) {
-            EXPECT_TRUE(ret == true);
-        } else {
-            EXPECT_TRUE(ret == false);
-        }
-    }
-}
-
-/**
- * @tc.name: IsFastJitFunctionFrame
- * @tc.desc: Check whether the result returned through "IsFastJitFunctionFrame" function is within expectations.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F_L0(JsStackInfoTest, TestIsFastJitFunctionFrame)
-{
-    for (uintptr_t i = 0; i < 25; i++) {
-        bool ret = IsFastJitFunctionFrame(i);
-        if (i == ToUintPtr(FrameType::FASTJIT_FUNCTION_FRAME) ||
-            i == ToUintPtr(FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME)) {
             EXPECT_TRUE(ret == true);
         } else {
             EXPECT_TRUE(ret == false);
@@ -880,86 +854,6 @@ HWTEST_F_L0(JsStackInfoTest, TestStepArk_004)
     int ret = step_ark(ctx, ReadMemFunc, &arkStepParam);
     EXPECT_TRUE(*arkStepParam.fp == frame[2]);
     EXPECT_TRUE(*arkStepParam.pc == frame[3]);
-    EXPECT_TRUE(ret == 1);
-
-    free(ctx);
-}
-
-HWTEST_F_L0(JsStackInfoTest, TestStepArk_005)
-{
-    size_t size1 = 4;  // 4: size of OPTIMIZED_ENTRY_FRAME + returnaddr
-    JSTaggedType frame1[size1];
-    frame1[0] = static_cast<JSTaggedType>(0);  // 0: preLeaveFrameFp
-    frame1[1] = static_cast<JSTaggedType>(FrameType::OPTIMIZED_ENTRY_FRAME);  // 1: type
-    frame1[2] = static_cast<JSTaggedType>(62480);  // 2: prevFP
-    frame1[3] = static_cast<JSTaggedType>(123456);  // 3: returnAddr
-
-    size_t size2 = 5;  // 4: size of FASTJIT_FUNCTION_FRAME
-    JSTaggedType frame2[size2];
-    frame2[0] = static_cast<JSTaggedType>(1234);  // 0: pc
-    frame2[1] = JSTaggedValue::Hole().GetRawData();  // 1: JSFunction
-    frame2[2] = static_cast<JSTaggedType>(FrameType::FASTJIT_FUNCTION_FRAME);  // 2: type
-    frame2[3] = static_cast<JSTaggedType>(reinterpret_cast<uintptr_t>(&frame1[1]) + 8);  // 3: prevFp
-    frame2[4] = static_cast<JSTaggedType>(0);  // 4: returnAddr
-
-    uintptr_t fp  = reinterpret_cast<uintptr_t>(&frame2[2]) + 8; // 0: type addr
-    uintptr_t sp  = 0;
-    uintptr_t pc = 0;
-    bool isJsFrame = true;
-    StepFrameType frameType = StepFrameType::JS_FRAME;
-    uint64_t frameIndex = 0;
-    unwind_user_context_s *ctx = (unwind_user_context_s*)malloc(sizeof(unwind_user_context_s));
-    ctx->count = -1;
-    unwind_stack_frame_s cur_frame = { fp, pc };
-    auto pre_frame = unwind_arkts(ctx, &cur_frame);
-
-    EXPECT_TRUE(pre_frame.fp == frame1[2]);
-    EXPECT_TRUE(pre_frame.pc == frame1[3]);
-
-    ArkStepParam arkStepParam{ &fp, &sp, &pc, &isJsFrame, &frameType, frameIndex };
-    int ret = step_ark(ctx, ReadMemFunc, &arkStepParam);
-    EXPECT_TRUE(*arkStepParam.fp == frame1[2]);
-    EXPECT_TRUE(*arkStepParam.pc == frame1[3]);
-    EXPECT_TRUE(ret == 1);
-
-    free(ctx);
-}
-
-HWTEST_F_L0(JsStackInfoTest, TestStepArk_006)
-{
-    size_t size1 = 4;  // 4: size of OPTIMIZED_ENTRY_FRAME + returnaddr
-    JSTaggedType frame1[size1];
-    frame1[0] = static_cast<JSTaggedType>(0);  // 0: preLeaveFrameFp
-    frame1[1] = static_cast<JSTaggedType>(FrameType::OPTIMIZED_ENTRY_FRAME);  // 1: type
-    frame1[2] = static_cast<JSTaggedType>(62480);  // 2: prevFP
-    frame1[3] = static_cast<JSTaggedType>(123456);  // 3: returnAddr
-
-    size_t size2 = 5;  // 4: size of FASTJIT_FAST_CALL_FUNCTION_FRAME
-    JSTaggedType frame2[size2];
-    frame2[0] = static_cast<JSTaggedType>(1234);  // 0: pc
-    frame2[1] = JSTaggedValue::Hole().GetRawData();  // 1: JSFunction
-    frame2[2] = static_cast<JSTaggedType>(FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME);  // 2: type
-    frame2[3] = static_cast<JSTaggedType>(reinterpret_cast<uintptr_t>(&frame1[1]) + 8);  // 3: prevFp
-    frame2[4] = static_cast<JSTaggedType>(0);  // 4: returnAddr
-
-    uintptr_t fp  = reinterpret_cast<uintptr_t>(&frame2[2]) + 8; // 0: type addr
-    uintptr_t sp  = 0;
-    uintptr_t pc = 0;
-    bool isJsFrame = true;
-    StepFrameType frameType = StepFrameType::JS_FRAME;
-    uint64_t frameIndex = 0;
-    unwind_user_context_s *ctx = (unwind_user_context_s*)malloc(sizeof(unwind_user_context_s));
-    ctx->count = -1;
-    unwind_stack_frame_s cur_frame = { fp, pc };
-    auto pre_frame = unwind_arkts(ctx, &cur_frame);
-
-    EXPECT_TRUE(pre_frame.fp == frame1[2]);
-    EXPECT_TRUE(pre_frame.pc == frame1[3]);
-
-    ArkStepParam arkStepParam{ &fp, &sp, &pc, &isJsFrame, &frameType, frameIndex };
-    int ret = step_ark(ctx, ReadMemFunc, &arkStepParam);
-    EXPECT_TRUE(*arkStepParam.fp == frame1[2]);
-    EXPECT_TRUE(*arkStepParam.pc == frame1[3]);
     EXPECT_TRUE(ret == 1);
 
     free(ctx);
@@ -1710,26 +1604,6 @@ HWTEST_F_L0(JsStackInfoTest, TestUnwindArkts_003)
     free(ctx);
 }
 
-HWTEST_F_L0(JsStackInfoTest, TestUnwindArkts_004)
-{
-    size_t size = 5;  // 4: size of FASTJIT_FUNCTION_FRAME
-    JSTaggedType frame[size];
-    frame[0] = static_cast<JSTaggedType>(1234);  // 0: pc
-    frame[1] = JSTaggedValue::Hole().GetRawData();  // 1: JSFunction
-    frame[2] = static_cast<JSTaggedType>(FrameType::FASTJIT_FUNCTION_FRAME);  // 2: type
-    frame[3] = static_cast<JSTaggedType>(62480);  // 3: prevFp
-    frame[4] = static_cast<JSTaggedType>(0);  // 4: returnAddr
-
-    uintptr_t fp  = reinterpret_cast<uintptr_t>(&frame[2]) + 8; // 0: type addr
-    uintptr_t pc = 0;
-    unwind_user_context_s *ctx = (unwind_user_context_s*)malloc(sizeof(unwind_user_context_s));
-    ctx->count = 2;
-    unwind_stack_frame_s cur_frame = { fp, pc };
-    auto pre_frame = unwind_arkts(ctx, &cur_frame);
-
-    EXPECT_TRUE(pre_frame.fp == 0);
-    EXPECT_TRUE(pre_frame.pc == 0);
-}
 
 HWTEST_F_L0(JsStackInfoTest, TestNextArkFrame)
 {
@@ -1743,88 +1617,6 @@ HWTEST_F_L0(JsStackInfoTest, TestNextArkFrame)
     EXPECT_TRUE(ret == -1);
 
     free(ctx);
-}
-
-HWTEST_F_L0(JsStackInfoTest, TestStepArkWithRecordJit_001)
-{
-    size_t size1 = 4;
-    JSTaggedType frame1[size1];
-    frame1[0] = static_cast<JSTaggedType>(0);  // 0: preLeaveFrameFp
-    frame1[1] = static_cast<JSTaggedType>(FrameType::OPTIMIZED_ENTRY_FRAME);  // 1: type
-    frame1[2] = static_cast<JSTaggedType>(62480);  // 2: prevFP
-    frame1[3] = static_cast<JSTaggedType>(123456);  // 3: returnAddr
-
-    size_t size2 = 5;
-    JSTaggedType frame2[size2];
-    frame2[0] = static_cast<JSTaggedType>(1234);  // 0: pc
-    frame2[1] = JSTaggedValue::Hole().GetRawData();  // 1: JSFunction
-    frame2[2] = static_cast<JSTaggedType>(FrameType::FASTJIT_FUNCTION_FRAME);  // 2: type
-    frame2[3] = static_cast<JSTaggedType>(reinterpret_cast<uintptr_t>(&frame1[2]));  // 3: prevFp
-    frame2[4] = static_cast<JSTaggedType>(0);  // 4: returnAddr
-
-    uintptr_t fp = reinterpret_cast<uintptr_t>(&frame2[2]) + 8;
-
-    SafeMemContext safeCtx;
-    safeCtx.AddRange(reinterpret_cast<uintptr_t>(&frame1[0]), reinterpret_cast<uintptr_t>(&frame1[size1]));
-    safeCtx.AddRange(reinterpret_cast<uintptr_t>(&frame2[0]), reinterpret_cast<uintptr_t>(&frame2[size2]));
-
-    uintptr_t sp = 0;
-    uintptr_t pc = 0;
-    uintptr_t methodId = 0;
-    bool isJsFrame = true;
-    std::vector<uintptr_t> jitCache;
-
-    StepFrameType frameType = StepFrameType::JS_FRAME;
-    uint64_t frameIndex = 0;
-    ArkUnwindParam arkUnwindParam(&safeCtx, SafeReadMemFuncForJit, &fp, &sp, &pc,
-                                  &methodId, &isJsFrame, &frameType, frameIndex, jitCache);
-    int ret = step_ark_with_record_jit(&arkUnwindParam);
-
-    EXPECT_TRUE(ret == 1);
-    EXPECT_TRUE(*arkUnwindParam.fp == reinterpret_cast<uintptr_t>(&frame1[2]));
-    EXPECT_TRUE(*arkUnwindParam.pc == 1234);
-    EXPECT_TRUE(*arkUnwindParam.isJsFrame == true);
-}
-
-HWTEST_F_L0(JsStackInfoTest, TestStepArkWithRecordJit_002)
-{
-    size_t size1 = 4;
-    JSTaggedType frame1[size1];
-    frame1[0] = static_cast<JSTaggedType>(0);  // 0: preLeaveFrameFp
-    frame1[1] = static_cast<JSTaggedType>(FrameType::OPTIMIZED_ENTRY_FRAME);  // 1: type
-    frame1[2] = static_cast<JSTaggedType>(62480);  // 2: prevFP
-    frame1[3] = static_cast<JSTaggedType>(123456);  // 3: returnAddr
-
-    size_t size2 = 5;
-    JSTaggedType frame2[size2];
-    frame2[0] = static_cast<JSTaggedType>(5678);  // 0: pc
-    frame2[1] = JSTaggedValue::Hole().GetRawData();  // 1: JSFunction
-    frame2[2] = static_cast<JSTaggedType>(FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME);  // 2: type
-    frame2[3] = static_cast<JSTaggedType>(reinterpret_cast<uintptr_t>(&frame1[2]));  // 3: prevFp
-    frame2[4] = static_cast<JSTaggedType>(0);  // 4: returnAddr
-
-    uintptr_t fp = reinterpret_cast<uintptr_t>(&frame2[2]) + 8;
-
-    SafeMemContext safeCtx;
-    safeCtx.AddRange(reinterpret_cast<uintptr_t>(&frame1[0]), reinterpret_cast<uintptr_t>(&frame1[size1]));
-    safeCtx.AddRange(reinterpret_cast<uintptr_t>(&frame2[0]), reinterpret_cast<uintptr_t>(&frame2[size2]));
-
-    uintptr_t sp = 0;
-    uintptr_t pc = 0;
-    uintptr_t methodId = 0;
-    bool isJsFrame = true;
-    std::vector<uintptr_t> jitCache;
-
-    StepFrameType frameType = StepFrameType::JS_FRAME;
-    uint64_t frameIndex = 0;
-    ArkUnwindParam arkUnwindParam(&safeCtx, SafeReadMemFuncForJit, &fp, &sp, &pc,
-                                  &methodId, &isJsFrame, &frameType, frameIndex, jitCache);
-    int ret = step_ark_with_record_jit(&arkUnwindParam);
-
-    EXPECT_TRUE(ret == 1);
-    EXPECT_TRUE(*arkUnwindParam.fp == reinterpret_cast<uintptr_t>(&frame1[2]));
-    EXPECT_TRUE(*arkUnwindParam.pc == 5678);
-    EXPECT_TRUE(*arkUnwindParam.isJsFrame == true);
 }
 #endif
 
@@ -2733,27 +2525,23 @@ HWTEST_F_L0(JsStackInfoTest, SteedPcStateMachine_ReturnAddrFrameTypes)
         size_t typeOffset;
         size_t prevOffset;
         size_t retAddrOffset;  // MiddleFrameMem::NO_RETURN_ADDR = invalidating
-        bool needsFunctionSlot;  // FASTJIT: record-jit reads the function slot
         bool transitionSkip;  // skipped when sitting directly on a STEED frame
     };
     const SlotCase cases[] = {
         { FrameType::BUILTIN_FRAME, BuiltinFrame::GetTypeOffset(), BuiltinFrame::GetPrevOffset(),
-          BuiltinFrame::GetReturnAddrOffset(), false, true },
+          BuiltinFrame::GetReturnAddrOffset(), true },
         { FrameType::LEAVE_FRAME, OptimizedLeaveFrame::GetTypeOffset(), OptimizedLeaveFrame::GetPrevOffset(),
-          OptimizedLeaveFrame::GetReturnAddrOffset(), false, true },
+          OptimizedLeaveFrame::GetReturnAddrOffset(), true },
         { FrameType::ASM_INTERPRETER_BRIDGE_FRAME, AsmInterpretedBridgeFrame::GetTypeOffset(),
           AsmInterpretedBridgeFrame::GetPrevOffset(),
-          AsmInterpretedBridgeFrame::GetReturnAddrOffset(false), false, true },
+          AsmInterpretedBridgeFrame::GetReturnAddrOffset(false), true },
         { FrameType::OPTIMIZED_JS_FUNCTION_FRAME, OptimizedJSFunctionFrame::GetTypeOffset(),
           OptimizedJSFunctionFrame::GetPrevOffset(), OptimizedJSFunctionFrame::GetReturnAddrOffset(),
-          false, false },
-        { FrameType::FASTJIT_FUNCTION_FRAME, FASTJITFunctionFrame::GetTypeOffset(),
-          FASTJITFunctionFrame::GetPrevOffset(),
-          FASTJITFunctionFrame::GetPrevOffset() + sizeof(uintptr_t), true, false },
+          false },
         { FrameType::ASM_INTERPRETER_FRAME, AsmInterpretedFrame::GetTypeOffset(),
-          AsmInterpretedFrame::GetPrevOffset(), MiddleFrameMem::NO_RETURN_ADDR, false, false },
+          AsmInterpretedFrame::GetPrevOffset(), MiddleFrameMem::NO_RETURN_ADDR, false },
         { FrameType::INTERPRETER_FRAME, InterpretedFrame::GetTypeOffset(),
-          InterpretedFrame::GetPrevOffset(), MiddleFrameMem::NO_RETURN_ADDR, false, false },
+          InterpretedFrame::GetPrevOffset(), MiddleFrameMem::NO_RETURN_ADDR, false },
     };
 
     for (const auto &slotCase : cases) {
@@ -2774,10 +2562,6 @@ HWTEST_F_L0(JsStackInfoTest, SteedPcStateMachine_ReturnAddrFrameTypes)
                               slotCase.retAddrOffset != MiddleFrameMem::NO_RETURN_ADDR
                                   ? worldY.funcAddr + 41  // 41: arbitrary pc; marker resolves to 600
                                   : 0);
-        if (slotCase.needsFunctionSlot) {
-            // keep the record-jit path happy: a real (fake-world) function
-            middle.Poke(FASTJITFunctionFrame::GetFunctionOffset(), worldY.jsFunc);
-        }
         SteedFrameMem steedX(worldX.jsFunc, middle.Fp(slotCase.typeOffset), stale);
 
         SafeMemContext &ctx = NewSteedCtx();
