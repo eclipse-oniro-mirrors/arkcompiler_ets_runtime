@@ -62,10 +62,18 @@ test_multi_files = [
   "deregister_test/circular_entry.js",
   "deregister_test/serialize_json.js",
   "deregister_test/1.json",
+  "shared_test/entry.js",
+  "shared_test/single_instance.js",
+  "shared_test/single_instance_test_shared.js",
+  "shared_test/single_instance_test.js",
+  "shared_test/shared_import_lazy_shared.js",
+  "shared_test/shared_lazy_entry.js",
+  "shared_test/lazy_shared.js",
 ]
 
 _test_js_file_name_ = [
-  "deregister_test"
+  "deregister_test",
+  "shared_test"
 ]
 
 foreach(filename, _test_js_file_name_) {
@@ -154,6 +162,7 @@ host_unittest_action("ModuleTest") {
 
   deps += [
   ":gen_deregister_test_abc",
+  ":gen_shared_test_abc",
   ]
 
   if (is_ohos && is_standard_system) {

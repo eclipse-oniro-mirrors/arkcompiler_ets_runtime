@@ -69,6 +69,10 @@ void ModuleSnapshot::SerializeDataAndPostSavingJob(const EcmaVM *vm, const CStri
         LOG_ECMA(INFO) << "Module serialize file already exist";
         return;
     }
+    if (ModulesSnapshotHelper::HasFileWithSuffix(path, CString(MODULE_SNAPSHOT_FILE_NAME))) {
+        LOG_ECMA(INFO) << "Another module serialize file already exist";
+        return;
+    }
     ModulesSnapshotHelper::MarkModuleSnapshotLoaded();
     JSThread *thread = vm->GetJSThread();
     std::unique_ptr<SerializeData> fileData = GetSerializeData(thread);

@@ -30,7 +30,6 @@
 #include <securec.h>
 #include <zlib.h>
 #include <cstdint>
-#include <string>
 
 using IndexHeader = panda::panda_file::File::IndexHeader;
 
@@ -76,7 +75,6 @@ void ClassifyConstPoolCacheSlots(const JSThread* thread, const JSHandle<TaggedAr
         }
     }
 }
-
 // Re-anchor deserialized Methods in this constpool's cache to this process (native pointers +
 // AOT-domain defaults) before publishing. Extracted from DeserializeData to keep the function
 // size in check; the loop must run before AddOrUpdateConstpool exposes the constpool.

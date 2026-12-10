@@ -106,6 +106,29 @@ void SourceTextModule::ReleaseSharedModuleNativeFields(const SourceTextModule::N
     delete fields.recordName;
 }
 
+void SourceTextModule::DestroyModuleCNativeFields(ModuleManager *moduleManager)
+{
+    DestroyLazyImportArray();
+    // A SHARED_MODULE lives in the shared heap and may outlive the current EcmaVM
+    // instance (it is still reachable from SharedModuleManager or other EcmaVM
+    // instances), so its filename and recordName are not released here; they remain
+    // valid until ReleaseSharedModuleNativeFields releases them. Only the lazy
+    // import array is released on this path.
+    if (GetSharedType() == SharedTypes::SHARED_MODULE) {
+        return;
+    }
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    if (GetSharedType() > SharedTypes::UNSENDABLE_MODULE) {
+        DestroyEcmaSharedModuleFilenameString();
+    } else {
+        DestroyEcmaModuleFilenameString(moduleManager);
+    }
+#else
+    DestroyEcmaModuleFilenameString(moduleManager);
+#endif
+    DestroyEcmaModuleRecordNameString();
+}
+
 CVector<std::string> SourceTextModule::GetExportedNames(JSThread *thread, const JSHandle<SourceTextModule> &module,
                                                         const JSHandle<TaggedArray> &exportStarSet)
 {
@@ -1314,12 +1337,12 @@ int SourceTextModule::InnerModuleEvaluation(JSThread *thread, JSHandle<SourceTex
             return index;
         }
         RuntimeLockHolder locker(thread, stateVisit.mutex);
-        module = sharedModuleManager->
-            TransferFromLocalToSharedModuleMapAndGetInsertedSModule(thread, module);
+        module = sharedModuleManager->CheckAndUpdateModule(thread, module);
         if (module->GetStatus() == ModuleStatus::INSTANTIATED) {
             stateVisit.threadId = thread->GetThreadId();
             int idx = SourceTextModule::InnerModuleEvaluationUnsafe(
                 thread, module, stack, errorStack, index, buffer, size, executeType);
+            sharedModuleManager->TransferFromLocalToSharedModuleMap(thread, module);
             return idx;
         }
         return index;
@@ -2416,8 +2439,18 @@ JSHandle<SourceTextModule> SourceTextModule::GetModuleFromCacheOrResolveNewOne(J
         // current is shared module: resolve or find request module by request string.
         ModuleManager *moduleManager = thread->GetModuleManager();
         CString requestStr = ModulePathHelper::Utf8ConvertToString(thread, request.GetTaggedValue());
-        // may return undefined
-        requireModule = moduleManager->GetImportedModule(requestStr);
+        // A shared record may have been evaluated and transferred to the process-wide table by
+        // another thread while a stale pre-evaluation clone of the same record is still cached in
+        // this VM's resolvedModules_. The global winner must take precedence here, mirroring the
+        // search order of ResolveSharedImportedModuleWithMerge; normal records never enter the
+        // global table so they keep the per-VM lookup.
+        auto sharedModuleManager = SharedModuleManager::GetInstance();
+        if (sharedModuleManager->SearchInSModuleManager(thread, requestStr)) {
+            requireModule = sharedModuleManager->GetSModule(thread, requestStr);
+        } else {
+            // may return undefined
+            requireModule = moduleManager->GetImportedModule(requestStr);
+        }
     }
     if (requireModule.GetTaggedValue().IsSourceTextModule()) {
         return requireModule;

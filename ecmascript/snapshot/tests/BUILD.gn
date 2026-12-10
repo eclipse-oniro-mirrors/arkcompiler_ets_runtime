@@ -46,6 +46,10 @@ host_unittest_action("ModuleSnapshotHelperTest") {
     "modules_snapshot_helper_test.cpp",
   ]
 
+  if (ark_standalone_build && is_ohos && run_with_qemu) {
+    defines = [ "RUN_WITH_QEMU" ]
+  }
+
   configs = [ "//arkcompiler/ets_runtime:ecma_test_config" ]
 
   deps = [ "$js_root:libark_jsruntime_test" ]

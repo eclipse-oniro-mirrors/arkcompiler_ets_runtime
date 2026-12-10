@@ -1175,6 +1175,11 @@ public:
     // Runtime::InvokeSendableModuleCleanup.
     using DeadObjectHandler = void (*)(TaggedObject *dead);
     void PushToSendableModuleList(JSTaggedValue module);
+    // Remove one deferred-release registration. Called when a shared module's lifetime
+    // ownership moves to the process-wide table (TransferFromLocalToSharedModuleMap):
+    // from then on it is strongly rooted until the last VM's teardown and its native
+    // fields are handled there, so its weak entry would never legitimately fire.
+    void EraseFromSendableModuleList(JSTaggedValue module);
     void ProcessSendableModuleDelete(const WeakRootVisitor& visitor, DeadObjectHandler onDead);
     void IteratorSendableModuleList(WeakVisitor &visitor, DeadObjectHandler onDead);
     size_t GetSendableModuleListSize() const

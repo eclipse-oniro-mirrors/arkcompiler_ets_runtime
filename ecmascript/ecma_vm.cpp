@@ -2794,7 +2794,7 @@ Expected<JSTaggedValue, bool> EcmaVM::CommonInvokeEcmaEntrypoint(const JSPandaFi
         const CString& moduleName = jsPandaFile->GetJSPandaFileDesc();
         JSHandle<SourceTextModule> module;
         if (jsPandaFile->IsSharedModule(recordInfo)) {
-            module = SharedModuleManager::GetInstance()->GetSModule(thread_, entryPoint);
+            module = thread_->GetModuleManager()->GetImportedModule(entryPoint);
         } else {
             module = thread_->GetModuleManager()->HostGetImportedModule(
                 jsPandaFile->IsBundlePack() ? moduleName : entryPoint);

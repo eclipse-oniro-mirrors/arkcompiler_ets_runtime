@@ -15,6 +15,7 @@
 #include "ecmascript/module/js_shared_module_manager.h"
 
 #include "ecmascript/jspandafile/js_pandafile_executor.h"
+#include "ecmascript/mem/heap.h"
 #include "ecmascript/module/module_path_helper.h"
 #include "ecmascript/runtime_lock.h"
 
@@ -72,9 +73,8 @@ bool SharedModuleManager::SearchInSModuleManager(JSThread *thread, const CString
     RuntimeLockHolder locker(thread, mutex_);
     return SearchInSModuleManagerUnsafe(recordName);
 }
-
 bool SharedModuleManager::TryInsertInSModuleManager(JSThread *thread, const CString &recordName,
-                                                    const JSHandle<SourceTextModule> &moduleRecord)
+    const JSHandle<SourceTextModule> &moduleRecord)
 {
     RuntimeLockHolder locker(thread, mutex_);
     JSHandle<JSTaggedValue> module = JSHandle<JSTaggedValue>::Cast(moduleRecord);
@@ -91,14 +91,37 @@ void SharedModuleManager::AddToResolvedModulesAndCreateSharedModuleMutex(
     sharedModuleMutex_.emplace(recordName, std::move(stateVisit));
 }
 
-JSHandle<SourceTextModule> SharedModuleManager::TransferFromLocalToSharedModuleMapAndGetInsertedSModule(
+JSHandle<SourceTextModule> SharedModuleManager::CheckAndUpdateModule(JSThread *thread,
+    const JSHandle<SourceTextModule> &module)
+{
+    ASSERT(module->GetSharedType() == SharedTypes::SHARED_MODULE);
+    CString recordName = module->GetEcmaModuleRecordNameString();
+    JSHandle<SourceTextModule> sharedModule = GetSModule(thread, recordName);
+    if (!sharedModule.GetTaggedValue().IsUndefined()) {
+        // shared module already evaluated, remove current thread's shared module.
+        thread->GetModuleManager()->RemoveModuleNameFromList(recordName);
+        return sharedModule;
+    }
+    return module;
+}
+
+bool  SharedModuleManager::TransferFromLocalToSharedModuleMap(
     JSThread *thread, const JSHandle<SourceTextModule> &module)
 {
     ASSERT(module->GetSharedType() == SharedTypes::SHARED_MODULE);
     CString recordName = module->GetEcmaModuleRecordNameString();
     bool success = TryInsertInSModuleManager(thread, recordName, module);
+    if (success) {
+        // Ownership of the module's lifetime now belongs to the process-wide table: it
+        // is strongly rooted until the last VM's teardown (the table never shrinks
+        // before Destroy) and its native fields are handled by SharedNativeObjDestroy
+        // there. Its weak deferred-release entry is therefore stale — remove it so the
+        // weak list only tracks modules genuinely pending a delayed release
+        // (untransferred local clones and loser clones discarded by CheckAndUpdateModule).
+        SharedHeap::GetInstance()->EraseFromSendableModuleList(module.GetTaggedValue());
+    }
     thread->GetModuleManager()->RemoveModuleNameFromList(recordName);
-    return success? module : GetSModule(thread, recordName);
+    return success;
 }
 
 StateVisit &SharedModuleManager::FindModuleMutexWithLock(JSThread *thread, const JSHandle<SourceTextModule> &module)
@@ -128,7 +151,7 @@ JSHandle<JSTaggedValue> SharedModuleManager::GenerateFuncModule(JSThread *thread
     if (jsPandaFile->IsModule(recordInfo)) {
         JSHandle<SourceTextModule> module;
         if (jsPandaFile->IsSharedModule(recordInfo)) {
-            return JSHandle<JSTaggedValue>(GetSModule(thread, entryPoint));
+            return JSHandle<JSTaggedValue>(thread->GetModuleManager()->GetImportedModule(entryPoint));
         } else {
             ModuleManager *moduleManager = thread->GetModuleManager();
             module = moduleManager->HostGetImportedModule(recordName);

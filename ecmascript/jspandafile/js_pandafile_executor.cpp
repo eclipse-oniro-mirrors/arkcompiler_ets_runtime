@@ -33,7 +33,6 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteFromFile(JSThread *thr
     CString entry, bool needUpdate, const ExecuteTypes &executeType)
 {
     EcmaVM *vm = thread->GetEcmaVM();
-
     std::shared_ptr<JSPandaFile> jsPandaFile =
         JSPandaFileManager::GetInstance()->LoadJSPandaFile(thread, name, entry, needUpdate, executeType);
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, Unexpected(false));
@@ -67,7 +66,10 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::ExecuteFromFile(JSThread *thr
             ModuleResolver::HostResolveImportedModule(thread, name, entry, jsPandaFile.get(), executeType);
         JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(moduleRecord);
         if (SourceTextModule::IsSharedModule(module)) {
-            LOG_ECMA(ERROR) << "Cannot load module '" + entry + "' , the entry file does not support shared modules";
+            if (IsStaticImport(executeType)) {
+                LOG_ECMA(ERROR) << "Cannot load module '" + entry +
+                    "' , the entry file does not support shared modules";
+            }
         }
         RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, Unexpected(false));
         SourceTextModule::Instantiate(thread, moduleRecord, executeType);
@@ -205,7 +207,10 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::CommonExecuteBuffer(JSThread 
         ModuleResolver::HostResolveImportedModule(thread, filename, entry, buffer, size, executeType);
     JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(moduleRecord);
     if (SourceTextModule::IsSharedModule(module)) {
-        LOG_ECMA(ERROR) << "Cannot load module '" + entry + "' , the entry file does not support shared modules";
+        if (IsStaticImport(executeType)) {
+            LOG_ECMA(ERROR) << "Cannot load module '" + entry +
+                "' , the entry file does not support shared modules";
+        }
     }
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, Unexpected(false));
     SourceTextModule::Instantiate(thread, moduleRecord, executeType);
@@ -320,7 +325,7 @@ Expected<JSTaggedValue, bool> JSPandaFileExecutor::CommonExecuteBuffer(JSThread 
     SourceTextModule::Instantiate(thread, moduleRecord);
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, Unexpected(false));
     module->SetStatus(ModuleStatus::INSTANTIATED);
-    //After the module is instantiated, stop preloading so and parallel abc loading
+    // After the module is instantiated, stop preloading so and parallel abc loading
     thread->GetEcmaVM()->StopPreLoadSoOrAbc();
 
     SourceTextModule::Evaluate(thread, module, nullptr, 0);

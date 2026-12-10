@@ -2221,6 +2221,7 @@ private:
     static void GenerateTimeoutTraceIfNeeded(const EcmaVM *vm, std::chrono::system_clock::time_point &start,
                                      std::chrono::system_clock::time_point &end, bool isSerialization);
     static void UpdateAOTCompileStatus(ecmascript::JSRuntimeOptions &jsOption, const RuntimeOption &option);
+    static void DeserializeModuleSnapshotOnce(const EcmaVM *vm);
     static uintptr_t GetSendableGlobalHandleAddr(const EcmaVM *vm, uintptr_t localAddress);
     static void DisposeSendableGlobalHandleAddr(const EcmaVM *vm, uintptr_t addr);
     template<typename T>

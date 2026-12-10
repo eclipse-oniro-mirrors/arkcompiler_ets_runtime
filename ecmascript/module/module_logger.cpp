@@ -15,9 +15,9 @@
 
 #include "ecmascript/module/module_logger.h"
 
+#include "ecmascript/module/module_message_helper.h"
 #include "ecmascript/module/module_path_helper.h"
 #include "ecmascript/platform/parameters.h"
-#include "ecmascript/module/module_message_helper.h"
 #include "ecmascript/runtime_lock.h"
 namespace panda::ecmascript {
 

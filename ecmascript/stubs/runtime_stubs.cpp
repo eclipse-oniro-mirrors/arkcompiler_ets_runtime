@@ -17,6 +17,7 @@
 #include "ecmascript/base/config.h"
 #include "ecmascript/js_object.h"
 #include "ecmascript/jit/tiering_manager.h"
+#include "ecmascript/mem/c_string.h"
 #ifdef ENABLE_BRANCH_PROFILE
 #include "ecmascript/js_tagged_value.h"
 #include "ecmascript/log_wrapper.h"
@@ -2303,9 +2304,20 @@ DEF_RUNTIME_STUBS(UpdateSharedModule)
 {
     RUNTIME_STUBS_HEADER(UpdateSharedModule);
     JSHandle<SourceTextModule> module = GetHArg<SourceTextModule>(argv, argc, 0); // 0: means the zeroth parameter
+    // Lock-free fast path first: avoid acquiring the global SharedModuleManager mutex on
+    // every shared-module var access from the asm interpreter's FastLoadExternalmodulevar.
+    const CString &recordName = module->GetEcmaModuleRecordNameString();
+    JSTaggedValue cachedModule = JSTaggedValue::Undefined();
+    if (thread->GetModuleManager()->TryGetEvaluatedSharedModule(recordName, cachedModule)) {
+        return cachedModule.GetRawData();
+    }
     JSHandle<SourceTextModule> sharedModule =
-        SharedModuleManager::GetInstance()->GetSModule(thread, module->GetEcmaModuleRecordNameString());
+        SharedModuleManager::GetInstance()->GetSModule(thread, recordName);
     if (sharedModule.GetTaggedValue().IsSourceTextModule()) {
+        if (sharedModule->GetStatus() >= ModuleStatus::EVALUATED) {
+            thread->GetModuleManager()->CacheEvaluatedSharedModule(recordName,
+                                                                   sharedModule.GetTaggedValue());
+        }
         return sharedModule.GetTaggedValue().GetRawData();
     }
     return module.GetTaggedValue().GetRawData();

@@ -161,6 +161,13 @@ JSHandle<JSTaggedValue> ModuleResolver::ResolveSharedImportedModuleWithMerge(JST
                                                                              const JSPandaFile *jsPandaFile,
                                                                              [[maybe_unused]] JSRecordInfo *recordInfo)
 {
+    // Lock-free fast path: an EVALUATED shared module cached by this VM is resolved here,
+    // avoiding two global SharedModuleManager::mutex_ acquisitions (SearchInSModuleManager +
+    // GetSModule) on every re-resolve of already evaluated shared modules.
+    JSTaggedValue cachedModule = JSTaggedValue::Undefined();
+    if (thread->GetModuleManager()->TryGetEvaluatedSharedModule(recordName, cachedModule)) {
+        return JSHandle<JSTaggedValue>(thread, cachedModule);
+    }
     auto sharedModuleManager = SharedModuleManager::GetInstance();
     if (sharedModuleManager->SearchInSModuleManager(thread, recordName)) {
         return JSHandle<JSTaggedValue>(sharedModuleManager->GetSModule(thread, recordName));

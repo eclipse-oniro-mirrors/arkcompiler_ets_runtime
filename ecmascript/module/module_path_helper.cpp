@@ -1491,4 +1491,23 @@ bool ModulePathHelper::CheckCrossBundleHsp(EcmaVM *vm, const CString &filename)
     return true;
 }
 
+/*
+ * Before: /data/storage/el1/bundle/entry/ets/entryability/EntryAbility.abc
+ * After:  EntryAbility
+ */
+CString ModulePathHelper::GetAbilityNameFromFileName(const CString &filename)
+{
+    if (filename.size() < BUNDLE_SUB_INSTALL_PATH.size() ||
+        filename.compare(0, BUNDLE_SUB_INSTALL_PATH.size(), BUNDLE_SUB_INSTALL_PATH) != 0) {
+        return {};
+    }
+    size_t lastSlash = filename.find_last_of(PathHelper::SLASH_TAG);
+    size_t startPos = (lastSlash == CString::npos) ? 0 : lastSlash + 1;
+    size_t dotAbcPos = filename.find(EXT_NAME_ABC, startPos);
+    if (dotAbcPos == CString::npos) {
+        return {};
+    }
+    return filename.substr(startPos, dotAbcPos - startPos);
+}
+
 }  // namespace panda::ecmascript
