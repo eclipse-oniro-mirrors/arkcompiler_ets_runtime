@@ -933,6 +933,33 @@ function testReflectApply() {
   }
 }
 
+// Regression of issue 14336: set() registers a source-side READ scope for a shared
+// source. A getter that runs inside the outer set() (which holds the WRITE scope on
+// its receiver) can observe it: copying the WRITE-held receiver as the source is
+// rejected with 10200201 instead of silently reading torn data.
+function testSetSourceReadScope() {
+  const held = new SendableUint8Array(8);
+  held.fill(1);
+  const dst = new SendableUint8Array(8);
+
+  let conflictCode = 0;
+  const probe = {
+    length: 1,
+    get 0() {
+      try {
+        dst.set(held); // held is WRITE-held by the outer set -> READ registration denied
+      } catch (e) {
+        conflictCode = e.code;
+      }
+      return 0;
+    }
+  };
+  held.set(probe);
+  assert_equal(conflictCode, 10200201);
+}
+
+testSetSourceReadScope()
+
 testReflectApply()
 assert_trace([
   "================Test Basic properties================",

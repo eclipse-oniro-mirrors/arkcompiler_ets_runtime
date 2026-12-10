@@ -20,6 +20,7 @@
 #include "ecmascript/js_api/js_api_bitvector.h"
 #include "ecmascript/global_env.h"
 #include "ecmascript/object_factory.h"
+#include "ecmascript/shared_objects/concurrent_api_scope.h"
 #include "ecmascript/tests/test_helper.h"
 #include "ecmascript/containers/containers_errors.h"
 
@@ -318,6 +319,73 @@ HWTEST_F_L0(JSAPIBitVectorTest, GetBitsByRange)
         EXPECT_EQ(getBitVector->Get(thread, i), JSTaggedValue(1));
     }
 }
+
+/**
+ * @tc.name: GetBitsByRange_UnderHeldWriteScope
+ * @tc.desc: getBitsByRange takes a READ scope, so it must still be rejected with
+ *           10200201 while a WRITE scope is held on the same bit vector.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JSAPIBitVectorTest, GetBitsByRange_UnderHeldWriteScope)
+{
+    uint32_t increasedLength = 5;
+    JSHandle<JSAPIBitVector> bitVector(thread, CreateBitVector());
+    for (uint32_t i = 0; i < increasedLength; i++) {
+        JSHandle<JSTaggedValue> value(thread, JSTaggedValue(1));
+        JSAPIBitVector::Push(thread, bitVector, value);
+    }
+    JSHandle<JSTaggedValue> start(thread, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> end(thread, JSTaggedValue(4));
+    {
+        [[maybe_unused]] ConcurrentApiScope<JSAPIBitVector, ModType::WRITE> heldScope(
+            thread, JSHandle<JSTaggedValue>::Cast(bitVector));
+        EXPECT_FALSE(thread->HasPendingException());
+        JSTaggedValue res = JSAPIBitVector::GetBitsByRange(thread, bitVector, start, end);
+        EXPECT_TRUE(res.IsException());
+        EXPECT_TRUE(thread->HasPendingException());
+        JSHandle<JSTaggedValue> err(thread, thread->GetException());
+        thread->ClearException();
+        ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+        JSHandle<JSTaggedValue> codeKey(factory->NewFromASCII("code"));
+        JSHandle<JSTaggedValue> code = JSTaggedValue::GetProperty(thread, err, codeKey).GetValue();
+        EXPECT_TRUE(code->IsInt());
+        EXPECT_EQ(code->GetInt(), 10200201);  // 10200201: concurrent modification error
+        EXPECT_TRUE(res.IsException());
+    }
+}
+
+/**
+ * @tc.name: GetBitsByRange_UnderHeldReadScope
+ * @tc.desc: getBitsByRange uses a READ scope after the WRITE -> READ fix, so it
+ *           must coexist with another held READ scope (with the previous WRITE
+ *           scope this call threw 10200201).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JSAPIBitVectorTest, GetBitsByRange_UnderHeldReadScope)
+{
+    uint32_t increasedLength = 5;
+    uint32_t startIndex = 1;
+    uint32_t endIndex = 4;
+    JSHandle<JSAPIBitVector> bitVector(thread, CreateBitVector());
+    for (uint32_t i = 0; i < increasedLength; i++) {
+        JSHandle<JSTaggedValue> value(thread, JSTaggedValue(1));
+        JSAPIBitVector::Push(thread, bitVector, value);
+    }
+    JSHandle<JSTaggedValue> start(thread, JSTaggedValue(startIndex));
+    JSHandle<JSTaggedValue> end(thread, JSTaggedValue(endIndex));
+    {
+        [[maybe_unused]] ConcurrentApiScope<JSAPIBitVector, ModType::READ> heldScope(
+            thread, JSHandle<JSTaggedValue>::Cast(bitVector));
+        EXPECT_FALSE(thread->HasPendingException());
+        JSTaggedValue res = JSAPIBitVector::GetBitsByRange(thread, bitVector, start, end);
+        EXPECT_FALSE(thread->HasPendingException());
+        JSHandle<JSAPIBitVector> getBitVector(thread, res);
+        EXPECT_EQ(getBitVector->GetLength(), endIndex - startIndex);
+    }
+}
+
 
 /**
  * @tc.name: SetAllBits

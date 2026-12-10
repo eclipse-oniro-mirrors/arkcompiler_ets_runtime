@@ -1238,6 +1238,17 @@ JSTaggedValue BuiltinsSharedTypedArray::Set(EcmaRuntimeCallInfo *argv)
         THROW_RANGE_ERROR_AND_RETURN(thread, "The sum of srcLength and targetOffset is greater than targetLength.",
                                      JSTaggedValue::Exception());
     }
+    // Source-side READ registration: a shared source must not overlap with any concurrent WRITE
+    // (e.g. a concurrent fill/set on the source), otherwise the copy below would silently read
+    // torn data. Self-copy (same TypedArray or same underlying buffer) is excluded: the target
+    // WRITE scope above already holds the WRITE bit on the same MOD_RECORD, and registering a
+    // READ on it would be denied by our own WRITE. Non-sendable sources live on the local heap
+    // and are never shared across threads, so no registration is needed for them.
+    bool srcIsSelfCopy = JSTaggedValue::SameValue(thread, argArray.GetTaggedValue(), target.GetTaggedValue()) ||
+        JSTaggedValue::SameValue(thread, srcBufferHandle.GetTaggedValue(), targetBuffer.GetTaggedValue());
+    SCheckMode srcCheckMode = (argArray->IsSharedTypedArray() && !srcIsSelfCopy) ? SCheckMode::CHECK : SCheckMode::SKIP;
+    [[maybe_unused]] ConcurrentApiScope<JSSharedTypedArray, ModType::READ> srcScope(thread, argArray, srcCheckMode);
+    RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
     // 24. If SameValue(srcBuffer, targetBuffer) is true, then
     //   a. Let srcBuffer be CloneArrayBuffer(targetBuffer, srcByteOffset, %ArrayBuffer%).
     //   b. NOTE: %ArrayBuffer% is used to clone targetBuffer because is it known to not have any observable

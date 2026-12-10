@@ -202,7 +202,7 @@ JSTaggedValue JSAPIBitVector::SetBitsByRange(JSThread* thread, const JSHandle<JS
 JSTaggedValue JSAPIBitVector::GetBitsByRange(JSThread* thread, const JSHandle<JSAPIBitVector>& bitVector,
     const JSHandle<JSTaggedValue>& start, const JSHandle<JSTaggedValue>& end)
 {
-    [[maybe_unused]] ConcurrentApiScope<JSAPIBitVector, ModType::WRITE> scope(thread,
+    [[maybe_unused]] ConcurrentApiScope<JSAPIBitVector, ModType::READ> scope(thread,
         JSHandle<JSTaggedValue>::Cast(bitVector));
     RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Exception());
     int32_t startIndex = JSTaggedValue::ToInt32(thread, start);
