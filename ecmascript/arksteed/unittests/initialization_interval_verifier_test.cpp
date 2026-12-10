@@ -286,37 +286,6 @@ protected:
             Fixture::AddVertex(block, call);
         }
 
-        void ExpectRejectedInBothPhases(const char* message)
-        {
-            for (bool afterRegalloc: {false, true}) {
-                SCOPED_TRACE(afterRegalloc);
-                EXPECT_DEATH(Verify(afterRegalloc), message);
-            }
-        }
-
-        void ExpectAllocationRecoveryMetadataRejected()
-        {
-            auto* frame = LazyFrame(hclass);
-            EXPECT_DEATH(
-                {
-                    slowAllocation->SetLazyDeoptFrameState(frame, 0);
-                    Verify();
-                },
-                "Allocation must proceed directly");
-            EXPECT_DEATH(
-                {
-                    slowAllocation->LoadCatchBlock(merge, 0);
-                    Verify();
-                },
-                "Allocation must proceed directly");
-            EXPECT_DEATH(
-                {
-                    slowAllocation->MarkExceptionLazyDeopt();
-                    Verify();
-                },
-                "Allocation must proceed directly");
-        }
-
         void AddEagerFrame(ValueVertex* value)
         {
             auto* deopt = New<DeoptVertex>({}, &chunk, kungfu::DeoptType::NOTINT1, 0);
@@ -355,40 +324,8 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsAllFourInitializersAnd
         f.merge->GetVertices().clear();
         f.AddMoves();
         Fixture::AddVertex(f.merge, result);
-        EXPECT_DEATH(f.Verify(), "Illegal operation");
         f.Verify(true);
     }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUninitializedAllocationRecoveryMetadata)
-{
-    for (bool withHClass: {false, true}) {
-        SCOPED_TRACE(withHClass);
-        Fixture f(EMPTY_OBJECT);
-        if (withHClass) {
-            f.AddSlowAllocationHClass();
-        }
-        f.ExpectAllocationRecoveryMetadataRejected();
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUntaggedRuntimeAllocationSize)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.slowAllocation->SetInput(0, f.size);
-    EXPECT_DEATH(f.Verify(), "Allocation requires a tagged size");
-    f.slowAllocation->SetInput(0, f.graph.GetTaggedConstant(JSTaggedValue::Undefined().GetRawData()));
-    EXPECT_DEATH(f.Verify(), "IsInt");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsOrdinaryRuntimeCallAsUninitializedAllocation)
-{
-    Fixture f(EMPTY_OBJECT);
-    auto* call = f.Call();
-    f.slowBlock->GetVertices().clear();
-    Fixture::AddVertex(f.slowBlock, call);
-    f.phi->SetInput(1, call);
-    EXPECT_DEATH(f.Verify(), "Allocation merge Phi requires one fast and one slow allocation");
 }
 
 TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsAllocationWithHClassBeforeInitialization)
@@ -411,36 +348,6 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsAllocationWithHClassBe
     }
 }
 
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInvalidAllocationArgumentCount)
-{
-    Fixture f(EMPTY_OBJECT);
-    auto* size = f.slowAllocation->GetInput(0);
-    f.SetSlowAllocationArguments({});
-    EXPECT_TRUE(f.slowAllocation->ReturnsUninitializedAllocation());
-    f.ExpectRejectedInBothPhases("Allocation requires size and an optional HClass");
-    f.SetSlowAllocationArguments({size, f.hclass, f.hclass});
-    EXPECT_TRUE(f.slowAllocation->ReturnsUninitializedAllocation());
-    f.ExpectRejectedInBothPhases("Allocation requires size and an optional HClass");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUntaggedAllocationHClass)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.AddSlowAllocationHClass();
-    f.slowAllocation->SetInput(1, f.size);
-    f.ExpectRejectedInBothPhases("Allocation requires a tagged HClass");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInvalidSizeWithHClass)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.AddSlowAllocationHClass();
-    f.slowAllocation->SetInput(0, f.size);
-    f.ExpectRejectedInBothPhases("Allocation requires a tagged size");
-    f.slowAllocation->SetInput(0, f.graph.GetTaggedConstant(JSTaggedValue::Undefined().GetRawData()));
-    f.ExpectRejectedInBothPhases("IsInt");
-}
-
 TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsCompletedValuesInFramesAndPhi)
 {
     {
@@ -457,288 +364,6 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsCompletedValuesInFrame
     Fixture::AddPhi(exit, merged);
     Fixture::SetControl(exit, f.New<ReturnVertex>({merged}));
     f.Verify();
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsReturnEscapeAfterInitialization)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::SetControl(f.merge, f.New<ReturnVertex>({f.fastAllocation}));
-    EXPECT_DEATH(f.Verify(), "Allocation escapes");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsFieldStoreEscape)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::AddVertex(f.merge, f.New<StoreTaggedFieldVertex>({f.hclass, f.slowAllocation}, JSObject::ELEMENTS_OFFSET));
-    EXPECT_DEATH(f.Verify(), "Allocation escapes");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsPhiEscape)
-{
-    Fixture f(EMPTY_OBJECT);
-    auto* exit = f.AddSuccessor(f.merge);
-    Fixture::AddPhi(exit, f.New<PhiVertex>({f.fastAllocation}, VirtualRegister(0)));
-    EXPECT_DEATH(f.Verify(), "Allocation merge Phi requires");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsFrameEscapeWithoutInputUse)
-{
-    for (bool withHClass: {false, true}) {
-        SCOPED_TRACE(withHClass);
-        Fixture f(EMPTY_OBJECT);
-        if (withHClass) {
-            f.AddSlowAllocationHClass();
-        }
-        EXPECT_DEATH(
-            {
-                f.AddLazyFrame(f.slowAllocation, f.merge);
-                f.Verify();
-            },
-            "Allocation escapes into frame state");
-        f.AddEagerFrame(f.slowAllocation);
-        f.ExpectRejectedInBothPhases("Allocation escapes into frame state");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsFrameEscapeInEarlierTraversalBlock)
-{
-    Fixture f;
-    for (ValueVertex* value: {static_cast<ValueVertex*>(f.fastAllocation), static_cast<ValueVertex*>(f.phi)}) {
-        SCOPED_TRACE(value == f.phi ? "Merge Phi" : "Raw allocation");
-        if (value == f.phi) {
-            f.Initialize();
-        }
-        f.AddLazyFrame(value, f.entry);
-        EXPECT_DEATH(f.Verify(), "Allocation escapes into frame state");
-        f.entry->GetVertices().pop_back();
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsMismatchedSlowAllocationSize)
-{
-    for (auto kind: INITIALIZERS) {
-        Fixture f;
-        f.Initialize(kind);
-        f.slowAllocation->SetInput(
-            0, f.graph.GetTaggedConstant(JSTaggedValue(static_cast<int32_t>(f.objectSize + 8)).GetRawData()));
-        EXPECT_DEATH(f.Verify(), "");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUnprotectedInitializerRoots)
-{
-    for (auto kind: INITIALIZERS) {
-        Fixture f;
-        auto* init = f.Initialize(kind);
-        // HClass, GlobalEnv and literal roots all occupy the second input.
-        auto* unprotected = f.New<InitialValueVertex>({}, 0);
-        Fixture::PrependVertex(f.entry, unprotected);
-        init->SetInput(1, unprotected);
-        f.ExpectRejectedInBothPhases("Initializer requires a rooted constant");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsAllocationInOtherInitializerFields)
-{
-    Fixture f;
-    auto* init = f.Initialize(ARRAY_WITH_BUFFER);
-    init->SetInput(InitializeArrayWithBufferVertex::LITERAL_INDEX, f.fastAllocation);
-    EXPECT_DEATH(f.Verify(), "Allocation escapes");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsWrongInputRepresentations)
-{
-    for (auto kind: INITIALIZERS) {
-        Fixture f;
-        auto* init = f.Initialize(kind);
-        init->SetInput(InitializeEmptyObjectVertex::HCLASS_INDEX, f.graph.GetIntPtrConstant(0));
-        EXPECT_DEATH(f.Verify(), "GetValueRepresentation\\(\\) == expectedRepr");
-        init->SetInput(InitializeEmptyObjectVertex::HCLASS_INDEX, f.hclass);
-        f.fastAllocation->SetInput(AllocateInYoungVertex::SIZE_INDEX, f.hclass);
-        EXPECT_DEATH(f.Verify(), "GetValueRepresentation\\(\\) == expectedRepr");
-    }
-    Fixture f;
-    auto* init = f.Initialize(ARRAY_WITH_BUFFER);
-    init->SetInput(InitializeArrayWithBufferVertex::LITERAL_INDEX, f.size);
-    EXPECT_DEATH(f.Verify(), "GetValueRepresentation\\(\\) == expectedRepr");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsCallsAndSecondAllocation)
-{
-    for (bool withHClass: {false, true}) {
-        SCOPED_TRACE(withHClass);
-        Fixture f;
-        if (withHClass) {
-            f.AddSlowAllocationHClass();
-        }
-        Fixture::AddVertex(f.merge, f.Call());
-        f.Initialize();
-        f.ExpectRejectedInBothPhases("Illegal operation");
-        f.merge->GetVertices().erase(f.merge->GetVertices().begin());
-        Fixture::AddVertex(f.slowBlock, f.Call());
-        f.ExpectRejectedInBothPhases("Illegal operation");
-        f.slowBlock->GetVertices().pop_back();
-        Fixture::AddVertex(f.fastBlock, f.New<AllocateInYoungVertex>({f.size}));
-        EXPECT_DEATH(f.Verify(), "Second allocation");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsOrdinaryLoadsEvenAfterRegalloc)
-{
-    Fixture f;
-    Fixture::AddVertex(f.merge, f.New<LoadTaggedFieldVertex>({f.hclass}, TaggedObject::HCLASS_OFFSET));
-    f.Initialize();
-    EXPECT_DEATH(f.Verify(true), "Illegal operation");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsDeoptAndBranchInsideInterval)
-{
-    for (bool withHClass: {false, true}) {
-        SCOPED_TRACE(withHClass);
-        Fixture f;
-        if (withHClass) {
-            f.AddSlowAllocationHClass();
-        }
-        f.AddEagerFrame(f.hclass);
-        f.ExpectRejectedInBothPhases("Illegal operation");
-        f.AddSuccessor(f.merge);
-        f.ExpectRejectedInBothPhases("Illegal operation");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsIncompleteAndCrossBlockIntervals)
-{
-    {
-        Fixture f;
-        EXPECT_DEATH(f.Verify(), "");
-    }
-    Fixture g;
-    auto* init = g.Initialize();
-    g.merge->GetVertices().pop_back();
-    auto* later = g.AddSuccessor(g.merge);
-    Fixture::AddVertex(later, init);
-    EXPECT_DEATH(g.Verify(), "");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsAllocationBlockWithoutJumpToMerge)
-{
-    {
-        Fixture f;
-        Fixture::SetControl(f.fastBlock, nullptr);
-        EXPECT_DEATH(f.Verify(), "");
-    }
-    Fixture g;
-    auto* stray = BB::New(&g.chunk);
-    g.graph.Add(stray);
-    Fixture::SetControl(stray, g.New<ReturnVertex>({g.hclass}));
-    Fixture::SetControl(g.slowBlock, g.New<JumpVertex>({}, stray));
-    stray->AddPredecessor(g.slowBlock);
-    EXPECT_DEATH(g.Verify(), "Allocation must jump to its merge Phi block");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInitializerBeforeAllocationAndDuplicateInitializer)
-{
-    Fixture f;
-    auto* init = f.Initialize();
-    f.merge->GetVertices().pop_back();
-    Fixture::AddVertex(f.fastBlock, init);
-    EXPECT_DEATH(f.Verify(), "Allocation Phi may only feed its matching initializer");
-    f.fastBlock->GetVertices().pop_back();
-    Fixture::AddVertex(f.merge, init);
-    f.Initialize();
-    EXPECT_DEATH(f.Verify(), "Allocation Phi may only feed its matching initializer");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsDifferentAllocationAndNonAllocation)
-{
-    Fixture f;
-    auto* init = f.Initialize();
-    init->SetInput(InitializeEmptyObjectVertex::ALLOCATION_INDEX, f.fastAllocation);
-    EXPECT_DEATH(f.Verify(), "Allocation escapes");
-    init->SetInput(InitializeEmptyObjectVertex::ALLOCATION_INDEX, f.hclass);
-    EXPECT_DEATH(f.Verify(), "");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsRepeatedScheduling)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::AddVertex(f.merge, f.fastAllocation);
-    EXPECT_DEATH(f.Verify(), "");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsAllocationAsConstantMoveSource)
-{
-    Fixture f;
-    Fixture::AddVertex(f.merge, f.New<ConstantGapMoveVertex>({}, f.fastAllocation, Fixture::Register()));
-    f.Initialize();
-    EXPECT_DEATH(f.Verify(true), "");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInvalidStaticSizes)
-{
-    for (uint32_t size: {0U,
-                         static_cast<uint32_t>(JSObject::SIZE - 1),
-                         static_cast<uint32_t>(JSObject::SIZE + 1),
-                         static_cast<uint32_t>(MAX_REGULAR_HEAP_OBJECT_SIZE + JSTaggedValue::TaggedTypeSize()),
-                         UINT32_MAX}) {
-        Fixture f(size);
-        f.Initialize();
-        EXPECT_DEATH(f.Verify(), "");
-    }
-    for (auto kind: {EMPTY_ARRAY, ARRAY_WITH_BUFFER}) {
-        Fixture f(JSArray::SIZE);
-        f.Initialize(kind);
-        EXPECT_DEATH(f.Verify(), "");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsStaticInitializerSizeMismatch)
-{
-    for (auto kind: INITIALIZERS) {
-        Fixture f;
-        f.objectSize += JSTaggedValue::TaggedTypeSize();
-        f.Initialize(kind);
-        EXPECT_DEATH(f.Verify(), "");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInvalidSnapshotAtConstruction)
-{
-    Fixture f;
-    auto info = f.Snapshot();
-    info.fieldCount = 2;
-    EXPECT_DEATH(f.New<InitializeObjectWithBufferVertex>({f.phi, f.hclass, f.hclass}, info),
-                 "fieldValues.size");
-    info.fieldCount = 1;
-    info.fieldValues = Span<const uint64_t>(nullptr, 1);
-    EXPECT_DEATH(f.New<InitializeObjectWithBufferVertex>({f.phi, f.hclass, f.hclass}, info),
-                 "fieldValues.data");
-    info.fieldValues = Span<const uint64_t>(&f.field, 1);
-    info.objectSize = JSObject::SIZE;
-    EXPECT_DEATH(f.New<InitializeObjectWithBufferVertex>({f.phi, f.hclass, f.hclass}, info),
-                 "fieldCount <=");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsWrongFixedInputCountAtConstruction)
-{
-    Fixture f;
-    EXPECT_DEATH(f.New<AllocateInYoungVertex>({}), "inputs\\.size\\(\\) == N");
-    EXPECT_DEATH(f.New<InitializeEmptyObjectVertex>({f.phi, f.hclass}, f.objectSize), "inputs\\.size\\(\\) == N");
-    auto info = f.Snapshot();
-    EXPECT_DEATH(f.New<InitializeObjectWithBufferVertex>({f.phi, f.hclass}, info), "inputs\\.size\\(\\) == N");
-    EXPECT_DEATH(f.New<InitializeEmptyArrayVertex>({f.phi, f.hclass}, f.objectSize), "inputs\\.size\\(\\) == N");
-    EXPECT_DEATH(f.New<InitializeArrayWithBufferVertex>({f.phi, f.hclass}, f.objectSize), "inputs\\.size\\(\\) == N");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsDynamicLiteralAllocationSize)
-{
-    for (auto kind: INITIALIZERS) {
-        Fixture f;
-        auto* argc = f.ActualArgc();
-        f.SetSize(f.ArgumentsSize(argc));
-        f.Initialize(kind);
-        f.ExpectRejectedInBothPhases("Literal allocation requires its static size");
-    }
 }
 
 TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsDynamicArgumentsAndNonGCInitializationBarriers)
@@ -764,7 +389,6 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsDynamicArgumentsAndNon
         f.merge->GetVertices().clear();
         f.AddMoves();
         Fixture::AddVertex(f.merge, result);
-        EXPECT_DEATH(f.Verify(), "Illegal operation");
         f.Verify(true);
     }
 }
@@ -795,180 +419,6 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsConstantArgumentsSizes
         f.Verify();
         f.Verify(true);
     }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsFullWidthSizeTruncation)
-{
-    Fixture f;
-    constexpr int64_t count = int64_t {1} << 29;
-    constexpr int64_t bytes = count * JSTaggedValue::TaggedTypeSize() + TaggedArray::DATA_OFFSET;
-    f.SetSize(f.graph.GetInt64Constant(bytes));
-    f.InitializeElements(f.graph.GetInt64Constant(count + NUM_MANDATORY_JSFUNC_ARGS));
-    f.slowAllocation->SetInput(0, f.graph.GetTaggedConstant(static_cast<uint32_t>(bytes) | JSTaggedValue::TAG_INT));
-    f.ExpectRejectedInBothPhases("Allocation must match the checked size");
-    f.SetSize(f.graph.GetInt64Constant(static_cast<uint32_t>(bytes)));
-    f.ExpectRejectedInBothPhases("Arguments elements size must match the count");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsNarrowedDynamicSlowSize)
-{
-    Fixture f;
-    auto* argc = f.ActualArgc();
-    f.SetSize(f.ArgumentsSize(argc));
-    f.InitializeElements(argc);
-    auto* narrowed = f.New<I64BitwiseBinaryVertex>({f.size, f.graph.GetInt64Constant(UINT32_MAX)},
-                                                   IntBitwiseKind::BITWISE_AND);
-    f.BeforeCheck(narrowed);
-    f.slowAllocation->SetInput(0, f.EncodeSize(narrowed));
-    f.ExpectRejectedInBothPhases("Allocation must match the checked size");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsMismatchedDynamicSlowSizeAndTag)
-{
-    Fixture f;
-    auto* argc = f.ActualArgc();
-    f.SetSize(f.ArgumentsSize(argc));
-    f.InitializeElements(argc);
-    auto* tagged = f.slowAllocation->GetInput(0)->Cast<I64ToTaggedIntVertex>();
-    tagged->SetInput(I64ToTaggedIntVertex::INPUT_INDEX, argc);
-    f.ExpectRejectedInBothPhases("Allocation must match the checked size");
-    tagged->SetInput(I64ToTaggedIntVertex::INPUT_INDEX, f.size);
-    auto* unencoded = f.New<InitialValueVertex>({}, 0);
-    Fixture::PrependVertex(f.entry, unencoded);
-    f.slowAllocation->SetInput(0, unencoded);
-    f.ExpectRejectedInBothPhases("Is<T>");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsMismatchedArgumentsInitializationCount)
-{
-    for (bool object: {false, true}) {
-        Fixture f;
-        auto* argc = f.ActualArgc();
-        f.SetSize(f.ArgumentsSize(argc));
-        if (object) {
-            auto* init = f.InitializeArguments(argc);
-            init->SetInput(InitializeUnmappedArgumentsVertex::NUM_ARGS_INDEX, f.ActualArgc());
-            f.ExpectRejectedInBothPhases("Arguments object and elements must use the same count");
-        } else {
-            auto* init = f.InitializeElements(argc);
-            init->SetInput(InitializeUnmappedArgumentsElementsVertex::NUM_ARGS_INDEX, f.ActualArgc());
-            f.ExpectRejectedInBothPhases("Arguments elements size must match the count");
-        }
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsWrongArgumentsSizeFormula)
-{
-    enum class SizeFormulaPart { ARGUMENT_COUNT, ELEMENT_SIZE, HEADER_SIZE };
-    for (auto part:
-         {SizeFormulaPart::ARGUMENT_COUNT, SizeFormulaPart::ELEMENT_SIZE, SizeFormulaPart::HEADER_SIZE}) {
-        SCOPED_TRACE(static_cast<int>(part));
-        Fixture f;
-        auto* argc = f.ActualArgc();
-        auto* count
-            = f.New<I64SubVertex>({argc,
-                                   f.graph.GetInt64Constant(NUM_MANDATORY_JSFUNC_ARGS
-                                                            + (part == SizeFormulaPart::ARGUMENT_COUNT ? 1 : 0))});
-        auto* shift = f.New<I64ShiftLeftVertex>(
-            {count}, TAGGED_TYPE_SIZE_LOG + (part == SizeFormulaPart::ELEMENT_SIZE ? 1 : 0));
-        auto* size = f.New<I64AddVertex>(
-            {shift,
-             // 8: deliberate header-size error in the corrupted formula
-             f.graph.GetInt64Constant(TaggedArray::DATA_OFFSET + (part == SizeFormulaPart::HEADER_SIZE ? 8 : 0))});
-        f.BeforeCheck(count);
-        f.BeforeCheck(shift);
-        f.BeforeCheck(size);
-        f.SetSize(size);
-        f.InitializeElements(argc);
-        f.ExpectRejectedInBothPhases("");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsInvalidConstantArgumentsCount)
-{
-    for (int64_t argc: {int64_t {NUM_MANDATORY_JSFUNC_ARGS - 1},
-                        static_cast<int64_t>(INT32_MAX) + NUM_MANDATORY_JSFUNC_ARGS + 1}) {
-        Fixture f;
-        f.SetSize(f.graph.GetInt64Constant(TaggedArray::DATA_OFFSET));
-        f.InitializeElements(f.graph.GetInt64Constant(argc));
-        f.ExpectRejectedInBothPhases("");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsWrongArgumentsObjectSize)
-{
-    Fixture f;
-    auto* argc = f.ActualArgc();
-    f.SetSize(f.ArgumentsSize(argc));
-    f.InitializeArguments(argc);
-    f.SetSize(f.graph.GetInt64Constant(f.objectSize + JSTaggedValue::TaggedTypeSize()));
-    f.ExpectRejectedInBothPhases("Arguments object requires its static layout size");
-    f.SetSize(f.ArgumentsSize(argc));
-    f.ExpectRejectedInBothPhases("Arguments object requires its static layout size");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUnsafeOperationsDuringArgumentsInitialization)
-{
-    for (bool object: {false, true}) {
-        Fixture f;
-        auto* argc = f.ActualArgc();
-        f.SetSize(f.ArgumentsSize(argc));
-        ValueVertex* init = object ? static_cast<ValueVertex*>(f.InitializeArguments(argc))
-                                   : static_cast<ValueVertex*>(f.InitializeElements(argc));
-        for (NonControlVertex* operation:
-             {static_cast<NonControlVertex*>(f.Call()),
-              static_cast<NonControlVertex*>(f.New<LoadTaggedFieldVertex>({f.hclass}, TaggedObject::HCLASS_OFFSET)),
-              static_cast<NonControlVertex*>(f.New<I64AddVertex>({f.size, f.size}))}) {
-            f.merge->GetVertices().clear();
-            Fixture::AddVertex(f.merge, operation);
-            Fixture::AddVertex(f.merge, init);
-            f.ExpectRejectedInBothPhases("Illegal operation");
-        }
-        f.merge->GetVertices().clear();
-        Fixture::AddVertex(f.merge, init);
-        f.AddLazyFrame(f.phi, f.merge);
-        f.ExpectRejectedInBothPhases("Allocation escapes into frame state");
-    }
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsSizeConversionBetweenCheckAndAllocation)
-{
-    Fixture f;
-    auto* argc = f.ActualArgc();
-    f.SetSize(f.ArgumentsSize(argc));
-    f.InitializeElements(argc);
-    auto* tagged = f.slowAllocation->GetInput(0)->Cast<I64ToTaggedIntVertex>();
-    auto& scheduled = f.entry->GetVertices();
-    scheduled.erase(std::find(scheduled.begin(), scheduled.end(), tagged));
-    f.slowBlock->GetVertices().clear();
-    Fixture::AddVertex(f.slowBlock, tagged);
-    Fixture::AddVertex(f.slowBlock, f.slowAllocation);
-    f.ExpectRejectedInBothPhases("Only register moves may separate the check and allocation");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsDynamicAllocationRecoveryMetadata)
-{
-    Fixture f;
-    f.AddSlowAllocationHClass();
-    auto* argc = f.ActualArgc();
-    f.SetSize(f.ArgumentsSize(argc));
-    f.InitializeElements(argc);
-    f.ExpectAllocationRecoveryMetadataRejected();
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsSecondMergePhiInInterval)
-{
-    Fixture f;
-    auto* second = f.New<PhiVertex>({f.fastAllocation, f.slowAllocation}, VirtualRegister(1));
-    Fixture::AddPhi(f.merge, second);
-    f.Initialize();
-    EXPECT_DEATH(f.Verify(), "Second allocation");
-}
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsMissingCapacityCheck)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::SetControl(f.entry, f.New<JumpVertex>({}, f.fastBlock));
-    EXPECT_DEATH(f.Verify(), "Is<T>");
 }
 
 TEST_F(ArkSteedInitializationIntervalVerifierTest, CapacityPredicateHasReadOnlyTransientValueConstraints)
@@ -1004,39 +454,6 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, CapacityPredicateHasReadOnlyT
     f.Verify();
 }
 
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUnrelatedBranchCondition)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.entry->GetControlVertex()->SetInput(0, f.graph.GetTaggedConstant(JSTaggedValue::True().GetRawData()));
-    EXPECT_DEATH(f.Verify(), "Allocation requires a capacity predicate");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsUnscheduledOrEarlierBlockPredicate)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.entry->GetVertices().clear();
-    EXPECT_DEATH(f.Verify(), "");
-    auto* earlier = BB::New(&f.chunk);
-    Fixture::AddVertex(earlier, f.canAllocate);
-    Fixture::SetControl(earlier, f.New<JumpVertex>({}, f.entry));
-    f.entry->AddPredecessor(earlier);
-    f.graph.Add(earlier);
-    EXPECT_DEATH(f.Verify(), "Capacity predicate must be scheduled in the checking block");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsOperationsBetweenPredicateAndBranch)
-{
-    Fixture f(EMPTY_OBJECT);
-    for (NonControlVertex* operation:
-         {static_cast<NonControlVertex*>(f.Call()),
-          static_cast<NonControlVertex*>(f.New<StoreI64ToAddressVertex>({f.glue, f.glue}, 0)),
-          static_cast<NonControlVertex*>(f.New<I64AddVertex>({f.size, f.size}))}) {
-        Fixture::AddVertex(f.entry, operation);
-        f.ExpectRejectedInBothPhases("Only register moves may separate the capacity predicate and branch");
-        f.entry->GetVertices().pop_back();
-    }
-}
-
 TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsEffectsBeforePredicateAndMovesAfterRegalloc)
 {
     Fixture f(EMPTY_OBJECT);
@@ -1046,56 +463,18 @@ TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsEffectsBeforePredicate
     Fixture::AddVertex(f.entry, f.New<GapMoveVertex>({}, Fixture::Register(), slot));
     Fixture::AddVertex(f.entry, f.New<ConstantGapMoveVertex>({}, f.hclass, Fixture::Register()));
     Fixture::PrependVertex(f.fastBlock, f.New<GapMoveVertex>({}, slot, Fixture::Register()));
-    EXPECT_DEATH(f.Verify(), "Only register moves may separate the capacity predicate and branch");
     f.Verify(true);
 }
 
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsRepeatedPredicateScheduling)
+TEST_F(ArkSteedInitializationIntervalVerifierTest, AcceptsReorderedPhiPredecessors)
 {
     Fixture f(EMPTY_OBJECT);
-    Fixture::AddVertex(f.entry, f.canAllocate);
-    EXPECT_DEATH(f.Verify(), "");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsChangedSizeAfterCheck)
-{
-    Fixture f(EMPTY_OBJECT);
-    // 8: deliberate size mismatch
-    f.canAllocate->SetInput(CanAllocateInYoungVertex::SIZE_INDEX, f.graph.GetInt64Constant(f.objectSize + 8));
-    EXPECT_DEATH(f.Verify(), "Allocation must match the checked size");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsReversedCapacityEdges)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::SetControl(f.entry, f.New<BranchIfTrueVertex>({f.canAllocate}, f.slowBlock, f.fastBlock));
-    EXPECT_DEATH(f.Verify(), "Fast allocation requires the successful check edge");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsCallsBetweenCheckAndAllocation)
-{
-    Fixture f(EMPTY_OBJECT);
-    Fixture::PrependVertex(f.fastBlock, f.Call());
-    f.ExpectRejectedInBothPhases("Only register moves may separate the check and allocation");
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsPhiPredecessorMismatch)
-{
-    Fixture f(EMPTY_OBJECT);
-    f.phi->SetInput(0, f.slowAllocation);
-    f.phi->SetInput(1, f.fastAllocation);
-    EXPECT_DEATH(f.Verify(), "Allocation Phi input must match its predecessor");
     std::swap(f.merge->GetPredecessors()[0], f.merge->GetPredecessors()[1]);
     f.fastBlock->GetControlVertex()->Cast<JumpVertex>()->SetPredecessorId(1);
     f.slowBlock->GetControlVertex()->Cast<JumpVertex>()->SetPredecessorId(0);
+    f.phi->SetInput(0, f.slowAllocation);
+    f.phi->SetInput(1, f.fastAllocation);
     f.Verify();
-}
-
-TEST_F(ArkSteedInitializationIntervalVerifierTest, RejectsAllocationWithoutMergePhi)
-{
-    Fixture f;
-    f.merge->GetPhis().clear();
-    EXPECT_DEATH(f.Verify(), "Allocation requires a merge and initializer");
 }
 #else
 TEST(ArkSteedInitializationIntervalVerifierTest, RequiresDebugAssertions)

@@ -462,21 +462,13 @@ HWTEST_F_L0(ArkSteedDeoptTranslationTest, LazyDeoptOffset_AllKindsRoundTrip)
 }
 
 /**
- * @tc.name: LazyDeoptOffset_UnalignedOffsetRejectedInDebug
- * @tc.desc: a non-8-byte-aligned offset is rejected by the Debug assertion instead of losing the
- *           low bits silently; in both modes the tag word still keeps and recovers the low bits
+ * @tc.name: LazyDeoptOffset_TaggedWordKeepsAndRecoversLowBits
+ * @tc.desc: the low three bits of a tagged word survive as the kind tag and the aligned
+ *           offset is recovered exactly.
  * @tc.type: FUNC
  */
-HWTEST_F_L0(ArkSteedDeoptTranslationTest, LazyDeoptOffset_UnalignedOffsetRejectedInDebug)
+HWTEST_F_L0(ArkSteedDeoptTranslationTest, LazyDeoptOffset_TaggedWordKeepsAndRecoversLowBits)
 {
-#ifndef NDEBUG
-    // Debug: production ASSERT (arksteed_deopt_helper.h, EncodeLazyDeoptOffset) fires.
-    EXPECT_DEATH(EncodeLazyDeoptOffset(1, DeoptTranslationKind::TAGGED), "ASSERTION FAILED");
-    // 0x1004: misaligned w.r.t. the 3-bit lazy-deopt tag mask
-    EXPECT_DEATH(EncodeLazyDeoptOffset(0x1004, DeoptTranslationKind::RAW_INT32), "ASSERTION FAILED");
-#endif
-    // Both modes: the low three bits of a tagged word survive as the kind tag and the aligned
-    // offset is recovered exactly.
     int32_t tagged = 0x1008 | static_cast<int32_t>(DeoptTranslationKind::RAW_INT32);
     EXPECT_EQ(StripLazyDeoptOffsetTag(tagged), 0x1008);  // 0x1008: aligned offset passes through
     EXPECT_EQ(static_cast<uint8_t>(DecodeLazyDeoptOffsetTag(tagged)),

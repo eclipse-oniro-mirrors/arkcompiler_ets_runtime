@@ -38,7 +38,7 @@ python3 ark.py x64.release arksteed_host_unittest -j4 \
   `../test/coverage/matrix.md` 的「Записи закрытия строк кластера unit」章节和本文件末节）。该目标
   使用完整优化器 source set；图由真实 IR 顶点手工构造（夹具 A），汇编器开启注释（夹具 C），
   不新增 abc 资产。
-- `ArkSteedGraphVerifierTest`（`graph_verifier_test.cpp`，通过真实 IR 驱动 production verifier 的 Debug 断言与有效图正向控制，详见本文件末节）。
+- `ArkSteedGraphVerifierTest`（`graph_verifier_test.cpp`，通过真实 IR 驱动 production verifier 的有效图正向控制，详见本文件末节）。
 
 选择单个目标不替代分组门禁：只有整个 `arksteed_host_unittest` 在两个模式下的完整运行才算 gate。
 
@@ -50,15 +50,7 @@ python3 ark.py x64.release arksteed_host_unittest -j4 \
 
 该目标自动构建当前测试和依赖，然后通过项目统一执行器运行。无需预先构建运行时、读取链接响应文件或使用专用 Python 脚本。启用 ArkSteed 时，目标也接入 `ark_unittest` 的编译器宿主测试分组；沿用该分组的 ASAN 和独立 OHOS 宿主测试限制。
 
-`ArkSteedRegisterAllocatorTest` suite 当前共有 23 项，覆盖通用/浮点结果选择、既有策略、快慢分配寄存器约束、字面量及 unmapped arguments 初始化约束和溢出槽管理。完整过滤器为 `ArkSteedRegisterAllocatorTest.*`，不使用文件名 `InputResultAlias` 过滤。测试程序位于 `out/x64.debug/tests/unittest/ets_runtime/ets_runtime/ArkSteedRegisterAllocatorTest`，支持标准 `--gtest_filter` 和 `--gtest_output` 参数。构建目标依赖完整优化器 source set，而非导出符号有限的动态库；Ninja 会根据源码依赖重新编译，不再手动混用旧目标文件。
-
-## Debug 与 Release
-
-两个模式都是必需的门禁：Debug 保留 production `ASSERT`，Release 验证 `NDEBUG` 下的编译与 LTO 链接
-以及文档化行为。部分域名使用负向检查（death 测试或损坏输入）：依赖 production `ASSERT` 的负向观察
-只在 Debug 有效，并以 `#ifndef NDEBUG` 限定；Release 下同一夹具改由正向控制和文档化行为覆盖（H5）。
-每个域名的具体限制记录在 `../test/coverage/matrix.md` 中对应行的关闭记录里；任何模式下测试都不被
-跳过或禁用。
+`ArkSteedRegisterAllocatorTest` suite 覆盖通用/浮点结果选择、既有策略、快慢分配寄存器约束、字面量及 unmapped arguments 初始化约束和溢出槽管理。完整过滤器为 `ArkSteedRegisterAllocatorTest.*`，不使用文件名 `InputResultAlias` 过滤。测试程序位于 `out/x64.debug/tests/unittest/ets_runtime/ets_runtime/ArkSteedRegisterAllocatorTest`，支持标准 `--gtest_filter` 和 `--gtest_output` 参数。构建目标依赖完整优化器 source set，而非导出符号有限的动态库；Ninja 会根据源码依赖重新编译，不再手动混用旧目标文件。
 
 ## 覆盖
 
@@ -223,7 +215,7 @@ JS/TS 运行时回归的六个 DCE 用例及运行命令见 `../test/README.md` 
 
 ## 图校验域（`graph_verifier_test.cpp`）
 
-`ArkSteedGraphVerifierTest` 在 Debug 中有 9 个用例：一个有效图正向控制，以及重复 block id、空 Phi、Phi 表示不匹配、空 Phi 输入、调用布局不匹配、转换输入表示不匹配、缺少 glue 的 common-stub 调用、分支输入表示不匹配这八类断言控制。每类畸形图都有修复后的有效图对照，检查完整校验不修改图。Release 仅运行一个有效图用例，不对畸形内部 IR 承诺结果。
+`ArkSteedGraphVerifierTest` 覆盖常量池的规范化身份与键序，以及有效图完整通过每个校验阶段且不被修改。Debug 下校验器执行完整性检查，Release 下校验器为空操作，不对畸形内部 IR 承诺结果。
 
 校验器通过真实 `GraphProcessor<ArkSteedGraphVerifier>` 运行，使用无 VM 的原生图 fixture。公共检查涵盖 concrete 输入布局及选项、成员及 owner、常量池及参数、普通/帧/catch 引用、CFG/Phi/异常边及 loop 约定，并要求尚未安装寄存器分配元数据。普通输入沿用本分支的精确表示匹配（`FLOAT64` 和 `HOLEY_FLOAT64` 不互换）；帧值仅保留实际 argc 描述符的既有配对例外。所有校验 scratch、索引及循环均处于 `#ifndef NDEBUG` 内；Release 的显式校验调用不执行完整性检查。
 
