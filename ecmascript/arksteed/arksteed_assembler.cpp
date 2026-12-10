@@ -40,7 +40,7 @@ ArkSteedAssembler::~ArkSteedAssembler() = default;
 void ArkSteedAssembler::JumpIfNotStrongHeapObject(ArkSteedRegister value, Label *target)
 {
     TemporaryRegisterScope scope(this);
-    ArkSteedRegister bits = scope.Acquire();
+    ArkSteedRegister bits = scope.AcquireScratch();
     Move(bits, static_cast<int64_t>(JSTaggedValue::TAG_WEAK_MASK));
 #if defined(PANDA_TARGET_ARM64)
     AndSetZeroCondition(bits, value);
@@ -74,9 +74,13 @@ void ArkSteedAssembler::CheckHClassIn(ArkSteedRegister receiver, const uint32_t 
     }
     JumpIfNotTaggedHeapObject(receiver, deopt);
     TemporaryRegisterScope scope(this);
+#if defined(PANDA_TARGET_ARM64)
+    auto actual = scope.AcquireScratch();
+#else
     auto actual = scope.Acquire();
-    auto expected = scope.Acquire();
+#endif
     LoadHClassFromObject(actual, receiver);
+    auto expected = scope.AcquireScratch();
     Label pass;
     for (uint32_t i = 0; i + 1 < count; ++i) {
         MoveEmbeddedTagged(expected, expectedHandleIndices[i]);

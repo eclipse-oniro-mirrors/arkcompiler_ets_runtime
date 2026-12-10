@@ -3428,7 +3428,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfNotBooleanVertex>(Deopt
 {
     auto value = GetInputRegister(check, DeoptIfNotBooleanVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister bits = scope.Acquire();
+    ArkSteedRegister bits = scope.AcquireScratch();
     Label *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOTBOOL1);
     // (value | 1) == VALUE_TRUE accepts exactly {VALUE_FALSE, VALUE_TRUE}: the
     // OR-immediate replaces the movabs+AND mask sequence and also rejects
@@ -3447,7 +3447,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfNotBigIntVertex>(DeoptI
     auto *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOT_BIG_INT);
     __ JumpIfNotTaggedHeapObject(value, deopt);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
     ArkSteedRegister scratch = scope.Acquire();
+#endif
     __ LoadObjectType(scratch, value);
     __ Compare(scratch, static_cast<int32_t>(JSType::BIGINT));
     __ JumpIf(Condition::NOT_EQUAL, deopt);
@@ -3459,7 +3463,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfNotUndefinedOrNullVerte
 {
     auto value = GetInputRegister(check, DeoptIfNotUndefinedOrNullVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister bits = scope.Acquire();
+    ArkSteedRegister bits = scope.AcquireScratch();
 #if defined(PANDA_TARGET_AMD64)
     Label *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOT_UNDEFINED_OR_NULL);
 #else
@@ -3516,7 +3520,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfNotJSHClassVertex>(Deop
     Label done;
     __ JumpIfNotStrongHeapObject(value, deopt);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    auto hclass = scope.AcquireScratch();
+#else
     auto hclass = scope.Acquire();
+#endif
     __ LoadHClassFromObject(hclass, value);
     __ LoadUint8Field(hclass, hclass, JSHClass::BIT_FIELD_OFFSET);
     __ Compare(hclass, static_cast<int32_t>(JSType::HCLASS));
@@ -3535,7 +3543,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfArrayBufferDetachedVert
 {
     auto receiver = GetInputRegister(check, DeoptIfArrayBufferDetachedVertex::RECEIVER_INDEX);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
     ArkSteedRegister scratch = scope.Acquire();
+#endif
     Label done;
 
     if (!OnHeap::IsNotOnHeap(check->GetOnHeapMode())) {
@@ -3556,7 +3568,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfCOWElementsVertex>(Deop
 {
     auto elements = GetInputRegister(check, DeoptIfCOWElementsVertex::ELEMENTS_INDEX);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister objectType = scope.AcquireScratch();
+#else
     ArkSteedRegister objectType = scope.Acquire();
+#endif
     __ LoadObjectType(objectType, elements);
     __ Compare(objectType, static_cast<int32_t>(JSType::TAGGED_ARRAY));
     __ JumpIf(Condition::NOT_EQUAL, RecordEagerDeoptTarget(check, kungfu::DeoptType::INCONSISTENTELEMENTSKIND));
@@ -3886,7 +3902,9 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<ConvertHoleToUndefinedVertex>(
     auto dst = GetResultRegister(convert);
     auto value = GetInputRegister(convert, ConvertHoleToUndefinedVertex::VALUE_INDEX);
     Label done;
-    __ Move(dst, value);
+    if (dst != value) {
+        __ Move(dst, value);
+    }
     __ Compare(dst, static_cast<int64_t>(JSTaggedValue::Hole().GetRawData()));
     __ JumpIf(Condition::NOT_EQUAL, &done);
     __ Move(dst, static_cast<int64_t>(JSTaggedValue::VALUE_UNDEFINED));
@@ -4628,11 +4646,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<I64ToTaggedIntVertex>(I64ToTag
 template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<TaggedToRawI64Vertex>(TaggedToRawI64Vertex *convert)
 {
-    auto dst = GetResultRegister(convert);
-    auto src = GetInputRegister(convert, TaggedToRawI64Vertex::INPUT_INDEX);
-    if (dst != src) {
-        __ Move(dst, src);
-    }
+    ASSERT(GetResultRegister(convert) == GetInputRegister(convert, TaggedToRawI64Vertex::INPUT_INDEX));
 }
 
 template <>
@@ -4641,8 +4655,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<I64AddVertex>(I64AddVertex *op
     auto dst = GetResultRegister(op);
     auto left = GetInputRegister(op, I64AddVertex::LEFT_INDEX);
     auto right = GetInputRegister(op, I64AddVertex::RIGHT_INDEX);
-    ASSERT(dst == left);
-    __ Add(dst, right);
+    __ Add(dst, left, right);
 }
 
 template <>
@@ -4651,8 +4664,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<I64SubVertex>(I64SubVertex *op
     auto dst = GetResultRegister(op);
     auto left = GetInputRegister(op, I64SubVertex::LEFT_INDEX);
     auto right = GetInputRegister(op, I64SubVertex::RIGHT_INDEX);
-    ASSERT(dst == left);
-    __ Sub(dst, right);
+    __ Sub(dst, left, right);
 }
 
 template <>
@@ -4660,8 +4672,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<I64ShiftLeftVertex>(I64ShiftLe
 {
     auto dst = GetResultRegister(op);
     auto input = GetInputRegister(op, I64ShiftLeftVertex::INPUT_INDEX);
-    ASSERT(dst == input);
-    __ ShiftLeft(dst, op->GetShift());
+    __ ShiftLeft(dst, input, op->GetShift());
 }
 
 template <>
@@ -4669,8 +4680,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<I64ShiftRightLogicalVertex>(I6
 {
     auto dst = GetResultRegister(op);
     auto input = GetInputRegister(op, I64ShiftRightLogicalVertex::INPUT_INDEX);
-    ASSERT(dst == input);
-    __ ShiftRightLogical(dst, op->GetShift());
+    __ ShiftRightLogical(dst, input, op->GetShift());
 }
 
 template <>
@@ -4724,7 +4734,11 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CheckedTaggedIntToI32Vertex>(C
     auto dst = GetResultRegister(convert);
     auto src = GetInputRegister(convert, CheckedTaggedIntToI32Vertex::INPUT_INDEX);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
     ArkSteedRegister scratch = scope.Acquire();
+#endif
     __ JumpIfNotTaggedInt(src, scratch, RecordEagerDeoptTarget(convert, kungfu::DeoptType::NOTINT1));
     __ SignExtendInt32ToInt64(dst, src);
 }
@@ -4734,13 +4748,19 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CheckedTaggedStringVertex>(Che
 {
     auto value = GetInputRegister(check, CheckedTaggedStringVertex::INPUT_INDEX);
     ASSERT(GetResultRegister(check) == value);
-    TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister scratch = scope.Acquire();
+
     Label *deopt = RecordEagerDeoptTarget(check, kungfu::DeoptType::NOTSTRING1);
+    __ JumpIfNotTaggedHeapObject(value, deopt);
+
+    TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
+    ArkSteedRegister scratch = scope.Acquire();
+#endif
     static_assert(static_cast<uint32_t>(JSType::STRING_LAST) >= static_cast<uint32_t>(JSType::STRING_FIRST));
     constexpr int32_t STRING_TYPE_FIRST = static_cast<int32_t>(JSType::STRING_FIRST);
     constexpr int32_t STRING_TYPE_SPAN = static_cast<int32_t>(JSType::STRING_LAST) - STRING_TYPE_FIRST;
-    __ JumpIfNotTaggedHeapObject(value, deopt);
     __ LoadObjectType(scratch, value);
     __ Sub(scratch, STRING_TYPE_FIRST);
     __ Compare(scratch, STRING_TYPE_SPAN);
@@ -4764,7 +4784,7 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfTaggedBooleanVertex>(Bran
 {
     auto value = GetInputRegister(jumpIf, BranchIfTaggedBooleanVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister bits = scope.Acquire();
+    ArkSteedRegister bits = scope.AcquireScratch();
     static_assert((JSTaggedValue::VALUE_FALSE | 1ULL) == JSTaggedValue::VALUE_TRUE);
     __ Or(bits, value, int64_t {1});
     __ Compare(bits, static_cast<int32_t>(JSTaggedValue::VALUE_TRUE));
@@ -4776,15 +4796,19 @@ template <>
 void ArkSteedCodeGenerator::VisitControlVertex<BranchIfTaggedStringVertex>(BranchIfTaggedStringVertex *jumpIf)
 {
     auto value = GetInputRegister(jumpIf, BranchIfTaggedStringVertex::VALUE_INDEX);
-    TemporaryRegisterScope scope(assembler_);
-    ArkSteedRegister scratch = scope.Acquire();
     BB *ifTrue = jumpIf->IfTrue();
     BB *ifFalse = jumpIf->IfFalse();
+    __ JumpIfNotTaggedHeapObject(value, ifFalse->GetLabel());
 
+    TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
+    ArkSteedRegister scratch = scope.Acquire();
+#endif
     static_assert(static_cast<uint32_t>(JSType::STRING_LAST) >= static_cast<uint32_t>(JSType::STRING_FIRST));
     constexpr int32_t STRING_TYPE_FIRST = static_cast<int32_t>(JSType::STRING_FIRST);
     constexpr int32_t STRING_TYPE_SPAN = static_cast<int32_t>(JSType::STRING_LAST) - STRING_TYPE_FIRST;
-    __ JumpIfNotTaggedHeapObject(value, ifFalse->GetLabel());
     __ LoadObjectType(scratch, value);
     __ Sub(scratch, STRING_TYPE_FIRST);
     __ Compare(scratch, STRING_TYPE_SPAN);
@@ -4829,10 +4853,8 @@ template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<I64ConditionCheckVertex>(I64ConditionCheckVertex *check)
 {
     auto dst = GetResultRegister(check);
-    auto left = GetInputRegister(check, I64ConditionCheckVertex::LEFT_INDEX);
-    auto right = GetInputRegister(check, I64ConditionCheckVertex::RIGHT_INDEX);
-    __ Compare(left, right);
-    EmitTaggedBooleanFromCondition(assembler_, dst, check->GetCondition());
+    auto condition = EmitInt64Compare(check, check->GetCondition());
+    EmitTaggedBooleanFromCondition(assembler_, dst, condition);
 }
 
 template <>
@@ -5428,8 +5450,8 @@ template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<I32BNotVertex>(I32BNotVertex *op)
 {
     auto dst = GetResultRegister(op);
-    ASSERT(dst == GetInputRegister(op, I32BNotVertex::VALUE_INDEX));
-    __ Int32BNot(dst);
+    auto src = GetInputRegister(op, I32BNotVertex::VALUE_INDEX);
+    __ Int32BNot(dst, src);
 }
 
 template <>
@@ -5545,13 +5567,22 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<TypedArrayIntLoadElementVertex
 {
     auto dst = GetResultRegister(load);
     auto receiver = GetInputRegister(load, TypedArrayIntLoadElementVertex::RECEIVER_INDEX);
-    auto index = GetInputRegister(load, TypedArrayIntLoadElementVertex::ELEMENT_INDEX);
     auto storage = GetInputRegister(load, TypedArrayIntLoadElementVertex::STORAGE_INDEX);
     TemporaryRegisterScope scope(assembler_);
     auto data = scope.Acquire();
     auto scratch = scope.Acquire();
     __ LoadTypedArrayDataPointer(data, receiver, storage, scratch, load->IsOnHeap());
-    __ LoadTypedArrayIntElement(dst, data, index, load->GetElementType());
+
+    std::optional<int32_t> constantIndex = TryGetInt32Constant(
+        load->GetInput(TypedArrayIntLoadElementVertex::ELEMENT_INDEX));
+    std::optional<int32_t> offset = ArkSteedAssembler::TryGetScaledElementOffset(
+        constantIndex, TypedArrayElementShift(load->GetElementType()));
+    if (offset) {
+        __ LoadTypedArrayIntElementByOffset(dst, data, *offset, load->GetElementType());
+        return;
+    }
+    auto index = GetInputRegister(load, TypedArrayIntLoadElementVertex::ELEMENT_INDEX);
+    __ LoadTypedArrayIntElementByIndex(dst, data, index, load->GetElementType());
 }
 
 template <>
@@ -5560,13 +5591,22 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<TypedArrayDoubleLoadElementVer
 {
     auto dst = GetResultDoubleRegister(load);
     auto receiver = GetInputRegister(load, TypedArrayDoubleLoadElementVertex::RECEIVER_INDEX);
-    auto index = GetInputRegister(load, TypedArrayDoubleLoadElementVertex::ELEMENT_INDEX);
     auto storage = GetInputRegister(load, TypedArrayDoubleLoadElementVertex::STORAGE_INDEX);
     TemporaryRegisterScope scope(assembler_);
     auto data = scope.Acquire();
     auto scratch = scope.Acquire();
     __ LoadTypedArrayDataPointer(data, receiver, storage, scratch, load->IsOnHeap());
-    __ LoadTypedArrayDoubleElement(dst, data, index, scratch, load->GetElementType());
+
+    std::optional<int32_t> constantIndex = TryGetInt32Constant(
+        load->GetInput(TypedArrayDoubleLoadElementVertex::ELEMENT_INDEX));
+    std::optional<int32_t> offset = ArkSteedAssembler::TryGetScaledElementOffset(
+        constantIndex, TypedArrayElementShift(load->GetElementType()));
+    if (offset) {
+        __ LoadTypedArrayDoubleElementByOffset(dst, data, *offset, scratch, load->GetElementType());
+        return;
+    }
+    auto index = GetInputRegister(load, TypedArrayDoubleLoadElementVertex::ELEMENT_INDEX);
+    __ LoadTypedArrayDoubleElementByIndex(dst, data, index, scratch, load->GetElementType());
 }
 
 bool ArkSteedCodeGenerator::AllPredecessorsDeferred(BB *block) const
@@ -5738,7 +5778,11 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfTaggedHeapObjectVertex>(B
 
     auto value = GetInputRegister(jumpIf, BranchIfTaggedHeapObjectVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
     ArkSteedRegister scratch = scope.Acquire();
+#endif
     __ Move(scratch, value);
     __ AndSetZeroCondition(scratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
     __ Branch(Condition::EQUAL,
@@ -5837,7 +5881,11 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfCallableVertex>(BranchIfC
     auto value = GetInputRegister(jumpIf, BranchIfCallableVertex::VALUE_INDEX);
     __ JumpIfNotTaggedHeapObject(value, ifFalse->GetLabel());
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister scratch = scope.AcquireScratch();
+#else
     ArkSteedRegister scratch = scope.Acquire();
+#endif
     __ LoadHClassFromObject(scratch, value);
     __ LoadInt32Field(scratch, scratch, static_cast<int32_t>(JSHClass::BIT_FIELD_OFFSET));
     __ BranchOnBitSet(scratch, JSHClass::CallableBit::START_BIT, ifTrue->GetLabel(), trueBranchIsFallthrough,
@@ -5854,7 +5902,11 @@ void ArkSteedCodeGenerator::VisitControlVertex<BranchIfObjectTypeVertex>(BranchI
 
     ArkSteedRegister value = GetInputRegister(jumpIf, BranchIfObjectTypeVertex::VALUE_INDEX);
     TemporaryRegisterScope scope(assembler_);
+#if defined(PANDA_TARGET_ARM64)
+    ArkSteedRegister objectType = scope.AcquireScratch();
+#else
     ArkSteedRegister objectType = scope.Acquire();
+#endif
     __ LoadHClassFromObject(objectType, value);
     __ LoadField(objectType, objectType, static_cast<int32_t>(JSHClass::BIT_FIELD_OFFSET));
     static_assert(JSHClass::ObjectTypeBits::START_BIT == 0);

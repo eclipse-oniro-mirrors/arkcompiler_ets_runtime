@@ -322,15 +322,76 @@ void AssemblerAarch64::EmitLoadRegisterOffset(uint32_t opcode, uint32_t rt, cons
             Rn(operand.GetRegBase().GetId()) | Rt(rt));
 }
 
+void AssemblerAarch64::EmitSignExtendingLoad(const Register &rt, const MemoryOperand &operand,
+                                             int64_t accessSizeInBytes, uint32_t offsetOpcode,
+                                             uint32_t preIndexOpcode, uint32_t postIndexOpcode)
+{
+    ASSERT(accessSizeInBytes > 0);
+    constexpr int64_t SIGNED_IMMEDIATE_BOUND = static_cast<int64_t>(1U << (LDR_STR_Imm9_WIDTH - 1U));
+    constexpr int64_t UNSIGNED_IMMEDIATE_MAX = static_cast<int64_t>((1U << LDR_STR_Imm12_WIDTH) - 1U);
+
+    ASSERT(rt.IsW());
+    ASSERT(operand.IsImmediateOffset());
+    ASSERT(operand.GetRegBase().IsX());
+
+    int64_t immediate = operand.GetImmediate().Value();
+    const AddrMode addrMode = operand.GetAddrMode();
+    const bool isSignedImmediate = addrMode != AddrMode::OFFSET;
+    if (isSignedImmediate) {
+        ASSERT(immediate >= -SIGNED_IMMEDIATE_BOUND && immediate < SIGNED_IMMEDIATE_BOUND);
+    } else {
+        ASSERT(immediate >= 0 && (immediate % accessSizeInBytes) == 0);
+        immediate /= accessSizeInBytes;
+        ASSERT(immediate <= UNSIGNED_IMMEDIATE_MAX);
+    }
+
+    uint32_t opcode = 0;
+    switch (addrMode) {
+        case AddrMode::OFFSET:
+            opcode = offsetOpcode;
+            break;
+        case AddrMode::PREINDEX:
+            opcode = preIndexOpcode;
+            break;
+        case AddrMode::POSTINDEX:
+            opcode = postIndexOpcode;
+            break;
+        default:
+            UNREACHABLE();
+    }
+
+    uint32_t instructionCode = opcode |
+        LoadAndStoreImm(immediate, isSignedImmediate) |
+        Rn(operand.GetRegBase().GetId()) |
+        Rt(rt.GetId());
+    EmitU32(instructionCode);
+}
+
 void AssemblerAarch64::Ldrsb(const Register &rt, const MemoryOperand &operand)
 {
     ASSERT(rt.IsW());
+    if (operand.IsImmediateOffset()) {
+        EmitSignExtendingLoad(
+            rt, operand, 1,  // 1 : accessSizeInBytes (byte)
+            LoadStoreOpCode::LDRSB_W_Offset,
+            LoadStoreOpCode::LDRSB_W_Pre,
+            LoadStoreOpCode::LDRSB_W_Post);
+        return;
+    }
     EmitLoadRegisterOffset(LDRSB_W_Register, rt.GetId(), operand, 0);
 }
 
 void AssemblerAarch64::Ldrsh(const Register &rt, const MemoryOperand &operand)
 {
     ASSERT(rt.IsW());
+    if (operand.IsImmediateOffset()) {
+        EmitSignExtendingLoad(
+            rt, operand, 2,  // 2 : accessSizeInBytes (half-word)
+            LoadStoreOpCode::LDRSH_W_Offset,
+            LoadStoreOpCode::LDRSH_W_Pre,
+            LoadStoreOpCode::LDRSH_W_Post);
+        return;
+    }
     EmitLoadRegisterOffset(LDRSH_W_Register, rt.GetId(), operand, 1);
 }
 

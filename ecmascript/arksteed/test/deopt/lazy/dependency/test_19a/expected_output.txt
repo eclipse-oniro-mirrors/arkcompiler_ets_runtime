@@ -1,0 +1,12 @@
+Before 1st call: isCompiled: false
+Values: 7 0 3e+300 0 4 7 18
+After 1st call: isCompiled: false
+----------------
+Before 2nd call: isCompiled: true
+Values: 7 0 3e+300 0 4 7 18
+After 2nd call: isCompiled: true
+----------------
+Before 3rd call: isCompiled: true
+Values: 7 0 3e+300 0 4 13 24
+After 3rd call: isCompiled: false
+----------------

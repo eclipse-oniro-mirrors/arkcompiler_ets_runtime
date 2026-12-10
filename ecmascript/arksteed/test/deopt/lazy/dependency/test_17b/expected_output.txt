@@ -1,0 +1,12 @@
+Before call #1: isCompiled: false
+After resume: 7 10 30 1 105 true 7
+After call #1: isCompiled: false
+----------------
+Before call #2: isCompiled: true
+After resume: 7 10 30 1 105 true 7
+After call #2: isCompiled: true
+----------------
+Before call #3: isCompiled: true
+After resume: 7 10 30 1 105 true 9
+After call #3: isCompiled: false
+----------------

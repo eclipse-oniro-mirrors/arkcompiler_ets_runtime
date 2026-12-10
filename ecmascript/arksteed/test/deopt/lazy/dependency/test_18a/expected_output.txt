@@ -1,0 +1,12 @@
+Before 1st call: isCompiled: false
+Values: 7 0 4 7 true 3 true 3 4 2 true tagged-3 8 true 3.5 3.5
+After 1st call: isCompiled: false
+----------------
+Before 2nd call: isCompiled: true
+Values: 7 0 4 7 true 3 true 3 4 2 true tagged-3 8 true 3.5 3.5
+After 2nd call: isCompiled: true
+----------------
+Before 3rd call: isCompiled: true
+Values: 7 0 4 13 true 3 true 3 4 2 true tagged-3 8 true 3.5 3.5
+After 3rd call: isCompiled: false
+----------------

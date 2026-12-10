@@ -1,0 +1,12 @@
+Before call #1: isCompiled: false
+After resume: 7 0 4 7 true 3 true 3 4 true tagged-3 true 3.5 3.5
+After call #1: isCompiled: false
+----------------
+Before call #2: isCompiled: true
+After resume: 7 0 4 7 true 3 true 3 4 true tagged-3 true 3.5 3.5
+After call #2: isCompiled: true
+----------------
+Before call #3: isCompiled: true
+After resume: 7 0 4 13 true 3 true 3 4 true tagged-3 true 3.5 3.5
+After call #3: isCompiled: false
+----------------

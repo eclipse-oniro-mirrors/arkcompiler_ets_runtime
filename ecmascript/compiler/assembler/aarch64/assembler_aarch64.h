@@ -374,6 +374,8 @@ private:
     void SetRealOffsetToBranchInst(uint32_t linkPos, int32_t disp);
     void Ldr(const Register &rt, const MemoryOperand &operand, Scale scale);
     void EmitLoadRegisterOffset(uint32_t opcode, uint32_t rt, const MemoryOperand &operand, uint32_t scale);
+    void EmitSignExtendingLoad(const Register &rt, const MemoryOperand &operand, int64_t accessSizeInBytes,
+                               uint32_t offsetOpcode, uint32_t preIndexOpcode, uint32_t postIndexOpcode);
     void StrRegisterOffset(const Register &rt, const MemoryOperand &operand, Scale scale);
     void EmitLoadStoreD(const VRegister &vt, const MemoryOperand &operand, uint32_t offsetOpcode,
                         uint32_t preIndexOpcode, uint32_t postIndexOpcode);

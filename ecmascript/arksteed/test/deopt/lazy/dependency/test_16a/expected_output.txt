@@ -1,0 +1,12 @@
+Before 1st call: isCompiled: false
+Values: 7 22 29 36 4.75 4 7 109.75
+After 1st call: isCompiled: false
+----------------
+Before 2nd call: isCompiled: true
+Values: 7 22 29 36 4.75 4 7 109.75
+After 2nd call: isCompiled: true
+----------------
+Before 3rd call: isCompiled: true
+Values: 7 22 29 36 4.75 4 13 115.75
+After 3rd call: isCompiled: false
+----------------

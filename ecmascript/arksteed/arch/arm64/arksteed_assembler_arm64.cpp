@@ -308,8 +308,8 @@ void ArkSteedAssembler::LoadTypedArrayDataPointer(ArkSteedRegister dst, ArkSteed
     Add(dst, scratch);
 }
 
-void ArkSteedAssembler::LoadTypedArrayIntElement(ArkSteedRegister dst, ArkSteedRegister data, ArkSteedRegister index,
-                                                 JSType elementType)
+void ArkSteedAssembler::LoadTypedArrayIntElementByIndex(ArkSteedRegister dst, ArkSteedRegister data,
+                                                        ArkSteedRegister index, JSType elementType)
 {
     switch (elementType) {
         case JSType::JS_INT8_ARRAY:
@@ -334,9 +334,34 @@ void ArkSteedAssembler::LoadTypedArrayIntElement(ArkSteedRegister dst, ArkSteedR
     }
 }
 
-void ArkSteedAssembler::LoadTypedArrayDoubleElement(ArkSteedDoubleRegister dst, ArkSteedRegister data,
-                                                    ArkSteedRegister index, ArkSteedRegister scratch,
-                                                    JSType elementType)
+void ArkSteedAssembler::LoadTypedArrayIntElementByOffset(ArkSteedRegister dst, ArkSteedRegister data, int32_t offset,
+                                                         JSType elementType)
+{
+    switch (elementType) {
+        case JSType::JS_INT8_ARRAY:
+            assembler_.Ldrsb(dst.W(), aarch64::MemoryOperand(data, offset));
+            break;
+        case JSType::JS_UINT8_ARRAY:
+        case JSType::JS_UINT8_CLAMPED_ARRAY:
+            assembler_.Ldrb(dst.W(), aarch64::MemoryOperand(data, offset));
+            break;
+        case JSType::JS_INT16_ARRAY:
+            assembler_.Ldrsh(dst.W(), aarch64::MemoryOperand(data, offset));
+            break;
+        case JSType::JS_UINT16_ARRAY:
+            assembler_.Ldrh(dst.W(), aarch64::MemoryOperand(data, offset));
+            break;
+        case JSType::JS_INT32_ARRAY:
+            assembler_.Ldr(dst.W(), aarch64::MemoryOperand(data, offset));
+            break;
+        default:
+            UNREACHABLE();
+    }
+}
+
+void ArkSteedAssembler::LoadTypedArrayDoubleElementByIndex(ArkSteedDoubleRegister dst, ArkSteedRegister data,
+                                                           ArkSteedRegister index, ArkSteedRegister scratch,
+                                                           JSType elementType)
 {
     switch (elementType) {
         case JSType::JS_UINT32_ARRAY:
@@ -353,6 +378,29 @@ void ArkSteedAssembler::LoadTypedArrayDoubleElement(ArkSteedDoubleRegister dst, 
         }
         case JSType::JS_FLOAT64_ARRAY:
             assembler_.Ldr(dst, aarch64::MemoryOperand(data, index, aarch64::UXTW, 3));  // 3: scale index by 8 bytes.
+            break;
+        default:
+            UNREACHABLE();
+    }
+}
+
+void ArkSteedAssembler::LoadTypedArrayDoubleElementByOffset(ArkSteedDoubleRegister dst, ArkSteedRegister data,
+                                                            int32_t offset, ArkSteedRegister scratch,
+                                                            JSType elementType)
+{
+    switch (elementType) {
+        case JSType::JS_UINT32_ARRAY:
+            assembler_.Ldr(scratch.W(), aarch64::MemoryOperand(data, offset));
+            assembler_.Ucvtf(dst, scratch.W());
+            break;
+        case JSType::JS_FLOAT32_ARRAY: {
+            auto single = aarch64::VRegister::Create(dst.Code(), aarch64::S_REG_SIZE);
+            assembler_.Ldr(single, aarch64::MemoryOperand(data, offset));
+            assembler_.Fcvt(dst, single);
+            break;
+        }
+        case JSType::JS_FLOAT64_ARRAY:
+            assembler_.Ldr(dst, aarch64::MemoryOperand(data, offset));
             break;
         default:
             UNREACHABLE();
@@ -623,6 +671,11 @@ void ArkSteedAssembler::Sub(ArkSteedRegister dst, ArkSteedRegister src)
 {
     ArkSteedRegister arm64Dst = dst;
     assembler_.Sub(arm64Dst, arm64Dst, aarch64::Operand(src));
+}
+
+void ArkSteedAssembler::Sub(ArkSteedRegister dst, ArkSteedRegister left, ArkSteedRegister right)
+{
+    assembler_.Sub(dst, left, aarch64::Operand(right));
 }
 
 void ArkSteedAssembler::Sub(ArkSteedRegister dst, int32_t immediate)
@@ -1164,6 +1217,11 @@ void ArkSteedAssembler::ShiftRightLogical(ArkSteedRegister dst, uint32_t shift)
     assembler_.Lsr(dst, dst, shift);
 }
 
+void ArkSteedAssembler::ShiftRightLogical(ArkSteedRegister dst, ArkSteedRegister src, uint32_t shift)
+{
+    assembler_.Lsr(dst, src, shift);
+}
+
 void ArkSteedAssembler::ShiftLeft(ArkSteedRegister dst, uint32_t shift)
 {
     assembler_.Orr(dst, aarch64::xzr, aarch64::Operand(dst, aarch64::Shift::LSL, shift));
@@ -1203,6 +1261,11 @@ void ArkSteedAssembler::Int32Dec(ArkSteedRegister dst, ArkSteedRegister src)
 void ArkSteedAssembler::Int32BNot(ArkSteedRegister dst)
 {
     assembler_.Mvn(dst.W(), dst.W());
+}
+
+void ArkSteedAssembler::Int32BNot(ArkSteedRegister dst, ArkSteedRegister src)
+{
+    assembler_.Mvn(dst.W(), src.W());
 }
 
 void ArkSteedAssembler::Int32And(ArkSteedRegister dst, ArkSteedRegister src)
@@ -1972,7 +2035,7 @@ void ArkSteedAssembler::JumpIfNotTaggedHeapObject(ArkSteedRegister value, ArkSte
 void ArkSteedAssembler::JumpIfNotTaggedHeapObject(ArkSteedRegister value, Label *target)
 {
     TemporaryRegisterScope scope(this);
-    ArkSteedRegister scratch = scope.Acquire();
+    ArkSteedRegister scratch = scope.AcquireScratch();
     JumpIfNotTaggedHeapObject(value, scratch, target);
 }
 
