@@ -1879,7 +1879,7 @@ void EcmaVM::TriggerConcurrentCallback(JSTaggedValue result, JSTaggedValue hint)
     }
     JSHandle<JSFunction> functionInfo(functionValue);
     if (!functionInfo->GetTaskConcurrentFuncFlag()) {
-        LOG_ECMA(INFO) << "Function is not Concurrent Function";
+        LOG_ECMA(DEBUG) << "Function is not Concurrent Function";
         return;
     }
 
