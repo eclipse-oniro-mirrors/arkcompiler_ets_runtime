@@ -66,7 +66,7 @@ bool IsAnyCompilerEnabled()
 {
     bool enabled = false;
 #ifndef EXCLUDE_JIT
-    enabled = enabled || Jit::GetInstance()->IsEnableFastJit() || Jit::GetInstance()->IsEnableBaselineJit();
+    enabled = enabled || Jit::GetInstance()->IsInitialized();
 #endif
 #ifndef EXCLUDE_PGO
     enabled = enabled || pgo::PGOProfilerManager::GetInstance()->IsEnable();

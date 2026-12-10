@@ -273,10 +273,6 @@ void TSInlineLowering::InlineCall(MethodInfo &methodInfo, MethodPcInfo &methodPC
     std::string fullName = methodName + "@" + std::string(recordName) + "@" + fileName;
 
     circuit_->InitRoot();
-    JITProfiler *profiler = nullptr;
-    if (compilationEnv_->IsJitCompiler()) {
-        profiler = compilationEnv_->GetPGOProfiler()->GetJITProfile();
-    }
 
     PGOProfilerDecoder defDecoder;
     PGOProfilerDecoder *decoder = (ctx_->GetPfDecoder() != nullptr) ? ctx_->GetPfDecoder() : &defDecoder;
@@ -284,7 +280,7 @@ void TSInlineLowering::InlineCall(MethodInfo &methodInfo, MethodPcInfo &methodPC
     BytecodeCircuitBuilder builder(jsPandaFile, method, methodPCInfo,
                                    circuit_, ctx_->GetByteCodes(), IsLogEnabled(),
                                    enableTypeLowering_, enableTraceCallNum_,
-                                   fullName, recordName, decoder, true, profiler);
+                                   fullName, recordName, decoder, true);
     {
         if (enableTypeLowering_) {
             BuildFrameStateChain(info, builder);
@@ -834,39 +830,8 @@ uint32_t TSInlineLowering::GetAccessorConstpoolId(InlineTypeInfoAccessor &info)
     return ptManager_->GetConstantPoolIDByMethodOffset(inlineMethodOffset);
 }
 
-bool TSInlineLowering::CalleePFIProcess(uint32_t methodOffset)
+bool TSInlineLowering::CalleePFIProcess([[maybe_unused]] uint32_t methodOffset)
 {
-    if (!compilationEnv_->IsJitCompiler()) {
-        return true;
-    }
-    auto jitCompilationEnv = static_cast<JitCompilationEnv *>(compilationEnv_);
-    JSThread *thread = jitCompilationEnv->GetJSThread();
-    auto calleeFunc = jitCompilationEnv->GetJsFunctionByMethodOffset(methodOffset);
-    if (calleeFunc.IsEmpty()) {
-        return false;
-    }
-    auto calleeMethod = Method::Cast(calleeFunc->GetMethod(thread));
-    ASSERT(calleeMethod->GetMethodId().GetOffset() == methodOffset);
-    auto profileHandle = jitCompilationEnv->NewJSHandle(calleeFunc->GetProfileTypeInfo(thread));
-    if (profileHandle->IsUndefined()) {
-        return false;
-    }
-
-    auto calleeLiteral = calleeMethod->GetMethodLiteral(thread);
-    auto calleeFile = calleeMethod->GetJSPandaFile(thread);
-    auto calleeAbcId = PGOProfiler::GetMethodAbcId(thread, *calleeFunc);
-
-    auto callerFunc = jitCompilationEnv->GetJsFunctionByMethodOffset(initMethodOffset_);
-    ASSERT(!callerFunc.IsEmpty());
-    auto callerAbcId = PGOProfiler::GetMethodAbcId(thread, *callerFunc);
-    if (callerAbcId != calleeAbcId) {
-        return false;
-    }
-    auto calleeCodeSize = calleeLiteral->GetCodeSize(calleeFile, calleeMethod->GetMethodId());
-    compilationEnv_->GetPGOProfiler()->GetJITProfile()->ProfileBytecode(
-        compilationEnv_->GetJSThread(), JSHandle<ProfileTypeInfo>::Cast(profileHandle), calleeMethod->GetMethodId(),
-        calleeAbcId, calleeMethod->GetBytecodeArray(), calleeCodeSize, calleeFile->GetPandaFile()->GetHeader(),
-        calleeFunc, jitCompilationEnv->GetGlobalEnv());
     return true;
 }
 

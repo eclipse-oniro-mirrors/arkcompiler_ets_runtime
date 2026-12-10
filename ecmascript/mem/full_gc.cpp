@@ -65,7 +65,7 @@ void FullGC::RunPhases()
     Initialize();
     LOG_GC(DEBUG) << "evacuate nonmovable space " << heap_->GetEvacuateNonMovableSpace();
 #if ECMASCRIPT_ENABLE_ARK_STEED
-    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+    if (heap_->GetEcmaVM()->IsEnableJit()) {
         if (auto *fort = heap_->GetJitFort()) {
             fort->BeginColdJitCodeMark(heap_);
         }
@@ -263,7 +263,7 @@ void FullGC::SweepImpl()
 
     UpdateWeakRoots<evacuateNonMovableSpace>();
 #if ECMASCRIPT_ENABLE_ARK_STEED
-    if (heap_->GetEcmaVM()->IsEnableFastJit()) {
+    if (heap_->GetEcmaVM()->IsEnableJit()) {
         if (auto *fort = heap_->GetJitFort()) {
             fort->DetachColdJitCode(heap_);
         }

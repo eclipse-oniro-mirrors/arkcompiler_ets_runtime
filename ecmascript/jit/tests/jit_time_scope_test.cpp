@@ -92,7 +92,7 @@ HWTEST_F_L0(JitTimeScopeTest, TimeScope_DifferentTiers)
     }
 
     {
-        Jit::TimeScope timeScope(vm, "BaselineJIT", CompilerTier::Tier::BASELINE, false, false);
+        Jit::TimeScope timeScope(vm, "ArkSteed", CompilerTier::Tier::ARKSTEED, false, false);
         EXPECT_GE(timeScope.TotalSpentTimeInMicroseconds(), 0);
     }
 }
@@ -132,7 +132,7 @@ HWTEST_F_L0(JitTimeScopeTest, TimeScope_NestedScopes)
     {
         Jit::TimeScope outerScope(vm, "Outer", CompilerTier::Tier::FAST, false, false);
         {
-            Jit::TimeScope middleScope(vm, "Middle", CompilerTier::Tier::BASELINE, false, false);
+            Jit::TimeScope middleScope(vm, "Middle", CompilerTier::Tier::ARKSTEED, false, false);
             {
                 Jit::TimeScope innerScope(vm, "Inner", CompilerTier::Tier::FAST, false, false);
                 EXPECT_GE(innerScope.TotalSpentTimeInMicroseconds(), 0);

@@ -936,7 +936,7 @@ bool Deoptimizier::PrepareForExceptionLazyDeopt(JSThread *thread, JSTaggedType *
 {
 #if ECMASCRIPT_ENABLE_ARK_STEED && !defined(EXCLUDE_JIT)
     auto *jit = Jit::GetInstance();
-    if (!jit->IsEnableFastJit() || jit->GetJitBackend() != JitBackend::ARKSTEED) {
+    if (!jit->IsInitialized() || jit->GetJitBackend() != JitBackend::ARKSTEED) {
         return false;
     }
     JSTaggedType *current = startFrame;

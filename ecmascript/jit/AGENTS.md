@@ -15,15 +15,15 @@ The JIT module is the runtime-side coordinator that connects hotness detection t
     ├── Checks hotness threshold
     ├── Checks function kind support
     ├── Checks VM state (GC, etc.)
-    └── Decides: compile baseline or optimized?
+    └── Decides: compile with ArkSteed?
        │
        ▼
   Jit::Compile()
-       │  creates JitTask
+       │  creates ArkSteedTask
        ▼
   JitTask (posted to JitThread)
     ├── Sets up JitCompilationEnv
-    ├── Calls into compiler pipeline (PassManager)
+    ├── Calls into the ArkSteed compiler (ecmascript/arksteed/)
     └── Installs compiled code on completion
        │
        ▼
@@ -34,8 +34,8 @@ The JIT module is the runtime-side coordinator that connects hotness detection t
 
 **Key design decisions:**
 - **Async compilation** — JIT compilation runs on `JitThread` to avoid blocking the main JS thread.
-- **Tiered compilation** — `CompileDecision` can trigger either baseline (fast, unoptimized) or optimized (slow, PGO-guided) compilation based on method characteristics.
-- **Profiling integration** — `JitProfiler` collects per-bytecode type feedback during interpretation, feeding the optimizing compiler.
+- **ArkSteed backend** — the only JIT backend is ArkSteed (`ecmascript/arksteed/`). `Jit::CompileArkSteed`/`Tier::ARKSTEED` is the active path.
+- **Parallel compilation** — `JitTaskpool` manages worker threads; `JitTask` is the base of `arksteed::ArkSteedTask`.
 - **Diagnostics** — `JitDfx` provides logging and timing information for debugging JIT behavior.
 
 ## Key Files
@@ -44,11 +44,11 @@ The JIT module is the runtime-side coordinator that connects hotness detection t
 |------|------|
 | `jit.cpp/.h` | JIT lifecycle management and `Compile()` entry point |
 | `compile_decision.cpp/.h` | Hotness-based compilation trigger heuristics |
-| `jit_task.cpp/.h` | Compilation task lifecycle (create → compile → install) |
+| `jit_task.cpp/.h` | Compilation task lifecycle (create → compile → install); base class of ArkSteedTask |
 | `jit_thread.cpp/.h` | Background compilation thread management |
 | `jit_resources.cpp/.h` | Compilation memory and resource tracking |
-| `jit_profiler.cpp/.h` | Bytecode-level type feedback collection |
 | `jit_dfx.cpp/.h` | JIT diagnostics and timing |
+| `tiering_manager.cpp/.h` | ArkSteed hotness tiering state machine |
 
 ## How to Modify
 
@@ -81,7 +81,7 @@ Full OHOS tree:
 ./build.sh --product-name <product-name> --build-target arkcompiler/ets_runtime/ecmascript/jit/tests:host_unittest
 ```
 
-- `tests/jit_test.cpp` — JIT compilation flow tests
+- `tests/jit_test.cpp` — JIT compilation flow / ArkSteed parallel-task tests
 - `tests/jit_time_scope_test.cpp` — Timing/profiler tests
 
 Add new tests in `tests/BUILD.gn` under `group("host_unittest")`.

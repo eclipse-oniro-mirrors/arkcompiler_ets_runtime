@@ -284,117 +284,52 @@ static void ComputeAlignedSizes(MachineCodeDesc &desc)
     desc.heapConstantTableSizeAlign = AlignUp(desc.heapConstantTableSize, MachineCode::DATA_ALIGN);
     desc.rodataSizeBeforeTextAlign = AlignUp(desc.rodataSizeBeforeText, MachineCode::TEXT_ALIGN);
 
-    if (desc.codeType == MachineCodeType::BASELINE_CODE ||
-        desc.codeType == MachineCodeType::ARKSTEED_CODE) {
-        desc.codeSizeAlign = Jit::GetInstance()->IsEnableJitFort() ?
-            AlignUp(desc.codeSize, MachineCode::TEXT_ALIGN) :
-            AlignUp(desc.codeSize, MachineCode::DATA_ALIGN);
-        return;
-    }
-
-    // FastJit
-    if (Jit::GetInstance()->IsEnableJitFort()) {
-        // align for multiple instruction blocks installed in JitFort
-        if (desc.rodataSizeAfterText) {
-            desc.codeSizeAlign = AlignUp(desc.codeSize, MachineCode::DATA_ALIGN);
-            desc.rodataSizeAfterTextAlign = AlignUp(desc.rodataSizeAfterText, MachineCode::TEXT_ALIGN);
-        } else {
-            desc.codeSizeAlign = AlignUp(desc.codeSize, MachineCode::TEXT_ALIGN);
-        }
-    } else {
-        desc.codeSizeAlign = AlignUp(desc.codeSize, MachineCode::DATA_ALIGN);
-        desc.rodataSizeAfterTextAlign = AlignUp(desc.rodataSizeAfterText, MachineCode::DATA_ALIGN);
-    }
+    ASSERT(desc.codeType == MachineCodeType::ARKSTEED_CODE);
+    desc.codeSizeAlign = Jit::GetInstance()->IsEnableJitFort() ?
+        AlignUp(desc.codeSize, MachineCode::TEXT_ALIGN) :
+        AlignUp(desc.codeSize, MachineCode::DATA_ALIGN);
 }
 
 size_t JitTask::ComputePayLoadSize(MachineCodeDesc &codeDesc)
 {
     ComputeAlignedSizes(codeDesc);
-    if (codeDesc.codeType == MachineCodeType::BASELINE_CODE) {
-        // only code section in BaselineCode
-        if (Jit::GetInstance()->IsEnableJitFort()) {
-            size_t payLoadSize =
-                MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
-            size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE,
-                static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-            codeDesc.instructionsSize = codeDesc.codeSizeAlign;
-            LOG_JIT(DEBUG) << "ComputePayLoadSize:: MachineCode Object size to allocate: " << allocSize
-                           << " (instruction size): " << codeDesc.codeSizeAlign;
-            if (allocSize > g_maxRegularHeapObjectSize) {
-                codeDesc.isHugeObj = true;
-                return payLoadSize;
-            } else {
-                // regular sized machine code object instructions are installed in separate jit fort space
-                return payLoadSize - codeDesc.codeSizeAlign;
-            }
-        } else {
-            return MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.stackMapSizeAlign + codeDesc.codeSizeAlign;
-        }
-    }
-
-    if (codeDesc.codeType == MachineCodeType::ARKSTEED_CODE) {
-        // ArkSteed payload: [code] [stackmap] [heapConstants] [translation info] [translation]
-        size_t translationPayloadSize = 0;
+    ASSERT(codeDesc.codeType == MachineCodeType::ARKSTEED_CODE);
+    // ArkSteed payload: [code] [stackmap] [heapConstants] [translation info] [translation]
+    size_t translationPayloadSize = 0;
 #if ECMASCRIPT_ENABLE_ARK_STEED
-        CHECK(codeDesc.arkSteedTranslationSize <= std::numeric_limits<uint32_t>::max());
-        CHECK(codeDesc.arkSteedTranslationSize <=
-              std::numeric_limits<size_t>::max() - (MachineCode::DATA_ALIGN - 1U));
-        size_t translationSizeAlign = AlignUp(codeDesc.arkSteedTranslationSize, MachineCode::DATA_ALIGN);
-        CHECK(MachineCode::ARKSTEED_TRANSLATION_INFO_SIZE <=
-              std::numeric_limits<size_t>::max() - translationSizeAlign);
-        translationPayloadSize = MachineCode::ARKSTEED_TRANSLATION_INFO_SIZE + translationSizeAlign;
+    CHECK(codeDesc.arkSteedTranslationSize <= std::numeric_limits<uint32_t>::max());
+    CHECK(codeDesc.arkSteedTranslationSize <=
+          std::numeric_limits<size_t>::max() - (MachineCode::DATA_ALIGN - 1U));
+    size_t translationSizeAlign = AlignUp(codeDesc.arkSteedTranslationSize, MachineCode::DATA_ALIGN);
+    CHECK(MachineCode::ARKSTEED_TRANSLATION_INFO_SIZE <=
+          std::numeric_limits<size_t>::max() - translationSizeAlign);
+    translationPayloadSize = MachineCode::ARKSTEED_TRANSLATION_INFO_SIZE + translationSizeAlign;
 #endif
-        CHECK(codeDesc.codeSizeAlign <= std::numeric_limits<uint32_t>::max());
-        CHECK(codeDesc.stackMapSizeAlign <= std::numeric_limits<uint32_t>::max());
-        CHECK(codeDesc.heapConstantTableSizeAlign <= std::numeric_limits<uint32_t>::max());
-        CHECK(codeDesc.stackMapSizeAlign <=
-              std::numeric_limits<size_t>::max() - codeDesc.heapConstantTableSizeAlign);
-        size_t nonTextSize = codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
-        CHECK(nonTextSize <= std::numeric_limits<size_t>::max() - translationPayloadSize);
-        nonTextSize += translationPayloadSize;
-        CHECK(codeDesc.codeSizeAlign <= std::numeric_limits<size_t>::max() - nonTextSize);
-        size_t payLoadSize = codeDesc.codeSizeAlign + nonTextSize;
-        CHECK(payLoadSize <= std::numeric_limits<uint32_t>::max());
-        if (Jit::GetInstance()->IsEnableJitFort()) {
-            constexpr size_t objectAlignment = static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT);
-            CHECK(payLoadSize <= std::numeric_limits<size_t>::max() - MachineCode::SIZE - (objectAlignment - 1U));
-            size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE, objectAlignment);
-            codeDesc.instructionsSize = codeDesc.codeSizeAlign;
-            LOG_JIT(DEBUG) << "InstallCode:: ArkSteed MachineCode Object size to allocate: "
-                << allocSize << " (instruction size): " << codeDesc.codeSizeAlign;
-            if (allocSize > g_maxRegularHeapObjectSize) {
-                codeDesc.isHugeObj = true;
-            }
-            // Instructions reside in separate JitFort space for both regular and huge objects.
-            return nonTextSize;
-        } else {
-            return payLoadSize;
-        }
-    }
-
-    ASSERT(codeDesc.codeType == MachineCodeType::FAST_JIT_CODE);
+    CHECK(codeDesc.codeSizeAlign <= std::numeric_limits<uint32_t>::max());
+    CHECK(codeDesc.stackMapSizeAlign <= std::numeric_limits<uint32_t>::max());
+    CHECK(codeDesc.heapConstantTableSizeAlign <= std::numeric_limits<uint32_t>::max());
+    CHECK(codeDesc.stackMapSizeAlign <=
+          std::numeric_limits<size_t>::max() - codeDesc.heapConstantTableSizeAlign);
+    size_t nonTextSize = codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
+    CHECK(nonTextSize <= std::numeric_limits<size_t>::max() - translationPayloadSize);
+    nonTextSize += translationPayloadSize;
+    CHECK(codeDesc.codeSizeAlign <= std::numeric_limits<size_t>::max() - nonTextSize);
+    size_t payLoadSize = codeDesc.codeSizeAlign + nonTextSize;
+    CHECK(payLoadSize <= std::numeric_limits<uint32_t>::max());
     if (Jit::GetInstance()->IsEnableJitFort()) {
-        // instructionsSize: size of JIT generated native instructions
-        // payLoadSize: size of JIT generated output including native code
-        size_t instructionsSize =
-            codeDesc.rodataSizeBeforeTextAlign + codeDesc.codeSizeAlign + codeDesc.rodataSizeAfterTextAlign;
-        size_t payLoadSize = MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.funcEntryDesSizeAlign + instructionsSize +
-                             codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
-        size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE,
-            static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-        LOG_JIT(DEBUG) << "ComputePayLoadSize:: MachineCode Object size to allocate: " << allocSize
-                       << " (instruction size): " << instructionsSize;
-
-        codeDesc.instructionsSize = instructionsSize;
+        constexpr size_t objectAlignment = static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT);
+        CHECK(payLoadSize <= std::numeric_limits<size_t>::max() - MachineCode::SIZE - (objectAlignment - 1U));
+        size_t allocSize = AlignUp(payLoadSize + MachineCode::SIZE, objectAlignment);
+        codeDesc.instructionsSize = codeDesc.codeSizeAlign;
+        LOG_JIT(DEBUG) << "InstallCode:: ArkSteed MachineCode Object size to allocate: "
+            << allocSize << " (instruction size): " << codeDesc.codeSizeAlign;
         if (allocSize > g_maxRegularHeapObjectSize) {
             codeDesc.isHugeObj = true;
         }
-        // machine code object instructions are installed in separate jit fort space
-        return payLoadSize - instructionsSize;
+        // Instructions reside in separate JitFort space for both regular and huge objects.
+        return nonTextSize;
     } else {
-        return MachineCode::CALLEE_REG_TABLE_SIZE + codeDesc.funcEntryDesSizeAlign +
-               codeDesc.rodataSizeBeforeTextAlign + codeDesc.codeSizeAlign + codeDesc.rodataSizeAfterTextAlign +
-               codeDesc.stackMapSizeAlign + codeDesc.heapConstantTableSizeAlign;
+        return payLoadSize;
     }
 }
 
@@ -468,12 +403,7 @@ static void FillHeapConstantTable(JSHandle<MachineCode> &machineCodeObj, const M
 // This should only be entered from hostVM, i.e., execution jsthread
 void JitTask::InstallCode()
 {
-    if (compilerTier_.IsFastJit()) {
-        jsFunction_->SetJitCompilingFlag(false);
-    } else {
-        ASSERT(compilerTier_.IsBaseLine());
-        jsFunction_->SetBaselinejitCompilingFlag(false);
-    }
+    jsFunction_->SetJitCompilingFlag(false);
     if (!IsCompileSuccess()) {
         return;
     }
@@ -558,30 +488,23 @@ void JitTask::InstallCodeByCompilerTier(JSHandle<MachineCode> &machineCodeObj,
     JSHandle<Method> &methodHandle)
 {
     uintptr_t codeAddr = machineCodeObj->GetFuncAddr();
-    if (compilerTier_.IsFastJit()) {
-        jsFunction_->SetJitCompiledFuncEntry(hostThread_, machineCodeObj, machineCodeObj->GetIsFastCall());
-        if (!compilerTier_.IsArkSteed()) {
-            methodHandle->SetDeoptThreshold(hostThread_->GetEcmaVM()->GetJSOptions().GetDeoptThreshold());
-        }
-        jsFunction_->SetJitMachineCodeCache(hostThread_, machineCodeObj);
-        uintptr_t codeAddrEnd = codeAddr + machineCodeObj->GetInstructionsSize();
-        LOG_JIT(INFO) << "Install fast jit machine code, method name: " << GetMethodName()
-                       << ", function addr: 0x" << std::hex << jsFunction_.GetTaggedType()
-                       << ", machine code addr: 0x" << machineCodeObj.GetTaggedType()
-                       << ", code range: " << reinterpret_cast<void*>(codeAddr)
-                       << "--" << reinterpret_cast<void*>(codeAddrEnd);
-#if ECMASCRIPT_ENABLE_JIT_WARMUP_PROFILER
-        auto &profMap = JitWarmupProfiler::GetInstance()->profMap_;
-        if (profMap.find(GetMethodName()) != profMap.end()) {
-            profMap[GetMethodName()] = true;
-        }
-#endif
-    } else {
-        ASSERT(compilerTier_.IsBaseLine());
+    jsFunction_->SetJitCompiledFuncEntry(hostThread_, machineCodeObj, machineCodeObj->GetIsFastCall());
+    if (!compilerTier_.IsArkSteed()) {
         methodHandle->SetDeoptThreshold(hostThread_->GetEcmaVM()->GetJSOptions().GetDeoptThreshold());
-        jsFunction_->SetBaselineCode(hostThread_, machineCodeObj);
-        LOG_BASELINEJIT(DEBUG) <<"Install baseline jit machine code:" << GetMethodName();
     }
+    jsFunction_->SetJitMachineCodeCache(hostThread_, machineCodeObj);
+    uintptr_t codeAddrEnd = codeAddr + machineCodeObj->GetInstructionsSize();
+    LOG_JIT(INFO) << "Install fast jit machine code, method name: " << GetMethodName()
+                   << ", function addr: 0x" << std::hex << jsFunction_.GetTaggedType()
+                   << ", machine code addr: 0x" << machineCodeObj.GetTaggedType()
+                   << ", code range: " << reinterpret_cast<void*>(codeAddr)
+                   << "--" << reinterpret_cast<void*>(codeAddrEnd);
+#if ECMASCRIPT_ENABLE_JIT_WARMUP_PROFILER
+    auto &profMap = JitWarmupProfiler::GetInstance()->profMap_;
+    if (profMap.find(GetMethodName()) != profMap.end()) {
+        profMap[GetMethodName()] = true;
+    }
+#endif
 }
 
 void JitTask::SustainingJSHandles()
@@ -689,7 +612,7 @@ bool JitTask::AsyncTask::Run([[maybe_unused]] uint32_t threadIndex)
 
                 int compilerTime = scope.TotalSpentTimeInMicroseconds();
                 JitDfx::GetInstance()->RecordSpentTimeAndPrintStatsLogInJitThread(compilerTime, jitTask_->methodName_,
-                    jitTask_->compilerTier_.IsBaseLine(), jitTask_->mainThreadCompileTime_);
+                    jitTask_->mainThreadCompileTime_);
             }
         }
     }

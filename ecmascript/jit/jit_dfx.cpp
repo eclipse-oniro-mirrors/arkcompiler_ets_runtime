@@ -152,7 +152,6 @@ void JitDfx::PrintJitStatsLog()
         << " pid: " << GetPidNumber()
         << " total main thread time: " << GetTotalTimeOnMainThread()
         << " total Jit thread time: " << GetTotalTimeOnJitThread()
-        << " total Baseline Jit times: " << GetTotalBaselineJitCount()
         << " total Fastopt Jit times: " << GetTotalFastoptJitCount()
         << " report time interval:"
         << std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - jitEventParams.start_).count()
@@ -176,7 +175,6 @@ void JitDfx::SendJitStatsEvent() const
         "PID", GetPidNumber(),
         "TIME_INTERVAL",
         std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - jitEventParams.start_).count(),
-        "TOTAL_BASELINE_JIT_TIMES", GetTotalBaselineJitCount(),
         "TOTAL_FASTOPT_JIT_TIMES", GetTotalFastoptJitCount(),
         "TOTAL_TIME_ON_MAIN_THREAD", GetTotalTimeOnMainThread(),
         "TOTAL_TIME_ON_JIT_THREAD", GetTotalTimeOnJitThread(),
@@ -192,7 +190,7 @@ void JitDfx::SendJitStatsEvent() const
 
 void JitDfx::PrintJitBlockUILog()
 {
-    std::string jitType = isBaselineJit_ ? "Baseline JIT" : "Fast optimization JIT";
+    std::string jitType = "Fast optimization JIT";
     LOG_JIT(DEBUG) << "Jit BlockUI Event Log: "
         << " bundleName: " << GetBundleName()
         << " pid: " << GetPidNumber()
@@ -208,7 +206,7 @@ void JitDfx::PrintJitBlockUILog()
 void JitDfx::SendJitBlockUIEvent() const
 {
 #ifdef ENABLE_HISYSEVENT
-    std::string jitType = isBaselineJit_ ? "Baseline JIT" : "Fast optimization JIT";
+    std::string jitType = "Fast optimization JIT";
     int32_t ret = HiSysEventWrite(OHOS::HiviewDFX::HiSysEvent::Domain::ARKTS_RUNTIME,
         "ARK_BLOCKUI_JIT",
         OHOS::HiviewDFX::HiSysEvent::EventType::STATISTIC,
@@ -226,7 +224,6 @@ void JitDfx::SendJitBlockUIEvent() const
 
 void JitDfx::InitializeRecord()
 {
-    jitEventParams.totalBaselineJitTimes_.store(0);
     jitEventParams.totalFastoptJitTimes_.store(0);
     jitEventParams.jitDeoptTimes_.store(0);
     jitEventParams.longtimeLockTimes_.store(0);
@@ -241,7 +238,6 @@ void JitDfx::InitializeBlockUIRecord()
 {
     jitEventParams.singleTimeOnMainThread_.store(0);
     jitEventParams.singleTimeOnJitThread_.store(0);
-    isBaselineJit_ = true;
     methodInfo_ = "";
     ResetBlockUIEventTime();
 }

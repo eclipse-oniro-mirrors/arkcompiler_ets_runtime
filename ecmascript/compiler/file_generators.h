@@ -231,7 +231,6 @@ public:
         curCompileFileName_ = fileName.c_str();
     }
 
-    bool GetMemoryCodeInfos(MachineCodeDesc &machineCodeDesc);
     void JitCreateLitecgModule();
     bool IsAArch64() const;
 
@@ -276,7 +275,6 @@ enum class StubFileKind {
     BC,
     COM,
     BUILTIN,
-    BASELINE,
     BC_STW_COPY,
     BUILTIN_STW_COPY,
 #if defined(STUB_FUNCTION_REORDERING)

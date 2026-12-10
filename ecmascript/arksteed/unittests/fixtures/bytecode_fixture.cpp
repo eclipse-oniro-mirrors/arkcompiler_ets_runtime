@@ -1203,8 +1203,8 @@ void ArkSteedBytecodeFixture::SetUp()
     // Wait for pool readiness before posting the handshake. The handshake
     // additionally proves the single worker can execute and retire a task
     // before the fixture borrows its VM.
-    if (!Jit::GetInstance()->IsEnableFastJit()) {
-        FailCompilerVm("fast JIT is not enabled for the fixture VM", "Jit::IsEnableFastJit()=false");
+    if (!Jit::GetInstance()->IsInitialized()) {
+        FailCompilerVm("JIT is not enabled for the fixture VM", "Jit::IsInitialized()=false");
         return;
     }
     bool workerReady = false;
@@ -1242,17 +1242,6 @@ void ArkSteedBytecodeFixture::SetUp()
     // reachable from the fixture.
     compilerVm_ = currentCompilerVm;
     compilerThread_ = currentCompilerThread;
-
-    // Contract point (1) of the parent page: the host VM carries a profile, and
-    // the JIT profile read by `JitCompilationEnv::GetPGOProfiler()` exists.
-    // Neither is substituted when it is missing.
-    auto pgoProfiler = hostVm_->GetPGOProfiler();
-    if (pgoProfiler == nullptr || pgoProfiler->GetJITProfile() == nullptr) {
-        FailCompilerVm("the fixture VM has no JIT profile",
-                       "EcmaVM::GetPGOProfiler()=" + PointerText(pgoProfiler.get()) +
-                           ", PGOProfiler::GetJITProfile()=nullptr");
-        return;
-    }
 
     // Data of the fixture methods. The script is executed exactly once (the
     // warm-up it carries leaves the profile of every profile kind behind), then

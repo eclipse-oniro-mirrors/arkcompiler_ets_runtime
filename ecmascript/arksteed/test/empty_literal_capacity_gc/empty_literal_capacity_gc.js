@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=60000 --compiler-jit-call-threshold=60000 --compiler-enable-baselinejit=false --enable-cmc-gc=false --enable-force-gc=true
+//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=60000 --compiler-jit-call-threshold=60000 --enable-cmc-gc=false --enable-force-gc=true
 //! METHOD createObject
 //! BYTECODE_COUNT createemptyobject 1
 //! HAS_NOT CallRuntime CreateEmptyObject

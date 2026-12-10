@@ -230,11 +230,6 @@ JSTaggedValue FrameHandler::GetFunction() const
                 auto *frame = OptimizedJSFunctionFrame::GetFrameFromSp(sp_);
                 return frame->GetFunction();
             }
-            case FrameType::FASTJIT_FUNCTION_FRAME:
-            case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
-                auto *frame = FASTJITFunctionFrame::GetFrameFromSp(sp_);
-                return frame->GetFunction();
-            }
             case FrameType::STEED_FUNCTION_FRAME: {
                 auto *frame = SteedFunctionFrame::GetFrameFromSp(sp_);
                 return frame->GetFunction();
@@ -444,12 +439,6 @@ void FrameHandler::IterateFrameChain(JSTaggedType *start, RootVisitor &visitor) 
                 isBaselineFrame = true;
                 auto frame = it.GetFrame<BaselineBuiltinFrame>();
                 frame->GCIterate(it, visitor);
-                break;
-            }
-            case FrameType::FASTJIT_FUNCTION_FRAME:
-            case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
-                auto frame = it.GetFrame<FASTJITFunctionFrame>();
-                frame->GCIterate(it, visitor, type);
                 break;
             }
             case FrameType::STEED_FUNCTION_FRAME: {

@@ -33,7 +33,7 @@ public:
     {
         constexpr uint32_t INSTRUCTION_SIZE = 100;
         MachineCodeDesc desc;
-        desc.codeType = MachineCodeType::BASELINE_CODE;
+        desc.codeType = MachineCodeType::ARKSTEED_CODE;
         desc.instructionsSize = INSTRUCTION_SIZE;
         constexpr size_t payloadSize = MachineCode::CALLEE_REG_TABLE_SIZE + MachineCode::DATA_ALIGN;
         TaggedObject *machineCode = factory->NewMachineCodeObject(payloadSize, desc);

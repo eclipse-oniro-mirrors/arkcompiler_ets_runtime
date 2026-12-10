@@ -194,9 +194,6 @@ bool CompileDecision::IsJsFunctionSupportCompile() const
     }
 
     uint32_t maxSize = TieringManager::MAX_BYTECODE_SIZE_FOR_ARKSTEED;
-    if (vm_->GetJSOptions().IsEnableJitFastCompile()) {
-        maxSize = 15; // 15 is method codesize threshold during fast compiling
-    }
     if (GetCodeSize() > maxSize && !(vm_->GetJSOptions().IsEnableForceJitCompileMain() && compileMode_.IsSync())) {
         LOG_JIT(DEBUG) << tier_ << "skip jit task, as too large:" << GetMethodInfo();
         return false;
@@ -247,10 +244,6 @@ bool CompileDecision::CheckJsFunctionStatus() const
         return false;
     }
 
-    if (tier_.IsBaseLine() && jsFunction_->IsBaselinejitCompiling()) {
-        return false;
-    }
-
     if (tier_.IsFastJit() && jsFunction_->IsCompiledCode()) {
         JSTaggedValue machineCode = jsFunction_->GetMachineCode(vm_->GetJSThread());
         if (machineCode.IsMachineCodeObject() &&
@@ -258,10 +251,6 @@ bool CompileDecision::CheckJsFunctionStatus() const
             return false;
         }
         return true;
-    }
-
-    if (tier_.IsBaseLine() && !jsFunction_->GetBaselineCode(vm_->GetJSThread()).IsUndefined()) {
-        return false;
     }
     return true;
 }

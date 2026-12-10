@@ -69,7 +69,7 @@ int32_t TieringManager::HotnessBudgetFor(const JSThread *thread, JSHandle<Method
 
 void TieringManager::NotifyICChanged(const JSThread *thread, JSTaggedValue methodValue)
 {
-    if (!thread->GetEcmaVM()->IsEnableFastJit() || !methodValue.IsMethod()) {
+    if (!thread->GetEcmaVM()->IsEnableJit() || !methodValue.IsMethod()) {
         return;
     }
 
@@ -91,7 +91,7 @@ void TieringManager::NotifyICChanged(const JSThread *thread, JSTaggedValue metho
 
 void TieringManager::TryJitCompile(const JSThread *thread, JSHandle<JSFunction> func)
 {
-    if (!thread->GetEcmaVM()->IsEnableFastJit()) {
+    if (!thread->GetEcmaVM()->IsEnableJit()) {
         return;
     }
 
@@ -124,7 +124,7 @@ void TieringManager::TryJitCompile(const JSThread *thread, JSHandle<JSFunction> 
 
 void TieringManager::SubmitJitTask(const JSThread *thread, JSHandle<JSFunction> func)
 {
-    if (!thread->GetEcmaVM()->IsEnableFastJit()) {
+    if (!thread->GetEcmaVM()->IsEnableJit()) {
         return;
     }
     if (func->IsSharedFunction()) {

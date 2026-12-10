@@ -16,7 +16,7 @@
 // Test: shared out-of-line pending-exception exit.
 // Multiple throwing call sites without a catch block share ONE exit.
 
-//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=0 --compiler-enable-baselinejit=false --enable-cmc-gc=false
+//! PARAMS --asm-interpreter=true --compiler-jit-hotness-threshold=0 --enable-cmc-gc=false
 //! METHOD multipleThrowingCalls
 //! CODEGEN_COUNT *Return with pending exception* 1
 

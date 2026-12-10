@@ -22,14 +22,13 @@
 
 #include "ecmascript/log_wrapper.h"
 #include "ecmascript/mem/c_string.h"
-#include "ecmascript/jit/compile_decision.h"
+#include "ecmascript/js_runtime_options.h"
 
 namespace panda::ecmascript {
 using Clock = std::chrono::high_resolution_clock;
 using Duration = std::chrono::duration<uint64_t, std::nano>;
 
 struct JitEventParams {
-    std::atomic<int> totalBaselineJitTimes_;
     std::atomic<int> totalFastoptJitTimes_;
     std::atomic<int> jitDeoptTimes_;
     std::atomic<int> longtimeLockTimes_;
@@ -42,7 +41,7 @@ struct JitEventParams {
     Clock::time_point start_;
     Clock::time_point blockUIEventstart_;
 
-    JitEventParams() : totalBaselineJitTimes_(0), totalFastoptJitTimes_(0), jitDeoptTimes_(0),
+    JitEventParams() : totalFastoptJitTimes_(0), jitDeoptTimes_(0),
         longtimeLockTimes_(0), singleTimeOnMainThread_(0), totalTimeOnMainThread_(0),
         singleTimeOnJitThread_(0), totalTimeOnJitThread_(0), totalLockHoldingTime_(0),
         maxLockHoldingTime_(0), start_(Clock::now()), blockUIEventstart_(Clock::now()) {}
@@ -91,12 +90,12 @@ public:
         PrintJitStatsLog();
     }
 
-    void RecordSpentTimeAndPrintStatsLogInJitThread(int compilerTime, CString methodName, bool isBaselineJit,
+    void RecordSpentTimeAndPrintStatsLogInJitThread(int compilerTime, CString methodName,
         int mainThreadCompileTime)
     {
         SetTotalTimeOnJitThread(compilerTime);
         if (ReportBlockUIEvent(mainThreadCompileTime)) {
-            SetBlockUIEventInfo(methodName, isBaselineJit, mainThreadCompileTime, compilerTime);
+            SetBlockUIEventInfo(methodName, mainThreadCompileTime, compilerTime);
         }
         PrintJitStatsLog();
     }
@@ -141,33 +140,14 @@ public:
         return jitEventParams.singleTimeOnJitThread_.load() / CONVERT_TO_MILLISECOND;
     }
 
-    void SetTriggerCount(CompilerTier tier)
+    void SetTriggerCount()
     {
-        if (tier.IsBaseLine()) {
-            jitEventParams.totalBaselineJitTimes_.fetch_add(1);
-        } else {
-            jitEventParams.totalFastoptJitTimes_.fetch_add(1);
-        }
-    }
-
-    int GetTotalBaselineJitCount() const
-    {
-        return jitEventParams.totalBaselineJitTimes_.load();
+        jitEventParams.totalFastoptJitTimes_.fetch_add(1);
     }
 
     int GetTotalFastoptJitCount() const
     {
         return jitEventParams.totalFastoptJitTimes_.load();
-    }
-
-    void SetIsBaselineJit(bool isBaselineJit)
-    {
-        isBaselineJit_ = isBaselineJit;
-    }
-
-    bool GetIsBaselineJit() const
-    {
-        return isBaselineJit_;
     }
 
     void SetMethodInfo(CString method)
@@ -232,10 +212,9 @@ public:
             jitEventParams.blockUIEventstart_).count() >= MIN_SEND_INTERVAL && (time >= MAX_OCCUPY_MAIN_THREAD_TIME);
     }
 
-    void SetBlockUIEventInfo(CString info, bool isBaselineJit, int mainThreadTime, int jitThreadTime)
+    void SetBlockUIEventInfo(CString info, int mainThreadTime, int jitThreadTime)
     {
         SetMethodInfo(info);
-        SetIsBaselineJit(isBaselineJit);
         SetSingleTimeOnMainThread(mainThreadTime);
         SetSingleTimeOnJitThread(jitThreadTime);
         PrintJitBlockUILog();
@@ -253,13 +232,11 @@ private:
     bool checkUploadConditions() const
     {
         return std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - jitEventParams.start_).count() >=
-            MIN_SEND_INTERVAL && (jitEventParams.totalBaselineJitTimes_.load() +
-            jitEventParams.totalFastoptJitTimes_.load()) >= MAX_TRIGGER_TIMES;
+            MIN_SEND_INTERVAL && (jitEventParams.totalFastoptJitTimes_.load()) >= MAX_TRIGGER_TIMES;
     }
 
     static JitDfx instance;
     bool isEnableDump_ {false};
-    bool isBaselineJit_ {true};
     std::map<uint32_t, std::ofstream> logFiles_;
     static thread_local uint32_t prefixOffset_;
 

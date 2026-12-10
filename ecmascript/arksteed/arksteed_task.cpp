@@ -328,7 +328,7 @@ bool ArkSteedTask::AsyncTask::Run([[maybe_unused]] uint32_t threadIndex)
             int compilerTime = scope.TotalSpentTimeInMicroseconds();
             auto *dfx = JitDfx::GetInstance();
             if (JitTaskpool::GetCurrentTaskpool()->GetWorkerCount() == 1) {
-                dfx->RecordSpentTimeAndPrintStatsLogInJitThread(compilerTime, task_->GetMethodName(), false,
+                dfx->RecordSpentTimeAndPrintStatsLogInJitThread(compilerTime, task_->GetMethodName(),
                                                                 task_->GetMainThreadCompilerTime());
             } else {
                 // Legacy single-compilation event fields are shared. Parallel

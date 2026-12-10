@@ -260,9 +260,6 @@ void AOTArgsParser::BuildDynamicCompilerArgs(const AotCompilerArgs &args, std::v
     argVector.emplace_back(
         Symbols::PREFIX + ArgsIdx::COMPILER_DEVICE_STATE + Symbols::EQ + std::to_string(args.isScreenOff));
     argVector.emplace_back(
-        Symbols::PREFIX + ArgsIdx::COMPILER_BASELINE_PGO + Symbols::EQ +
-        std::to_string(args.isEnableBaselinePgo));
-    argVector.emplace_back(
         Symbols::PREFIX + ArgsIdx::COMPILER_PKG_INFO + Symbols::EQ + AOTArgsHandler::BuildCompilerPkgInfo(args));
     std::string extPkgInfo = AOTArgsHandler::BuildExternalPkgInfo(args);
     if (!extPkgInfo.empty() && extPkgInfo != ArgsIdx::EMPTY_JSON_ARRAY) {

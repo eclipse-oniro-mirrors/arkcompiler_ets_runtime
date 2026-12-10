@@ -18,7 +18,6 @@
 
 #include "ecmascript/enum_conversion.h"
 #include "ecmascript/interpreter/interpreter-inl.h"
-#include "ecmascript/jit/jit_profiler.h"
 #include "ecmascript/pgo_profiler/pgo_trace.h"
 
 namespace panda::ecmascript::pgo {
@@ -2226,12 +2225,6 @@ JSTaggedValue PGOProfiler::TryFindKeyInPrototypeChain(TaggedObject *currObj, JSH
     }
     return JSTaggedValue::Undefined();
 }
-void PGOProfiler::InitJITProfiler()
-{
-    jitProfiler_ = new JITProfiler(vm_);
-    jitProfiler_->InitJITProfiler();
-}
-
 void PGOProfiler::InsertSkipCtorMethodIdSafe(EntityId ctorMethodId)
 {
     LockHolder lock(skipCtorMethodIdMutex_);
@@ -2241,11 +2234,6 @@ void PGOProfiler::InsertSkipCtorMethodIdSafe(EntityId ctorMethodId)
 void PGOProfiler::SetSaveTimestamp(std::chrono::system_clock::time_point timestamp)
 {
     saveTimestamp_ = timestamp;
-}
-
-JITProfiler* PGOProfiler::GetJITProfile()
-{
-    return jitProfiler_;
 }
 
 bool PGOProfiler::IsSkippableObjectTypeSafe(ProfileType type)

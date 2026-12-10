@@ -34,8 +34,6 @@ bool ArkFrameCheck(uintptr_t frameType);
 bool IsJsFunctionFrame(uintptr_t frameType);
 bool IsNativeFunctionFrame(uintptr_t frameType);
 bool IsAotFunctionFrame(uintptr_t frameType);
-bool IsFastJitFunctionFrame(uintptr_t frameType);
-bool IsFastJitFunctionFrame(const FrameType frameType);
 bool IsSteedFunctionFrame(uintptr_t frameType);
 bool IsSteedFunctionFrame(const FrameType frameType);
 template<typename T>

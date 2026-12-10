@@ -77,30 +77,6 @@ host_unittest_action("JitTimeScopeTest") {
   deps += hiviewdfx_deps
 }
 
-host_unittest_action("JitCompatUtilTest") {
-  module_out_path = module_output_path
-
-  sources = [
-    # test file
-    "jit_compat_util_test.cpp",
-  ]
-
-  configs = [
-    "../../../:asm_interp_enable_config",
-    "../../../:ecma_test_config",
-  ]
-
-  deps = [ "../../../:libark_jsruntime_test" ]
-
-  # hiviewdfx libraries
-  external_deps = hiviewdfx_ext_deps
-  external_deps += [
-    "icu:shared_icui18n",
-    "icu:shared_icuuc",
-  ]
-  deps += hiviewdfx_deps
-}
-
 host_unittest_action("WorkerContentionTest") {
   module_out_path = module_output_path
 
@@ -160,7 +136,6 @@ group("unittest") {
   deps = [
     ":JIT_001_Test",
     ":JitTimeScopeTest",
-    ":JitCompatUtilTest",
     ":WorkerContentionTest",
   ]
   if (enable_jit_access_token_test) {
@@ -176,7 +151,6 @@ group("host_unittest") {
     deps = [
       ":JIT_001_TestAction",
       ":JitTimeScopeTestAction",
-      ":JitCompatUtilTestAction",
       ":WorkerContentionTestAction",
     ]
   }
@@ -185,7 +159,6 @@ group("host_unittest") {
     deps = [
       ":JIT_001_TestAction",
       ":JitTimeScopeTestAction",
-      ":JitCompatUtilTestAction",
       ":WorkerContentionTestAction",
     ]
   }

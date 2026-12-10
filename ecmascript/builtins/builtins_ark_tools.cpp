@@ -1255,30 +1255,6 @@ JSTaggedValue BuiltinsArkTools::EnsureFeedbackVectorForFunction([[maybe_unused]]
     return JSTaggedValue(!prof.IsUndefined());
 }
 
-JSTaggedValue BuiltinsArkTools::CompileBaseline(EcmaRuntimeCallInfo *info)
-{
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB) && !defined(EXCLUDE_JIT)
-    JSThread *thread = info->GetThread();
-    if (!thread->GetEcmaVM()->GetJSOptions().IsEnableJIT() || !Jit::GetInstance()->IsEnableBaselineJit()) {
-        return JSTaggedValue::False();
-    }
-    RETURN_IF_DISALLOW_ARKTOOLS(thread);
-    [[maybe_unused]] EcmaHandleScope handleScope(thread);
-
-    JSHandle<JSTaggedValue> thisValue = GetCallArg(info, 0);
-    if (!thisValue->IsJSFunction()) {
-        return JSTaggedValue::False();
-    }
-    JSHandle<JSFunction> jsFunction(thisValue);
-    Jit::Compile(thread->GetEcmaVM(), jsFunction, CompilerTier::Tier::BASELINE,
-                 MachineCode::INVALID_OSR_OFFSET, JitCompileMode::Mode::SYNC);
-    return JSTaggedValue(jsFunction->GetBaselineCode(thread).IsMachineCodeObject());
-#else
-    (void)info;
-    return JSTaggedValue::False();
-#endif
-}
-
 JSTaggedValue BuiltinsArkTools::DebugGetLoadedScriptIds([[maybe_unused]] EcmaRuntimeCallInfo *info)
 {
     return UnimplementedBuiltin(__func__, info);
@@ -1711,7 +1687,7 @@ JSTaggedValue BuiltinsArkTools::WaitJitCompileFinish(EcmaRuntimeCallInfo *info)
 
 #ifndef EXCLUDE_JIT
     auto jit = Jit::GetInstance();
-    if (!jit->IsEnableFastJit()) {
+    if (!jit->IsInitialized()) {
         return JSTaggedValue::False();
     }
     while (!jsFunction->GetMachineCode(thread).IsMachineCodeObject()) {
@@ -1737,7 +1713,7 @@ JSTaggedValue BuiltinsArkTools::WaitAllJitCompileFinish(EcmaRuntimeCallInfo *inf
 
 #ifndef EXCLUDE_JIT
     auto jit = Jit::GetInstance();
-    if (!jit->IsEnableFastJit()) {
+    if (!jit->IsInitialized()) {
         return JSTaggedValue::False();
     }
     while (Jit::GetInstance()->GetRunningTaskCnt(thread->GetEcmaVM())) {
@@ -1764,7 +1740,7 @@ JSTaggedValue BuiltinsArkTools::IsInFastJit(EcmaRuntimeCallInfo *info)
         if (!it.IsJSFrame()) {
             continue;
         }
-        return (it.IsOptimizedJSFunctionFrame() || it.IsFastJitFunctionFrame() || it.IsSteedFunctionFrame() ?
+        return (it.IsOptimizedJSFunctionFrame() || it.IsSteedFunctionFrame() ?
             JSTaggedValue::True() : JSTaggedValue::False());
     }
     return JSTaggedValue::False();

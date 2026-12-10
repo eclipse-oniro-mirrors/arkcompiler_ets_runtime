@@ -2361,7 +2361,7 @@ void ObjectFactory::InitializeMethod(const MethodLiteral *methodLiteral, JSHandl
     }
     method->SetTieringDecision(TieringDecision::PENDING);
     method->SetDeoptCount(0);
-    if (vm_->IsEnableFastJit()) {
+    if (vm_->IsEnableJit()) {
         method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread_, method, codeSize));
     } else {
         method->SetHotnessCounter(EcmaInterpreter::GetHotnessCounter(codeSize));

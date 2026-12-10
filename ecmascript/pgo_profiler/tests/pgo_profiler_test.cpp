@@ -89,7 +89,6 @@ public:
             options.SetEnableAsmInterpreter(enableAsm);
             options.SetEnablePGOProfiler(enableAtStartup);
             options.SetEnableJIT(false);
-            options.SetEnableBaselineJIT(false);
             options.SetEnableForceGC(false);
             options.SetEnableProfileDump(false);
             EcmaVM* vm = JSNApi::CreateEcmaVM(options);

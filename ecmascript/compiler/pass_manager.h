@@ -26,7 +26,6 @@
 #include "ecmascript/compiler/ir_module.h"
 #include "ecmascript/compiler/pass_options.h"
 #include "ecmascript/ecma_vm.h"
-#include "ecmascript/jit/jit_profiler.h"
 #include "ecmascript/jspandafile/method_literal.h"
 
 #include "ecmascript/compiler/aot_compiler_stats.h"
@@ -159,34 +158,6 @@ protected:
     const CVector<std::unique_ptr<BytecodeInfoCollector>> &bcInfoCollectors_;
     std::string optBCRange_ {};
     bool enableJITLog_ {false};
-};
-
-class JitPassManager : public PassManager {
-public:
-    JitPassManager(JitCompilationEnv *env, std::string &triple, size_t optLevel, size_t relocMode,
-        CompilerLog *log, AotMethodLogList *logList,
-        PGOProfilerDecoder &profilerDecoder, PassOptions *passOptions)
-        : PassManager(env, triple, optLevel, relocMode, log, logList, 1, 1, profilerDecoder, passOptions,
-                      nullptr, CVector<AbcFileInfo> {}, CVector<std::unique_ptr<BytecodeInfoCollector>> {}, "") { };
-
-    bool Compile(JSHandle<ProfileTypeInfo> &profileTypeInfo, AOTFileGenerator &gen, int32_t osrOffset = -1);
-    bool RunCg();
-    virtual ~JitPassManager();
-
-private:
-    void RunPasses();
-    void RunLitePasses(PassRunner<PassData>& pipeline);
-    void RunFullPasses(PassRunner<PassData>& pipeline);
-
-    BytecodeInfoCollector *collector_ {nullptr};
-    LOptions *lOptions_ {nullptr};
-    JitCompilationDriver *cmpDriver_ {nullptr};
-
-    PassContext *ctx_ {nullptr};
-    Circuit *circuit_ {nullptr};
-    BytecodeCircuitBuilder *builder_ {nullptr};
-    JITProfiler *jitProfiler_ {nullptr};
-    PassData *data_ {nullptr};
 };
 }
 #endif // ECMASCRIPT_COMPILER_PASS_MANAGER_H

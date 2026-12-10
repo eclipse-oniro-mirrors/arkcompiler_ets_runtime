@@ -28,11 +28,7 @@ struct StubIndexMapping {
 #endif
 class PUBLIC_API StubFileInfo : public AOTFileInfo {
 public:
-#if defined(ECMASCRIPT_ENABLE_BASELINE_STUB)
-    static constexpr uint32_t ASMSTUB_MODULE_NUM = 6;
-#else
     static constexpr uint32_t ASMSTUB_MODULE_NUM = 5;
-#endif
 
     StubFileInfo() = default;
     ~StubFileInfo() override = default;

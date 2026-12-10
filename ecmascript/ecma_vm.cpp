@@ -470,24 +470,6 @@ bool EcmaVM::IsEnableElementsKind() const
     return options_.GetEnableAsmInterpreter() && options_.IsEnableElementsKind();
 }
 
-bool EcmaVM::IsEnableFastJit() const
-{
-#ifndef EXCLUDE_JIT
-    return GetJit()->IsEnableFastJit();
-#else
-    return false;
-#endif
-}
-
-bool EcmaVM::IsEnableBaselineJit() const
-{
-#ifndef EXCLUDE_JIT
-    return GetJit()->IsEnableBaselineJit();
-#else
-    return false;
-#endif
-}
-
 uint32_t EcmaVM::GetTid() const
 {
     return thread_->GetThreadId();
@@ -499,6 +481,16 @@ Jit *EcmaVM::GetJit() const
     return Jit::GetInstance();
 #else
     return nullptr;
+#endif
+}
+
+bool EcmaVM::IsEnableJit() const
+{
+#ifndef EXCLUDE_JIT
+    Jit *jit = GetJit();
+    return jit != nullptr && jit->IsInitialized();
+#else
+    return false;
 #endif
 }
 
@@ -577,7 +569,7 @@ bool EcmaVM::Initialize()
     strategy_ = new ThroughputJSObjectResizingStrategy();
     SetRegisterSymbols(SymbolTable::Create(thread_).GetTaggedValue());
     microJobQueue_ = factory_->NewMicroJobQueue().GetTaggedValue();
-    if (IsEnableFastJit() || IsEnableBaselineJit()) {
+    if (IsEnableJit()) {
 #ifndef EXCLUDE_JIT
         Jit::GetInstance()->ConfigJit(this);
 #endif
@@ -636,7 +628,7 @@ EcmaVM::~EcmaVM()
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
     DeleteHeapProfile();
 #endif
-    if (IsEnableFastJit() || IsEnableBaselineJit()) {
+    if (IsEnableJit()) {
 #ifndef EXCLUDE_JIT
         GetJit()->ClearTaskWithVm(this);
 #endif
@@ -2831,12 +2823,6 @@ Expected<JSTaggedValue, bool> EcmaVM::CommonInvokeEcmaEntrypoint(const JSPandaFi
             Jit::Compile(this, func, CompilerTier::Tier::FAST);
             EcmaRuntimeStatScope runtimeStatScope(this);
             result = JSFunction::InvokeOptimizedEntrypoint(thread_, func, global, nullptr);
-        } else if (GetJSOptions().IsEnableForceBaselineCompileMain()) {
-            Jit::Compile(this, func, CompilerTier::Tier::BASELINE);
-            EcmaRuntimeCallInfo *info =
-                EcmaInterpreter::NewRuntimeCallInfo(thread_, JSHandle<JSTaggedValue>(func), global, undefined, 0);
-            EcmaRuntimeStatScope runtimeStatScope(this);
-            result = EcmaInterpreter::Execute(info);
         } else
 #endif
         {
