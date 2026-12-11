@@ -1042,6 +1042,9 @@ void SendableClassDefiner::AddFieldTypeToHClass(JSThread *thread, const JSHandle
             attributes.SetSharedFieldType(type);
             attributes.SetOffset(index);
             if (eleIndex >= 0) {
+                if (elementsDic.GetTaggedValue().IsUndefined()) {
+                    elementsDic = NumberDictionary::CreateInSharedHeap(thread);
+                }
                 if (propertyList.size() > 0) {
                     undefinedVal = propertyList[start + i + 1];
                 }
