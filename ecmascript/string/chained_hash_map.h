@@ -17,6 +17,7 @@
 #define ECMASCRIPT_STRING_TABLE_CHAINED_HASH_MAP_H
 
 #include <memory>
+#include <mutex>
 #include <new>
 
 #include "base/common.h"
@@ -60,10 +61,57 @@ public:
     // The tag is cleared during sweep finalization.
     static constexpr uint64_t TO_SPACE_TAG_MASK = 1ULL << POINTER_LENGTH;
 
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // A slice of the entry's mix hashcode packed above the pointer bits of
+    // bitField_ (bit 48 is the CMC to-space tag). FindInChain compares it
+    // against the lookup key to skip entries whose hash cannot match without
+    // dereferencing the stored string. Under HWAsan, pointers carry a tag in
+    // the top byte (bits 56-63), so the slice is limited to 7 bits; otherwise
+    // 15 bits are used for a stronger filter.
+#ifdef USE_HWASAN
+    static constexpr uint32_t PARTIAL_HASH_BITS = 7;
+#else
+    static constexpr uint32_t PARTIAL_HASH_BITS = 15;
+#endif
+    static constexpr uint64_t PARTIAL_HASH_SHIFT = 49;
+    static constexpr uint64_t PARTIAL_HASH_FIELD_MASK =
+        ((1ULL << PARTIAL_HASH_BITS) - 1) << PARTIAL_HASH_SHIFT;
+    static constexpr uint32_t PARTIAL_HASH_KEY_SHIFT = 32U - PARTIAL_HASH_BITS;
+#endif
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    static constexpr uint64_t FORWARDING_EXTRA_MASK = PARTIAL_HASH_FIELD_MASK;
+#else
+    static constexpr uint64_t FORWARDING_EXTRA_MASK = 0;
+#endif
+
     using Pointer = common::BitField<uint64_t, 0, POINTER_LENGTH>;
     // BitField view of the CMC concurrent-sweep to-space tag.
     using ToSpaceBit = Pointer::NextFlag;
 
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    ChainedHashMapEntry(BaseString* v, uint32_t hash = 0): overflow_(nullptr)
+    {
+        // CMC GC assumes strings are non-young objects and skips them during young GC.
+        ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
+                                                             : true,
+                    "Violate CMC-GC assumption: should not be young object");
+        bitField_ = reinterpret_cast<uint64_t>(v) |
+                    (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT);
+    }
+
+    // Build an entry with an optional CMC concurrent-sweep to-space tag.
+    ChainedHashMapEntry(BaseString* v, bool toSpaceTag, uint32_t hash = 0): overflow_(nullptr)
+    {
+        if (toSpaceTag) {
+            bitField_ = (TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(v) |
+                         (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT));
+        } else {
+            bitField_ = reinterpret_cast<uint64_t>(v) |
+                        (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT);
+        }
+    }
+#else
     ChainedHashMapEntry(BaseString* v): overflow_(nullptr)
     {
         // CMC GC assumes strings are non-young objects and skips them during young GC.
@@ -82,6 +130,7 @@ public:
             bitField_ = reinterpret_cast<uint64_t>(v);
         }
     }
+#endif
 
     ChainedHashMapEntry(uint64_t copiedWord, ChainedHashMapEntry* copiedNext)
         : bitField_(copiedWord), overflow_(copiedNext) {}
@@ -109,7 +158,13 @@ public:
         ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
                                                              : true,
                     "Violate CMC-GC assumption: should not be young object");
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+        // Preserve the packed partial hash: the string's mix hashcode does not
+        // change across GC pointer rewrites.
+        bitField_ = (bitField_ & PARTIAL_HASH_FIELD_MASK) | reinterpret_cast<uint64_t>(v);
+#else
         bitField_ = reinterpret_cast<uint64_t>(v);
+#endif
     }
 
     // Clear the CMC concurrent-sweep to-space tag during sweep finalization.
@@ -122,6 +177,14 @@ public:
     {
         return overflow_;
     }
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Returns the cached top bits of the stored string's mix hashcode.
+    uint32_t GetPartialHash() const
+    {
+        return static_cast<uint32_t>((bitField_ >> PARTIAL_HASH_SHIFT) & ((1ULL << PARTIAL_HASH_BITS) - 1));
+    }
+#endif
 
     // Query whether an entry was inserted during CMC concurrent sweeping.
     bool IsToSpaceObject() const
@@ -136,7 +199,7 @@ public:
         if ((word & FORWARDING_TAG) == 0) {
             return false;
         }
-        out = static_cast<uintptr_t>(word & ~FORWARDING_TAG);
+        out = static_cast<uintptr_t>(word & ~(FORWARDING_TAG | FORWARDING_EXTRA_MASK));
         return true;
     }
 
@@ -154,7 +217,9 @@ public:
     void SetForwarding(uintptr_t newAddress)
     {
         ASSERT((newAddress & FORWARDING_TAG) == 0);
-        bitField_ = static_cast<uint64_t>(newAddress) | FORWARDING_TAG;
+        ASSERT((static_cast<uint64_t>(newAddress) & FORWARDING_EXTRA_MASK) == 0);
+        bitField_ = static_cast<uint64_t>(newAddress) | FORWARDING_TAG |
+                    (bitField_ & FORWARDING_EXTRA_MASK);
     }
 
     uintptr_t GetForwardingAddress() const
@@ -269,6 +334,15 @@ public:
         buckets_[mapIndex].store(newEntry, std::memory_order_relaxed);
     }
 
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Lock-free bucket-head publication used by the LoadOrStore fast path.
+    // On failure, expected receives the current bucket head.
+    bool CompareExchangeBucket(uint32_t mapIndex, Entry*& expected, Entry* newEntry)
+    {
+        return buckets_[mapIndex].compare_exchange_strong(expected, newEntry);
+    }
+#endif
+
     uint32_t GetInuseCount() const
     {
         return inuseCount_.load();
@@ -335,12 +409,17 @@ public:
     // CMC GC only: can be removed after CMC GC is adapted.
     void AddWaitClearToSpaceTagEntry(Entry* entry)
     {
+        if (!entry->IsToSpaceObject()) {
+            return;
+        }
+        std::lock_guard<std::mutex> lock(waitClearToSpaceTagEntriesLock_);
         waitClearToSpaceTagEntries_.push_back(entry);
     }
 
     // CMC GC only: can be removed after CMC GC is adapted.
     void ClearToSpaceTagForFreshEntries()
     {
+        std::lock_guard<std::mutex> lock(waitClearToSpaceTagEntriesLock_);
         for (ChainedHashMapEntry* entry: waitClearToSpaceTagEntries_) {
             entry->ClearToSpaceTag();
         }
@@ -397,6 +476,9 @@ private:
 
     Mutex mu_;
     std::vector<Entry*> waitClearToSpaceTagEntries_ {};
+    // Guards waitClearToSpaceTagEntries_: lock-free publishes register tagged
+    // entries from multiple threads during a concurrent sweep.
+    std::mutex waitClearToSpaceTagEntriesLock_ {};
     std::atomic<uint32_t> inuseCount_ {0};
     bool updatingWeakRef_ {false};
     bool markFreshEntries_ {false};
@@ -518,12 +600,25 @@ public:
     static constexpr uint32_t ID_SHIFT_RIGHT = 11;
     static constexpr uint32_t ID_SHIFT_LEFT = 9;
 
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    static constexpr uint32_t ID_SHIFT = 16;
+    static constexpr uint32_t MUR_HASH_NUM = 0x45d9f3bU;
+
+    uint32_t GetIDFromHash(uint32_t hash) const
+    {
+        hash ^= hash >> ID_SHIFT;
+        hash *= MUR_HASH_NUM;
+        hash ^= hash >> ID_SHIFT;
+        return hash & chainedHashMap_->GetMapBitMask();
+    }
+#else
     uint32_t GetIDFromHash(uint32_t hash) const
     {
         hash ^= hash >> ID_SHIFT_RIGHT;
         hash ^= hash << ID_SHIFT_LEFT;
         return (hash & chainedHashMap_->GetMapBitMask());
     }
+#endif
 
     inline Entry* GetBucketHead(uint32_t mapIndex)
     {
@@ -573,8 +668,26 @@ private:
     // Walks the bucket chain from head, calling pred on every live entry whose
     // hash equals key; returns the first entry pred accepts, or nullptr.
     // Lock-free traversal: safe with or without the map mutex held.
-    template<typename Pred>
+    template<bool FilterByPartialHash = true, typename Pred>
     BaseString* FindInChain(Entry* head, uint32_t key, Pred&& pred);
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Lock-free fast path of LoadOrStore: re-reads the bucket head, re-scans
+    // the whole chain from it, then publishes |newEntry| with CAS.
+    template<typename EqualsCallback>
+    BaseString* TryPublishLockFree(uint32_t mapIndex, uint32_t key, Entry* newEntry,
+                                   BaseString* value, EqualsCallback&& equalsCallback);
+
+    // Publishes a fully constructed entry at the head of its bucket with CAS.
+    // The bucket head is re-read and the chain re-scanned before every CAS
+    // attempt, so a racing insert is never unlinked and an equal string
+    // published in the meantime is returned instead of being duplicated.
+    // Returns that existing string (caller must then delete newEntry), or
+    // nullptr on successful publication. Must be called with the map mutex held.
+    template<typename EqualsCallback>
+    BaseString* PublishEntryNoClobber(uint32_t mapIndex, uint32_t key, Entry* newEntry,
+                                      EqualsCallback&& equalsCallback);
+#endif
 
     // Publishes value as a new interned entry at the head of its bucket.
     // Caller must hold the map mutex; the bucket head is re-read here, and no
@@ -613,6 +726,15 @@ private:
         EntryAllocator *entryAllocator = chainedHashMap_->GetEntryAllocator();
         ASSERT(entryAllocator != nullptr);
         void *mem = reinterpret_cast<void *>(entryAllocator->AllocateEntry(thread));
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+        if (!chainedHashMap_->IsUpdatingWeakRef()) {
+            return new (mem) Entry(value, value->GetMixHashcode());
+        }
+        if (chainedHashMap_->ShouldMarkFreshEntriesOnInsert()) {
+            chainedHashMap_->GetMarkVisitor()(reinterpret_cast<uintptr_t>(mem));
+        }
+        Entry* newEntry = new (mem) Entry(value, true, value->GetMixHashcode());
+#else
         if (!chainedHashMap_->IsUpdatingWeakRef()) {
             return new (mem) Entry(value);
         }
@@ -620,7 +742,7 @@ private:
             chainedHashMap_->GetMarkVisitor()(reinterpret_cast<uintptr_t>(mem));
         }
         Entry* newEntry = new (mem) Entry(value, true);
-        chainedHashMap_->AddWaitClearToSpaceTagEntry(newEntry);
+#endif
         return newEntry;
     }
 

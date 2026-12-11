@@ -43,11 +43,39 @@ void ChainedHashMap::ForEachBucketHeadInPartition(uint32_t partitionID, Fn&& fn)
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
-template <typename Pred>
+template <bool FilterByPartialHash, typename Pred>
 BaseString* ChainedHashMapOperation<SlotBarrier>::FindInChain(Entry* head, uint32_t key, Pred&& pred)
 {
     // No safepoint is allowed during this traversal, so one phase snapshot is enough.
     bool sweeping = chainedHashMap_->IsUpdatingWeakRef();
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    const uint32_t partialKey = key >> ChainedHashMapEntry::PARTIAL_HASH_KEY_SHIFT;
+    Entry* current = head;
+    while (current != nullptr) {
+        Entry* next = current->Overflow().load(std::memory_order_acquire);
+        if (next != nullptr) {
+            constexpr uint32_t prefetchLocality = 2;
+            __builtin_prefetch(next, 0, prefetchLocality);
+        }
+        // Filter by the packed partial hash first: entries whose mix hashcode
+        // differs from the key cannot match, so they are skipped without
+        // dereferencing the stored string.
+        if (!FilterByPartialHash) {
+            BaseString* oldValue = GetValue(current, sweeping);
+            if (!IsNull(oldValue) && oldValue->GetMixHashcode() == key && std::invoke(pred, oldValue)) {
+                return oldValue;
+            }
+        } else {
+            if (current->GetPartialHash() == partialKey) {
+                BaseString* oldValue = GetValue(current, sweeping);
+                if (!IsNull(oldValue) && std::invoke(pred, oldValue)) {
+                    return oldValue;
+                }
+            }
+        }
+        current = next;
+    }
+#else
     for (Entry* current = head; current != nullptr; current = current->Overflow().load(std::memory_order_acquire)) {
         auto oldValue = GetValue(current, sweeping);
         if (IsNull(oldValue)) {
@@ -60,8 +88,34 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::FindInChain(Entry* head, uint3
             return oldValue;
         }
     }
+#endif
     return nullptr;
 }
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+// Publishes a fully constructed entry at the head of its bucket, see the
+// declaration in chained_hash_map.h for the contract.
+template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
+template<typename EqualsCallback>
+BaseString* ChainedHashMapOperation<SlotBarrier>::PublishEntryNoClobber(
+    uint32_t mapIndex, uint32_t key, Entry* newEntry, EqualsCallback&& equalsCallback)
+{
+    while (true) {
+        Entry* head = chainedHashMap_->GetBucket(mapIndex).load(std::memory_order_acquire);
+        BaseString* existing = FindInChain(head, key, equalsCallback);
+        if (existing != nullptr) {
+            return existing;
+        }
+        newEntry->Overflow().store(head, std::memory_order_release);
+        Entry* expected = head;
+        if (chainedHashMap_->CompareExchangeBucket(mapIndex, expected, newEntry)) {
+            chainedHashMap_->AddWaitClearToSpaceTagEntry(newEntry);
+            return nullptr;
+        }
+        // CAS failed: a concurrent insert won the race, re-scan and retry.
+    }
+}
+#endif
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 void ChainedHashMapOperation<SlotBarrier>::InsertWithLockHeld(JSThread* thread, uint32_t mapIndex, BaseString* value)
@@ -72,6 +126,7 @@ void ChainedHashMapOperation<SlotBarrier>::InsertWithLockHeld(JSThread* thread, 
     Entry* newEntry = NewEntry(thread, value);
     Entry* oldEntry = Entry::ResolveForwarded(GetBucketHead(mapIndex));
     chainedHashMap_->Insert(mapIndex, oldEntry, newEntry);
+    chainedHashMap_->AddWaitClearToSpaceTagEntry(newEntry);
 }
 
 // Load<false> returns an equal interned string if present.
@@ -81,7 +136,7 @@ template <bool IsCheck, typename ReadBarrier>
 BaseString* ChainedHashMapOperation<SlotBarrier>::Load(ReadBarrier&& readBarrier, uint32_t key, BaseString* value)
 {
     uint32_t mapIndex = GetIDFromHash(key);
-    return FindInChain(GetBucketHead(mapIndex), key, [&](BaseString* oldValue) {
+    return FindInChain<false>(GetBucketHead(mapIndex), key, [&](BaseString* oldValue) {
         bool equal = BaseString::StringsAreEqual(std::forward<ReadBarrier>(readBarrier), oldValue, value);
         if constexpr (IsCheck) {
             return !equal;
@@ -90,6 +145,43 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::Load(ReadBarrier&& readBarrier
         }
     });
 }
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+// See the declaration in chained_hash_map.h.
+template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
+template <typename EqualsCallback>
+BaseString* ChainedHashMapOperation<SlotBarrier>::TryPublishLockFree(uint32_t mapIndex, uint32_t key,
+                                                                     Entry* newEntry, BaseString* value,
+                                                                     EqualsCallback&& equalsCallback)
+{
+    // The loader allocates and may park at a GC safepoint; the STW string-table
+    // sweep frees entries and rewrites buckets without taking this mutex, and a
+    // freed entry can be reallocated and re-linked by a racing insert (ABA).
+    Entry* publishBase = GetBucketHead(mapIndex);
+    BaseString* found = FindInChain(publishBase, key, equalsCallback);
+    if (found != nullptr) {
+        return found;
+    }
+
+    // Speculatively link to the re-read head and publish without the mutex.
+    newEntry->Overflow().store(publishBase, std::memory_order_release);
+    Entry* expected = publishBase;
+    if (LIKELY(chainedHashMap_->CompareExchangeBucket(mapIndex, expected, newEntry))) {
+        chainedHashMap_->AddWaitClearToSpaceTagEntry(newEntry);
+        return value;
+    }
+
+    // CAS failed: the CAS wrote the current head back into |expected|; re-scan
+    // the whole chain from it before giving up.
+    found = FindInChain(expected, key, equalsCallback);
+    if (found != nullptr) {
+        return found;
+    }
+    // Tell the caller to fall back to the mutex-protected publish path; the
+    // caller still owns newEntry.
+    return nullptr;
+}
+#endif
 
 // LoadOrStore returns the existing value of the key, if it exists.
 // Otherwise, call the callback function to create a value,
@@ -102,7 +194,8 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* thread, 
 {
     uint32_t mapIndex = GetIDFromHash(key);
     [[maybe_unused]] uint32_t depth = 0;
-    BaseString* existing = FindInChain(GetBucketHead(mapIndex), key, [&](BaseString* oldValue) {
+    Entry* head = GetBucketHead(mapIndex);
+    BaseString* existing = FindInChain(head, key, [&](BaseString* oldValue) {
         ++depth;
         return std::invoke(equalsCallback, oldValue);
     });
@@ -116,6 +209,37 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* thread, 
 #if ECMASCRIPT_ENABLE_TRACE_STRING_TABLE
     TraceFindFail();
 #endif
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Lock-free fast path: create the string via the loader, then publish it
+    // with CAS instead of the mutex-protected insert.
+    common::ReadOnlyHandle<BaseString> str = std::invoke(std::forward<LoaderCallback>(loaderCallback));
+    BaseString* value = *str;
+    DCHECK_CC(value != nullptr);
+    value->SetIsInternString();
+    IntegerCache::InitIntegerCache(value);
+    Entry* newEntry = NewEntry(thread, value);
+    BaseString* published = TryPublishLockFree(mapIndex, key, newEntry, value, equalsCallback);
+    if (published != nullptr) {
+        return published;
+    }
+
+    // Publication failed: fall back to the mutex-protected publish path
+    // (newEntry is still owned by this thread).
+    if constexpr (IsLock) {
+        RuntimeLock(thread, chainedHashMap_->GetMutex());
+    }
+    value = *str;
+    newEntry = NewEntry(thread, value);
+    BaseString* found = PublishEntryNoClobber(mapIndex, key, newEntry, equalsCallback);
+    if constexpr (IsLock) {
+        chainedHashMap_->GetMutex().Unlock();
+    }
+    if (found != nullptr) {
+        return found;
+    }
+    return value;
+#else
     common::ReadOnlyHandle<BaseString> str = std::invoke(std::forward<LoaderCallback>(loaderCallback));
     // lock and double-check
     if constexpr (IsLock) {
@@ -140,6 +264,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStore(JSThread* thread, 
         chainedHashMap_->GetMutex().Unlock();
     }
     return value;
+#endif
 }
 
 // JIT interning paths must lock the hash map before creating the string.
@@ -171,6 +296,20 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* th
     // held; the STW string-table sweep mutates chains and frees entries without
     // taking the mutex, so every Entry* captured above is stale now. Re-scan
     // from a fresh bucket head before inserting.
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Publish with CAS so a racing lock-free insert is not unlinked by a
+    // plain bucket store.
+    value->SetIsInternString();
+    IntegerCache::InitIntegerCache(value);
+    Entry* newEntry = NewEntry(thread, value);
+    BaseString* found = PublishEntryNoClobber(mapIndex, key, newEntry, equalsCallback);
+    if (found != nullptr) {
+        chainedHashMap_->GetMutex().Unlock();
+        return found;
+    }
+    chainedHashMap_->GetMutex().Unlock();
+    return value;
+#else
     existing = FindInChain(GetBucketHead(mapIndex), key, equalsCallback);
     if (existing != nullptr) {
         chainedHashMap_->GetMutex().Unlock();
@@ -179,6 +318,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::LoadOrStoreForJit(JSThread* th
     InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
+#endif
 }
 
 // StoreOrLoad creates the value via loaderCallback BEFORE taking the mutex:
@@ -195,6 +335,24 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, 
 {
     uint32_t mapIndex = GetIDFromHash(key);
     common::ReadOnlyHandle<BaseString> str = std::invoke(std::forward<LoaderCallback>(loaderCallback));
+
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Publish with CAS (PublishEntryNoClobber) so a racing lock-free
+    // insert is not unlinked by a plain bucket store. Entry construction
+    // is moved out of the critical section.
+    RuntimeLock(thread, chainedHashMap_->GetMutex());
+    BaseString* value = *str;
+    DCHECK_CC(value != nullptr);
+    value->SetIsInternString();
+    IntegerCache::InitIntegerCache(value);
+    Entry* newEntry = NewEntry(thread, value);
+    BaseString* found = PublishEntryNoClobber(mapIndex, key, newEntry, equalsCallback);
+    chainedHashMap_->GetMutex().Unlock();
+    if (found != nullptr) {
+        return found;
+    }
+    return value;
+#else
     // lock and double-check
     RuntimeLock(thread, chainedHashMap_->GetMutex());
 
@@ -208,6 +366,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, 
     InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
+#endif
 }
 
 // Returns the matched interned string, or nullptr if no equal string exists.
@@ -251,6 +410,22 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, 
         chainedHashMap_->GetMutex().Lock();
     }
 
+#if ENABLE_CHAIN_HASH_OPTIMIZATION
+    // Publish with CAS (PublishEntryNoClobber) so a racing lock-free
+    // insert is not unlinked by a plain bucket store.
+    BaseString* value = *str;
+    value->SetIsInternString();
+    IntegerCache::InitIntegerCache(value);
+    Entry* newEntry = NewEntry(thread, value);
+    BaseString* found = PublishEntryNoClobber(mapIndex, key, newEntry, [&](BaseString* oldValue) {
+        return BaseString::StringsAreEqual(std::forward<ReadBarrier>(readBarrier), oldValue, *str);
+    });
+    chainedHashMap_->GetMutex().Unlock();
+    if (found != nullptr) {
+        return found;
+    }
+    return value;
+#else
     BaseString* existing = FindInChain(GetBucketHead(mapIndex), key, [&](BaseString* oldValue) {
         return BaseString::StringsAreEqual(std::forward<ReadBarrier>(readBarrier), oldValue, *str);
     });
@@ -263,6 +438,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, 
     InsertWithLockHeld(thread, mapIndex, value);
     chainedHashMap_->GetMutex().Unlock();
     return value;
+#endif
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
