@@ -277,6 +277,11 @@ public:
 
     CAST_CHECK(JSFunction, IsJSFunction);
 
+    inline static JSFunction *UncheckCast(JSTaggedValue value)
+    {
+        return static_cast<JSFunction *>(value.GetTaggedObject());
+    }
+
     static void InitializeJSFunction(JSThread *thread, const JSHandle<GlobalEnv> &env, const JSHandle<JSFunction> &func,
                                      FunctionKind kind = FunctionKind::NORMAL_FUNCTION);
     // ecma6 7.3

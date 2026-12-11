@@ -144,7 +144,8 @@ static MachineCode *TryGetMachineCodeFromFunction(const FrameIterator &it, uintp
     if (!function.IsJSFunction()) {
         return nullptr;
     }
-    JSTaggedValue codeValue = JSFunction::Cast(function.GetTaggedObject())->GetMachineCode(thread);
+    // GC may forward the function after the type check above.
+    JSTaggedValue codeValue = JSFunction::UncheckCast(function)->GetMachineCode(thread);
     if (!codeValue.IsMachineCodeObject()) {
         return nullptr;
     }
@@ -176,9 +177,9 @@ AOTFileInfo::CallSiteInfo FrameIterator::TryCalCallSiteInfoFromMachineCode(uintp
                 LOG_FULL(FATAL) << oss.str();
             }
             std::string methodName =
-                Method::Cast(JSFunction::Cast(jsFunction)->GetMethod(thread_))->GetMethodName(thread_);
+                Method::Cast(JSFunction::UncheckCast(jsFunction)->GetMethod(thread_))->GetMethodName(thread_);
             oss << ", method name: " << methodName << ", function addr: " << jsFunction.GetRawData();
-            JSTaggedValue machineCodeObj = JSFunction::Cast(jsFunction.GetTaggedObject())->GetMachineCode(thread_);
+            JSTaggedValue machineCodeObj = JSFunction::UncheckCast(jsFunction)->GetMachineCode(thread_);
             if (!machineCodeObj.IsMachineCodeObject()) {
                 oss << ", not machine code object. addr: " << machineCodeObj.GetRawData();
                 LOG_FULL(FATAL) << oss.str();
