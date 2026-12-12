@@ -15,7 +15,6 @@
 
 #include "ecmascript/dfx/hprof/dynamic_dump.h"
 #include "ecmascript/dfx/hprof/file_stream.h"
-#include "common_components/heap/heap.h"
 #include "ecmascript/base/config.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/runtime_lock.h"
@@ -134,11 +133,6 @@ private:
 
     static void PrepareHeaps(EcmaVM *vm, bool isProcessDump, bool fromSharedGC)
     {
-        if (g_isEnableCMCGC) {
-            common::Heap::GetHeap().WaitForGCFinish();
-            return;
-        }
-
         CrossThreadExecutionScopes executionScopes(vm, isProcessDump);
         auto prepareLocalHeaps = [vm, isProcessDump]() {
             if (!isProcessDump) {
@@ -253,10 +247,6 @@ void DynamicDump::TriggerGC()
         return;
     }
     ThreadManagedScope<JSThread> managedScope(thread);
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-        return;
-    }
     vm_->GetHeap()->CollectGarbage(TriggerGCType::FULL_GC);
     SharedHeap *sHeap = SharedHeap::GetInstance();
     sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);

@@ -208,8 +208,6 @@ private:
     static constexpr char STATE_WORD_MODULE_SNAPSHOT_DISABLED = '1';
     static constexpr char STATE_WORD_ALL_SNAPSHOT_DISABLED = '0';
     // const val for serialize data
-    static constexpr int CMC_GC_REGION_SIZE = 2;
-
     // utils for escaper
     // `asyncSafe` == true switches the state file access to the raw syscall
     // based PosixFile path, which is required when running in signal handler

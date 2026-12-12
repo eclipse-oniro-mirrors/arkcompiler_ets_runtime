@@ -70,7 +70,6 @@ void SnapshotEnv::ProcessSnapShotEnv(const WeakRootVisitor& visitor)
     globalObjectMap.clear();
 }
 
-// for cmc-gc
 void SnapshotEnv::IteratorSnapShotEnv(WeakVisitor& visitor)
 {
     // const key cannot modify.

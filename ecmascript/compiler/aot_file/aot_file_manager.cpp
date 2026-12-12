@@ -78,11 +78,7 @@ void AOTFileManager::LoadStubFile(const std::string &fileName)
 #endif
     InitializeStubEntries(stubs);
     auto thread = vm_->GetAssociatedJSThread();
-    if (!g_isEnableCMCGC) {
-        thread->SwitchAllStub(true, thread->IsPGOProfilerEnable());
-    } else {
-        thread->CheckOrSwitchPGOStubs();
-    }
+    thread->SwitchAllStub(true, thread->IsPGOProfilerEnable());
     AdjustBCStubAndDebuggerStubEntries(thread, stubs);
 }
 

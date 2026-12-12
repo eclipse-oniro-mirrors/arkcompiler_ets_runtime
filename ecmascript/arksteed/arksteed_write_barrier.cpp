@@ -231,14 +231,9 @@ void ArkSteedWriteBarrierEmitter::TransitionHClass(ArkSteedRegister object,
 {
     static_assert(TaggedObject::HCLASS_OFFSET == 0);
     constexpr int32_t offset = static_cast<int32_t>(TaggedObject::HCLASS_OFFSET);
-#ifndef ARK_USE_SATB_BARRIER
     __ StoreInt32FieldRelease(hclass, object, offset);
     EmitWriteBarrier(object, hclass, offset, ArkSteedWriteBarrierKind::GENERIC_BARRIER, objectRegionScratch,
                      hclassRegionScratch);
-#else
-    CallBarrierRuntime(RTSTUB_ID(ASMFastWriteBarrier), object, offset, hclass, true);
-    __ StoreInt32FieldRelease(hclass, object, offset);
-#endif
 }
 
 void ArkSteedWriteBarrierEmitter::InitializeHClass(ArkSteedRegister object,

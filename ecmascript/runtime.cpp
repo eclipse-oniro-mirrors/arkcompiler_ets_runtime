@@ -14,12 +14,7 @@
  */
 
 #include "ecmascript/runtime.h"
-#include "common_components/common_runtime/hooks.h"
-#include "common_components/mutator/mutator_manager.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
-#include "base_runtime.h"
-#include "thread/thread_holder_manager.h"
-#include "profiler/heap_profiler_listener.h"
 #if !defined(CROSS_PLATFORM)
 #include "ecmascript/cross_vm/dynamic_object_accessor.h"
 #include "ecmascript/cross_vm/dynamic_object_descriptor.h"
@@ -46,14 +41,8 @@ bool Runtime::isFork_ = false;
 std::atomic<bool> Runtime::hiProfilerEnabled_ {false};
 Mutex *Runtime::vmCreationLock_ = new Mutex();
 Runtime *Runtime::instance_ = nullptr;
-common::BaseRuntime *Runtime::baseInstance_ = nullptr;
 
-Runtime::Runtime()
-{
-    if (baseInstance_ == nullptr) {
-        baseInstance_ = common::BaseRuntime::GetInstance();
-    }
-}
+Runtime::Runtime() {}
 
 Runtime *Runtime::GetInstance()
 {
@@ -68,13 +57,6 @@ bool Runtime::HasInstance()
 
 Runtime::~Runtime()
 {
-    if (g_isEnableCMCGC) {
-        if (baseClassRoots_ != nullptr) {
-            baseClassRoots_->Fini();
-            delete baseClassRoots_;
-            baseClassRoots_ = nullptr;
-        }
-    }
     DestroySendableGlobalStorage();
     LockHolder lock(constpoolLock_);
     auto iter = globalSharedConstpools_.begin();
@@ -115,31 +97,9 @@ void Runtime::CreateIfFirstVm(const JSRuntimeOptions &options)
             instance_->DisableEvacuateNonMovableSpace();
         }
         SharedHeap::CreateNewInstance();
-        if (g_isEnableCMCGC) {
-            // Init common::BaseRuntime before daemon thread because creating mutator may access gcphase in heap
-            LOG_ECMA(INFO) << "start run with cmc gc";
-            // SetConfigHeapSize for cmc gc, pc and persist config may change heap size.
-            const_cast<JSRuntimeOptions &>(options).SetConfigHeapSize(MemMapAllocator::GetInstance()->GetCapacity());
-            common::BaseRuntime::GetInstance()->InitFromDynamic(options.GetRuntimeParam());
-            common::g_enableGCTimeoutCheck = options.IsEnableGCTimeoutCheck();
-#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
-            common::HeapProfilerListener::GetInstance().RegisterOutOfMemoryEventCb(
-                HeapProfilerInterface::DumpHeapSnapshotForCMCOOM);
-#endif
-        }
         DaemonThread::CreateNewInstance();
         firstVmCreated_ = true;
     } else {
-        if (g_isEnableCMCGC) {
-            JSThread *mainThread = Runtime::GetInstance()->GetMainThread();
-            ASSERT(mainThread != nullptr);
-            EcmaVM *mainVM = mainThread->GetEcmaVM();
-            ASSERT(mainVM != nullptr);
-            if (mainVM->IsPreForked() && !mainVM->IsPostForked()) {
-                LOG_ECMA(ERROR) << "create ecmavm after pre fork, but not post pork";
-                mainVM->PostFork(options);
-            }
-        }
     }
 }
 
@@ -166,13 +126,6 @@ void Runtime::InitializeIfFirstVm(EcmaVM *vm)
 void Runtime::PreInitialization(const EcmaVM *vm)
 {
     DynamicObjectOperator::Initialize();
-    if (g_isEnableCMCGC) {
-#if !defined(CROSS_PLATFORM)
-        DynamicObjectAccessor::Initialize();
-        DynamicObjectDescriptor::Initialize();
-        DynamicTypeConverter::Initialize();
-#endif
-    }
     mainThread_ = vm->GetAssociatedJSThread();
     mainThread_->SetMainThread();
     nativeAreaAllocator_ = std::make_unique<NativeAreaAllocator>();
@@ -208,20 +161,10 @@ void Runtime::InitSharedConstIfNeed(GlobalEnvConstants *globalConst)
 
 void Runtime::InitGCConfig(const JSRuntimeOptions &options)
 {
-#ifdef USE_CMC_GC
-    bool defaultValue = options.IsEnableCMCGC();
-    g_isEnableCMCGC = IsEnableCMCGC(defaultValue);
-#else
-    ASSERT(!g_isEnableCMCGC);
-#endif
-    if (g_isEnableCMCGC) {
-        g_maxRegularHeapObjectSize = 32_KB;
-    }
     if constexpr (G_USE_CMS_GC) {
         // fixme: just a proto to test
         g_maxRegularHeapObjectSize = SlotSpaceConfig::MAX_REGULAR_HEAP_OBJECT_SLOT_SIZE;
     }
-    g_isEnableCMCGCConcurrentRootMarking = options.IsEnableCMCGCConcurrentRootMarking();
 }
 
 void Runtime::DestroyIfLastVm()
@@ -234,10 +177,6 @@ void Runtime::DestroyIfLastVm()
         SharedModuleManager::GetInstance()->SharedNativeObjDestroy();
         SharedHeap::GetInstance()->WaitAllTasksFinishedAfterAllJSThreadEliminated();
         DaemonThread::DestroyInstance();
-        if (g_isEnableCMCGC) {
-            // Finish common::BaseRuntime after daemon thread because it will unregister mutator
-            common::BaseRuntime::GetInstance()->FiniFromDynamic();
-        }
         SharedHeap::DestroyInstance();
         AnFileDataManager::GetInstance()->SafeDestroyAllData();
         MemMapAllocator::GetInstance()->Finalize();
@@ -247,12 +186,6 @@ void Runtime::DestroyIfLastVm()
         PGOProfilerManager::GetInstance()->Destroy();
 #endif
         SharedModuleManager::GetInstance()->Destroy();
-        if (g_isEnableCMCGC) {
-            // Destroy common::BaseRuntime after daemon thread because it will unregister mutator
-            common::BaseRuntime::DestroyInstance();
-            // reset Base address offset
-            TaggedStateWord::BASE_ADDRESS = 0;
-        }
         ASSERT(instance_ != nullptr);
         delete instance_;
         instance_ = nullptr;
@@ -270,22 +203,12 @@ void Runtime::RegisterThread(JSThread* newThread)
             newThread->SetIsStartHeapSampling(true);
         }
 
-        if (!g_isEnableCMCGC) {
-            // send all current suspended requests to the new thread
-            for (uint32_t i = 0; i < suspendNewCount_; i++) {
-                newThread->SuspendThread(true);
-            }
-            return;
+        // send all current suspended requests to the new thread
+        for (uint32_t i = 0; i < suspendNewCount_; i++) {
+            newThread->SuspendThread(true);
         }
+        return;
     }
-
-    ThreadHolder* threadHolder = newThread->GetThreadHolder();
-    threadHolder->BindMutator();
-    newThread->SetMutator(reinterpret_cast<common::Mutator*>(threadHolder->GetMutator()));
-    newThread->SetAllocBuffer(threadHolder->GetAllocBuffer());
-    newThread->OnHeapCreated(common::Heap::heapStartAddr_);
-    newThread->OnHeapExtended(common::Heap::heapCurrentEnd_);
-    threadHolder->RegisterJSThread(newThread);
 }
 
 // Note: currently only called when thread is to be destroyed.
@@ -296,13 +219,6 @@ void Runtime::UnregisterThread(JSThread* thread)
         ASSERT(std::find(threads_.begin(), threads_.end(), thread) != threads_.end());
         ASSERT(!thread->IsInRunningState());
         threads_.remove(thread);
-    }
-    if (g_isEnableCMCGC) {
-        ThreadHolder *holder = thread->GetThreadHolder();
-        void *mutator = holder->GetMutator();
-        ASSERT(mutator != nullptr);
-        holder->UnregisterJSThread(thread);
-        holder->UnbindMutator();
     }
 }
 
@@ -347,8 +263,6 @@ void Runtime::ResumeAll(JSThread *current)
 
 void Runtime::FlipAllThreads(DaemonThread *current, Closure *suspendCallback, Closure *flipFunction)
 {
-    ASSERT(!g_isEnableCMCGC);
-
     std::vector<JSThread *> threads;
     {
         SuspendAllScope scope(current);
@@ -390,11 +304,6 @@ void Runtime::FlipAllThreads(DaemonThread *current, Closure *suspendCallback, Cl
 void Runtime::SuspendAllThreadsImpl(JSThread *current)
 {
     // Support suspend initiated from non-JS thread (current == nullptr)
-    if (g_isEnableCMCGC) {
-        ThreadHolder* holder = (current != nullptr) ? current->GetThreadHolder() : nullptr;
-        common::BaseRuntime::GetInstance()->GetThreadHolderManager().SuspendAll(holder);
-        return;
-    }
     bool suspendMainThreadLater = false;
     SuspendBarrier barrier;
     for (uint32_t iterCount = 1U;; ++iterCount) {
@@ -481,29 +390,23 @@ void Runtime::SuspendAllThreadsImpl(JSThread *current)
 void Runtime::ResumeAllThreadsImpl(JSThread *current)
 {
     // Support resume initiated from non-JS thread (current == nullptr)
-    if (g_isEnableCMCGC) {
-        ThreadHolder* holder = (current != nullptr) ? current->GetThreadHolder() : nullptr;
-        common::BaseRuntime::GetInstance()->GetThreadHolderManager().ResumeAll(holder);
-    } else {
-        LockHolder lock(threadsLock_);
-        if (suspendNewCount_ > 0) {
-            suspendNewCount_--;
-        }
-        if (suspendNewCount_ == 0) {
-            // Signal to waiting to suspend threads
-            threadSuspendCondVar_.Signal();
-        }
-        for (const auto& thread : threads_) {
-            if (thread != current) {
-                thread->ResumeThread(true);
-            }
-        }
+    LockHolder lock(threadsLock_);
+    if (suspendNewCount_ > 0) {
+        suspendNewCount_--;
     }
+    if (suspendNewCount_ == 0) {
+        // Signal to waiting to suspend threads
+        threadSuspendCondVar_.Signal();
+    }
+    for (const auto& thread : threads_) {
+        if (thread != current) {
+            thread->ResumeThread(true);
+        }
+        }
 }
 
 void Runtime::SuspendOther(JSThread *current, JSThread *target)
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(current != nullptr);
     ASSERT(!current->IsInRunningState());
     SuspendOtherThreadImpl(current, target);
@@ -511,7 +414,6 @@ void Runtime::SuspendOther(JSThread *current, JSThread *target)
 
 void Runtime::ResumeOther(JSThread *current, JSThread *target)
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(current != nullptr);
     ASSERT(!current->IsInRunningState());
     ResumeOtherThreadImpl(current, target);
@@ -610,13 +512,6 @@ JSHandle<ConstantPool> Runtime::AddOrUpdateConstpool(const JSPandaFile *jsPandaF
                                                      JSHandle<ConstantPool> constpool,
                                                      int32_t index)
 {
-    // Note: CMC GC assumes constpool is always a non-young object and tries to optimize it out in young GC
-    ASSERT_LOGF(
-        panda::ecmascript::g_isEnableCMCGC
-            ? common::Heap::GetHeap().InRecentSpace(*constpool) == false
-            : true,
-        "Violate CMC-GC assumption: should not be young object");
-
     LockHolder lock(constpoolLock_);
     if (globalSharedConstpools_.find(jsPandaFile) == globalSharedConstpools_.end()) {
         globalSharedConstpools_[jsPandaFile] = CMap<int32_t, JSTaggedValue>();
@@ -738,7 +633,7 @@ void Runtime::EraseUnusedConstpool(const JSPandaFile *jsPandaFile, int32_t index
 {
     GCIterateThreadList([jsPandaFile, index, constpoolIndex](JSThread* thread) {
         // adapt state to saferegion
-        ASSERT(g_isEnableCMCGC || !thread->IsInRunningState());
+        ASSERT(!thread->IsInRunningState());
         auto vm = thread->GetEcmaVM();
         // GC maybe happen before vm initialized.
         if (vm->GetUnsharedConstpoolsPointer() != nullptr) {
@@ -807,18 +702,8 @@ void Runtime::InvokeSendableModuleCleanup()
     }
 }
 
-void Runtime::PreFork(JSThread *thread)
-{
-    if (g_isEnableCMCGC) {
-        baseInstance_->PreFork(thread->GetThreadHolder());
-    }
-}
-
 void Runtime::PostFork(bool enableWarmStartup)
 {
-    if (g_isEnableCMCGC) {
-        baseInstance_->PostFork(enableWarmStartup);
-    }
     // Per-application opt-out. The template was created before the fork, so all
     // this does is stop using it in this process; anything already mapped stays
     // valid and is still released normally.

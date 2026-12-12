@@ -29,94 +29,65 @@ public:
         : self_(self)
         {
             ASSERT(self_ != nullptr);
-            if (LIKELY(!self_->IsEnableCMCGC())) {
-                if constexpr (std::is_same_v<DaemonThread, T>) {
-                    oldState_ = self_->GetState();
-                    if (oldState_ != newState) {
-                        ASSERT(hasSwitchState_ == false);
-                        hasSwitchState_ = true;
-                        if constexpr (newState == ThreadState::RUNNING) {
-                            self_->TransferDaemonThreadToRunning();
-                        } else {
-                            self_->UpdateState(newState);
-                        }
-                    }
-                } else {
-#if ECMASCRIPT_ENABLE_SCOPE_LOCK_STAT
-                    auto vm = self_->GetEcmaVM();
-                    bool isCollectingStats = vm->IsCollectingScopeLockStats();
-                    if (isCollectingStats) {
-                        vm->IncreaseEnterThreadManagedScopeCount();
-                    }
-#endif
-                    if constexpr (newState == ThreadState::RUNNING) {
-                        oldState_ = self_->TransferToRunningIfNonRunning();
-                    } else {
-                        oldState_ = self_->TransferToNonRunning(newState);
-                    }
+            if constexpr (std::is_same_v<DaemonThread, T>) {
+                oldState_ = self_->GetState();
+                if (oldState_ != newState) {
                     ASSERT(hasSwitchState_ == false);
-                    hasSwitchState_ = oldState_ != newState;
-#if ECMASCRIPT_ENABLE_SCOPE_LOCK_STAT
-                    if (hasSwitchState_) {
-                        if (isCollectingStats) {
-                            vm->IncreaseUpdateThreadStateTransCount();
-                        }
+                    hasSwitchState_ = true;
+                    if constexpr (newState == ThreadState::RUNNING) {
+                        self_->TransferDaemonThreadToRunning();
+                    } else {
+                        self_->UpdateState(newState);
                     }
-#endif
                 }
             } else {
-                isEnbaleCMCGC_ = true;
-#ifdef PANDA_JS_ETS_HYBRID_MODE
-                // This is a temporary impl to adapt interop to cmc, because some interop call napi
-                // without transfering to NATIVE
-                extraCoroutineSwitchedForInterop_ = InterOpCoroutineToNative(self_->GetThreadHolder());
+#if ECMASCRIPT_ENABLE_SCOPE_LOCK_STAT
+                auto vm = self_->GetEcmaVM();
+                bool isCollectingStats = vm->IsCollectingScopeLockStats();
+                if (isCollectingStats) {
+                    vm->IncreaseEnterThreadManagedScopeCount();
+                }
 #endif
                 if constexpr (newState == ThreadState::RUNNING) {
-                    hasSwitchState_ = self_->GetThreadHolder()->TransferToRunningIfInNative();
+                    oldState_ = self_->TransferToRunningIfNonRunning();
                 } else {
-                    hasSwitchState_ = self_->GetThreadHolder()->TransferToNativeIfInRunning();
+                    oldState_ = self_->TransferToNonRunning(newState);
                 }
+                ASSERT(hasSwitchState_ == false);
+                hasSwitchState_ = oldState_ != newState;
+#if ECMASCRIPT_ENABLE_SCOPE_LOCK_STAT
+                if (hasSwitchState_) {
+                    if (isCollectingStats) {
+                        vm->IncreaseUpdateThreadStateTransCount();
+                    }
+                }
+#endif
             }
         }
 
     ~ThreadStateTransitionScope()
     {
         if (LIKELY(hasSwitchState_)) {
-            if (LIKELY(!isEnbaleCMCGC_)) {
-                if constexpr (std::is_same_v<DaemonThread, T>) {
-                    if (oldState_ == ThreadState::RUNNING) {
-                        self_->TransferDaemonThreadToRunning();
-                    } else {
-                        self_->UpdateState(oldState_);
-                    }
+            if constexpr (std::is_same_v<DaemonThread, T>) {
+                if (oldState_ == ThreadState::RUNNING) {
+                    self_->TransferDaemonThreadToRunning();
                 } else {
-                    if constexpr (newState == ThreadState::RUNNING) {
-                        self_->TransferToNonRunningInRunning(oldState_);
-                    } else {
-                        self_->TransferInNonRunning(oldState_);
-                    }
+                    self_->UpdateState(oldState_);
                 }
             } else {
                 if constexpr (newState == ThreadState::RUNNING) {
-                    self_->GetThreadHolder()->TransferToNative();
+                    self_->TransferToNonRunningInRunning(oldState_);
                 } else {
-                    self_->GetThreadHolder()->TransferToRunning();
+                    self_->TransferInNonRunning(oldState_);
                 }
             }
         }
-#if defined(PANDA_JS_ETS_HYBRID_MODE)
-        if (isEnbaleCMCGC_ && extraCoroutineSwitchedForInterop_) {
-            InterOpCoroutineToRunning(self_->GetThreadHolder());
-        }
-#endif
     }
 
 private:
     T* self_;
     ThreadState oldState_;
-    uint32_t isEnbaleCMCGC_ {0};
     uint32_t hasSwitchState_ {0};
-    [[maybe_unused]] bool extraCoroutineSwitchedForInterop_ {false};
     NO_COPY_SEMANTIC(ThreadStateTransitionScope);
 };
 
@@ -124,8 +95,7 @@ class ThreadSuspensionScope final {
 public:
     explicit ThreadSuspensionScope(JSThread* self) : scope_(self)
     {
-        ASSERT(!g_isEnableCMCGC || !self->IsInRunningState());
-        ASSERT(g_isEnableCMCGC || self->GetState() == ThreadState::IS_SUSPENDED);
+        ASSERT(self->GetState() == ThreadState::IS_SUSPENDED);
     }
 
     ~ThreadSuspensionScope() = default;

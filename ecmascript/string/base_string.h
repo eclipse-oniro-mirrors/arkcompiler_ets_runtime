@@ -82,7 +82,7 @@ public:
     static constexpr size_t MAX_STRING_LENGTH = 0x40000000U;  // 30 bits for string length, 2 bits for special meaning
     static constexpr uint32_t MAX_ELEMENT_INDEX_LEN = 10;
     static constexpr size_t HASH_SHIFT = 5;
-#if defined(ARK_HYBRID) || defined(USE_CMC_GC)
+#if defined(ARK_HYBRID)
     static constexpr size_t PADDING_OFFSET = BaseObjectSize();
 #else
     static constexpr size_t LENGTH_AND_FLAGS_OFFSET = BaseObjectSize();
@@ -119,8 +119,9 @@ public:
     static_assert(LengthBits::START_BIT + LengthBits::SIZE == sizeof(uint32_t) * common::BITS_PER_BYTE,
                   "LengthBits does not match the field size");
 
-#if defined(ARK_HYBRID) || defined(USE_CMC_GC)
-    // When enable cmcgc, the ObjectHeader in 1.2 is 128 bits, to align with it, a 64bits padding is needed.
+#if defined(ARK_HYBRID)
+    // In 1.2 the ObjectHeader is 128 bits; the padding keeps the string body
+    // 16-byte aligned to match that layout.
     PRIMITIVE_FIELD(padding, uint64_t, PADDING_OFFSET, LENGTH_AND_FLAGS_OFFSET)
 #endif
     PRIMITIVE_FIELD(LengthAndFlags, uint32_t, LENGTH_AND_FLAGS_OFFSET, MIX_HASHCODE_OFFSET)

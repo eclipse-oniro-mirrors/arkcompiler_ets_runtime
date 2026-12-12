@@ -46,11 +46,7 @@ bool X64RegInfo::IsCalleeSavedReg(regno_t regno) const
 
 bool X64RegInfo::IsReservedReg(regno_t regNO)
 {
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    return (regNO == R15);
-#else
     return false;
-#endif
 }
 
 bool X64RegInfo::IsYieldPointReg(regno_t regno) const

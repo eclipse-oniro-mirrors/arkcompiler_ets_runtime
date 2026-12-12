@@ -401,28 +401,20 @@ bool MachineCode::GetArkSteedTranslationData(const uint8_t **data, size_t *size)
 void MachineCode::ProcessMarkObject()
 {
     Heap* heap = reinterpret_cast<Heap*>(this->GetLocalHeapAddress());
-    if (g_isEnableCMCGC) {
-        // Skip HugeMachinecode or VM that is already destroyed
-        // We should implement a proper wait for VM destructor
-        if (heap && heap->GetMachineCodeSpace()) {
-            heap->GetMachineCodeSpace()->MarkJitFortMemAlive(this);
-        }
-    } else {
-        auto textAddr = GetText();
-        if (textAddr == 0 || heap == nullptr) {
-            // fake machinecode, skip.
-            return;
-        }
-        // Without JitFort the generated instructions live inside the
-        // MachineCode object and are kept alive by the object's own region mark.
-        if (!IsJitFortEnabled()) {
-            return;
-        }
-        JitFort *jitfort = heap->GetJitFort();
-        ASSERT(jitfort != nullptr);
-        bool inHuge = jitfort->InHugeRange(textAddr);
-        jitfort->MarkJitFortMemAlive(this, inHuge);
+    auto textAddr = GetText();
+    if (textAddr == 0 || heap == nullptr) {
+        // fake machinecode, skip.
+        return;
     }
+    // Without JitFort the generated instructions live inside the
+    // MachineCode object and are kept alive by the object's own region mark.
+    if (!IsJitFortEnabled()) {
+        return;
+    }
+    JitFort *jitfort = heap->GetJitFort();
+    ASSERT(jitfort != nullptr);
+    bool inHuge = jitfort->InHugeRange(textAddr);
+    jitfort->MarkJitFortMemAlive(this, inHuge);
 }
 
 }  // namespace panda::ecmascript

@@ -428,21 +428,15 @@ bool ModulesSnapshotHelper::WriteDataToFile(const std::unique_ptr<SerializeData>
         // GROUP_SIZE
         totalSize += sizeof(ModulesSnapshotHelper::SerializeDataInfo);
 
-        if (g_isEnableCMCGC) {
-            totalSize += CMC_GC_REGION_SIZE * sizeof(size_t);
-            totalSize += data->regularRemainSizeVector_.size() * sizeof(size_t);
-            totalSize += data->pinRemainSizeVector_.size() * sizeof(size_t);
-        } else {
-            // vector each element in vector's length
-            totalSize += SERIALIZE_SPACE_NUM * sizeof(size_t);
+        // vector each element in vector's length
+        totalSize += SERIALIZE_SPACE_NUM * sizeof(size_t);
 
-            // vector data
-            size_t totalVecBytes = 0;
-            for (const auto& vec : data->regionRemainSizeVectors_) {
-                totalVecBytes += vec.size() * sizeof(size_t);
-            }
-            totalSize += totalVecBytes;
+        // vector data
+        size_t totalVecBytes = 0;
+        for (const auto& vec : data->regionRemainSizeVectors_) {
+            totalVecBytes += vec.size() * sizeof(size_t);
         }
+        totalSize += totalVecBytes;
         // buffer data
         totalSize += data->bufferSize_;
         totalSize += checksumSize;
@@ -468,50 +462,22 @@ bool ModulesSnapshotHelper::WriteDataToFile(const std::unique_ptr<SerializeData>
     if (!WriteDataInfo(writer, data)) {
         return false;
     }
-    if (g_isEnableCMCGC) {
-        size_t regularRemainSize = data->regularRemainSizeVector_.size();
-        // regularRemainSizeVector size
-        if (!writer.WriteSingleData(&regularRemainSize, sizeof(regularRemainSize), "regularRemainSize")) {
-            return false;
-        }
-        // regularRemainSizeVector
-        size_t regularRemainLen = regularRemainSize * sizeof(size_t);
-        if (regularRemainLen > 0) {
-            if (!writer.WriteSingleData(data->regularRemainSizeVector_.data(), regularRemainLen,
-                                        "regularRemainSizeVector")) {
-                return false;
-            }
-        }
-        // pinRemainSizeVector size
-        size_t pinRemainSize = data->pinRemainSizeVector_.size();
-        if (!writer.WriteSingleData(&pinRemainSize, sizeof(pinRemainSize), "pinRemainSize")) {
-            return false;
-        }
-        // pinRemainSizeVector
-        size_t pinRemainLen = pinRemainSize * sizeof(size_t);
-        if (pinRemainLen > 0) {
-            if (!writer.WriteSingleData(data->pinRemainSizeVector_.data(), pinRemainLen, "pinRemainSizeVector")) {
-                return false;
-            }
-        }
-    } else {
-        // write vector's size
-        std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes;
-        for (int i = 0; i < SERIALIZE_SPACE_NUM; ++i) {
-            vecSizes[i] = data->regionRemainSizeVectors_[i].size();
-        }
-        uint32_t vecSize = SERIALIZE_SPACE_NUM * sizeof(size_t);
-        if (!writer.WriteSingleData(vecSizes.data(), vecSize, "vecSizes")) {
-            return false;
-        }
+    // write vector's size
+    std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes;
+    for (int i = 0; i < SERIALIZE_SPACE_NUM; ++i) {
+        vecSizes[i] = data->regionRemainSizeVectors_[i].size();
+    }
+    uint32_t vecSize = SERIALIZE_SPACE_NUM * sizeof(size_t);
+    if (!writer.WriteSingleData(vecSizes.data(), vecSize, "vecSizes")) {
+        return false;
+    }
 
-        // write vector's data
-        for (const auto& vec : data->regionRemainSizeVectors_) {
-            if (!vec.empty()) {
-                uint32_t curVectorDataSize = vec.size() * sizeof(size_t);
-                if (!writer.WriteSingleData(vec.data(), curVectorDataSize, "vec")) {
-                    return false;
-                }
+    // write vector's data
+    for (const auto& vec : data->regionRemainSizeVectors_) {
+        if (!vec.empty()) {
+            uint32_t curVectorDataSize = vec.size() * sizeof(size_t);
+            if (!writer.WriteSingleData(vec.data(), curVectorDataSize, "vec")) {
+                return false;
             }
         }
     }
@@ -592,55 +558,24 @@ bool ModulesSnapshotHelper::ReadDataFromFile(const std::unique_ptr<SerializeData
         return false;
     }
 
-    if (g_isEnableCMCGC) {
-        // read regularRemainSizeVectorSize
-        size_t regularRemainSizeVectorSize;
-        if (!reader.ReadSingleData(&regularRemainSizeVectorSize, sizeof(regularRemainSizeVectorSize),
-                                   "regularRemainSizeVectorSize")) {
-            return false;
-        }
-        // read regularRemainSizeVector
-        size_t vecSize = regularRemainSizeVectorSize * sizeof(size_t);
-        if (vecSize > 0) {
-            data->regularRemainSizeVector_.resize(regularRemainSizeVectorSize);
-            if (!reader.ReadSingleData(data->regularRemainSizeVector_.data(), vecSize, "regularRemainSizeVector")) {
+    // read vector size
+    std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes {};
+    uint32_t vecSize = SERIALIZE_SPACE_NUM * sizeof(size_t);
+    if (!reader.ReadSingleData(vecSizes.data(), vecSize, "vecSizes")) {
+        return false;
+    }
+    // read each vector data
+    for (int i = 0; i < SERIALIZE_SPACE_NUM; ++i) {
+        auto& vec = data->regionRemainSizeVectors_[i];
+        const size_t curVectorSize = vecSizes[i];
+        const uint32_t curVectorDataSize = curVectorSize * sizeof(size_t);
+        if (curVectorSize > 0) {
+            vec.resize(curVectorSize);
+            if (!reader.ReadSingleData(vec.data(), curVectorDataSize, "vec")) {
                 return false;
             }
-        }
-        // read pinRemainSizeVectorSize
-        size_t pinRemainSizeVectorSize = 0;
-        if (!reader.ReadSingleData(&pinRemainSizeVectorSize, sizeof(pinRemainSizeVectorSize),
-                                   "pinRemainSizeVectorSize")) {
-            return false;
-        }
-        // read pinRemainSizeVector
-        vecSize = pinRemainSizeVectorSize * sizeof(size_t);
-        if (vecSize > 0) {
-            data->pinRemainSizeVector_.resize(pinRemainSizeVectorSize);
-            if (!reader.ReadSingleData(data->pinRemainSizeVector_.data(), vecSize, "pinRemainSizeVector")) {
-                return false;
-            }
-        }
-    } else {
-        // read vector size
-        std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes {};
-        uint32_t vecSize = SERIALIZE_SPACE_NUM * sizeof(size_t);
-        if (!reader.ReadSingleData(vecSizes.data(), vecSize, "vecSizes")) {
-            return false;
-        }
-        // read each vector data
-        for (int i = 0; i < SERIALIZE_SPACE_NUM; ++i) {
-            auto& vec = data->regionRemainSizeVectors_[i];
-            const size_t curVectorSize = vecSizes[i];
-            const uint32_t curVectorDataSize = curVectorSize * sizeof(size_t);
-            if (curVectorSize > 0) {
-                vec.resize(curVectorSize);
-                if (!reader.ReadSingleData(vec.data(), curVectorDataSize, "vec")) {
-                    return false;
-                }
-            } else {
-                vec.clear();
-            }
+        } else {
+            vec.clear();
         }
     }
 

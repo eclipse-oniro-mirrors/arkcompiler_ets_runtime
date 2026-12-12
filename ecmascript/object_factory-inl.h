@@ -31,14 +31,10 @@ namespace panda::ecmascript {
 EcmaString *ObjectFactory::AllocLineStringObjectNoGC(size_t size)
 {
     TaggedObject *object = nullptr;
-    if (thread_->IsEnableCMCGC()) {
-        object = sHeap_->AllocateOldOrHugeObjectNoGC(thread_, size);
+    if (size > g_maxRegularHeapObjectSize) {
+        object = reinterpret_cast<TaggedObject *>(sHeap_->GetHugeObjectSpace()->Allocate(thread_, size));
     } else {
-        if (size > g_maxRegularHeapObjectSize) {
-            object = reinterpret_cast<TaggedObject *>(sHeap_->GetHugeObjectSpace()->Allocate(thread_, size));
-        } else {
-            object = reinterpret_cast<TaggedObject *>(sHeap_->GetOldSpace()->TryAllocateAndExpand(thread_, size, true));
-        }
+        object = reinterpret_cast<TaggedObject *>(sHeap_->GetOldSpace()->TryAllocateAndExpand(thread_, size, true));
     }
     if (object == nullptr) {
         LOG_ECMA(FATAL) << "Alloc size " << size << " bytes string fail";
@@ -143,9 +139,7 @@ JSHandle<JSNativePointer> ObjectFactory::NewJSNativePointer(void *externalPointe
         }
         // In some cases, the size of JS/TS object is too small and the native binding size is too large.
         // Check and try trigger concurrent mark here.
-        if (!g_isEnableCMCGC) {
-            heap_->TryTriggerFullMarkOrGCByNativeSize();
-        }
+        heap_->TryTriggerFullMarkOrGCByNativeSize();
     }
     return obj;
 }

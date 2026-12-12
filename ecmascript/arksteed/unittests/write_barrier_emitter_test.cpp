@@ -370,7 +370,6 @@ HWTEST_F_L0(ArkSteedWriteBarrierEmitterTest, FieldPostStoreBarrierSingleBody)
     EXPECT_EQ(heapField.deferredBlocks, transition.deferredBlocks)
         << "the two GENERIC barrier sites must queue the same deferred calls";
 
-#ifndef ARK_USE_SATB_BARRIER
     // TransitionHClass stores the HClass word and then emits the GENERIC
     // post-store barrier (arksteed_write_barrier.cpp). The plain references
     // reproduce exactly the store instruction of each path.
@@ -381,7 +380,6 @@ HWTEST_F_L0(ArkSteedWriteBarrierEmitterTest, FieldPostStoreBarrierSingleBody)
     EXPECT_GT(transitionBarrier, 0) << "TransitionHClass must carry a post-store barrier";
     EXPECT_EQ(fieldBarrier, transitionBarrier)
         << "the GENERIC post-store barrier body did not cancel: not exactly one barrier body";
-#endif
 }
 
 // "Unknown adds a region check and a barrier branch, strictly larger than

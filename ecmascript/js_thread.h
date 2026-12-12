@@ -40,7 +40,6 @@
 #include "ecmascript/mutator_lock.h"
 #include "ecmascript/napi/include/jsnapi_expo.h"
 #include "ecmascript/patch/patch_loader.h"
-#include "common_components/heap/collector/gc_request.h"
 #include "base_runtime.h"
 #include "thread/base_thread.h"
 #include "thread/thread_holder.h"
@@ -153,7 +152,6 @@ using ThreadHolder = common::ThreadHolder;
 using ThreadFlag = common::ThreadFlag;
 using ThreadState = common::ThreadState;
 using ThreadStateAndFlags = common::ThreadStateAndFlags;
-using Mutator = common::Mutator;
 static constexpr uint32_t THREAD_STATE_OFFSET = common::THREAD_STATE_OFFSET;
 static constexpr uint32_t THREAD_FLAGS_MASK = common::THREAD_FLAGS_MASK;
 
@@ -208,17 +206,7 @@ public:
     static constexpr int CONCURRENT_COPY_BITFIELD_NUM = 2;
     static constexpr int SHARED_CONCURRENT_MARKING_BITFIELD_NUM = 1;
     static constexpr int SHARED_CONCURRENT_MARKING_BITFIELD_MASK = 0x1;
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    static constexpr uint64_t GLUE_BIT_LENGTH = 56;
-    static constexpr uint64_t READ_BARRIER_STATE_BITFIELD_MASK = 0x1ULL << GLUE_BIT_LENGTH;
-#else
     static constexpr int READ_BARRIER_STATE_BITFIELD_MASK = 0x2;
-#endif
-    static constexpr int CMC_GC_PHASE_BITFIELD_START = 8;
-    static constexpr int CMC_GC_PHASE_BITFIELD_NUM = 8;
-    static constexpr int CMC_GC_PHASE_BITFIELD_MASK =
-        (((1 << CMC_GC_PHASE_BITFIELD_NUM) - 1) << CMC_GC_PHASE_BITFIELD_START);
-    static constexpr int CMC_GC_REASON_BITFIELD_NUM = 32;
     static constexpr int CHECK_SAFEPOINT_BITFIELD_NUM = 8;
     static constexpr int PGO_PROFILER_BITFIELD_START = 16;
     static constexpr int BOOL_BITFIELD_NUM = 1;
@@ -228,14 +216,7 @@ public:
     using MarkStatusBits = BitField<MarkStatus, 0, CONCURRENT_MARKING_BITFIELD_NUM>;
     using CCStatusBits = MarkStatusBits::NextField<CCStatus, CONCURRENT_COPY_BITFIELD_NUM>;
     using SharedMarkStatusBits = BitField<SharedMarkStatus, 0, SHARED_CONCURRENT_MARKING_BITFIELD_NUM>; // 0
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    using GlueBits = BitField<void*, 0, GLUE_BIT_LENGTH>;
-    using ReadBarrierStateBit = GlueBits::NextFlag;
-#else
     using ReadBarrierStateBit = SharedMarkStatusBits::NextFlag; // 1
-#endif
-    using CMCGCPhaseBits = BitField<common::GCPhase, CMC_GC_PHASE_BITFIELD_START, CMC_GC_PHASE_BITFIELD_NUM>; // 8-15
-    using CMCGCReasonBits = CMCGCPhaseBits::NextField<common::GCReason, CMC_GC_REASON_BITFIELD_NUM>;
     using CheckSafePointBit = BitField<bool, 0, BOOL_BITFIELD_NUM>;
     using VMNeedSuspensionBit = BitField<bool, CHECK_SAFEPOINT_BITFIELD_NUM, BOOL_BITFIELD_NUM>;
     using VMHasSuspendedBit = VMNeedSuspensionBit::NextFlag;
@@ -832,20 +813,12 @@ public:
 
     bool NeedReadBarrier() const
     {
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        return ReadBarrierStateBit::Decode(glueData_.barrierAndglue_);
-#else
         return ReadBarrierStateBit::Decode(glueData_.sharedGCStateBitField_);
-#endif
     }
 
     void SetReadBarrierState(bool flag)
     {
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        ReadBarrierStateBit::Set(flag, &glueData_.barrierAndglue_);
-#else
         ReadBarrierStateBit::Set(flag, &glueData_.sharedGCStateBitField_);
-#endif
     }
 
     // Serialized by owner-thread, STW, or GC phase protocols.
@@ -884,26 +857,6 @@ public:
         SetReadBarrierState(false);
         SwitchAllStub(true);
         return true;
-    }
-
-    common::GCPhase GetCMCGCPhase() const
-    {
-        return CMCGCPhaseBits::Decode(glueData_.sharedGCStateBitField_);
-    }
-
-    void SetCMCGCPhase(common::GCPhase gcPhase)
-    {
-        CMCGCPhaseBits::Set(gcPhase, &glueData_.sharedGCStateBitField_);
-    }
-
-    common::GCReason GetCMCGCReason() const
-    {
-        return CMCGCReasonBits::Decode(glueData_.sharedGCStateBitField_);
-    }
-
-    void SetCMCGCReason(common::GCReason gcReason)
-    {
-        CMCGCReasonBits::Set(gcReason, &glueData_.sharedGCStateBitField_);
     }
 
     void SetPGOProfilerEnable(bool enable)
@@ -1446,21 +1399,6 @@ public:
         return glueData_.IsEnableElementsKind_;
     }
 
-    uint32_t PUBLIC_API IsEnableCMCGC() const
-    {
-        return glueData_.isEnableCMCGC_;
-    }
-
-    void SetEnableCMCGC(bool enableCMCGC)
-    {
-        glueData_.isEnableCMCGC_ = enableCMCGC;
-    }
-
-    uintptr_t GetAllocBuffer() const
-    {
-        return glueData_.allocBuffer_;
-    }
-
     void OnHeapCreated(uintptr_t startAddr)
     {
         glueData_.heapStartAddr_ = startAddr;
@@ -1497,9 +1435,6 @@ public:
 
     struct GlueData : public base::AlignedStruct<JSTaggedValue::TaggedTypeSize(),
                                                  BCStubEntries,
-                                                 base::AlignedBool,
-                                                 base::AlignedPointer,
-                                                 base::AlignedPointer,
                                                  base::AlignedPointer,
                                                  base::AlignedPointer,
                                                  base::AlignedPointer,
@@ -1524,7 +1459,6 @@ public:
                                                  BuiltinHClassEntries,
                                                  BCDebuggerStubEntries,
                                                  BaselineStubEntries,
-                                                 base::AlignedUint64,
                                                  base::AlignedUint64,
                                                  base::AlignedUint64,
                                                  base::AlignedPointer,
@@ -1560,11 +1494,8 @@ public:
                                                  base::AlignedBool> {
         enum class Index : size_t {
             BcStubEntriesIndex = 0,
-            IsEnableCMCGCIndex,
-            ThreadHolderIndex,
             HeapStartAddrIndex,
             HeapCurrentEndIndex,
-            AllocBufferIndex,
             StateAndFlagsIndex,
             LastExceptionIndex,
             ExceptionIndex,
@@ -1589,7 +1520,6 @@ public:
             BaselineStubEntriesIndex,
             GCStateBitFieldIndex,
             SharedGCStateBitFieldIndex,
-            BarrierAndGlueIndex,
             FrameBaseIndex,
             CurrentEnvIndex,
             StackStartIndex,
@@ -1625,11 +1555,6 @@ public:
         };
         static_assert(static_cast<size_t>(Index::NumOfMembers) == NumOfTypes);
 
-        static size_t GetThreadHolderOffset(bool isArch32)
-        {
-            return GetOffset<static_cast<size_t>(Index::ThreadHolderIndex)>(isArch32);
-        }
-
         static size_t GetHeapStartAddrOffset(bool isArch32)
         {
             return GetOffset<static_cast<size_t>(Index::HeapStartAddrIndex)>(isArch32);
@@ -1638,11 +1563,6 @@ public:
         static size_t GetHeapCurrentEndOffset(bool isArch32)
         {
             return GetOffset<static_cast<size_t>(Index::HeapCurrentEndIndex)>(isArch32);
-        }
-
-        static size_t GetAllocBufferOffset(bool isArch32)
-        {
-            return GetOffset<static_cast<size_t>(Index::AllocBufferIndex)>(isArch32);
         }
 
         static size_t GetStateAndFlagsOffset(bool isArch32)
@@ -1678,11 +1598,6 @@ public:
         static size_t GetSharedGCStateBitFieldOffset(bool isArch32)
         {
             return GetOffset<static_cast<size_t>(Index::SharedGCStateBitFieldIndex)>(isArch32);
-        }
-
-        static size_t GetBarrierAndGlueOffset(bool isArch32)
-        {
-            return GetOffset<static_cast<size_t>(Index::BarrierAndGlueIndex)>(isArch32);
         }
 
         static size_t GetCurrentFrameOffset(bool isArch32)
@@ -1916,11 +1831,6 @@ public:
             return GetOffset<static_cast<size_t>(Index::megaHitCountIndex)>(isArch32);
         }
 
-        static size_t GetIsEnableCMCGCOffset(bool isArch32)
-        {
-            return GetOffset<static_cast<size_t>(Index::IsEnableCMCGCIndex)>(isArch32);
-        }
-
         static size_t GetArrayHClassIndexesIndexOffset(bool isArch32)
         {
             return GetOffset<static_cast<size_t>(Index::ArrayHClassIndexesIndex)>(isArch32);
@@ -1954,11 +1864,8 @@ public:
         }
 
         alignas(EAS) BCStubEntries bcStubEntries_ {};
-        alignas(EAS) uint32_t isEnableCMCGC_ {0};
-        alignas(EAS) uintptr_t threadHolder_ {0};
         alignas(EAS) uintptr_t heapStartAddr_ {0};
         alignas(EAS) uintptr_t heapCurrentEnd_ {0};
-        alignas(EAS) uintptr_t allocBuffer_ {0};
         alignas(EAS) ThreadStateAndFlags stateAndFlags_ {};
         // cache of last exception, will not clear when clear exception
         alignas(EAS) JSTaggedValue lastException_ {JSTaggedValue::Hole()};
@@ -1984,7 +1891,6 @@ public:
         alignas(EAS) BaselineStubEntries baselineStubEntries_ {};
         alignas(EAS) volatile uint64_t gcStateBitField_ {0ULL};
         alignas(EAS) volatile uint64_t sharedGCStateBitField_ {0ULL};
-        alignas(EAS) volatile uint64_t barrierAndglue_ {0ULL};
         alignas(EAS) JSTaggedType *frameBase_ {nullptr};
         alignas(EAS) JSTaggedValue currentEnv_ {JSTaggedValue::Hole()};
         alignas(EAS) uint64_t stackStart_ {0};
@@ -2187,7 +2093,6 @@ public:
 
     bool IsSuspended() const
     {
-        ASSERT(!IsEnableCMCGC());
         bool f = ReadFlag(ThreadFlag::SUSPEND_REQUEST);
         bool s = (GetState() != ThreadState::RUNNING);
         return f && s;
@@ -2195,71 +2100,30 @@ public:
 
     inline bool HasSuspendRequest() const
     {
-        if (LIKELY(!IsEnableCMCGC())) {
-            return ReadFlag(ThreadFlag::SUSPEND_REQUEST);
-        } else {
-            return GetThreadHolder()->HasSuspendRequest();
-        }
+        return ReadFlag(ThreadFlag::SUSPEND_REQUEST);
     }
 
     void CheckSafepointIfSuspended()
     {
-        if (LIKELY(!IsEnableCMCGC())) {
-            if (HasSuspendRequest()) {
-                WaitSuspension();
-            }
-        } else {
-            GetThreadHolder()->CheckSafepointIfSuspended();
+        if (HasSuspendRequest()) {
+            WaitSuspension();
         }
     }
 
     bool IsInSuspendedState() const
     {
-        ASSERT(!IsEnableCMCGC());
         return GetState() == ThreadState::IS_SUSPENDED;
     }
 
     bool IsInRunningState() const
     {
-        if (LIKELY(!IsEnableCMCGC())) {
-            return GetState() == ThreadState::RUNNING;
-        } else {
-            return GetThreadHolder()->IsInRunningState();
-        }
+        return GetState() == ThreadState::RUNNING;
     }
 
     bool IsInRunningStateOrProfiling() const;
 
-    ThreadHolder *GetThreadHolder() const
-    {
-        return reinterpret_cast<ThreadHolder *>(glueData_.threadHolder_);
-    }
-
-    void SetMutator(Mutator *mutator)
-    {
-        mutator_ = mutator;
-    }
-
-    Mutator *GetMutator() const
-    {
-        ASSERT(mutator_ != nullptr);
-        return mutator_;
-    }
-
-    // to impl
-    void Visit(common::CommonRootVisitor visitor)
-    {
-        visitor(nullptr);
-    }
-
-    void SetAllocBuffer(void* allocBuffer)
-    {
-        glueData_.allocBuffer_ = reinterpret_cast<uintptr_t>(allocBuffer);
-    }
-
     ThreadState GetState() const
     {
-        ASSERT(!IsEnableCMCGC());
         uint32_t stateAndFlags = glueData_.stateAndFlags_.asAtomicInt.load(std::memory_order_acquire);
         return static_cast<ThreadState>(stateAndFlags >> THREAD_STATE_OFFSET);
     }
@@ -2571,7 +2435,6 @@ private:
 
     bool ReadFlag(ThreadFlag flag) const
     {
-        ASSERT(!IsEnableCMCGC());
         uint32_t stateAndFlags = glueData_.stateAndFlags_.asAtomicInt.load(std::memory_order_acquire);
         uint16_t flags = (stateAndFlags & THREAD_FLAGS_MASK);
         return (flags & static_cast<uint16_t>(flag)) != 0;
@@ -2579,13 +2442,11 @@ private:
 
     void SetFlag(ThreadFlag flag)
     {
-        ASSERT(!IsEnableCMCGC());
         glueData_.stateAndFlags_.asAtomicInt.fetch_or(flag, std::memory_order_seq_cst);
     }
 
     void ClearFlag(ThreadFlag flag)
     {
-        ASSERT(!IsEnableCMCGC());
         ASSERT(ReadFlag(flag));
         glueData_.stateAndFlags_.asAtomicInt.fetch_and(UINT32_MAX ^ flag, std::memory_order_seq_cst);
     }
@@ -2600,7 +2461,6 @@ private:
     GlueData glueData_;
     std::atomic<ThreadId> id_ {0};
     EcmaVM *vm_ {nullptr};
-    Mutator *mutator_ {nullptr};
     void *env_ {nullptr};
     Area *regExpCacheArea_ {nullptr};
     CCEvacuator *localEvacuator_ {nullptr};

@@ -125,6 +125,12 @@ declare_args() {
   # NOTE(ipetrov): Need to enable for mac previewer
   ark_js_hybrid = !ark_standalone_build && !is_mac
 
+  # Kept (permanently false, CMC-GC removed) only because the dayu200_tdd
+  # precise build derives a dependency on dfx/hprof/tests:unittest from this
+  # arg plus the CMC reference cleanup in that BUILD.gn, while the tdd include
+  # list prunes the target — removing either side of that pair deadlocks
+  # ninja on a missing stamp. Drop the arg and the hprof if-blocks together
+  # once the precise tool handles it.
   ets_runtime_enable_cmc_gc = false
 
   # Compile the legacy CPU profiler sampling scheme (in-handler symbolization,

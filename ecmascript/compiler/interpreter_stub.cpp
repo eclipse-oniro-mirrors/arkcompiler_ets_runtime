@@ -132,14 +132,6 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
                 IR_IF_UNLIKELY (HasPendingException(glue)) {                                               \
                     DISPATCH_LAST();                                                                       \
                 }                                                                                          \
-            } IR_ELSE {                                                                                    \
-                IR_IF_UNLIKELY (LoadPrimitive(VariableType::BOOL(), glue, IntPtr(                          \
-                    JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit())))) {                        \
-                    IR_IF_UNLIKELY (Int32Equal(Int32(ThreadFlag::SUSPEND_REQUEST),                         \
-                                               CheckSuspendForCMCGC(glue))) {                              \
-                        CallRuntime(glue, RTSTUB_ID(CheckSafePoint), {});                                  \
-                    }                                                                                      \
-                }                                                                                          \
             }                                                                                              \
         } else {                                                                                           \
             IR_IF_UNLIKELY (TaggedIsUndefined(*varProfileTypeInfo)) {                                      \

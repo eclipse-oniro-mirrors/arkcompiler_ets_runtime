@@ -234,26 +234,6 @@ void CallCoStubBuilder::LowerFastSuperCall(GateRef glue, CircuitBuilder &builder
 
     GateRef method = builder.GetMethodFromFunction(glue, superFunc);
     GateRef expectedNum = builder.GetExpectedNumOfArgs(method);
-    Label isEnableCMCGC(&builder);
-    Label skipReadBarrier(&builder);
-    BRANCH_CIR(builder.LoadWithoutBarrier(VariableType::BOOL(), glue,
-        builder.IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &isEnableCMCGC, &skipReadBarrier);
-    builder.Bind(&isEnableCMCGC);
-    {
-        Label readBarrier(&builder);
-        BRANCH_CIR_LIKELY(
-            builder.NeedSkipReadBarrier(glue),
-            &skipReadBarrier, &readBarrier);
-        builder_.Bind(&readBarrier);
-        builder_.CallNGCRuntime(glue, RTSTUB_ID(CopyCallTarget),
-                                Gate::InvalidGateRef, {glue, superFunc}, glue);
-        builder_.CallNGCRuntime(glue, RTSTUB_ID(CopyArgvArray),
-                                Gate::InvalidGateRef,
-                                {glue, elementsPtr, actualArgc}, glue);
-        builder_.Jump(&skipReadBarrier);
-    }
-    builder_.Bind(&skipReadBarrier);
     BRANCH_CIR(IsAotFastCall(builder, superFunc), &fastCall, &notFastCall);
     builder.Bind(&fastCall);
     {
@@ -293,7 +273,7 @@ void CallCoStubBuilder::LowerFastSuperCall(GateRef glue, CircuitBuilder &builder
 
 void CallCoStubBuilder::LowerFastCall(GateRef gate, GateRef glue, CircuitBuilder &builder, GateRef func, GateRef argc,
                                       const std::vector<GateRef> &args, const std::vector<GateRef> &argsFastCall,
-                                      Variable *result, Label *exit, bool isNew, bool useCmc)
+                                      Variable *result, Label *exit, bool isNew, bool needReadBarrierCheck)
 {
     auto env = builder.GetCurrentEnvironment();
     Label isHeapObject(&builder);
@@ -316,7 +296,7 @@ void CallCoStubBuilder::LowerFastCall(GateRef gate, GateRef glue, CircuitBuilder
     auto &builder_ = builder;
     Label skipReadBarrier(&builder);
     Label readBarrier(&builder);
-    if (useCmc) {
+    if (needReadBarrierCheck) {
         BRANCH_CIR_LIKELY(builder.NeedSkipReadBarrier(glue), &skipReadBarrier, &readBarrier);
         builder.Bind(&readBarrier);
         {
@@ -432,7 +412,7 @@ void CallCoStubBuilder::LowerFastCall(GateRef gate, GateRef glue, CircuitBuilder
     }
 }
 
-GateRef CallCoStubBuilder::CallStubDispatch(bool useCmc)
+GateRef CallCoStubBuilder::CallStubDispatch(bool needReadBarrierCheck)
 {
     std::vector<GateRef> args = {};
     std::vector<GateRef> argsFastCall = {};
@@ -445,7 +425,8 @@ GateRef CallCoStubBuilder::CallStubDispatch(bool useCmc)
     env->SubCfgEntry(&entry);
 
     DEFVARIABLE(result, VariableType::JS_ANY(), builder.Undefined());
-    LowerFastCall(hirGate_, glue_, builder, func_, actualArgc_, args, argsFastCall, &result, &exit, false, useCmc);
+    LowerFastCall(hirGate_, glue_, builder, func_, actualArgc_, args, argsFastCall, &result, &exit, false,
+        needReadBarrierCheck);
     Bind(&exit);
     auto ret = *result;
     env->SubCfgExit();

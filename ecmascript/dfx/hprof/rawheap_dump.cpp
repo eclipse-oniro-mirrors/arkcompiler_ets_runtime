@@ -16,7 +16,6 @@
 #include <atomic>
 #include <csignal>
 
-#include "common_components/heap/heap.h"
 #include "ecmascript/base/config.h"
 #include "ecmascript/dfx/hprof/rawheap_dump.h"
 #include "ecmascript/dfx/hprof/rawheap_translate/common.h"
@@ -972,9 +971,6 @@ void RawHeapDumpV1::DumpObjectMemory()
             DumpCanonicalHClassObject(addr);
         } else if (JSTaggedValue(obj).IsSourceTextModule()) {
             DumpCanonicalSourceTextModuleObject(addr);
-        } else if (g_isEnableCMCGC) {
-            WriteU64(reinterpret_cast<JSTaggedType>(obj->GetClass()));
-            WriteChunk(reinterpret_cast<char *>(addr + sizeof(JSTaggedType)), size - sizeof(JSTaggedType));
         } else {
             DumpNonCMGCObject(addr, size, nativePointerAddrs);
         }
@@ -1302,14 +1298,10 @@ uint32_t RawHeapDumpV2::GenerateSyntheticAddr(JSTaggedType addr)
 #ifdef OHOS_UNIT_TEST
     return static_cast<uint32_t>(addr);
 #else
-    if (g_isEnableCMCGC) {
-        return static_cast<uint32_t>(addr);
-    } else {
-        uint16_t syntheticAddr[2];
-        syntheticAddr[0] = static_cast<uint16_t>(GenerateRegionId(addr));
-        syntheticAddr[1] = static_cast<uint16_t>((addr & DEFAULT_REGION_MASK) >> TAGGED_TYPE_SIZE_LOG);
-        return *reinterpret_cast<uint32_t *>(syntheticAddr);
-    }
+    uint16_t syntheticAddr[2];
+    syntheticAddr[0] = static_cast<uint16_t>(GenerateRegionId(addr));
+    syntheticAddr[1] = static_cast<uint16_t>((addr & DEFAULT_REGION_MASK) >> TAGGED_TYPE_SIZE_LOG);
+    return *reinterpret_cast<uint32_t *>(syntheticAddr);
 #endif
 }
 

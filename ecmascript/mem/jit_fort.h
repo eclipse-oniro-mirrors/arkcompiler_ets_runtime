@@ -147,7 +147,7 @@ public:
     bool InSmallRange(uintptr_t address) const;
     bool InHugeRange(uintptr_t address) const;
     void UpdateFreeSpace(bool inHuge = false);
-    // Used by CMCGC to clear the marking bits in Young GC.
+    // Clear the marking bits in Young GC.
     void ClearMarkBits();
 
     JitFortRegion *ObjectAddressToRange(uintptr_t objAddress);

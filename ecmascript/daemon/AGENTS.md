@@ -1,7 +1,7 @@
 # AGENTS
 **Name**: Daemon
 **Purpose**: Daemon is a background daemon thread module for the ArkTS runtime (ecmascript). It provides asynchronous execution of Garbage Collection (GC) related tasks with features including:
-- Concurrent marking for CMC (Concurrent Mark-Compact) garbage collector
+- Concurrent marking/sweeping support for the string table and young generation
 - Asynchronous garbage collection execution
 - Unified GC marking support
 - Task grouping mechanism to prevent duplicate task submission

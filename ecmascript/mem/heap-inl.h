@@ -19,7 +19,6 @@
 #include <limits>
 
 #include "clang.h"
-#include "common_components/heap/heap_allocator-inl.h"
 #include "base_runtime.h"
 #include "ecmascript/base/config.h"
 #include "ecmascript/mem/heap.h"
@@ -299,9 +298,6 @@ TaggedObject *Heap::AllocateYoungOrHugeObject(JSHandle<JSHClass> hclass)
 
 TaggedObject *Heap::AllocateYoungOrHugeObject(size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return AllocateYoungForCMC(thread_, size);
-    }
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     TaggedObject *object = nullptr;
     if (size > g_maxRegularHeapObjectSize) {
@@ -331,7 +327,6 @@ TaggedObject *Heap::AllocateYoungOrHugeObject(size_t size)
 
 TaggedObject *Heap::AllocateInSlotSpace(size_t size)
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(G_USE_CMS_GC);
     return reinterpret_cast<TaggedObject *>(slotSpace_->Allocate<true>(size));
 }
@@ -386,7 +381,6 @@ TaggedObject *Heap::AllocateInModuleSpace(JSHandle<JSHClass> hclass)
 
 TaggedObject *Heap::AllocateInYoungSpace(size_t size)
 {
-    ASSERT(!g_isEnableCMCGC);
     return reinterpret_cast<TaggedObject *>(activeSemiSpace_->Allocate(size));
 }
 
@@ -412,50 +406,6 @@ void BaseHeap::SetHClassAndDoAllocateEvent(JSThread *thread, TaggedObject *objec
 #endif
 }
 
-TaggedObject *BaseHeap::FastAllocateYoungInTlabForCMC(JSThread *thread, size_t size) const
-{
-    ASSERT(g_isEnableCMCGC);
-    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-    if (UNLIKELY(size > g_maxRegularHeapObjectSize)) {
-        return nullptr;
-    }
-    return reinterpret_cast<TaggedObject *>(common::AllocateYoungInAllocBuffer(thread->GetAllocBuffer(), size));
-}
-
-TaggedObject *BaseHeap::FastAllocateOldInTlabForCMC(JSThread *thread, size_t size) const
-{
-    ASSERT(g_isEnableCMCGC);
-    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-    if (UNLIKELY(size > g_maxRegularHeapObjectSize)) {
-        return nullptr;
-    }
-    return reinterpret_cast<TaggedObject *>(common::AllocateOldInAllocBuffer(thread->GetAllocBuffer(), size));
-}
-
-TaggedObject *BaseHeap::AllocateYoungForCMC(JSThread *thread, size_t size) const
-{
-    ASSERT(g_isEnableCMCGC);
-    auto object = FastAllocateYoungInTlabForCMC(thread, size);
-    if (object != nullptr) {
-        object->SetLanguageType(common::LanguageType::DYNAMIC);
-        return object;
-    }
-    return reinterpret_cast<TaggedObject *>(
-        common::HeapAllocator::Allocate(size, common::LanguageType::DYNAMIC));
-}
-
-TaggedObject *BaseHeap::AllocateOldForCMC(JSThread *thread, size_t size) const
-{
-    ASSERT(g_isEnableCMCGC);
-    auto object = FastAllocateOldInTlabForCMC(thread, size);
-    if (object != nullptr) {
-        object->SetLanguageType(common::LanguageType::DYNAMIC);
-        return object;
-    }
-    return reinterpret_cast<TaggedObject *>(
-        common::HeapAllocator::AllocateInOld(size, common::LanguageType::DYNAMIC));
-}
-
 bool BaseHeap::CheckCanDistributeTask() const
 {
     return markTaskMonitor_->FastCheckCanDistributeTask();
@@ -468,7 +418,6 @@ bool SharedHeap::CheckCanDistributeGlobalGCTask() const
 
 uintptr_t Heap::AllocateYoungSync(size_t size)
 {
-    ASSERT(!g_isEnableCMCGC);
     return activeSemiSpace_->AllocateSync(size);
 }
 
@@ -523,11 +472,7 @@ TaggedObject *Heap::TryAllocateYoungGeneration(JSHandle<JSHClass> hclass, size_t
         return nullptr;
     }
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = AllocateYoungForCMC(thread_, size);
-    } else {
-        object = reinterpret_cast<TaggedObject *>(activeSemiSpace_->Allocate(size));
-    }
+    object = reinterpret_cast<TaggedObject *>(activeSemiSpace_->Allocate(size));
     if (object != nullptr) {
         object->SetClass(thread_, *hclass);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
@@ -547,45 +492,36 @@ TaggedObject *Heap::AllocateOldOrHugeObject(size_t size)
 {
     TaggedObject *object = nullptr;
 
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        if (size > g_maxRegularHeapObjectSize) {
-            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInHuge(
-                size, common::LanguageType::DYNAMIC));
-        } else {
-            object = AllocateOldForCMC(thread_, size);
-        }
+    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
+    if (size > g_maxRegularHeapObjectSize) {
+        object = AllocateHugeObject(size);
     } else {
-        size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-        if (size > g_maxRegularHeapObjectSize) {
-            object = AllocateHugeObject(size);
-        } else {
-            if constexpr (G_USE_CMS_GC) {
-                return AllocateInSlotSpace(size);
-            }
-            object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateFast(size));
-            if (object == nullptr) {
-                bool gcSuccess = CheckAndTriggerOldGC();
-                object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateSlow(size, gcSuccess));
-            }
-            if (object == nullptr) {
-                CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
+        if constexpr (G_USE_CMS_GC) {
+            return AllocateInSlotSpace(size);
+        }
+        object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateFast(size));
+        if (object == nullptr) {
+            bool gcSuccess = CheckAndTriggerOldGC();
+            object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateSlow(size, gcSuccess));
+        }
+        if (object == nullptr) {
+            CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
+            object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateSlow(size, true));
+        }
+        if (object == nullptr) {
+            LOG_GC(ERROR) << "Heap::AllocateOldOrHugeObject almost OOM, obj size: " << GetHeapObjectSize()
+                          << ", committed size: " << GetCommittedSize();
+            CollectGarbage(TriggerGCType::FULL_GC, GCReason::ALLOCATION_FAILED);
+            size_t committedSize = GetOldSpaceCommittedSize() + hugeObjectSpace_->GetCommittedSize();
+            size_t capacity = oldSpace_->GetMaximumCapacity();
+            size_t usableSize = std::max(committedSize, capacity) - committedSize;
+            if (usableSize > MIN_USABLE_MEMORY_THRESHOLD_TO_OOM_AFTER_FULL_GC) {
                 object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateSlow(size, true));
             }
-            if (object == nullptr) {
-                LOG_GC(ERROR) << "Heap::AllocateOldOrHugeObject almost OOM, obj size: " << GetHeapObjectSize()
-                              << ", committed size: " << GetCommittedSize();
-                CollectGarbage(TriggerGCType::FULL_GC, GCReason::ALLOCATION_FAILED);
-                size_t committedSize = GetOldSpaceCommittedSize() + hugeObjectSpace_->GetCommittedSize();
-                size_t capacity = oldSpace_->GetMaximumCapacity();
-                size_t usableSize = std::max(committedSize, capacity) - committedSize;
-                if (usableSize > MIN_USABLE_MEMORY_THRESHOLD_TO_OOM_AFTER_FULL_GC) {
-                    object = reinterpret_cast<TaggedObject *>(oldSpace_->AllocateSlow(size, true));
-                }
-            }
-            CHECK_OBJ_AND_THROW_OOM_ERROR(object, size, oldSpace_,
-                "Heap::AllocateOldOrHugeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
-                " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
         }
+        CHECK_OBJ_AND_THROW_OOM_ERROR(object, size, oldSpace_,
+            "Heap::AllocateOldOrHugeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
+            " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
     }
     return object;
 }
@@ -679,10 +615,6 @@ TaggedObject *Heap::AllocateReadOnlyOrHugeObject(JSHandle<JSHClass> hclass, size
 
 TaggedObject* Heap::AllocateReadOnlyOrHugeObject(size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInReadOnly(
-            size, common::LanguageType::DYNAMIC));
-    }
     return reinterpret_cast<TaggedObject *>(readOnlySpace_->Allocate(size));
 }
 
@@ -703,21 +635,15 @@ TaggedObject *Heap::AllocateNonMovableOrHugeObject(JSHandle<JSHClass> hclass, si
     if (size > g_maxRegularHeapObjectSize) {
         object = AllocateHugeObject(hclass, size);
     } else {
-        if (UNLIKELY(g_isEnableCMCGC)) {
-            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
-                size, common::LanguageType::DYNAMIC));
-            object->SetClass(thread_, *hclass);
-        } else {
-            object = reinterpret_cast<TaggedObject *>(nonMovableSpace_->CheckAndAllocate(size));
-            CHECK_OBJ_AND_THROW_OOM_ERROR(object, size, nonMovableSpace_,
-                "Heap::AllocateNonMovableOrHugeObject, local heap oom, used size: " +
-                std::to_string(GetHeapObjectSize()) + " bytes, committed size: " +
-                std::to_string(GetCommittedSize()) + " bytes");
-            object->SetClass(thread_, *hclass);
+        object = reinterpret_cast<TaggedObject *>(nonMovableSpace_->CheckAndAllocate(size));
+        CHECK_OBJ_AND_THROW_OOM_ERROR(object, size, nonMovableSpace_,
+            "Heap::AllocateNonMovableOrHugeObject, local heap oom, used size: " +
+            std::to_string(GetHeapObjectSize()) + " bytes, committed size: " +
+            std::to_string(GetCommittedSize()) + " bytes");
+        object->SetClass(thread_, *hclass);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
-            OnAllocateEvent(GetEcmaVM(), object, size);
+        OnAllocateEvent(GetEcmaVM(), object, size);
 #endif
-        }
     }
     return object;
 }
@@ -726,13 +652,7 @@ TaggedObject *SharedHeap::AllocateClassClass(JSThread *thread, size_t size)
 {
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        // check why shareheap allocate in readonly
-        object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
-    } else {
-        object = reinterpret_cast<TaggedObject *>(sReadOnlySpace_->Allocate(thread, size));
-    }
+    object = reinterpret_cast<TaggedObject *>(sReadOnlySpace_->Allocate(thread, size));
     if (UNLIKELY(object == nullptr)) {
         LOG_ECMA_MEM(FATAL) << "Heap::AllocateClassClass can not allocate any space";
         UNREACHABLE();
@@ -745,10 +665,6 @@ TaggedObject *SharedHeap::AllocateClassClass(JSThread *thread, size_t size)
 
 TaggedObject *Heap::AllocateHugeObject(size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInHuge(size, common::LanguageType::DYNAMIC));
-    }
     // Check whether it is necessary to trigger Old GC before expanding to avoid OOM risk.
     CheckAndTriggerOldGC(size);
 
@@ -804,7 +720,6 @@ TaggedObject *Heap::AllocateHugeObject(JSHandle<JSHClass> hclass, size_t size)
 
 TaggedObject *Heap::AllocateHugeMachineCodeObject(size_t size, MachineCodeDesc *desc)
 {
-    ASSERT(!g_isEnableCMCGC || desc != nullptr && "in CMCGC, this path is always jitfort.");
     TaggedObject *object;
     if (desc) {
         object = reinterpret_cast<TaggedObject *>(hugeMachineCodeSpace_->Allocate(
@@ -932,11 +847,6 @@ uintptr_t Heap::AllocateSnapshotSpace(size_t size)
 
 TaggedObject *Heap::AllocateSharedNonMovableSpaceFromTlab(JSThread *thread, size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return reinterpret_cast<TaggedObject*>(common::HeapAllocator::AllocateInNonmove(
-            size, common::LanguageType::DYNAMIC));
-    }
-
     ASSERT(!thread->IsJitThread());
     if (GetEcmaVM()->GetThreadCheckStatus()) {
         if (thread->IsJitThread()) {
@@ -974,11 +884,6 @@ TaggedObject *Heap::AllocateSharedNonMovableSpaceFromTlab(JSThread *thread, size
 
 TaggedObject *Heap::AllocateSharedOldSpaceFromTlab(JSThread *thread, size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        // will invoked by asm interpreter stub AllocateInSOld
-        return AllocateOldForCMC(thread, size);
-    }
-
     ASSERT(!thread->IsJitThread());
     if (GetEcmaVM()->GetThreadCheckStatus()) {
         if (thread->IsJitThread()) {
@@ -1171,10 +1076,6 @@ void Heap::ReclaimRegions(TriggerGCType gcType, bool cmsGC)
 // only call in js-thread
 void Heap::ClearSlotsRange(Region *current, uintptr_t freeStart, uintptr_t freeEnd)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return;
-    }
-
     if (!current->InYoungSpace()) {
         // This clear may exist data race with concurrent sweeping, so use CAS
         current->AtomicClearSweepingOldToNewRSetInRange(freeStart, freeEnd);
@@ -1279,9 +1180,6 @@ void Heap::InitializeIdleStatusControl(std::function<void(bool)> callback)
 
 void SharedHeap::TryTriggerConcurrentMarking(JSThread *thread)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return;
-    }
     if (NeedGCInSensitiveStatus()) {
         SetForceGC(true);
     }
@@ -1337,26 +1235,20 @@ TaggedObject *SharedHeap::AllocateNonMovableOrHugeObject(JSThread *thread, JSHan
     }
 
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
+    object = thread->IsJitThread() ? nullptr :
+        const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedNonMovableSpaceFromTlab(thread, size);
+    if (object == nullptr) {
+        object = reinterpret_cast<TaggedObject *>(sNonMovableSpace_->Allocate(thread, size));
+        CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sNonMovableSpace_,
+            "SharedHeap::AllocateNonMovableOrHugeObject, shared heap oom");
         object->SetClass(thread, *hclass);
+        TryTriggerConcurrentMarking(thread);
     } else {
-        object = thread->IsJitThread() ? nullptr :
-            const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedNonMovableSpaceFromTlab(thread, size);
-        if (object == nullptr) {
-            object = reinterpret_cast<TaggedObject *>(sNonMovableSpace_->Allocate(thread, size));
-            CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sNonMovableSpace_,
-                "SharedHeap::AllocateNonMovableOrHugeObject, shared heap oom");
-            object->SetClass(thread, *hclass);
-            TryTriggerConcurrentMarking(thread);
-        } else {
-            object->SetClass(thread, *hclass);
-        }
-#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
-        OnAllocateEvent(thread->GetEcmaVM(), object, size);
-#endif
+        object->SetClass(thread, *hclass);
     }
+#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
+    OnAllocateEvent(thread->GetEcmaVM(), object, size);
+#endif
     return object;
 }
 
@@ -1368,19 +1260,14 @@ TaggedObject *SharedHeap::AllocateNonMovableOrHugeObject(JSThread *thread, size_
     }
 
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInNonmove(size, common::LanguageType::DYNAMIC));
-    } else {
-        object = thread->IsJitThread() ? nullptr :
-            const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedNonMovableSpaceFromTlab(thread, size);
-        if (object == nullptr) {
-            object = reinterpret_cast<TaggedObject *>(sNonMovableSpace_->Allocate(thread, size));
-            CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sNonMovableSpace_,
-                "SharedHeap::AllocateNonMovableOrHugeObject, shared heap oom");
-            TryTriggerConcurrentMarking(thread);
+    object = thread->IsJitThread() ? nullptr :
+        const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedNonMovableSpaceFromTlab(thread, size);
+    if (object == nullptr) {
+        object = reinterpret_cast<TaggedObject *>(sNonMovableSpace_->Allocate(thread, size));
+        CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sNonMovableSpace_,
+            "SharedHeap::AllocateNonMovableOrHugeObject, shared heap oom");
+        TryTriggerConcurrentMarking(thread);
         }
-    }
     return object;
 }
 
@@ -1393,73 +1280,53 @@ TaggedObject *SharedHeap::AllocateOldOrHugeObject(JSThread *thread, JSHandle<JSH
 TaggedObject *SharedHeap::AllocateOldOrHugeObject(JSThread *thread, JSHandle<JSHClass> hclass, size_t size)
 {
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = AllocateOldForCMC(thread, size);
-        object->SetClass(thread, *hclass);
-    } else {
-        size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-        if (size > g_maxRegularHeapObjectSize) {
-            return AllocateHugeObject(thread, hclass, size);
-        }
-        object = thread->IsJitThread() ? nullptr :
-            const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedOldSpaceFromTlab(thread, size);
-        if (object == nullptr) {
-            object = AllocateInSOldSpace(thread, size);
-            CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sOldSpace_,
-                "SharedHeap::AllocateOldOrHugeObject, shared heap oom");
-            object->SetClass(thread, *hclass);
-            TryTriggerConcurrentMarking(thread);
-        } else {
-            object->SetClass(thread, *hclass);
-        }
-#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
-        OnAllocateEvent(thread->GetEcmaVM(), object, size);
-#endif
+    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
+    if (size > g_maxRegularHeapObjectSize) {
+        return AllocateHugeObject(thread, hclass, size);
     }
+    object = thread->IsJitThread() ? nullptr :
+        const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedOldSpaceFromTlab(thread, size);
+    if (object == nullptr) {
+        object = AllocateInSOldSpace(thread, size);
+        CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sOldSpace_,
+            "SharedHeap::AllocateOldOrHugeObject, shared heap oom");
+        object->SetClass(thread, *hclass);
+        TryTriggerConcurrentMarking(thread);
+    } else {
+        object->SetClass(thread, *hclass);
+    }
+#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
+    OnAllocateEvent(thread->GetEcmaVM(), object, size);
+#endif
     return object;
 }
 
 TaggedObject *SharedHeap::AllocateOldOrHugeObject(JSThread *thread, size_t size)
 {
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = AllocateOldForCMC(thread, size);
-    } else {
-        size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-        if (size > g_maxRegularHeapObjectSize) {
-            return AllocateHugeObject(thread, size);
-        }
-
-        object = thread->IsJitThread() ? nullptr :
-            const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedOldSpaceFromTlab(thread, size);
-        if (object == nullptr) {
-            object = AllocateInSOldSpace(thread, size);
-            CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sOldSpace_,
-                "SharedHeap::AllocateOldOrHugeObject, shared heap oom");
-            TryTriggerConcurrentMarking(thread);
-        }
+    size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
+    if (size > g_maxRegularHeapObjectSize) {
+        return AllocateHugeObject(thread, size);
     }
+
+    object = thread->IsJitThread() ? nullptr :
+        const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->AllocateSharedOldSpaceFromTlab(thread, size);
+    if (object == nullptr) {
+        object = AllocateInSOldSpace(thread, size);
+        CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sOldSpace_,
+            "SharedHeap::AllocateOldOrHugeObject, shared heap oom");
+        TryTriggerConcurrentMarking(thread);
+        }
     return object;
 }
 
 TaggedObject *SharedHeap::AllocateOldOrHugeObjectNoGC(JSThread *thread, size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
-        TaggedObject *object = reinterpret_cast<TaggedObject*>(common::HeapAllocator::AllocateOldOrLargeNoGC(size));
-        return object;
-    } else {
         std::abort();
-    }
 }
 
 TaggedObject *SharedHeap::AllocateInSOldSpace(JSThread *thread, size_t size)
 {
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        (void)thread;
-        ASSERT(!thread->IsJitThread());
-        return AllocateOldForCMC(thread, size);
-    }
     // Invariant: a JIT-reachable allocation must never wait for a GC — the
     // compile pass holds the JitLock (and possibly the string-table mutex),
     // and waiting would close a deadlock cycle with the GC's STW. Keep every
@@ -1526,10 +1393,6 @@ TaggedObject *SharedHeap::HandleSharedHeapOOM(JSThread *thread, size_t size)
 TaggedObject *SharedHeap::AllocateHugeObject(JSThread *thread, size_t size)
 {
     (void)thread;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        return reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInHuge(size, common::LanguageType::DYNAMIC));
-    }
     // Check whether it is necessary to trigger Shared GC before expanding to avoid OOM risk.
     CheckHugeAndTriggerSharedGC(thread, size);
     auto *object = reinterpret_cast<TaggedObject *>(sHugeObjectSpace_->Allocate(thread, size));
@@ -1562,14 +1425,9 @@ TaggedObject *SharedHeap::AllocateReadOnlyOrHugeObject(JSThread *thread, JSHandl
     }
 
     TaggedObject *object = nullptr;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = reinterpret_cast<TaggedObject *>(
-            common::HeapAllocator::AllocateInReadOnly(size, common::LanguageType::DYNAMIC));
-    } else {
-        object = reinterpret_cast<TaggedObject *>(sReadOnlySpace_->Allocate(thread, size));
-        CHECK_SOBJ_AND_THROW_OOM_ERROR(
+    object = reinterpret_cast<TaggedObject *>(sReadOnlySpace_->Allocate(thread, size));
+    CHECK_SOBJ_AND_THROW_OOM_ERROR(
             thread, object, size, sReadOnlySpace_, "SharedHeap::AllocateReadOnlyOrHugeObject, shared heap oom");
-    }
     ASSERT(object != nullptr);
     object->SetClass(thread, *hclass);
 #if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
@@ -1580,8 +1438,6 @@ TaggedObject *SharedHeap::AllocateReadOnlyOrHugeObject(JSThread *thread, JSHandl
 
 TaggedObject *SharedHeap::AllocateSOldTlab(JSThread *thread, size_t size)
 {
-    ASSERT(!g_isEnableCMCGC);
-
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     if (size > g_maxRegularHeapObjectSize) {
         return nullptr;
@@ -1597,8 +1453,6 @@ TaggedObject *SharedHeap::AllocateSOldTlab(JSThread *thread, size_t size)
 
 TaggedObject *SharedHeap::AllocateSNonMovableTlab(JSThread *thread, size_t size)
 {
-    ASSERT(!g_isEnableCMCGC);
-
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     if (size > g_maxRegularHeapObjectSize) {
         return nullptr;
@@ -1631,19 +1485,6 @@ void SharedHeap::CollectGarbage(JSThread *thread)
 {
     // If should throw OOM, skip this GC to make next allocation fail, and throw OOM.
     if (shouldThrowOOMError_) {
-        return;
-    }
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        common::GCReason cmcReason = common::GC_REASON_USER;
-        bool async = true;
-        if constexpr (gcType == TriggerGCType::FULL_GC || gcType == TriggerGCType::SHARED_FULL_GC ||
-            gcType == TriggerGCType::APPSPAWN_FULL_GC || gcType == TriggerGCType::APPSPAWN_SHARED_FULL_GC ||
-            gcType == TriggerGCType::SHARED_CC ||
-            gcReason == GCReason::ALLOCATION_FAILED) {
-            cmcReason = common::GC_REASON_BACKUP;
-            async = false;
-        }
-        common::BaseRuntime::RequestGC(cmcReason, async, common::GC_TYPE_FULL);
         return;
     }
     ASSERT(gcType == TriggerGCType::SHARED_GC || gcType == TriggerGCType::SHARED_PARTIAL_GC ||
@@ -1789,12 +1630,6 @@ void SharedHeap::InvokeSharedNativePointerCallbacks()
 void SharedHeap::PushToSharedNativePointerList(JSNativePointer* pointer)
 {
     ASSERT(JSTaggedValue(pointer).IsInSharedHeap());
-    if (g_isEnableCMCGC) {
-        // Note: CMC GC assumes JSNativePointer is always a non-young object and tries to optimize it out in young GC
-        ASSERT_LOGF(common::Heap::GetHeap().InRecentSpace(pointer) == false,
-                    "Violate CMC-GC assumption: should not be young object");
-        common::BaseRuntime::NotifyNativeAllocation(pointer->GetBindingSize());
-    }
     std::lock_guard<std::mutex> lock(sNativePointerListMutex_);
     sharedNativePointerList_.emplace_back(JSTaggedValue(pointer));
 }
@@ -1810,7 +1645,6 @@ void SharedHeap::IteratorNativePointerList(WeakVisitor &visitor)
             JSNativePointer *object = reinterpret_cast<JSNativePointer *>((*sharedIter).GetTaggedObject());
             sharedNativePointerCallbacks.emplace_back(
                 object->GetDeleter(), std::make_pair(object->GetExternalPointer(), object->GetData()));
-            common::BaseRuntime::NotifyNativeFree(object->GetBindingSize());
             SwapBackAndPop(sharedNativePointerList_, sharedIter);
         } else {
             ++sharedIter;
@@ -1952,9 +1786,6 @@ void Heap::ProcessReferences(const WeakRootVisitor& visitor)
 void Heap::PushToNativePointerList(JSNativePointer* pointer, bool isConcurrent)
 {
     ASSERT(!JSTaggedValue(pointer).IsInSharedHeap());
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::NotifyNativeAllocation(pointer->GetBindingSize());
-    }
     if (isConcurrent) {
         concurrentNativePointerList_.emplace_back(JSTaggedValue(pointer));
     } else {
@@ -1980,7 +1811,6 @@ void Heap::IteratorNativePointerList(WeakVisitor &visitor)
                                std::make_tuple(thread_->GetEnv(), object->GetExternalPointer(), object->GetData())),
                 bindingSize);
             nativeAreaAllocator_->DecreaseNativeSizeStats(bindingSize, object->GetNativeFlag());
-            common::BaseRuntime::NotifyNativeFree(bindingSize);
             SwapBackAndPop(nativePointerList_, iter);
         } else {
             ++iter;
@@ -1998,7 +1828,6 @@ void Heap::IteratorNativePointerList(WeakVisitor &visitor)
             AddConcurrentNativePointerCallback(std::make_pair(
                 object->GetDeleter(),
                 std::make_tuple(thread_->GetEnv(), object->GetExternalPointer(), object->GetData())));
-            common::BaseRuntime::NotifyNativeFree(object->GetBindingSize());
             SwapBackAndPop(concurrentNativePointerList_, concurrentIter);
         } else {
             ++concurrentIter;
@@ -2071,7 +1900,6 @@ void Heap::ClearNativePointerList()
 template <size_t SIZE>
 ARK_INLINE uintptr_t SharedHeap::AllocateInStringTableSpace(JSThread *thread)
 {
-    ASSERT(!g_isEnableCMCGC);
     return sStringTableSpace_->Allocate<SIZE>(thread);
 }
 

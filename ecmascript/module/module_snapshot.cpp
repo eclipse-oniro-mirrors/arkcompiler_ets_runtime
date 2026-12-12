@@ -14,6 +14,7 @@
  */
 
 #include "ecmascript/module/module_snapshot.h"
+#include "common_components/taskpool/taskpool.h"
 
 #include "ecmascript/base/config.h"
 #include "ecmascript/module/js_module_source_text.h"

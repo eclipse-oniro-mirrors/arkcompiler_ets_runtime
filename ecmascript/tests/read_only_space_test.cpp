@@ -27,7 +27,6 @@
 #include "ecmascript/tagged_array-inl.h"
 #include "ecmascript/tests/test_helper.h"
 #include "../runtime_core/common_interfaces/base_runtime.h"
-#include "common_components/heap/heap_manager.h"
 #include <csetjmp>
 #include <csignal>
 #if defined(PANDA_TARGET_OHOS) && defined(IS_EMULATOR)
@@ -94,27 +93,17 @@ static pid_t ForkBySyscall(void)
 HWTEST_F_L0(ReadOnlySpaceTest, ReadOnlyTest)
 {
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
-    if (!g_isEnableCMCGC) {
-        heap->GetReadOnlySpace()->SetReadOnly();
-    } else {
-        auto heapManager = common::BaseRuntime::GetInstance()->GetHeapManager();
-        heapManager.SetReadOnlyToROSpace();
-    }
+    heap->GetReadOnlySpace()->SetReadOnly();
     if (ReadOnlyTestManager::RegisterSignal() == -1) {
         perror("sigaction error");
         exit(1);
     }
-    if (!g_isEnableCMCGC) {
-        SharedHeap::GetInstance()->WaitGCFinished(thread);
-    }
+    SharedHeap::GetInstance()->WaitGCFinished(thread);
     auto ret = sigsetjmp(g_env, 1);
     if (ret != SIGSEGV) {
         heap->AllocateReadOnlyOrHugeObject(JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
     } else {
         // catch signal SIGSEGV caused by modify read only memory
-        EXPECT_TRUE(g_segmentfault_flag);
-    }
-    if (g_isEnableCMCGC) {
         EXPECT_TRUE(g_segmentfault_flag);
     }
 }
@@ -123,42 +112,30 @@ HWTEST_F_L0(ReadOnlySpaceTest, AllocateTest)
 {
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
     auto *object = heap->AllocateReadOnlyOrHugeObject(
-        JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
-    if (!g_isEnableCMCGC) {
-        auto *region = Region::ObjectAddressToRange(object);
-        EXPECT_TRUE(region->InReadOnlySpace());
-    } else {
-        auto heapManager = common::BaseRuntime::GetInstance()->GetHeapManager();
-        EXPECT_TRUE(heapManager.IsInROSpace(object));
-    }
+    JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
+    auto *region = Region::ObjectAddressToRange(object);
+    EXPECT_TRUE(region->InReadOnlySpace());
 }
 
 HWTEST_F_L0(ReadOnlySpaceTest, CompactHeapBeforeForkTest)
 {
-    if (!g_isEnableCMCGC) {
-        auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
-        std::string rawStr = "test string";
-        JSHandle<EcmaString> string = factory->NewFromStdString(rawStr);
-        JSHandle<JSObject> obj = factory->NewEmptyJSObject();
-        auto *regionBefore = Region::ObjectAddressToRange(string.GetObject<TaggedObject>());
-        auto *objRegionBefore = Region::ObjectAddressToRange(obj.GetObject<TaggedObject>());
-        EXPECT_TRUE(regionBefore->InSharedHeap());
-        EXPECT_FALSE(objRegionBefore->InReadOnlySpace());
-        heap->CompactHeapBeforeFork();
-        auto *regionAfter = Region::ObjectAddressToRange(string.GetObject<TaggedObject>());
-        auto *objRegionAfter = Region::ObjectAddressToRange(obj.GetObject<TaggedObject>());
-        EXPECT_TRUE(regionAfter->InSharedHeap());
-        EXPECT_FALSE(objRegionAfter->InReadOnlySpace());
-    } else {
-        EXPECT_TRUE(true);
-    }
+    auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
+    std::string rawStr = "test string";
+    JSHandle<EcmaString> string = factory->NewFromStdString(rawStr);
+    JSHandle<JSObject> obj = factory->NewEmptyJSObject();
+    auto *regionBefore = Region::ObjectAddressToRange(string.GetObject<TaggedObject>());
+    auto *objRegionBefore = Region::ObjectAddressToRange(obj.GetObject<TaggedObject>());
+    EXPECT_TRUE(regionBefore->InSharedHeap());
+    EXPECT_FALSE(objRegionBefore->InReadOnlySpace());
+    heap->CompactHeapBeforeFork();
+    auto *regionAfter = Region::ObjectAddressToRange(string.GetObject<TaggedObject>());
+    auto *objRegionAfter = Region::ObjectAddressToRange(obj.GetObject<TaggedObject>());
+    EXPECT_TRUE(regionAfter->InSharedHeap());
+    EXPECT_FALSE(objRegionAfter->InReadOnlySpace());
 }
 
 HWTEST_F_L0(ReadOnlySpaceTest, NonMovableRegionsAttachedToAppSpawnSpace)
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
     JSHandle<TaggedArray> array = factory->NewTaggedArray(16, JSTaggedValue::Hole(),
                                                           MemSpaceType::NON_MOVABLE);
@@ -181,9 +158,6 @@ HWTEST_F_L0(ReadOnlySpaceTest, NonMovableRegionsAttachedToAppSpawnSpace)
 
 HWTEST_F_L0(ReadOnlySpaceTest, AppSpawnSpaceRegionsPinned)
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
     heap->CompactHeapBeforeFork();
     bool foundOldTyped = false;
@@ -199,9 +173,6 @@ HWTEST_F_L0(ReadOnlySpaceTest, AppSpawnSpaceRegionsPinned)
 
 HWTEST_F_L0(ReadOnlySpaceTest, OldTypedAppSpawnRegionsNotEvacuatedByFullGC)
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
     // A young object survives the prefork GC and is compacted into an AppSpawnSpace region
     // (IN_OLD_SPACE typed), which must then be stable across later full GCs.
@@ -222,57 +193,27 @@ HWTEST_F_L0(ReadOnlySpaceTest, GCTest)
 {
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
     auto *object = heap->AllocateReadOnlyOrHugeObject(
-        JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
-    if (!g_isEnableCMCGC) {
-        heap->CollectGarbage(TriggerGCType::YOUNG_GC);
-        heap->CollectGarbage(TriggerGCType::OLD_GC);
-        heap->CollectGarbage(TriggerGCType::FULL_GC);
-        auto *region = Region::ObjectAddressToRange(object);
-        EXPECT_TRUE(region->InReadOnlySpace());
-    } else {
-        auto baseRuntime = common::BaseRuntime::GetInstance();
-        auto heapManager = baseRuntime->GetHeapManager();
-        baseRuntime->RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-        EXPECT_TRUE(heapManager.IsInROSpace(object));
-    }
+    JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
+    heap->CollectGarbage(TriggerGCType::YOUNG_GC);
+    heap->CollectGarbage(TriggerGCType::OLD_GC);
+    heap->CollectGarbage(TriggerGCType::FULL_GC);
+    auto *region = Region::ObjectAddressToRange(object);
+    EXPECT_TRUE(region->InReadOnlySpace());
 }
 
 HWTEST_F_L0(ReadOnlySpaceTest, ForkTest)
 {
     auto vm = thread->GetEcmaVM();
     auto *heap = const_cast<panda::ecmascript::Heap *>(thread->GetEcmaVM()->GetHeap());
-    if (!g_isEnableCMCGC) {
-        JSNApi::PreFork(vm);
-        {
-            ThreadNativeScope nativeScope(thread);
-            LocalScope scope(vm);
-            panda::RuntimeOption postOption;
-            JSNApi::PostFork(vm, postOption);
-        }
-        // test gc in parent process
-        heap->CollectGarbage(TriggerGCType::OLD_GC);
-    } else {
-        auto *object = heap->AllocateReadOnlyOrHugeObject(
-                JSHandle<JSHClass>(thread->GlobalConstants()->GetHandledBigIntClass()));
-        auto baseRuntime = common::BaseRuntime::GetInstance();
-        auto heapManager = baseRuntime->GetHeapManager();
-
-        JSNApi::PreFork(vm);
-        if (ForkBySyscall() == 0) {
-            panda::RuntimeOption postOption;
-            JSNApi::PostFork(vm, postOption);
-            // test gc in child process
-            baseRuntime->RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-            EXPECT_TRUE(heapManager.IsInROSpace(object));
-        } else {
-            int status;
-            pid_t ter_pid = wait(&status);
-            if (ter_pid == -1)
-            {
-                exit(1);
-            }
-        }
+    JSNApi::PreFork(vm);
+    {
+        ThreadNativeScope nativeScope(thread);
+        LocalScope scope(vm);
+        panda::RuntimeOption postOption;
+        JSNApi::PostFork(vm, postOption);
     }
+    // test gc in parent process
+    heap->CollectGarbage(TriggerGCType::OLD_GC);
 }
 
 HWTEST_F_L0(ReadOnlySpaceTest, DetectorsInReadOnlySpace)
@@ -302,12 +243,7 @@ HWTEST_F_L0(ReadOnlySpaceTest, DetectorsInReadOnlySpace)
     EXPECT_EQ(matchAllRegion, iteratorRegion);
     EXPECT_EQ(iteratorRegion, speciesRegion);
     
-    if (!g_isEnableCMCGC) {
-        EXPECT_TRUE(replaceRegion->InReadOnlySpace() || replaceRegion->InSharedReadOnlySpace());
-    } else {
-        auto heapManager = common::BaseRuntime::GetInstance()->GetHeapManager();
-        EXPECT_TRUE(heapManager.IsInROSpace(replaceObj));
-    }
+    EXPECT_TRUE(replaceRegion->InReadOnlySpace() || replaceRegion->InSharedReadOnlySpace());
     
     JSTaggedValue flagsString = constants->GetFlagsString();
     JSTaggedValue constructorString = constants->GetConstructorString();
@@ -336,12 +272,7 @@ HWTEST_F_L0(ReadOnlySpaceTest, DetectorsInReadOnlySpace)
     EXPECT_EQ(promiseThenStringRegion, promiseResolveStringRegion);
     EXPECT_EQ(promiseResolveStringRegion, valueOfStringRegion);
     
-    if (!g_isEnableCMCGC) {
-        EXPECT_TRUE(flagsStringRegion->InReadOnlySpace() || flagsStringRegion->InSharedReadOnlySpace());
-    } else {
-        auto heapManager = common::BaseRuntime::GetInstance()->GetHeapManager();
-        EXPECT_TRUE(heapManager.IsInROSpace(flagsStringObj));
-    }
+    EXPECT_TRUE(flagsStringRegion->InReadOnlySpace() || flagsStringRegion->InSharedReadOnlySpace());
     
     EXPECT_EQ(replaceRegion, flagsStringRegion);
 }

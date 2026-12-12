@@ -939,7 +939,6 @@ MachineCodeSpace::MachineCodeSpace(Heap *heap, size_t initialCapacity, size_t ma
 
 void MachineCodeSpace::PrepareSweeping()
 {
-    ASSERT(!g_isEnableCMCGC);
     JIT_WRITE_SCOPE(jitWriteScope, true);
     // fill free obj before sparse space prepare sweeping rebuild freelist, as may fail set free obj
     // when iterate machine code space in GetMachineCodeObject
@@ -952,7 +951,6 @@ void MachineCodeSpace::PrepareSweeping()
 
 void MachineCodeSpace::ClearMarkBits()
 {
-    ASSERT(g_isEnableCMCGC);
     if (jitFort_) {
         jitFort_->ClearMarkBits();
     }
@@ -960,9 +958,7 @@ void MachineCodeSpace::ClearMarkBits()
 
 void MachineCodeSpace::Sweep()
 {
-    if (!g_isEnableCMCGC) {
-        SparseSpace::Sweep();
-    }
+    SparseSpace::Sweep();
     if (jitFort_) {
         jitFort_->Sweep();
     }
@@ -970,7 +966,6 @@ void MachineCodeSpace::Sweep()
 
 void MachineCodeSpace::AsyncSweep(bool isMain, bool releaseMemory)
 {
-    ASSERT(!g_isEnableCMCGC);
     LockHolder holder(asyncSweepMutex_);
     SparseSpace::AsyncSweep(isMain, releaseMemory);
     if (jitFort_) {
@@ -983,21 +978,17 @@ uintptr_t MachineCodeSpace::JitFortAllocate(MachineCodeDesc *desc)
     if (!jitFort_) {
         jitFort_ = localHeap_->GetOrCreateJitFort();
     }
-    if (!g_isEnableCMCGC) {
-        localHeap_->GetSweeper()->EnsureTaskFinishedNoCheck(spaceType_);
-    }
+    localHeap_->GetSweeper()->EnsureTaskFinishedNoCheck(spaceType_);
     return jitFort_->Allocate(desc);
 }
 
 uintptr_t MachineCodeSpace::Allocate(size_t size, bool allowGC)
 {
-    ASSERT(!g_isEnableCMCGC);
     return SparseSpace::Allocate(size, allowGC);
 }
 
 uintptr_t MachineCodeSpace::Allocate(size_t size, MachineCodeDesc *desc, bool allowGC)
 {
-    ASSERT(!g_isEnableCMCGC);
     JIT_WRITE_SCOPE(jitWriteScope, true);
 #if ECMASCRIPT_ENABLE_THREAD_STATE_CHECK
     if (UNLIKELY(!localHeap_->GetJSThread()->IsInRunningStateOrProfiling())) { // LOCV_EXCL_BR_LINE
@@ -1040,7 +1031,6 @@ uintptr_t MachineCodeSpace::Allocate(size_t size, MachineCodeDesc *desc, bool al
 
 size_t MachineCodeSpace::CheckMachineCodeObject(uintptr_t curPtr, uintptr_t &machineCode, uintptr_t pc)
 {
-    ASSERT(!g_isEnableCMCGC);
     auto freeObject = FreeObject::Cast(curPtr);
     size_t objSize = 0;
     if (!freeObject->IsFreeObject()) {
@@ -1062,9 +1052,6 @@ void MachineCodeSpace::StoreMachineCodeObjectLocation(uintptr_t start, uintptr_t
 
 uintptr_t MachineCodeSpace::GetMachineCodeObject(uintptr_t pc)
 {
-    if (g_isEnableCMCGC) {
-        return machineCodeObjectLocations.GetMachineCodeObject(pc);
-    }
     uintptr_t machineCode = 0;
     LockHolder holder(asyncSweepMutex_);
     JIT_WRITE_SCOPE(jitWriteScope, true);

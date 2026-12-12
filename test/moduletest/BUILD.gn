@@ -798,10 +798,6 @@ group("ark_asm_assert_test") {
       "arrayRelease",
     ]
 
-    # TODO: CMC-GC UT FIX LATER
-    if (ets_runtime_enable_cmc_gc) {
-      release_test_assert_list -= [ "hugearray" ]
-    }
 
     foreach(test, release_test_assert_list) {
       deps += [

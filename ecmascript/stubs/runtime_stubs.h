@@ -16,7 +16,6 @@
 #ifndef ECMASCRIPT_RUNTIME_STUBS_H
 #define ECMASCRIPT_RUNTIME_STUBS_H
 
-#include "common_components/heap/allocator/region_desc.h"
 #include "ecmascript/frames.h"
 #include "ecmascript/ecma_macros.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
@@ -53,7 +52,6 @@ PUBLIC_API extern "C" bool PrepareForExceptionLazyDeoptFromLeaveFrame(uintptr_t 
 
 class RuntimeStubs {
 public:
-    static void MarkInBuffer(uintptr_t argGlue, BaseObject* ref);
     static constexpr uint32_t TRACE_NUMBER = 100;
     static constexpr uint32_t RT_STUB_FUNC_SIZE = 8;
 
@@ -119,7 +117,6 @@ public:
     static void SharedGCMarkingBarrierForCompressed(uintptr_t argGlue, uintptr_t object, size_t offset,
                                                      TaggedObject *value);
     static void TryFillSweptRegion(uintptr_t argGlue);
-    static void CMCGCMarkingBarrier(uintptr_t argGlue, uintptr_t object, size_t offset, TaggedObject *value);
 
     static JSTaggedType ReadBarrier(uintptr_t argGlue, uintptr_t addr, uintptr_t argValue);
     static TemporaryJSTaggedValue ReadBarrierForCompressed(uintptr_t argGlue, uintptr_t addr,
@@ -213,8 +210,6 @@ public:
     static void LoadNativeModuleFailed(JSTaggedValue curModule);
     static void TraceLazyDeoptCommitSuccess(uintptr_t argGlue, JSHandle<JSTaggedValue> func);
     static JSTaggedValue GetExternalModuleVar(uintptr_t argGlue, JSFunction *jsFunc, int32_t index);
-    static bool MarkRSetCardTable(BaseObject* obj);
-    static void BatchMarkInBuffer(uintptr_t argGlue, void* src, size_t count);
 
 private:
     static void DumpToStreamWithHint(std::ostream &out, std::string_view prompt, JSTaggedValue value);

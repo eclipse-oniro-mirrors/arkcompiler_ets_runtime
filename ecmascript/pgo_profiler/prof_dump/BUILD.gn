@@ -54,9 +54,6 @@ ohos_executable("profdump") {
     ]
   }
 
-  if (ets_runtime_enable_cmc_gc) {
-    deps += [ "$js_root:libcommon_components_set" ]
-  }
 
   # hiviewdfx libraries
   external_deps += hiviewdfx_ext_deps

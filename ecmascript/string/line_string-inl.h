@@ -18,6 +18,7 @@
 #ifndef ECMASCRIPT_STRING_LINE_STRING_INL_H
 #define ECMASCRIPT_STRING_LINE_STRING_INL_H
 
+#include "ecmascript/free_object.h"
 #include <vector>
 
 #include "common_components/base/utf_helper.h"
@@ -95,7 +96,7 @@ inline void LineString::Trim(uint32_t newLength)
     if (trimBytes > 0) {
         uintptr_t newEndAddr = ToUintPtr(this) + sizeNew;
         DCHECK_CC((newEndAddr % ALIGNMENT_8_BYTES) == 0);
-        common::BaseRuntime::FillFreeObject(reinterpret_cast<void*>(newEndAddr), trimBytes);
+        FreeObject::FillFreeObjectInSharedHeap(newEndAddr, trimBytes);
     }
     InitLengthAndFlags(newLength, isUtf8);
 }

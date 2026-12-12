@@ -63,12 +63,7 @@ public:
     }
     bool SupportHeapConstant() const override
     {
-        if (g_isEnableCMCGC) {
-            // Disable heapConstant until we enable barrier for heap constant table
-            return false;
-        } else {
-            return IsLiteCGEnabled(this);
-        }
+        return IsLiteCGEnabled(this);
     }
 
     bool SupportIntrinsic() const override

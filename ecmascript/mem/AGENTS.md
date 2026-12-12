@@ -7,7 +7,7 @@ Read [GC](../../docs/knowledge/ArkTS-GC.md) and [Concurrency](../../docs/knowled
 - Multiple garbage collection algorithms (FullGC, PartialGC, SharedGC, ConcurrentCopyGC, SweepGC)
 - Generational garbage collection with young/old space separation
 - Concurrent marking and sweeping for minimal pause times
-- Region-based memory management for CMC (Concurrent Mark-Compact) GC
+- Region-based memory management shared with the common GC framework
 - Shared heap for multi-VM shared objects
 - TLAB (Thread-Local Allocation Buffer) for fast allocation
 - Memory barriers and write barriers for generational GC
@@ -73,10 +73,6 @@ mem/
 │   ├── free_object_set.h/cpp                                # Free object set
 │   └── work_manager.h/cpp                                   # Work management for parallel GC
 │
-├── CMC GC Subsystem (Concurrent Mark-Compact)
-├── cmc_gc/
-│   └── barriers_get-inl.h                                   # CMC-specific barriers
-│
 ├── CMS Memory Subsystem (Concurrent Mark-Sweep)
 ├── cms_mem/
 │   ├── slot_space.h/cpp                                     # Slot space for CMS
@@ -87,11 +83,11 @@ mem/
 │   ├── sweep_gc.h/cpp                                       # Sweep GC
 │   └── sweep_gc_visitor.h/cpp                               # Sweep GC visitor
 │
-├── Local CMC Subsystem
+├── Local Concurrent-Copy Subsystem
 ├── local_cmc/
-│   ├── concurrent_copy_gc.h/cpp                             # Concurrent copy GC
-│   ├── cc_evacuator.h/cpp                                   # CMC evacuator
-│   └── cc_gc_visitor.h/cpp                                  # CMC GC visitor
+│   ├── concurrent_copy_gc.h/cpp                             # Concurrent copy GC (young generation)
+│   ├── cc_evacuator.h/cpp                                   # Concurrent-copy evacuator
+│   └── cc_gc_visitor.h/cpp                                  # Concurrent-copy GC visitor
 │
 ├── Shared Heap Subsystem
 ├── shared_heap/
@@ -159,7 +155,6 @@ Test coverage includes:
 | `ecmascript/platform/mutex` | Mutex for thread safety |
 | `ecmascript/platform/map` | Memory mapping |
 | `common_components/taskpool/taskpool` | TaskPool for parallel GC |
-| `common_components/heap/heap` | Common heap utilities |
 | `libpandabase/macros` | Base macros |
 | `libpandabase/utils/` | Utility functions |
 | `securec` | Secure C library |
@@ -173,7 +168,6 @@ Test coverage includes:
 - `../compiler/` - JIT code space management
 - `../dfx/` - Diagnostic features (heap profiling, etc.)
 - `../../common_components/taskpool/` - Parallel task execution
-- `../../common_components/heap/` - Shared heap utilities
 - `../cross_vm/` - Cross-VM memory sharing
 
 ### GC Algorithms Supported

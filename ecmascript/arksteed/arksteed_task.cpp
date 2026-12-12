@@ -48,7 +48,7 @@ void FillDeoptLiteralTable(JSThread *thread,
     if (literals.empty()) {
         return;
     }
-    ASSERT(!g_isEnableCMCGC);
+
     CHECK(literals.size() <= std::numeric_limits<size_t>::max() / sizeof(uint64_t));
     CHECK(literals.size() * sizeof(uint64_t) <= machineCodeObj->GetHeapConstantTableSize());
 

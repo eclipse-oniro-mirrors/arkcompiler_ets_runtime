@@ -5066,25 +5066,17 @@ HWTEST_F_L0(JSNApiTests, FindModuleInAbcFile004)
 HWTEST_F_L0(JSNApiTests, CrossThreadExecution)
 {
     bool res = JSNApi::CheckAndSetAllowCrossThreadExecution(vm_);
-    if (ecmascript::g_isEnableCMCGC) {
-        EXPECT_FALSE(res);
-        EXPECT_FALSE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
+    if (res) {
+        EXPECT_TRUE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
+        JSNApi::DisallowCrossThreadExecution(vm_);
     } else {
-        if (res) {
-            EXPECT_TRUE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
-            JSNApi::DisallowCrossThreadExecution(vm_);
-        } else {
-            EXPECT_FALSE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
-            GTEST_LOG_(INFO) << "vm is in the gc or shared gc";
-        }
+        EXPECT_FALSE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
+        GTEST_LOG_(INFO) << "vm is in the gc or shared gc";
     }
 }
 
 HWTEST_F_L0(JSNApiTests, CrossThreadExecutionDuringSuspendAll)
 {
-    if (ecmascript::g_isEnableCMCGC) {
-        return;
-    }
     EXPECT_FALSE(JSNApi::IsCrossThreadExecutionAllowed(vm_));
     RuntimeLockHolder lock(thread_, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
     {
@@ -5104,9 +5096,6 @@ HWTEST_F_L0(JSNApiTests, CrossThreadExecutionDuringSuspendAll)
 
 HWTEST_F_L0(JSNApiTests, CrossThreadExecutionWhileThreadListBusy)
 {
-    if (ecmascript::g_isEnableCMCGC) {
-        return;
-    }
     Runtime::GetInstance()->GCIterateThreadList([&](JSThread *thread) {
         if (thread != thread_) {
             return;

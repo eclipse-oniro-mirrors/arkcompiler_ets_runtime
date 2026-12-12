@@ -225,7 +225,6 @@ public:
     void LoopEndWithCheckSafePoint(LabelImpl *loopHead, Environment *env, GateRef glue);
     void CheckSafePointAtLoopEnd(Environment *env, GateRef glue);
     GateRef CheckSuspend(GateRef glue);
-    GateRef CheckSuspendForCMCGC(GateRef glue);
     // call operation
     GateRef CallRuntime(GateRef glue, int index, const std::vector<GateRef>& args);
     GateRef CallRuntime(GateRef glue, int index, GateRef argc, GateRef argv);
@@ -918,28 +917,14 @@ public:
     void SetValueWithRep(GateRef glue, GateRef obj, GateRef offset, GateRef value, GateRef rep, Label *repChange);
     void VerifyBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value);
     void VerifyStoreJSValueForCompressedPointer(GateRef glue, GateRef obj, GateRef offset);
-    GateRef GetCMCRegionRSet(GateRef obj);
-    GateRef GetCMCRegionType(GateRef obj);
-    GateRef GetGCPhase(GateRef glue);
-    GateRef GetGCReason(GateRef glue);
-    GateRef CMCIsInYoungSpace(GateRef regionType);
-    GateRef IsOldToYoung(GateRef objRegionType, GateRef valueRegionType);
-    void MarkRSetCardTable(GateRef obj, Label *exit);
-    GateRef ShouldGetGCReason(GateRef gcPhase);
-    GateRef ShouldProcessSATB(GateRef gcPhase);
-    GateRef ShouldUpdateRememberSet(GateRef glue, GateRef gcPhase);
     GateRef NeedSkipReadBarrier(GateRef glue);
     GateRef NotSwitchToStwStub(GateRef glue);
-    void CMCSetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value);
-    void CMCArrayCopyWriteBarrier(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count);
-    void CMCArrayCopyWriteBarrierSameArray(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count);
     void SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value,
                              MemoryAttribute::ShareFlag share, bool isCompressed);
     GateRef GetValueWithBarrier(GateRef glue, GateRef addr);
     GateRef GetValueFromCompressedWithBarrier(GateRef glue, GateRef addr);
     GateRef FastReadBarrier(GateRef glue, GateRef addr, GateRef value);
     GateRef FastReadBarrierForCompressed(GateRef glue, GateRef addr, GateRef temporaryValue);
-    GateRef IsHeapAddress(GateRef glue, GateRef value);
     GateRef GetPropertyByIndex(GateRef glue, GateRef receiver, GateRef index,
                                ProfileOperation callback, GateRef hir = Circuit::NullGate());
                                GateRef GetPropertyByName(GateRef glue,

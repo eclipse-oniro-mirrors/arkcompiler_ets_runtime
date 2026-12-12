@@ -69,8 +69,6 @@ public:
     static HeapProfilerInterface *CreateNewInstance(const EcmaVM *vm);
     static void DestroyInstance(HeapProfilerInterface *heapProfiler);
 
-    static void DumpHeapSnapshotForCMCOOM(void *thread);
-
     /**
      * Claim the process-wide dynamic OOM dump attempt.
      *

@@ -276,6 +276,6 @@ std::string FormatLog(const char* format, ...) noexcept
     va_start(args, format);
     auto msg = FormatLogMessage(format, args);
     va_end(args);
-    return "[CMC GC] " + msg;
+    return "[GC] " + msg;
 }
 }  // namespace common

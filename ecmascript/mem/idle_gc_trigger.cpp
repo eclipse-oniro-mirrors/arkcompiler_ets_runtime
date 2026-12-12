@@ -228,7 +228,7 @@ bool IdleGCTrigger::CheckLocalBindingNativeTriggerOldGC() const
 bool IdleGCTrigger::TryTriggerIdleGlobalCC()
 {
     ClearPostGCTask(TRIGGER_IDLE_GC_TYPE::GLOBAL_CC);
-    if (g_isEnableCMCGC || sHeap_->NeedStopCollection() || heap_->NeedStopCollection()) {
+    if (sHeap_->NeedStopCollection() || heap_->NeedStopCollection()) {
         return false;
     }
     if (thread_->IsGlobalConcurrentMarking() || thread_->IsGlobalConcurrentCopying()) {
@@ -254,12 +254,6 @@ bool IdleGCTrigger::TryTriggerIdleGlobalCC()
 
 void IdleGCTrigger::TryTriggerIdleGC(TRIGGER_IDLE_GC_TYPE gcType)
 {
-    if (ecmascript::g_isEnableCMCGC) {
-        if (gcType == TRIGGER_IDLE_GC_TYPE::FULL_GC) {
-            common::Heap::GetHeap().TryIdleGC();
-        }
-        return;
-    }
     LOG_GC(DEBUG) << "IdleGCTrigger: recv once notify of " << GetGCTypeName(gcType);
     switch (gcType) {
         case TRIGGER_IDLE_GC_TYPE::FULL_GC:

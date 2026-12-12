@@ -20,7 +20,6 @@
 #include <fstream>
 #include <sstream>
 
-#include "common_components/serialize/serialize_utils.h"
 #include "ecmascript/serializer/serialize_data.h"
 #include "ecmascript/snapshot/mem/encode_bit.h"
 #include "ecmascript/jspandafile/method_literal.h"
@@ -88,8 +87,6 @@ public:
     template <ReferenceType refType>
     EncodeBitType<refType> GetObjectEncode(JSTaggedValue object, CQueue<TaggedObject *> *queue);
     void EncodeTaggedObjectRange(ObjectSlot start, ObjectSlot end, CQueue<TaggedObject *> *queue);
-    void DeserializeObjectExcludeString(uintptr_t regularObjBegin, size_t regularObjSize, size_t pinnedObjSize,
-                                        size_t largeObjSize);
     void DeserializeObjectExcludeString(uintptr_t oldSpaceBegin, size_t oldSpaceObjSize, size_t nonMovableObjSize,
                                         size_t machineCodeObjSize, size_t snapshotObjSize, size_t hugeSpaceObjSize);
     void DeserializeString(uintptr_t stringBegin, uintptr_t stringEnd);
@@ -192,7 +189,6 @@ private:
     void DeserializeClassWord(TaggedObject *object);
     void DeserializePandaMethod(uintptr_t begin, uintptr_t end, MethodLiteral *methods,
                                 size_t &methodNums, size_t &others);
-    void DeserializeSpaceObject(uintptr_t beginAddr, size_t objSize, SerializedObjectSpace spaceType);
     void DeserializeSpaceObject(uintptr_t beginAddr, Space* space, size_t spaceObjSize);
     void DeserializeHugeSpaceObject(uintptr_t beginAddr, HugeObjectSpace* space, size_t hugeSpaceObjSize);
     void HandleRootObject(SnapshotType type, uintptr_t rootObjectAddr, size_t objType, size_t &constSpecialIndex);
@@ -265,39 +261,6 @@ private:
         uintptr_t top_ {0};
         uintptr_t end_ {0};
         size_t regionIndex_ {-1};
-    };
-
-    class AllocateProxy {
-    public:
-        AllocateProxy(SerializedObjectSpace spaceType) : spaceType_(spaceType) {}
-        ~AllocateProxy()
-        {
-            for (RegionProxy &proxy : regions_) {
-                ASSERT(!proxy.IsEmpty());
-                void *ptr = reinterpret_cast<void*>(proxy.GetBegin());
-                free(ptr);
-            }
-        }
-
-        void Initialize(size_t commonRegionSize);
-
-        AllocResult Allocate(size_t size, uintptr_t &regionIndex);
-
-        void StopAllocate(SharedHeap *sHeap);
-
-        size_t GetAllocatedSize() const
-        {
-            return allocatedSize_;
-        }
-
-        void WriteToFile(std::fstream &writer);
-    private:
-        void AllocateNewRegion(size_t size, uintptr_t &regionIndex);
-        std::vector<RegionProxy> regions_ {};
-        RegionProxy currentRegion_ {};
-        SerializedObjectSpace spaceType_ {SerializedObjectSpace::OTHER};
-        size_t allocatedSize_ {0};
-        size_t commonRegionSize_ {0};
     };
 
 #if USE_CMS_GC
@@ -390,10 +353,6 @@ private:
     SlotRegionAllocateProxy slotRegionAllocator_ ;
     std::map<size_t, std::pair<Region*, size_t>> slotRegions_ {};
 #endif
-    AllocateProxy regularObjAllocator_ {SerializedObjectSpace::REGULAR_SPACE};
-    AllocateProxy pinnedObjAllocator_ {SerializedObjectSpace::PIN_SPACE};
-    AllocateProxy largeObjAllocator_ {SerializedObjectSpace::LARGE_SPACE};
-    size_t commonRegionSize_ {0};
     LocalSpace *oldLocalSpace_ {nullptr};
     LocalSpace *nonMovableLocalSpace_ {nullptr};
     LocalSpace *machineCodeLocalSpace_ {nullptr};
@@ -415,9 +374,6 @@ private:
     size_t regionIndex_ {0};
     bool isRootObjRelocate_ {false};
     JSTaggedValue root_ {JSTaggedValue::Hole()};
-    std::vector<std::pair<uintptr_t, size_t>> regularRegions_ {};
-    std::vector<std::pair<uintptr_t, size_t>> pinnedRegions_ {};
-    std::vector<std::pair<uintptr_t, size_t>> largeRegions_ {};
 
     NO_COPY_SEMANTIC(SnapshotProcessor);
     NO_MOVE_SEMANTIC(SnapshotProcessor);

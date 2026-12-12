@@ -115,7 +115,7 @@ void JitResources::InitCompiler()
 void JitResources::InitJitTaskpool()
 {
     bool enableCodeSign = !ohos::JitTools::GetCodeSignDisable(jsRuntimeOptions_.GetDisableCodeSign());
-    bool parallelSupported = jsRuntimeOptions_.GetCompilerJitBackend() == JitBackend::ARKSTEED && !g_isEnableCMCGC;
+    bool parallelSupported = jsRuntimeOptions_.GetCompilerJitBackend() == JitBackend::ARKSTEED;
 #if !ECMASCRIPT_ENABLE_ARK_STEED
     parallelSupported = false;
 #endif

@@ -322,23 +322,15 @@ HWTEST_F_L0(DFXJSNApiTests, GetArrayBufferSize_GetHeapTotalSize_GetHeapUsedSize)
     size_t expectProcessHeapLimitSize = 0;
     size_t expectSharedHeapObjectSize = 0;
 
-    if (g_isEnableCMCGC) {
-        expectHeapTotalSize = common::Heap::GetHeap().GetCurrentCapacity();
-        expectHeapUsedSize = common::Heap::GetHeap().GetSurvivedSize();
-        expectHeapObjectSize = common::Heap::GetHeap().GetAllocatedSize();
-        expectProcessHeapLimitSize = common::Heap::GetHeap().GetMaxCapacity();
-        expectSharedHeapObjectSize = 0;
-    } else {
-        auto heap = vm_->GetHeap();
-        expectArrayBufferSize = heap->GetArrayBufferSize();
-        expectHeapTotalSize = heap->GetCommittedSize();
-        expectHeapUsedSize = heap->GetLiveObjectSize();
-        expectHeapObjectSize = heap->GetHeapObjectSize();
-        expectProcessHeapLimitSize = heap->GetEcmaParamConfiguration().GetMaxHeapSize();
-        expectSharedHeapObjectSize = SharedHeap::GetInstance()->GetHeapObjectSize();
-        EXPECT_EQ(arrayBufferSize, expectArrayBufferSize);
+    auto heap = vm_->GetHeap();
+    expectArrayBufferSize = heap->GetArrayBufferSize();
+    expectHeapTotalSize = heap->GetCommittedSize();
+    expectHeapUsedSize = heap->GetLiveObjectSize();
+    expectHeapObjectSize = heap->GetHeapObjectSize();
+    expectProcessHeapLimitSize = heap->GetEcmaParamConfiguration().GetMaxHeapSize();
+    expectSharedHeapObjectSize = SharedHeap::GetInstance()->GetHeapObjectSize();
+    EXPECT_EQ(arrayBufferSize, expectArrayBufferSize);
         EXPECT_LE(processHeapLimitSize, MAX_MEM_POOL_CAPACITY);
-    }
 
     EXPECT_GE(arrayBufferSize, 0);
     EXPECT_EQ(heapTotalSize, expectHeapTotalSize);
@@ -352,9 +344,6 @@ HWTEST_F_L0(DFXJSNApiTests, DFXJSNApiForGCInfo)
 {
     // fixme: adapt to cms
     if constexpr (G_USE_CMS_GC) {
-        return;
-    }
-    if (g_isEnableCMCGC) {
         return;
     }
     size_t oldGCCount = DFXJSNApi::GetGCCount(vm_);
@@ -484,31 +473,14 @@ HWTEST_F_L0(DFXJSNApiTests, NotifyHighSensitive)
 HWTEST_F_L0(DFXJSNApiTests, NotifyWarmStart)
 {
     auto heap = const_cast<ecmascript::Heap *>(vm_->GetHeap());
-    if (!g_isEnableCMCGC) {
-        DFXJSNApi::NotifyWarmStart(vm_);
-        EXPECT_TRUE(heap->OnStartupEvent());
-        std::this_thread::sleep_for(std::chrono::seconds(3));
-        if (!heap->OnStartupEvent()) {
-            StartupStatus startupStatus = heap->GetStartupStatus();
-            EXPECT_TRUE(startupStatus == StartupStatus::JUST_FINISH_STARTUP);
+    DFXJSNApi::NotifyWarmStart(vm_);
+    EXPECT_TRUE(heap->OnStartupEvent());
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    if (!heap->OnStartupEvent()) {
+        StartupStatus startupStatus = heap->GetStartupStatus();
+        EXPECT_TRUE(startupStatus == StartupStatus::JUST_FINISH_STARTUP);
         }
-    } else {
-        DFXJSNApi::NotifyWarmStart(vm_);
-        EXPECT_TRUE(g_isEnableCMCGC);
-    }
 }
-
-#ifdef USE_CMC_GC
-HWTEST_F_L0(DFXJSNApiTests, NotifyWarmStartCMC)
-{
-    if (!g_isEnableCMCGC) {
-        g_isEnableCMCGC = true;
-        DFXJSNApi::NotifyWarmStart(vm_);
-        EXPECT_TRUE(g_isEnableCMCGC);
-        g_isEnableCMCGC = false;
-    }
-}
-#endif
 
 HWTEST_F_L0(DFXJSNApiTests, GetGCCount)
 {
@@ -536,11 +508,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCDuration)
 
 HWTEST_F_L0(DFXJSNApiTests, GetAccumulatedAllocateSize)
 {
-    if (g_isEnableCMCGC) {
-        size_t size = DFXJSNApi::GetAccumulatedAllocateSize(vm_);
-        ASSERT_EQ(size, common::Heap::GetHeap().GetAccumulatedAllocateSize());
-        return;
-    }
     vm_->GetJSOptions().SetIsWorker(true);
     size_t size = DFXJSNApi::GetAccumulatedAllocateSize(vm_);
     ASSERT_EQ(size, vm_->GetEcmaGCStats()->GetAccumulatedAllocateSize());
@@ -553,11 +520,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetAccumulatedAllocateSize)
 
 HWTEST_F_L0(DFXJSNApiTests, GetAccumulatedFreeSize)
 {
-    if (g_isEnableCMCGC) {
-        size_t size = DFXJSNApi::GetAccumulatedFreeSize(vm_);
-        ASSERT_EQ(size, common::Heap::GetHeap().GetAccumulatedFreeSize());
-        return;
-    }
     vm_->GetJSOptions().SetIsWorker(true);
     size_t size = DFXJSNApi::GetAccumulatedFreeSize(vm_);
     ASSERT_EQ(size, vm_->GetEcmaGCStats()->GetAccumulatedFreeSize());
@@ -1182,9 +1144,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread002)
     if constexpr (G_USE_CMS_GC) {
         return;
     }
-    if (g_isEnableCMCGC) {
-        return;
-    }
 
     auto heap = const_cast<Heap *>(vm_->GetHeap());
     heap->CollectGarbage(TriggerGCType::FULL_GC);
@@ -1225,9 +1184,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread004)
     if constexpr (G_USE_CMS_GC) {
         return;
     }
-    if (g_isEnableCMCGC) {
-        return;
-    }
 
     auto heap = const_cast<Heap *>(vm_->GetHeap());
     heap->CollectGarbage(TriggerGCType::OLD_GC);
@@ -1249,9 +1205,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread005)
     if constexpr (G_USE_CMS_GC) {
         return;
     }
-    if (g_isEnableCMCGC) {
-        return;
-    }
 
     auto heap = const_cast<Heap *>(vm_->GetHeap());
     heap->CollectGarbage(TriggerGCType::FULL_GC);
@@ -1270,9 +1223,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread005)
 HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread006)
 {
     if constexpr (G_USE_CMS_GC) {
-        return;
-    }
-    if (g_isEnableCMCGC) {
         return;
     }
 
@@ -1321,9 +1271,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread009)
     if constexpr (G_USE_CMS_GC) {
         return;
     }
-    if (g_isEnableCMCGC) {
-        return;
-    }
 
     auto heap = const_cast<Heap *>(vm_->GetHeap());
     heap->CollectGarbage(TriggerGCType::FULL_GC);
@@ -1339,9 +1286,6 @@ HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread009)
 HWTEST_F_L0(DFXJSNApiTests, GetGCStatisticMainThread010)
 {
     if constexpr (G_USE_CMS_GC) {
-        return;
-    }
-    if (g_isEnableCMCGC) {
         return;
     }
 

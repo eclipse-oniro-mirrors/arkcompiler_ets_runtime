@@ -214,10 +214,8 @@ public:
         explicit JitGCLockHolder(JSThread *thread) : thread_(thread)
         {
             ASSERT(!thread->IsJitThread());
-            if (!g_isEnableCMCGC || Jit::GetInstance()->IsInitialized()) {
-                LockJit(thread_);
-                locked_ = true;
-            }
+            LockJit(thread_);
+            locked_ = true;
         }
 
         static void LockJit(JSThread *thread)

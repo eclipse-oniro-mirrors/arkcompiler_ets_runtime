@@ -214,35 +214,6 @@ host_unittest_action("JS_Dump_Test") {
   deps += hiviewdfx_deps
 }
 
-if (!is_arkui_x) {
-  host_unittest_action("JS_DynamicTypeConverter_Test") {
-    module_out_path = module_output_path
-
-    sources = [
-      # test file
-      "dynamic_type_converter_test.cpp",
-    ]
-
-    configs = [
-      "../../:asm_interp_enable_config",
-      "../../:ecma_test_config",
-    ]
-
-    deps = [ "../../:libark_jsruntime_test" ]
-
-    # hiviewdfx libraries
-    external_deps = hiviewdfx_ext_deps
-    external_deps += [
-      "icu:shared_icui18n",
-      "icu:shared_icuuc",
-      "runtime_core:libarkassembler_static",
-      "runtime_core:libarkverifier",
-      "zlib:libz",
-    ]
-    deps += hiviewdfx_deps
-  }
-}
-
 host_unittest_action("ECMA_StringHash_Test") {
   module_out_path = module_output_path
 
@@ -1820,34 +1791,6 @@ host_unittest_action("JS_NumberFormat_Test") {
   deps += hiviewdfx_deps
 }
 
-if (!is_arkui_x) {
-  host_unittest_action("Dynamic_Object_Accessor_Test") {
-    module_out_path = module_output_path
-
-    sources = [
-      # test file
-      "dynamic_object_accessor_test.cpp",
-    ]
-
-    configs = [
-      "../../:ecma_test_config",
-      "../../:icu_path_test_config",
-    ]
-
-    deps = [ "../../:libark_jsruntime_test" ]
-
-    # hiviewdfx libraries
-    external_deps = hiviewdfx_ext_deps
-    external_deps += [
-      "icu:shared_icui18n",
-      "icu:shared_icuuc",
-      "runtime_core:libarkassembler_static",
-      "runtime_core:libarkverifier",
-    ]
-    deps += hiviewdfx_deps
-  }
-}
-
 host_unittest_action("JS_Object_Test") {
   module_out_path = module_output_path
 
@@ -3141,28 +3084,6 @@ host_unittest_action("JS_Barrier_Test") {
   deps += hiviewdfx_deps
 }
 
-host_unittest_action("CMC_Barrier_Test") {
-  module_out_path = module_output_path
-
-  sources = [
-    # test file
-    "cmcbarrier_test.cpp",
-  ]
-
-  configs = [ "../../:ecma_test_config" ]
-
-  deps = [ "../../:libark_jsruntime_test" ]
-
-  # hiviewdfx libraries
-  external_deps = hiviewdfx_ext_deps
-  external_deps += [
-    "icu:shared_icui18n",
-    "icu:shared_icuuc",
-    "runtime_core:libarkassembler_static",
-    "runtime_core:libarkverifier",
-  ]
-  deps += hiviewdfx_deps
-}
 
 host_unittest_action("GC_ModuleManagerMap_Test") {
   module_out_path = module_output_path
@@ -4678,56 +4599,6 @@ group("unittest") {
     ":Cross_VM_Operator_Test",
   ]
 
-  # TODO: CMC-GC UT FIX LATER
-  if (ets_runtime_enable_cmc_gc) {
-    deps -= [
-      ":GC_ConcurrentMarking_Test",
-      ":GC_GlobalGC_Test",
-      ":GC_GlobalCC_Mark_Test",
-      ":GC_GlobalCC_Test",
-      ":GC_External_Strig_Test",
-      ":GC_First_Test",
-      ":GC_HeapHelper_Test",
-      ":GC_IdleGCTrigger_Test",
-      ":GC_LOCAL_CC_Test",
-      ":GC_HintGC_Test",
-      ":GC_MachineCode_Test",
-      ":GC_MemController_Test",
-      ":GC_NewToOldPromotion_Test",
-      ":GC_ReadOnlySpace_Test",
-      ":GC_Second_Test",
-      ":GC_SharedPartialGC_Test",
-      ":GC_SharedCC_Test",
-      ":GC_Third_Test",
-      ":GC_Daemon_Test",
-      ":GC_Verification_Test",
-    ":GC_LongThreshold_Test",
-      ":GC_Verify_Test",
-      ":GC_WeakRefOldGC_Test",
-      ":GC_WeakRefSemiGC_Test",
-      ":GC_SharedHeap_Test",
-      ":GC_KeyStats_Test",
-      ":JS_Barrier_Test",
-      ":JS_FinalizationRegistry_Test",
-      ":JS_GlueRegs_Test",
-      ":JS_Handle_Test",
-      ":JS_Object_Test",
-      ":JS_TaggedArray_Test",
-      ":JS_ThreadState_Test",
-      ":Sendable_JsSharedArray_Test",
-      ":Shared_Memory_Reallocator_Test",
-      ":Runtime_Test",
-      ":Cross_VM_Operator_Test",
-    ]
-
-    deps += [ ":CMC_Barrier_Test" ]
-    if (!is_arkui_x) {
-      deps += [ ":JS_DynamicTypeConverter_Test" ]
-    }
-    if (!is_arkui_x) {
-      deps += [ ":Dynamic_Object_Accessor_Test" ]
-    }
-  }
 
   if (ets_runtime_test_enable_dfx) {
     deps -= [
@@ -5052,56 +4923,6 @@ group("host_unittest") {
       ":Runtime_TestAction",
       ":Cross_VM_Operator_TestAction",
     ]
-  } else if (ets_runtime_enable_cmc_gc) {
-    # TODO: CMC-GC UT FIX LATER
-    deps -= [
-      ":GC_ConcurrentMarking_TestAction",
-      ":GC_GlobalGC_TestAction",
-      ":GC_GlobalCC_Mark_TestAction",
-      ":GC_GlobalCC_TestAction",
-      ":GC_External_Strig_TestAction",
-      ":GC_First_TestAction",
-      ":GC_HeapHelper_TestAction",
-      ":GC_IdleGCTrigger_TestAction",
-      ":GC_LOCAL_CC_TestAction",
-      ":GC_HintGC_TestAction",
-      ":GC_MachineCode_TestAction",
-      ":GC_MemController_TestAction",
-      ":GC_NewToOldPromotion_TestAction",
-      ":GC_Second_TestAction",
-      ":GC_SharedPartialGC_TestAction",
-      ":GC_SharedCC_TestAction",
-      ":GC_KeyStats_TestAction",
-      ":GC_RecordData_TestAction",
-    ":GC_LongStats_TestAction",
-      ":GC_Third_TestAction",
-      ":GC_Verification_TestAction",
-    ":GC_LongThreshold_TestAction",
-      ":GC_Verify_TestAction",
-      ":GC_WeakRefOldGC_TestAction",
-      ":GC_WeakRefSemiGC_TestAction",
-      ":GC_SharedHeap_TestAction",
-      ":JS_Barrier_TestAction",
-      ":JS_FinalizationRegistry_TestAction",
-      ":JS_GlueRegs_TestAction",
-      ":JS_Handle_TestAction",
-      ":JS_ObjectFactory_TestAction",
-      ":JS_Object_TestAction",
-      ":JS_TaggedArray_TestAction",
-      ":JS_ThreadState_TestAction",
-      ":Sendable_JsSharedArray_TestAction",
-      ":Shared_Memory_Reallocator_TestAction",
-      ":Runtime_TestAction",
-      ":Cross_VM_Operator_TestAction",
-    ]
-
-    deps += [ ":CMC_Barrier_TestAction" ]
-    if (!is_arkui_x) {
-      deps += [ ":JS_DynamicTypeConverter_TestAction" ]
-    }
-    if (!is_arkui_x) {
-      deps += [ ":Dynamic_Object_Accessor_TestAction" ]
-    }
   }
 
   if (ets_runtime_test_enable_dfx) {

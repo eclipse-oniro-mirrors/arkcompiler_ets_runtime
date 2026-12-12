@@ -26,11 +26,6 @@ namespace panda::ecmascript {
         return defaultSize;
     }
 
-    bool IsEnableCMCGC(bool defaultValue)
-    {
-        return defaultValue;
-    }
-
     bool IsDisableHoleMemory(bool defaultValue)
     {
         return defaultValue;

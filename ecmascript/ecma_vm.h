@@ -411,11 +411,6 @@ public:
         return icEnabled_;
     }
 
-    uint32_t IsEnableCMCGC() const
-    {
-        return isEnableCMCGC_;
-    }
-
     uint64_t GetOpenHandleScopes() const
     {
         return openHandleScopes_;
@@ -1870,7 +1865,6 @@ private:
     // VM startup states.
     JSRuntimeOptions options_;
     bool icEnabled_ {true};
-    uint32_t isEnableCMCGC_ {0};
     bool initialized_ {false};
     bool preForked_ {false};
     bool postForked_ {false};
@@ -2142,7 +2136,7 @@ private:
     size_t soLoadFailureNum_ {0};
     // store multi-context module manager
     class ModuleManagers {
-        Mutex CMCGCMutex_;
+        Mutex moduleManagersMutex_;
         std::vector<ModuleManager *> moduleManagersVec_ {};
 
     public:

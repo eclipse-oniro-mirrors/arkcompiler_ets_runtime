@@ -643,7 +643,6 @@ private:
     V(SharedGCMarkingBarrier)                   \
     V(SharedGCMarkingBarrierForCompressed)      \
     V(TryFillSweptRegion)                       \
-    V(CMCGCMarkingBarrier)                      \
     V(CallArg0)                                 \
     V(CallArg1)                                 \
     V(CallArgs2)                                \
@@ -795,11 +794,7 @@ private:
     V(ComputeStringHashcode)                         \
     V(CopyCallTarget)                                \
     V(CopyArgvArray)                                 \
-    V(MarkRSetCardTable)                             \
-    V(MarkInBuffer)                                  \
-    V(BatchMarkInBuffer)                             \
     V(LoadBarrierCopyBack)                           \
-    V(CMCSetValueWithBarrier)                        \
     V(ArkSteedStringToNumber)                        \
     V(ArkSteedNewObjectFromPrimitive)                \
     V(ArkSteedCallConstructorBody)

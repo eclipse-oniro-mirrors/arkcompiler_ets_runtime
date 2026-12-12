@@ -169,7 +169,6 @@ namespace panda::ecmascript::kungfu {
     V(GetValueFromCompressedWithBarrier)                \
     V(LdLexVar)                                         \
     V(StLexVar)                                         \
-    V(CMCSetValueWithBarrier)                           \
     V(EnsurePropertiesCapacity)                         \
     V(ArkSteedStringToNumber)                           \
     V(ArkSteedNewObjectFromPrimitive)                   \

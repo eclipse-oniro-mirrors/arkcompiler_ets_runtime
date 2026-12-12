@@ -1442,54 +1442,38 @@ Local<JSValueRef> DebuggerApi::GetCurrentGlobalEnv(const EcmaVM *ecmaVm, const F
 DebuggerApi::DebuggerNativeScope::DebuggerNativeScope(const EcmaVM *vm)
 {
     thread_ = vm->GetAssociatedJSThread();
-    if (g_isEnableCMCGC) {
-        hasSwitchState_ = thread_->GetThreadHolder()->TransferToNativeIfInRunning();
-    } else {
-        ecmascript::ThreadState oldState = thread_->GetState();
-        if (oldState != ecmascript::ThreadState::RUNNING) {
-            return;
-        }
-        oldThreadState_ = static_cast<uint16_t>(oldState);
-        hasSwitchState_ = true;
-        thread_->UpdateState(ecmascript::ThreadState::NATIVE);
+    ecmascript::ThreadState oldState = thread_->GetState();
+    if (oldState != ecmascript::ThreadState::RUNNING) {
+        return;
     }
+    oldThreadState_ = static_cast<uint16_t>(oldState);
+    hasSwitchState_ = true;
+    thread_->UpdateState(ecmascript::ThreadState::NATIVE);
 }
 
 DebuggerApi::DebuggerNativeScope::~DebuggerNativeScope()
 {
     if (hasSwitchState_) {
-        if (g_isEnableCMCGC) {
-            thread_->GetThreadHolder()->TransferToRunning();
-        } else {
-            thread_->UpdateState(static_cast<ecmascript::ThreadState>(oldThreadState_));
-        }
+        thread_->UpdateState(static_cast<ecmascript::ThreadState>(oldThreadState_));
     }
 }
 
 DebuggerApi::DebuggerManagedScope::DebuggerManagedScope(const EcmaVM *vm)
 {
     thread_ = vm->GetAssociatedJSThread();
-    if (g_isEnableCMCGC) {
-        hasSwitchState_ = thread_->GetThreadHolder()->TransferToRunningIfInNative();
-    } else {
-        ecmascript::ThreadState oldState = thread_->GetState();
-        if (oldState == ecmascript::ThreadState::RUNNING) {
-            return;
-        }
-        oldThreadState_ = static_cast<uint16_t>(oldState);
-        hasSwitchState_ = true;
-        thread_->UpdateState(ecmascript::ThreadState::RUNNING);
+    ecmascript::ThreadState oldState = thread_->GetState();
+    if (oldState == ecmascript::ThreadState::RUNNING) {
+        return;
     }
+    oldThreadState_ = static_cast<uint16_t>(oldState);
+    hasSwitchState_ = true;
+    thread_->UpdateState(ecmascript::ThreadState::RUNNING);
 }
 
 DebuggerApi::DebuggerManagedScope::~DebuggerManagedScope()
 {
     if (hasSwitchState_) {
-        if (g_isEnableCMCGC) {
-            thread_->GetThreadHolder()->TransferToNative();
-        } else {
-            thread_->UpdateState(static_cast<ecmascript::ThreadState>(oldThreadState_));
-        }
+        thread_->UpdateState(static_cast<ecmascript::ThreadState>(oldThreadState_));
     }
 }
 

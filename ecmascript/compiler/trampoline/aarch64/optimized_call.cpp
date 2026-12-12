@@ -75,9 +75,6 @@ void OptimizedCall::CallRuntime(ExtendedAssembler *assembler)
     __ Ldr(rtfunc, MemoryOperand(tmp, JSThread::GlueData::GetRTStubEntriesOffset(false)));
     __ Ldr(argC, MemoryOperand(fp, GetStackArgOffSetToFp(1)));  // 1: the second arg id
     __ Add(argV, fp, Immediate(GetStackArgOffSetToFp(2)));  // 2: the third arg id
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Mov(x28, glue); // move glue to a callee-save register
-#endif
     __ Blr(rtfunc);
     __ UpdateGlueAndReadBarrier();
     // callee restore
@@ -326,9 +323,6 @@ void OptimizedCall::CallBuiltinTrampoline(ExtendedAssembler *assembler)
     __ Mov(x29, temp); // rbp
     __ Mov(temp, Immediate(static_cast<int32_t>(FrameType::BUILTIN_CALL_LEAVE_FRAME)));
     __ Stp(xzr, temp, MemoryOperand(sp, -DOUBLE_SLOT_SIZE, AddrMode::PREINDEX)); // frameType, argv
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Mov(x28, glue); // move glue to a callee-save register
-#endif
     __ Add(x0, sp, Immediate(QUADRUPLE_SLOT_SIZE));
     __ Blr(nativeFuncAddr);
     __ UpdateGlueAndReadBarrier();
@@ -1120,9 +1114,6 @@ void OptimizedCall::CallRuntimeWithArgv(ExtendedAssembler *assembler)
     __ Ldr(rtfunc, MemoryOperand(tmp, JSThread::GlueData::GetRTStubEntriesOffset(false)));
     __ Mov(x1, argc);
     __ Mov(x2, argv);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Mov(x28, glue); // move glue to a callee-save register
-#endif
     __ Blr(rtfunc);
     __ UpdateGlueAndReadBarrier();
     __ Ldp(xzr, x29, MemoryOperand(sp, ExtendedAssembler::PAIR_SLOT_SIZE, POSTINDEX));

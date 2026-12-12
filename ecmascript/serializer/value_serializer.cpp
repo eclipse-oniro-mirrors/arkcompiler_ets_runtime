@@ -247,24 +247,13 @@ bool ValueSerializer::SerializeSharedObj(TaggedObject *object)
 {
     [[maybe_unused]] Region *region = Region::ObjectAddressToRange(object);
     JSHClass *objClass = object->GetClass();
-    if (g_isEnableCMCGC) {
-        if (objClass->IsString() || objClass->IsMethod() || objClass->IsJSSharedFunction() ||
-            objClass->IsJSSharedAsyncFunction() ||
-            // add shared read only
-            (serializeSharedEvent_ == 0 && object->IsInSharedHeap())) {
-            SerializeSharedObject(object);
-            return true;
-        }
-        return false;
-    } else {
-        if (objClass->IsString() || objClass->IsMethod() || objClass->IsJSSharedFunction() ||
-            objClass->IsJSSharedAsyncFunction() ||
-            region->InSharedReadOnlySpace() || (serializeSharedEvent_ == 0 && region->InSharedHeap())) {
-            SerializeSharedObject(object);
-            return true;
-        }
-        return false;
+    if (objClass->IsString() || objClass->IsMethod() || objClass->IsJSSharedFunction() ||
+        objClass->IsJSSharedAsyncFunction() ||
+        region->InSharedReadOnlySpace() || (serializeSharedEvent_ == 0 && region->InSharedHeap())) {
+        SerializeSharedObject(object);
+        return true;
     }
+    return false;
 }
 
 void ValueSerializer::SerializeObjectImpl(TaggedObject *object, bool isWeak, bool isCompressed)

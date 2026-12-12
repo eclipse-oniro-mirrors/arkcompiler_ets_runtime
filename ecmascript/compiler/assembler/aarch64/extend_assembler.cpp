@@ -135,8 +135,5 @@ void ExtendedAssembler::Align16(Register fpReg)
 
 void ExtendedAssembler::UpdateGlueAndReadBarrier(Register glueReg)
 {
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Ldr(x28, MemoryOperand(glueReg, JSThread::GlueData::GetBarrierAndGlueOffset(false)));
-#endif
 }
 }  // namespace panda::ecmascript::aarch64

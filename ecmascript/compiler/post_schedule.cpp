@@ -53,12 +53,7 @@ void PostSchedule::GenerateExtraBB(ControlFlowGraph &cfg)
             bool needRetraverse = false;
             switch (opcode) {
                 case OpCode::HEAP_ALLOC: {
-                    if (isStwCopyStub_) {
-                        needRetraverse = VisitHeapAlloc(current, cfg, bbIdx, instIdx);
-                    } else {
-                        needRetraverse = VisitHeapAllocForCMCGC(current, cfg, bbIdx, instIdx);
-                    }
-
+                    needRetraverse = VisitHeapAlloc(current, cfg, bbIdx, instIdx);
                     break;
                 }
                 case OpCode::STORE: {
@@ -137,40 +132,6 @@ bool PostSchedule::VisitHeapAlloc(GateRef gate, ControlFlowGraph &cfg, size_t bb
         return false;
     } else {
         LoweringHeapAllocAndPrepareScheduleGate(gate, currentBBGates, successBBGates, failBBGates, endBBGates, flag);
-    }
-#if defined(ARK_ASAN_ON)
-    ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
-    return false;
-#else
-    ReplaceBBState(cfg, bbIdx, currentBBGates, endBBGates);
-    ScheduleEndBB(endBBGates, cfg, bbIdx, instIdx);
-    ScheduleNewBB(successBBGates, cfg, bbIdx);
-    ScheduleNewBB(failBBGates, cfg, bbIdx);
-    ScheduleCurrentBB(currentBBGates, cfg, bbIdx, instIdx);
-    return true;
-#endif
-}
-
-bool PostSchedule::VisitHeapAllocForCMCGC(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx)
-{
-    int64_t flag = static_cast<int64_t>(acc_.TryGetValue(gate));
-    ASSERT(flag == RegionSpaceFlag::IN_YOUNG_SPACE ||
-           flag == RegionSpaceFlag::IN_SHARED_OLD_SPACE ||
-           flag == RegionSpaceFlag::IN_SHARED_NON_MOVABLE ||
-           flag == RegionSpaceFlag::IN_OLD_SPACE);
-    std::vector<GateRef> currentBBGates;
-    std::vector<GateRef> successBBGates;
-    std::vector<GateRef> failBBGates;
-    std::vector<GateRef> endBBGates;
-    if (flag == RegionSpaceFlag::IN_OLD_SPACE ||
-        flag == RegionSpaceFlag::IN_SHARED_OLD_SPACE ||
-        flag == RegionSpaceFlag::IN_SHARED_NON_MOVABLE) {
-        LoweringHeapAllocate(gate, currentBBGates, successBBGates, failBBGates, endBBGates, flag);
-        ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
-        return false;
-    } else {
-        LoweringHeapAllocAndPrepareScheduleGateForCMCGC(
-            gate, currentBBGates, successBBGates, failBBGates, endBBGates, flag);
     }
 #if defined(ARK_ASAN_ON)
     ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
@@ -412,138 +373,6 @@ void PostSchedule::LoweringHeapAllocAndPrepareScheduleGate(GateRef gate,
 #endif
 }
 
-void PostSchedule::LoweringHeapAllocAndPrepareScheduleGateForCMCGC(GateRef gate,
-                                                                   std::vector<GateRef> &currentBBGates,
-                                                                   std::vector<GateRef> &successBBGates,
-                                                                   std::vector<GateRef> &failBBGates,
-                                                                   std::vector<GateRef> &endBBGates,
-                                                                   [[maybe_unused]] int64_t flag)
-{
-#if defined(ARK_ASAN_ON)
-    LoweringHeapAllocate(gate, currentBBGates, successBBGates, failBBGates, endBBGates, flag);
-#else
-    Environment env(gate, circuit_, &builder_);
-    Label exit(&builder_);
-    GateRef glue = acc_.GetValueIn(gate, 0);
-    GateRef size = acc_.GetValueIn(gate, 1);
-    GateRef hole = circuit_->GetConstantGateWithoutCache(
-        MachineType::I64, JSTaggedValue::VALUE_HOLE, GateType::TaggedValue());
-    DEFVALUE(result, (&builder_), VariableType::JS_ANY(), hole);
-    Label success(&builder_);
-    Label callRuntime(&builder_);
-
-    ASSERT(flag == RegionSpaceFlag::IN_YOUNG_SPACE);
-    size_t allocBufferOffset = JSThread::GlueData::GetAllocBufferOffset(false);
-    GateRef allocBufferAddrOffset = circuit_->GetConstantGateWithoutCache(
-        MachineType::I64, allocBufferOffset, GateType::NJSValue());
-    GateRef allocBufferAddr = builder_.PtrAdd(glue, allocBufferAddrOffset);
-    GateRef allocBufferAddress =
-        builder_.LoadFromAddressWithoutBarrier(VariableType::NATIVE_POINTER(), allocBufferAddr);
-
-    GateRef addrOffset = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
-    GateRef tlRegionAddr = builder_.PtrAdd(allocBufferAddress, addrOffset);
-    GateRef tlRegionAddress = builder_.LoadFromAddressWithoutBarrier(VariableType::NATIVE_POINTER(), tlRegionAddr);
-    GateRef allocPtrAddr = builder_.PtrAdd(tlRegionAddress, addrOffset);
-    GateRef allocPtr = builder_.LoadFromAddressWithoutBarrier(VariableType::JS_POINTER(), allocPtrAddr);
-    GateRef regionEndOffset = circuit_->GetConstantGateWithoutCache(MachineType::I64, 8, GateType::NJSValue());
-    GateRef regionEndAddr = builder_.PtrAdd(tlRegionAddress, regionEndOffset);
-    GateRef regionEnd = builder_.LoadFromAddressWithoutBarrier(VariableType::JS_POINTER(), regionEndAddr);
-
-    GateRef newAllocPtr = builder_.PtrAdd(allocPtr, size);
-    GateRef condition = builder_.Int64GreaterThan(newAllocPtr, regionEnd);
-    auto currentLabel = env.GetCurrentLabel();
-    BRANCH_CIR(condition, &callRuntime, &success);
-    {
-        GateRef ifBranch = currentLabel->GetControl();
-        PrepareToScheduleNewGate(ifBranch, currentBBGates);
-        PrepareToScheduleNewGate(condition, currentBBGates);
-        PrepareToScheduleNewGate(newAllocPtr, currentBBGates);
-        PrepareToScheduleNewGate(regionEnd, currentBBGates);
-        PrepareToScheduleNewGate(allocPtr, currentBBGates);
-        PrepareToScheduleNewGate(regionEndAddr, currentBBGates);
-        PrepareToScheduleNewGate(regionEndOffset, currentBBGates);
-        PrepareToScheduleNewGate(allocPtrAddr, currentBBGates);
-        PrepareToScheduleNewGate(tlRegionAddress, currentBBGates);
-        PrepareToScheduleNewGate(tlRegionAddr, currentBBGates);
-        PrepareToScheduleNewGate(addrOffset, currentBBGates);
-        PrepareToScheduleNewGate(allocBufferAddress, currentBBGates);
-        PrepareToScheduleNewGate(allocBufferAddr, currentBBGates);
-        PrepareToScheduleNewGate(allocBufferAddrOffset, currentBBGates);
-        PrepareToScheduleNewGate(hole, currentBBGates);
-    }
-    builder_.Bind(&success);
-    {
-        GateRef ifFalse = builder_.GetState();
-        GateRef addr = builder_.PtrAdd(allocPtrAddr, addrOffset);
-        builder_.StoreWithoutBarrier(VariableType::NATIVE_POINTER(), addr, newAllocPtr);
-        GateRef store = builder_.GetDepend();
-        result = allocPtr;
-        builder_.Jump(&exit);
-        {
-            GateRef ordinaryBlock = success.GetControl();
-            PrepareToScheduleNewGate(ordinaryBlock, successBBGates);
-            PrepareToScheduleNewGate(store, successBBGates);
-            PrepareToScheduleNewGate(addr, successBBGates);
-            PrepareToScheduleNewGate(ifFalse, successBBGates);
-        }
-    }
-    builder_.Bind(&callRuntime);
-    {
-        GateRef ifTrue = builder_.GetState();
-        GateRef taggedIntMask = circuit_->GetConstantGateWithoutCache(
-            MachineType::I64, JSTaggedValue::TAG_INT, GateType::NJSValue());
-        GateRef taggedSize = builder_.Int64Or(size, taggedIntMask);
-        GateRef target = Circuit::NullGate();
-        if (flag == RegionSpaceFlag::IN_SHARED_OLD_SPACE) {
-            target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, RTSTUB_ID(AllocateInSOld),
-                                                           GateType::NJSValue());
-        } else if (flag == RegionSpaceFlag::IN_SHARED_NON_MOVABLE) {
-            target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, RTSTUB_ID(AllocateInSNonMovable),
-                                                           GateType::NJSValue());
-        } else {
-            ASSERT(flag == RegionSpaceFlag::IN_YOUNG_SPACE);
-            target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, RTSTUB_ID(AllocateInYoung),
-                                                           GateType::NJSValue());
-        }
-        const CallSignature *cs = RuntimeStubCSigns::Get(RTSTUB_ID(CallRuntime));
-        ASSERT(cs->IsRuntimeStub());
-        GateRef reseverdFrameState = Circuit::NullGate();
-        std::vector<GateRef> args { taggedSize };
-        // keep same with CircuitBuilder::Call: only when condition is true, we pass FrameState.
-        if (builder_.GetCircuit()->IsOptimizedOrFastJit()) {
-            reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
-            args.push_back(reseverdFrameState);
-        }
-        // here in order to schedule all the intermediate value,
-        // framestate is solved out from CircuitBuilder::Call,
-        // so hirGate must be NullGate to prevent duplicated operation.
-        GateRef slowResult = builder_.Call(cs, glue, target, builder_.GetDepend(),
-                                           args, Circuit::NullGate(), "Heap alloc");
-        result = slowResult;
-        builder_.Jump(&exit);
-        {
-            GateRef ordinaryBlock = callRuntime.GetControl();
-            PrepareToScheduleNewGate(ordinaryBlock, failBBGates);
-            PrepareToScheduleNewGate(slowResult, failBBGates);
-            PrepareToScheduleNewGate(target, failBBGates);
-            PrepareToScheduleNewGate(taggedSize, failBBGates);
-            if (builder_.GetCircuit()->IsOptimizedOrFastJit()) {
-                PrepareToScheduleNewGate(reseverdFrameState, failBBGates);
-            }
-            PrepareToScheduleNewGate(taggedIntMask, failBBGates);
-            PrepareToScheduleNewGate(ifTrue, failBBGates);
-        }
-    }
-    builder_.Bind(&exit);
-    {
-        GateRef merge = builder_.GetState();
-        GateRef phi = *result;
-        PrepareToScheduleNewGate(merge, endBBGates);
-        PrepareToScheduleNewGate(phi, endBBGates);
-    }
-    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), *result);
-#endif
-}
 
 void PostSchedule::LoweringHeapAllocate(GateRef gate,
                                         std::vector<GateRef> &currentBBGates,
@@ -607,19 +436,7 @@ bool PostSchedule::VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx,
     std::vector<GateRef> currentBBGates;
     std::vector<GateRef> barrierBBGates;
     std::vector<GateRef> endBBGates;
-#ifndef ARK_USE_SATB_BARRIER
     MemoryAttribute::Barrier kind = GetBarrierKind(gate);
-#else
-    GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
-    MemoryAttribute::Barrier kind = GetBarrierKind(gate);
-    // Compressed stores keep the barrier kind recorded on the gate; the SATB widening only
-    // reproduces the historical full-width store behavior.
-    if (!isCompressed && (acc_.GetMachineType(value) == MachineType::ANYVALUE ||
-        acc_.GetMachineType(value) == MachineType::ARCH ||
-        acc_.GetMachineType(value) == MachineType::I64)) {
-        kind = MemoryAttribute::Barrier::NEED_BARRIER;
-    }
-#endif
     switch (kind) {
         case MemoryAttribute::Barrier::UNKNOWN_BARRIER: {
             if (isCompressed) {
@@ -678,7 +495,7 @@ int PostSchedule::SelectBarrier(MemoryAttribute::ShareFlag share, const CallSign
         index = isCompressed ? CommonStubCSigns::SetValueToCompressedWithBarrier
                              : CommonStubCSigns::SetValueWithBarrier;
         cs = CommonStubCSigns::Get(index);
-        comment = isCompressed ? "compressed store barrier\0" : "cmcgc store barrier\0";
+        comment = isCompressed ? "compressed store barrier\0" : "store barrier\0";
         return index;
     }
     switch (share) {
@@ -736,7 +553,6 @@ MemoryAttribute::ShareFlag PostSchedule::GetShareKind(panda::ecmascript::kungfu:
     MemoryAttribute mAttr = acc_.GetMemoryAttribute(gate);
     return mAttr.GetShare();
 }
-#ifndef ARK_USE_SATB_BARRIER
 void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates)
 {
     Environment env(gate, circuit_, &builder_);
@@ -749,10 +565,6 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     GateRef addr = builder_.PtrAdd(base, offset);
     // If value isn't equal to compValue, It uses to store compress pointer.
     VariableType type = VariableType(acc_.GetMachineType(compValue), acc_.GetGateType(compValue));
-#if defined(USE_CMC_GC)
-    builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
-    GateRef store = builder_.GetDepend();
-#endif
     MemoryAttribute::ShareFlag share = GetShareKind(gate);
     std::string_view comment;
     int index;
@@ -764,10 +576,8 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     GateRef storeBarrier = builder_.Call(cs, glue, target, builder_.GetDepend(),
                                          {glue, base, offset, value, reseverdFrameState},
                                          Circuit::NullGate(), comment.data());
-#if !defined(USE_CMC_GC)
     builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
     GateRef store = builder_.GetDepend();
-#endif
 #ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
     GateRef verifyStoreTarget = circuit_->GetConstantGateWithoutCache(MachineType::ARCH,
         CommonStubCSigns::VerifyStoreJSValueForCompressedPointer, GateType::NJSValue());
@@ -780,15 +590,10 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
                                         "verify store");
 #endif
     {
-#if !defined(USE_CMC_GC)
         PrepareToScheduleNewGate(store, currentBBGates);
-#endif
         PrepareToScheduleNewGate(storeBarrier, currentBBGates);
         PrepareToScheduleNewGate(reseverdFrameState, currentBBGates);
         PrepareToScheduleNewGate(target, currentBBGates);
-#if defined(USE_CMC_GC)
-        PrepareToScheduleNewGate(store, currentBBGates);
-#endif
         PrepareToScheduleNewGate(addr, currentBBGates);
 #ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
         PrepareToScheduleNewGate(verifyStore, currentBBGates);
@@ -797,58 +602,7 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     }
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
 }
-#else
-void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates)
-{
-    Environment env(gate, circuit_, &builder_);
 
-    GateRef glue = acc_.GetValueIn(gate, 0);
-    GateRef base = acc_.GetValueIn(gate, 1);   // 1: object
-    GateRef offset = acc_.GetValueIn(gate, 2); // 2: offset
-    GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
-    GateRef hole = circuit_->GetConstantGateWithoutCache(
-        MachineType::I64, JSTaggedValue::VALUE_HOLE, GateType::TaggedValue());
-    DEFVALUE(result, (&builder_), VariableType::JS_ANY(), hole);
-    GateRef addr = builder_.PtrAdd(base, offset);
-    VariableType type = VariableType(acc_.GetMachineType(gate), acc_.GetGateType(gate));
-    MemoryAttribute::ShareFlag share = GetShareKind(gate);
-    std::string_view comment;
-    int index;
-    const CallSignature* cs = nullptr;
-    index = SelectBarrier(share, cs, comment, false);
-    ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
-    GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
-    GateRef reseverdFrameArgs = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
-    GateRef reseverdPc = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
-    bool isfloat32 = acc_.GetMachineType(value) == F32;
-
-    GateRef newvalue;
-    if (isfloat32) {
-        newvalue = builder_.ExtFloat32ToDouble(value);
-        result = newvalue;
-    } else {
-        result = value;
-    }
-    GateRef storeBarrier = builder_.Call(cs, glue, target, builder_.GetDepend(),
-                                         {glue, base, offset, *result, reseverdFrameArgs, reseverdPc},
-                                         Circuit::NullGate(), comment.data());
-    builder_.StoreWithoutBarrier(type, addr, value, acc_.GetMemoryAttribute(gate));
-    GateRef store = builder_.GetDepend();
-    {
-        PrepareToScheduleNewGate(store, currentBBGates);
-        PrepareToScheduleNewGate(storeBarrier, currentBBGates);
-        if (isfloat32) {
-            PrepareToScheduleNewGate(newvalue, currentBBGates);
-        }
-        PrepareToScheduleNewGate(reseverdPc, currentBBGates);
-        PrepareToScheduleNewGate(reseverdFrameArgs, currentBBGates);
-        PrepareToScheduleNewGate(target, currentBBGates);
-        PrepareToScheduleNewGate(addr, currentBBGates);
-        PrepareToScheduleNewGate(hole, currentBBGates);
-    }
-    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
-}
-#endif
 void PostSchedule::LoweringStoreToCompressedNoBarrierAndPrepareScheduleGate(GateRef gate,
     std::vector<GateRef> &currentBBGates)
 {
@@ -1038,6 +792,7 @@ void PostSchedule::LoweringStoreToCompressedUnknownBarrierAndPrepareScheduleGate
     UNREACHABLE();
 #endif
 }
+
 void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gate,
                                                                      std::vector<GateRef> &currentBBGates,
                                                                      std::vector<GateRef> &barrierBBGates,
@@ -1063,10 +818,6 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
 #endif
     GateRef addr = builder_.PtrAdd(base, offset);
     VariableType type = VariableType(acc_.GetMachineType(compValue), acc_.GetGateType(compValue));
-#if defined(USE_CMC_GC)
-    builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
-    GateRef store = builder_.GetDepend();
-#endif
 
     Label exit(&builder_);
     Label isHeapObject(&builder_);
@@ -1078,9 +829,6 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
             GateRef ifBranch = currentLabel->GetControl();
             PrepareToScheduleNewGate(ifBranch, currentBBGates);
             PrepareToScheduleNewGate(heapObjectCheck, currentBBGates);
-#if defined(USE_CMC_GC)
-            PrepareToScheduleNewGate(store, currentBBGates);
-#endif
             PrepareToScheduleNewGate(addr, currentBBGates);
 #ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
             PrepareToScheduleNewGate(verifyStore, currentBBGates);
@@ -1103,9 +851,6 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
             PrepareToScheduleNewGate(masked, currentBBGates);
             PrepareToScheduleNewGate(intVal, currentBBGates);
             PrepareToScheduleNewGate(objMask, currentBBGates);
-#if defined(USE_CMC_GC)
-            PrepareToScheduleNewGate(store, currentBBGates);
-#endif
             PrepareToScheduleNewGate(addr, currentBBGates);
 #ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
             PrepareToScheduleNewGate(verifyStore, currentBBGates);
@@ -1151,15 +896,11 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
     }
     builder_.Bind(&exit);
     {
-#if !defined(USE_CMC_GC)
         builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
         GateRef store = builder_.GetDepend();
-#endif
         GateRef merge = builder_.GetState();
         PrepareToScheduleNewGate(merge, endBBGates);
-#if !defined(USE_CMC_GC)
         PrepareToScheduleNewGate(store, endBBGates);
-#endif
         PrepareToScheduleNewGate(ifFalse, endBBGates);
     }
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
@@ -1182,12 +923,6 @@ bool PostSchedule::VisitLoad(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, 
     switch (kind) {
         case MemoryAttribute::Barrier::UNKNOWN_BARRIER:
         case MemoryAttribute::Barrier::NEED_BARRIER: {
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-            if (compilationEnv_ != nullptr && compilationEnv_->SupportIntrinsic() &&
-                builder_.GetCompilationConfig()->IsAArch64()) {
-                break;
-            }
-#endif
             LoweringLoadWithBarrierAndPrepareScheduleGate(gate, currentBBGates, successBBGates,
                                                           failBBGates, endBBGates);
             ReplaceBBState(cfg, bbIdx, currentBBGates, endBBGates);
@@ -1277,14 +1012,10 @@ void PostSchedule::LoweringLoadWithBarrierAndPrepareScheduleGate(GateRef gate,
 
     Label callRuntime(&builder_);
     Label noBarrier(&builder_);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    GateRef gcStateBitField = builder_.ReadReserveRegister();
-#else
     GateRef bitOffset = circuit_->GetConstantGateWithoutCache(
         MachineType::I64, JSThread::GlueData::GetSharedGCStateBitFieldOffset(false), GateType::NJSValue());
     GateRef bitAddr = builder_.PtrAdd(glue, bitOffset);
     GateRef gcStateBitField = builder_.LoadFromAddressWithoutBarrier(VariableType::INT64(), bitAddr);
-#endif
     GateRef readBarrierStateMask = circuit_->GetConstantGateWithoutCache(
         MachineType::I64, JSThread::READ_BARRIER_STATE_BITFIELD_MASK, GateType::NJSValue());
     GateRef readBarrierStateBit = builder_.Int64And(gcStateBitField, readBarrierStateMask);
@@ -1300,10 +1031,8 @@ void PostSchedule::LoweringLoadWithBarrierAndPrepareScheduleGate(GateRef gate,
         PrepareToScheduleNewGate(readBarrierStateBit, currentBBGates);
         PrepareToScheduleNewGate(readBarrierStateMask, currentBBGates);
         PrepareToScheduleNewGate(gcStateBitField, currentBBGates);
-#ifndef ENABLE_CMC_IR_FIX_REGISTER
         PrepareToScheduleNewGate(bitAddr, currentBBGates);
         PrepareToScheduleNewGate(bitOffset, currentBBGates);
-#endif
         PrepareToScheduleNewGate(hole, currentBBGates);
     }
     builder_.Bind(&noBarrier);

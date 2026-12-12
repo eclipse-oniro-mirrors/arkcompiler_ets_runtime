@@ -71,10 +71,9 @@ chmod 777 ./ModuleSnapshotHelperTest
 ```
 
 Test coverage includes:
-- **snapshot_test.cpp**: Core serialization/deserialization tests (disabled for CMC-GC)
+- **snapshot_test.cpp**: Core serialization/deserialization tests
 - **modules_snapshot_helper_test.cpp**: Module snapshot helper utility tests
 
-Note: Some tests are temporarily disabled for CMC-GC mode (see `ets_runtime_enable_cmc_gc` in BUILD.gn).
 
 ## Dependency
 ### Package Dependencies
@@ -94,7 +93,6 @@ Note: Some tests are temporarily disabled for CMC-GC mode (see `ets_runtime_enab
 | `ecmascript/compiler/aot_snapshot` | AOT snapshot integration |
 | `common_components/taskpool/taskpool` | TaskPool for async snapshot saving |
 | `common_components/taskpool/task` | Task base class for snapshot jobs |
-| `common_components/serialize/serialize_utils` | Serialization utility functions |
 | `libpandabase/utils/bit_field` | BitField for EncodeBit implementation |
 | `icu:shared_icui18n`, `icu:shared_icuuc` | ICU internationalization |
 | `zlib:libz` | Compression library |

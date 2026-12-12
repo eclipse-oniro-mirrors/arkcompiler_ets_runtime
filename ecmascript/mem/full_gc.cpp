@@ -30,7 +30,6 @@ FullGC::FullGC(Heap *heap) : heap_(heap), workManager_(heap->GetWorkManager()) {
 
 void FullGC::RunPhases()
 {
-    ASSERT("FullGC should be disabled" && !g_isEnableCMCGC);
     if (Runtime::GetInstance()->IsInBackground()) {
         common::Taskpool::GetCurrentTaskpool()->SetThreadPriority(common::PriorityMode::HIGH_PRIORITY_BACKGROUND);
     } else {

@@ -229,20 +229,12 @@ JSHandle<NameDictionary> JSObject::TransitionToDictionary(const JSThread *thread
 
     receiver->SetProperties(thread, dict);
     ElementsKind oldKind = receiver->GetJSHClass()->GetElementsKind();
-    if (!g_isEnableCMCGC) {
-        // change HClass
-        JSHClass::TransitionToDictionary(thread, receiver);
-        JSObject::TryMigrateToGenericKindForJSObject(thread, receiver, oldKind);
+    // change HClass
+    JSHClass::TransitionToDictionary(thread, receiver);
+    JSObject::TryMigrateToGenericKindForJSObject(thread, receiver, oldKind);
 
-        // trim in-obj properties space
-        TrimInlinePropsSpace(thread, receiver, numberInlinedProps);
-    } else {
-        JSObject::TryMigrateToGenericKindForJSObject(thread, receiver, oldKind);
-        // trim in-obj properties space
-        TrimInlinePropsSpace(thread, receiver, numberInlinedProps);
-        // change HClass
-        JSHClass::TransitionToDictionary(thread, receiver);
-    }
+    // trim in-obj properties space
+    TrimInlinePropsSpace(thread, receiver, numberInlinedProps);
     return dict;
 }
 
@@ -3233,16 +3225,9 @@ void JSObject::TrimInlinePropsSpace(const JSThread *thread, const JSHandle<JSObj
 {
     if (numberInlinedProps > 0) {
         ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
-        if (!g_isEnableCMCGC) {
-            uint32_t newSize = object->GetClass()->GetObjectSize();
-            size_t trimBytes = numberInlinedProps * JSTaggedValue::TaggedTypeSize();
-            factory->FillFreeObject(ToUintPtr(*object) + newSize, trimBytes, RemoveSlots::YES, ToUintPtr(*object));
-        } else {
-            uint32_t newSize = JSHClass::GetCloneSize(object->GetClass());
-            size_t trimBytes = numberInlinedProps * JSTaggedValue::TaggedTypeSize();
-            factory->FillFreeObject<true>(
-                ToUintPtr(*object) + newSize, trimBytes, RemoveSlots::YES, ToUintPtr(*object));
-        }
+        uint32_t newSize = object->GetClass()->GetObjectSize();
+        size_t trimBytes = numberInlinedProps * JSTaggedValue::TaggedTypeSize();
+        factory->FillFreeObject(ToUintPtr(*object) + newSize, trimBytes, RemoveSlots::YES, ToUintPtr(*object));
     }
 }
 // The hash field may be a hash value, FunctionExtraInfo(JSNativePointer) or TaggedArray

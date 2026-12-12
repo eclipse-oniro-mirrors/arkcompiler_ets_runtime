@@ -67,8 +67,8 @@ void DaemonThread::Stop()
     thread_->join();
     thread_.reset();
     common::Taskpool::GetCurrentTaskpool()->Destroy(GetThreadId());
-    ASSERT(g_isEnableCMCGC || !IsInRunningState());
-    ASSERT(g_isEnableCMCGC || !IsRunning());
+    ASSERT(!IsInRunningState());
+    ASSERT(!IsRunning());
     ASSERT(thread_ == nullptr);
     ASSERT(tasks_.empty());
     ResetThreadId();
@@ -119,9 +119,6 @@ void DaemonThread::Run()
     os::thread::native_handle_type thread = os::thread::GetNativeHandle();
     os::thread::SetThreadName(thread, "OS_GC_Thread");
     ASSERT(JSThread::GetCurrent() == nullptr);
-    if (g_isEnableCMCGC) {
-        glueData_.threadHolder_ = ToUintPtr(ThreadHolder::CreateAndRegisterNewThreadHolder(nullptr));
-    }
     RegisterThread(this);
     SetThreadId();
     CaptureThreadName();
@@ -138,9 +135,6 @@ void DaemonThread::Run()
     ASSERT(postedGroups_ == 0);
     ASSERT(tasks_.empty());
     UnregisterThread(this);
-    if (g_isEnableCMCGC) {
-        glueData_.threadHolder_ = 0;
-    }
 }
 
 bool DaemonThread::AddTaskGroup(DaemonTaskGroup taskGroup)

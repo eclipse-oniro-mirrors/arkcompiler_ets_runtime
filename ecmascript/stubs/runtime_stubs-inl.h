@@ -1253,10 +1253,6 @@ JSTaggedValue RuntimeStubs::SendableFunctionNotifyIC(JSThread *thread, const JSH
     ASSERT(function->IsSharedFunction());
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     // Enable IC for Sendable functions with shared-heap ProfileTypeInfo.
-    // Skip when CMCGC is enabled.
-    if (g_isEnableCMCGC != 0) {
-        return JSTaggedValue::Undefined();
-    }
     // ArkSteed: keep Sendable IC disabled until adapted.
     if (thread->GetEcmaVM()->IsEnableJit()) {
         return JSTaggedValue::Undefined();

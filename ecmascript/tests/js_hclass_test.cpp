@@ -64,9 +64,6 @@ HWTEST_F_L0(JSHClassTest, InitializeClass)
 
 HWTEST_F_L0(JSHClassTest, SizeFromJSHClass)
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     EcmaVM *vm = thread->GetEcmaVM();
     ObjectFactory *factory = vm->GetFactory();
     JSHandle<JSTaggedValue> nullHandle(thread, JSTaggedValue::Null());
@@ -87,14 +84,14 @@ HWTEST_F_L0(JSHClassTest, SizeFromJSHClass)
     EXPECT_EQ(objectSize, 96U);
     EcmaString *string = EcmaStringAccessor::CreateEmptyString(vm);
     objectSize = string->GetSize();
-#if defined(ARK_HYBRID) || defined(USE_CMC_GC)
+#if defined(ARK_HYBRID)
     EXPECT_EQ(objectSize, 24U);
 #else
     EXPECT_EQ(objectSize, 16U);
 #endif
     string = factory->AllocTreeStringObject();
     objectSize = string->GetClass()->SizeFromJSHClass(string);
-#if defined(ARK_HYBRID) || defined(USE_CMC_GC)
+#if defined(ARK_HYBRID)
     EXPECT_EQ(objectSize, 40U);
 #else
     EXPECT_EQ(objectSize, 32U);

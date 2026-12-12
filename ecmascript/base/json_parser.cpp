@@ -68,17 +68,17 @@ JSTaggedValue CreateFastNumberValue(JSThread *thread, const JsonHelper::ParseOpt
 template<typename T>
 JSHandle<JSTaggedValue> JsonParser<T>::Launch(Text begin, Text end)
 {
-    return g_isEnableCMCGC ? LaunchImpl<true, false>(begin, end) : LaunchImpl<false, false>(begin, end);
+    return LaunchImpl<false>(begin, end);
 }
 
 template<typename T>
 JSHandle<JSTaggedValue> JsonParser<T>::LaunchSendable(Text begin, Text end)
 {
-    return g_isEnableCMCGC ? LaunchImpl<true, true>(begin, end) : LaunchImpl<false, true>(begin, end);
+    return LaunchImpl<true>(begin, end);
 }
 
 template<typename T>
-template<bool isEnableCMCGC, bool isSendable>
+template<bool isSendable>
 JSHandle<JSTaggedValue> JsonParser<T>::LaunchImpl(Text begin, Text end)
 {
     // check empty
@@ -110,16 +110,15 @@ JSHandle<JSTaggedValue> JsonParser<T>::LaunchImpl(Text begin, Text end)
 
     JSTaggedValue result;
     if constexpr (isSendable) {
-        result = isEnableCMCGC ? ParseJSONTextSendable<true>() : ParseJSONTextSendable<false>();
+        result = ParseJSONTextSendable();
     } else {
-        result = isEnableCMCGC ? ParseJSONText<true>() : ParseJSONText<false>();
+        result = ParseJSONText();
     }
     RETURN_HANDLE_IF_ABRUPT_COMPLETION(JSTaggedValue, thread_);
     return JSHandle<JSTaggedValue>(thread_, result);
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSTaggedValue JsonParser<T>::ParseJSONText()
 {
     JSHandle<JSTaggedValue> parseValue;
@@ -334,9 +333,9 @@ JSTaggedValue JsonParser<T>::ParseJSONText()
                         break;
                     }
                     if (UNLIKELY(transformType_ == TransformType::SENDABLE)) {
-                        parseValue = CreateSJsonObject<isEnableCMCGC>(continuation, propertyList);
+                        parseValue = CreateSJsonObject(continuation, propertyList);
                     } else {
-                        parseValue = CreateJsonObject<isEnableCMCGC>(continuation, propertyList);
+                        parseValue = CreateJsonObject(continuation, propertyList);
                     }
                     if (UNLIKELY(*current_ != '}')) {
                         THROW_JSON_SYNTAX_ERROR_AND_RETURN(thread_,
@@ -401,14 +400,10 @@ JSTaggedValue JsonParser<T>::ParseJSONText()
             }
             break;
         }
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
     }
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSTaggedValue JsonParser<T>::ParseJSONTextSendable()
 {
     std::vector<JsonContinuation> continuationList;
@@ -422,14 +417,11 @@ JSTaggedValue JsonParser<T>::ParseJSONTextSendable()
         JSHandle<JSTaggedValue> parseValue = ParseNextSendableValue(continuation, continuationList,
                                                                     elementsList, propertyList);
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
-        if (ReduceSendableContinuation<isEnableCMCGC>(continuation, continuationList, elementsList,
+        if (ReduceSendableContinuation(continuation, continuationList, elementsList,
                                                       propertyList, parseValue)) {
             return parseValue.GetTaggedValue();
         }
         RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread_);
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
     }
 }
 
@@ -522,7 +514,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::ParseSendableLeafValue(Tokens token, Cont
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 bool JsonParser<T>::ReduceSendableContinuation(
     JsonContinuation &continuation, std::vector<JsonContinuation> &continuationList,
     std::vector<JSHandle<JSTaggedValue>> &elementsList,
@@ -548,13 +539,13 @@ bool JsonParser<T>::ReduceSendableContinuation(
                 }
                 continue;
             case ContType::OBJECT:
-                if (!ReduceSendableObjectFrame<isEnableCMCGC>(continuation, continuationList,
+                if (!ReduceSendableObjectFrame(continuation, continuationList,
                                                               propertyList, parseValue)) {
                     return false;
                 }
                 continue;
             case ContType::MAP:
-                if (!ReduceSendableMapFrame<isEnableCMCGC>(continuation, continuationList, propertyList,
+                if (!ReduceSendableMapFrame(continuation, continuationList, propertyList,
                                             parseValue)) {
                     return false;
                 }
@@ -589,7 +580,6 @@ bool JsonParser<T>::ReduceSendableArrayFrame(
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 bool JsonParser<T>::ReduceSendableObjectFrame(
     JsonContinuation &continuation, std::vector<JsonContinuation> &continuationList,
     std::vector<JSHandle<JSTaggedValue>> &propertyList, JSHandle<JSTaggedValue> &parseValue)
@@ -602,7 +592,7 @@ bool JsonParser<T>::ReduceSendableObjectFrame(
                          propertyList);
         return false;
     }
-    parseValue = CreateSendableJsonObject<isEnableCMCGC>(continuation, propertyList);
+    parseValue = CreateSendableJsonObject(continuation, propertyList);
     if (UNLIKELY(*current_ != '}')) {
         THROW_JSON_SYNTAX_ERROR_AND_RETURN(thread_, "Unexpected Object in JSON",
                                            false, rawString_,
@@ -616,7 +606,6 @@ bool JsonParser<T>::ReduceSendableObjectFrame(
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 bool JsonParser<T>::ReduceSendableMapFrame(
     JsonContinuation &continuation, std::vector<JsonContinuation> &continuationList,
     std::vector<JSHandle<JSTaggedValue>> &propertyList, JSHandle<JSTaggedValue> &parseValue)
@@ -628,7 +617,7 @@ bool JsonParser<T>::ReduceSendableMapFrame(
         ParseKeyAndColon("Unexpected MAP Prop in JSON", "Unexpected MAP in JSON", propertyList);
         return false;
     }
-    parseValue = CreateSendableJsonMap<isEnableCMCGC>(continuation, propertyList);
+    parseValue = CreateSendableJsonMap(continuation, propertyList);
     if (UNLIKELY(*current_ != '}')) {
         THROW_JSON_SYNTAX_ERROR_AND_RETURN(thread_, "Unexpected MAP in JSON",
                                            false, rawString_,
@@ -694,7 +683,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonArray([[maybe_unused]] JsonCon
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateJsonObject(JsonContinuation continuation,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
 {
@@ -711,15 +699,11 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateJsonObject(JsonContinuation continu
             JSTaggedValue::SetProperty(thread_, obj, keyHandle, valueHandle, true);
             RETURN_HANDLE_IF_ABRUPT_COMPLETION(JSTaggedValue, thread_);
         }
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
     }
     return obj;
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonObject(JsonContinuation continuation,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
 {
@@ -747,9 +731,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonObject(JsonContinuation contin
             }
             propertyArray->Set(thread_, i, newKey);
             propertyArray->Set(thread_, i + 1, JSTaggedValue(int(FieldType::NONE)));
-            if constexpr (isEnableCMCGC) {
-                thread_->CheckSafepointIfSuspended();
-            }
         }
         // AddFieldTypeToHClass rejects non-extensible shared hclasses, so create the
         // hclass via the extensible variant, add the fields, then SetExtensible(false).
@@ -795,7 +776,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonObject(JsonContinuation contin
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObject(
     JsonContinuation continuation,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
@@ -815,9 +795,9 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObject(
     }
     JSHandle<JSTaggedValue> jsonPrototype = GetSJsonPrototype();
     if (LIKELY(fieldNum <= JSSharedObject::MAX_INLINE)) {
-        return CreateSendableJsonObjectInline<isEnableCMCGC>(jsonPrototype, start, pairSlotCount, propertyList);
+        return CreateSendableJsonObjectInline(jsonPrototype, start, pairSlotCount, propertyList);
     }
-    return CreateSendableJsonObjectDict<isEnableCMCGC>(jsonPrototype, start, pairSlotCount, propertyList);
+    return CreateSendableJsonObjectDict(jsonPrototype, start, pairSlotCount, propertyList);
 }
 
 template<typename T>
@@ -832,7 +812,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateEmptySJsonObject()
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectInline(
     const JSHandle<JSTaggedValue> &jsonPrototype, size_t start, size_t pairSlotCount,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
@@ -840,20 +819,18 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectInline(
     const uint32_t fieldNum = static_cast<uint32_t>(pairSlotCount / 2U); // 2: key-value pair
     JSHandle<LayoutInfo> layout = factory_->CreateSLayoutInfo(fieldNum);
     JSHandle<TaggedArray> propertyArray =
-        CreateSendableJsonPropertyArray<isEnableCMCGC>(start, pairSlotCount, propertyList);
+        CreateSendableJsonPropertyArray(start, pairSlotCount, propertyList);
     JSHandle<JSHClass> hclass = factory_->NewSEcmaHClass(
         JSSharedObject::SIZE, fieldNum, JSType::JS_SHARED_OBJECT,
         JSHandle<JSTaggedValue>(jsonPrototype), JSHandle<JSTaggedValue>(layout));
     JSMutableHandle<NumberDictionary> elementsDic(thread_, JSTaggedValue::Undefined());
     uint32_t index = static_cast<uint32_t>(layout->NumberOfElements());
-    bool hasElement = DistributeSendableJsonInlineProperties<isEnableCMCGC>(hclass, layout, propertyArray, start,
-                                                                            pairSlotCount, propertyList, index,
-                                                                            elementsDic);
+    bool hasElement = DistributeSendableJsonInlineProperties(hclass, layout, propertyArray, start,
+        pairSlotCount, propertyList, index, elementsDic);
     return FinalizeSendableJsonInlineObject(hclass, layout, index, start, propertyList, hasElement, elementsDic);
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<TaggedArray> JsonParser<T>::CreateSendableJsonPropertyArray(
     size_t start, size_t pairSlotCount, std::vector<JSHandle<JSTaggedValue>> &propertyList)
 {
@@ -867,15 +844,11 @@ JSHandle<TaggedArray> JsonParser<T>::CreateSendableJsonPropertyArray(
         }
         propertyArray->Set(thread_, i, newKey);
         propertyArray->Set(thread_, i + 1, JSTaggedValue(int(FieldType::NONE)));
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
     }
     return propertyArray;
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 bool JsonParser<T>::DistributeSendableJsonInlineProperties(
     const JSHandle<JSHClass> &hclass, const JSHandle<LayoutInfo> &layout,
     const JSHandle<TaggedArray> &propertyArray, size_t start, size_t pairSlotCount,
@@ -888,9 +861,6 @@ bool JsonParser<T>::DistributeSendableJsonInlineProperties(
     JSMutableHandle<JSTaggedValue> eleIndexKey(thread_, JSTaggedValue::Undefined());
     bool hasElement = false;
     for (size_t i = 0; i < pairSlotCount; i += 2) { // 2: key-value pair
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
         PropertyAttributes attributes = PropertyAttributes::Default(true, true, false);
         key.Update(propertyArray->Get(thread_, i));
         ASSERT(key->IsString());
@@ -974,7 +944,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::FinalizeSendableJsonInlineObject(
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectDict(
     const JSHandle<JSTaggedValue> &jsonPrototype, size_t start, size_t pairSlotCount,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
@@ -984,8 +953,7 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectDict(
         NameDictionary::CreateInSharedHeap(thread_, NameDictionary::ComputeHashTableSize(fieldNum)));
     JSMutableHandle<NumberDictionary> elements(thread_, JSTaggedValue::Undefined());
     bool hasElement = false;
-    FillSendableJsonDictProperties<isEnableCMCGC>(dict, elements, hasElement, start, pairSlotCount,
-                                                  propertyList);
+    FillSendableJsonDictProperties(dict, elements, hasElement, start, pairSlotCount, propertyList);
     JSHandle<JSHClass> hclass = factory_->NewSEcmaHClassDictMode(
         JSSharedObject::SIZE, 0U, JSType::JS_SHARED_OBJECT, jsonPrototype);
     JSHandle<JSObject> object = factory_->NewSharedOldSpaceJSObject(hclass);
@@ -1002,7 +970,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectDict(
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 void JsonParser<T>::FillSendableJsonDictProperties(JSMutableHandle<NameDictionary> &dict,
     JSMutableHandle<NumberDictionary> &elements, bool &hasElement, size_t start,
     size_t pairSlotCount, std::vector<JSHandle<JSTaggedValue>> &propertyList)
@@ -1042,9 +1009,6 @@ void JsonParser<T>::FillSendableJsonDictProperties(JSMutableHandle<NameDictionar
                     thread_, dict, key, value, attributes);
                 dict.Update(newDict);
             }
-        }
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
         }
     }
 }
@@ -1130,7 +1094,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonMap(JsonContinuation continuat
 }
 
 template<typename T>
-template<bool isEnableCMCGC>
 JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonMap(
     JsonContinuation continuation,
     std::vector<JSHandle<JSTaggedValue>> &propertyList)
@@ -1151,9 +1114,6 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonMap(
         JSSharedMap::Set(thread_, jsMap,
                          propertyList[start + i], propertyList[start + i + 1U]);
         RETURN_HANDLE_IF_ABRUPT_COMPLETION(JSTaggedValue, thread_);
-        if constexpr (isEnableCMCGC) {
-            thread_->CheckSafepointIfSuspended();
-        }
     }
     return JSHandle<JSTaggedValue>(jsMap);
 }

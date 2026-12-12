@@ -119,14 +119,10 @@ private:
     void AllocateToDifferentSpaces();
     bool AllocateToDifferentLocalSpaces(bool isFirstAllocate);
     void AllocateToDifferentSharedSpaces();
-    void AllocateToDifferentCMCSpaces();
     enum class RegionType : uint8_t {
         RegularRegion,
         PinRegion,
     };
-    void AllocateToRegularSpace(size_t regularSpaceSize);
-    void AllocateToPinSpace(size_t pinSpaceSize);
-    uintptr_t AllocateMultiCMCRegion(size_t spaceObjSize, size_t &regionIndex, RegionType regionType);
     bool AllocateMultiRegion(SparseSpace *space, size_t spaceObjSize, size_t &regionIndex,
                              SerializedObjectSpace spaceType, bool isFirstAllocate);
     bool AllocateMultiNonmovableRegion(SparseSpace *space, size_t spaceObjSize, size_t &regionIndex,
@@ -262,30 +258,20 @@ private:
                                                 FieldType fieldType)
     {
         if (!fieldType.isCompressed_) {
-#ifndef USE_CMC_GC
             WriteBarrier<writeType, ReferenceType::NORMAL>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
-#endif
             if (fieldType.isWeak_) {
                 ObjectSlot(objAddr + fieldOffset).UpdateWeak(static_cast<uintptr_t>(valueAddr));
             } else {
                 ObjectSlot(objAddr + fieldOffset).Update(valueAddr);
             }
-#ifdef USE_CMC_GC
-            WriteBarrier<writeType, ReferenceType::NORMAL>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
-#endif
         } else {
             ASSERT(JSTaggedValue(valueAddr).IsHeapObject());
-#ifndef USE_CMC_GC
             WriteBarrier<writeType, ReferenceType::COMPRESSED>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
-#endif
             if (fieldType.isWeak_) {
                 CompressedObjectSlot(objAddr + fieldOffset).UpdateWeak(static_cast<uintptr_t>(valueAddr));
             } else {
                 CompressedObjectSlot(objAddr + fieldOffset).Update(reinterpret_cast<TaggedObject *>(valueAddr));
             }
-#ifdef USE_CMC_GC
-            WriteBarrier<writeType, ReferenceType::COMPRESSED>(thread_, ToVoidPtr(objAddr), fieldOffset, valueAddr);
-#endif
         }
     }
 
@@ -330,12 +316,6 @@ protected:
 private:
     Heap *heap_;
     SharedHeap *sheap_;
-    uintptr_t currentRegularObjectAddr_ {0};
-    uintptr_t currentRegularRegionBeginAddr_ {0};
-    uintptr_t currentPinObjectAddr_ {0};
-    uintptr_t currentPinRegionBeginAddr_ {0};
-    size_t regularRegionIndex_ {0};
-    size_t pinRegionIndex_ {0};
     CVector<uintptr_t> regionVector_;
     uintptr_t oldSpaceBeginAddr_ {0};
     uintptr_t nonMovableSpaceBeginAddr_ {0};

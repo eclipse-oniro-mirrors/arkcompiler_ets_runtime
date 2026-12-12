@@ -2296,7 +2296,6 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CanAllocateInYoungVertex>(CanA
     return;
 #endif
     __ JumpIfCMSGCEnabled(&done);
-    __ JumpIfCMCGCEnabled(ArkSteedAssembler::GLUE_ROOT_REGISTER, top, &done);
 #ifdef ECMASCRIPT_SUPPORT_HEAPSAMPLING
     __ JumpIfHeapSamplingActive(ArkSteedAssembler::GLUE_ROOT_REGISTER, top, &done);
 #endif

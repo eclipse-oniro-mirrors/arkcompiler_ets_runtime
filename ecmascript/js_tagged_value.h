@@ -206,39 +206,6 @@ public:
         return value_ <= INVALID_VALUE_LIMIT;
     }
 
-    ARK_INLINE bool HasReadBarrierDFXTag() const
-    {
-#if defined(ENABLE_CMC_RB_DFX)
-        if (g_isEnableCMCGC) {
-            return (value_ & TAG_READ_BARRIER_DFX_MASK) == TAG_READ_BARRIER_DFX;
-        } else {
-            return false;
-        }
-#else
-        return false;
-#endif
-    }
-
-    inline void AddReadBarrierDFXTag()
-    {
-#if defined(ENABLE_CMC_RB_DFX)
-        if (g_isEnableCMCGC) {
-            if (IsHeapObject()) {
-                value_ |= TAG_READ_BARRIER_DFX;
-            }
-        }
-#endif
-    }
-
-    inline void RemoveReadBarrierDFXTag()
-    {
-#if defined(ENABLE_CMC_RB_DFX)
-        if (g_isEnableCMCGC) {
-            value_ &= ~TAG_READ_BARRIER_DFX;
-        }
-#endif
-    }
-
     ARK_INLINE double GetDouble() const
     {
         ASSERT_PRINT(IsDouble(), "can not convert JSTaggedValue to Double : " << std::hex << value_);

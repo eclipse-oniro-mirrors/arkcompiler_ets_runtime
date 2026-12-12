@@ -201,9 +201,6 @@ bool ArkSteedCompilerTask::BuildGraph(JSThread *compilerThread)
 
     // Raw heap temporaries are confined to one bytecode/read operation. The
     // builder polls between bytecodes; broker reads never park or acquire a lock.
-    if (g_isEnableCMCGC) {
-        return false;
-    }
     JitHeapAccessScope heapAccess(compilerThread);
     DISALLOW_HEAP_ALLOC;
     topLevelUnit_ = chunk_->New<ArkSteedCompilationUnit>(env);

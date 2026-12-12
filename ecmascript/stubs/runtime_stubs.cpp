@@ -62,8 +62,6 @@
 #include "ecmascript/module/module_message_helper.h"
 #include "ecmascript/module/module_path_helper.h"
 #include "ecmascript/platform/time.h"
-#include "common_components/heap/allocator/region_desc.h"
-#include "common_components/mutator/mutator.h"
 #include "ecmascript/platform/dfx_hisys_event.h"
 #ifdef ARK_SUPPORT_INTL
 #include "ecmascript/js_collator.h"
@@ -708,11 +706,7 @@ DEF_RUNTIME_STUBS(ForceGC)
     if (!thread->GetEcmaVM()->GetJSOptions().EnableForceGC()) {
         return JSTaggedValue::Hole().GetRawData();
     }
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::RequestGC(common::GC_REASON_USER, true, common::GC_TYPE_FULL);
-    } else {
-        thread->GetEcmaVM()->CollectGarbage(TriggerGCType::FULL_GC);
-    }
+    thread->GetEcmaVM()->CollectGarbage(TriggerGCType::FULL_GC);
     return JSTaggedValue::Hole().GetRawData();
 }
 
@@ -3993,9 +3987,7 @@ void RuntimeStubs::MarkingBarrier([[maybe_unused]] uintptr_t argGlue,
     }
 #endif
     ASSERT(thread->IsConcurrentMarkingOrFinished());
-    if (!g_isEnableCMCGC) {
-        Barriers::Update<ReferenceType::NORMAL>(thread, slotAddr, objectRegion, value, valueRegion);
-    }
+    Barriers::Update<ReferenceType::NORMAL>(thread, slotAddr, objectRegion, value, valueRegion);
 }
 
 // Same header + header-relative offset contract as MarkingBarrier: `object` must be the object
@@ -4014,9 +4006,7 @@ void RuntimeStubs::SharedGCMarkingBarrier(uintptr_t argGlue, uintptr_t object, s
     }
 #endif
     ASSERT(thread->IsSharedConcurrentMarkingOrFinished());
-    if (!g_isEnableCMCGC) {
-        Barriers::UpdateShared<ReferenceType::NORMAL>(thread, slotAddr, objectRegion, value, valueRegion);
-    }
+    Barriers::UpdateShared<ReferenceType::NORMAL>(thread, slotAddr, objectRegion, value, valueRegion);
 }
 
 // Same header + header-relative offset contract as MarkingBarrier, for a compressed slot.
@@ -4034,9 +4024,7 @@ void RuntimeStubs::MarkingBarrierForCompressed([[maybe_unused]] uintptr_t argGlu
     }
 #endif
     ASSERT(thread->IsConcurrentMarkingOrFinished());
-    if (!g_isEnableCMCGC) {
-        Barriers::Update<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
-    }
+    Barriers::Update<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
 }
 
 // Same header + header-relative offset contract as SharedGCMarkingBarrier, for a compressed slot.
@@ -4055,25 +4043,13 @@ void RuntimeStubs::SharedGCMarkingBarrierForCompressed(uintptr_t argGlue, uintpt
     }
 #endif
     ASSERT(thread->IsSharedConcurrentMarkingOrFinished());
-    if (!g_isEnableCMCGC) {
-        Barriers::UpdateShared<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
-    }
+    Barriers::UpdateShared<ReferenceType::COMPRESSED>(thread, slotAddr, objectRegion, value, valueRegion);
 }
 
 void RuntimeStubs::TryFillSweptRegion(uintptr_t argGlue)
 {
     JSThread *thread = JSThread::GlueToJSThread(argGlue);
     thread->GetEcmaVM()->GetHeap()->GetSlotSpace()->TryFillSweptRegion();
-}
-
-void RuntimeStubs::CMCGCMarkingBarrier([[maybe_unused]] uintptr_t argGlue,
-                                       [[maybe_unused]] uintptr_t object,
-                                       [[maybe_unused]] size_t offset,
-                                       [[maybe_unused]] TaggedObject *value)
-{
-    auto thread = JSThread::GlueToJSThread(argGlue);
-    ASSERT(g_isEnableCMCGC);
-    Barriers::CMCWriteBarrier(thread, (TaggedObject*)object, offset, JSTaggedType(value));
 }
 
 JSTaggedType RuntimeStubs::ReadBarrier(uintptr_t argGlue, uintptr_t addr, uintptr_t argValue)
@@ -4798,10 +4774,6 @@ void RuntimeStubs::FillObject(uintptr_t argGlue, JSTaggedType elements,
     JSTaggedType *dst = reinterpret_cast<JSTaggedType*>(elements) +
                         (TaggedArray::DATA_OFFSET / sizeof(JSTaggedType)) + start;
     std::fill_n(dst, count, value);
-    if (g_isEnableCMCGC) {
-        Barriers::CMCWriteBarrier(thread, reinterpret_cast<TaggedObject*>(elements),
-                                  TaggedArray::DATA_OFFSET / sizeof(JSTaggedType), value);
-    }
 }
 
 bool RuntimeStubs::IsTargetBundleName(uintptr_t argGlue)
@@ -5532,7 +5504,6 @@ void RuntimeStubs::CopyObjectPrimitive(uintptr_t argGlue, JSTaggedType *dstObj,
 {
     DISALLOW_GARBAGE_COLLECTION;
     auto thread = JSThread::GlueToJSThread(argGlue);
-    // check CMC-GC phase inside
     if (thread->NeedReadBarrier()) {
         Barriers::CopyObjectPrimitive<true, true>(thread,
             reinterpret_cast<JSTaggedValue *>(dst), reinterpret_cast<JSTaggedValue *>(src), count);
@@ -5546,19 +5517,12 @@ void RuntimeStubs::ObjectCopy(uintptr_t argGlue, JSTaggedType *dstObj,
                               JSTaggedType *dst, JSTaggedType *src, uint32_t count)
 {
     DISALLOW_GARBAGE_COLLECTION;
-    if (g_isEnableCMCGC) {
-        auto thread = JSThread::GlueToJSThread(argGlue);
-        // check CMC-GC phase inside
-        Barriers::CopyObject<true, true>(thread, reinterpret_cast<TaggedObject *>(dstObj),
-            reinterpret_cast<JSTaggedValue *>(dst), reinterpret_cast<JSTaggedValue *>(src), count);
+    auto thread = JSThread::GlueToJSThread(argGlue);
+    if (UNLIKELY(thread->NeedReadBarrier())) {
+        Barriers::CopyObjectPrimitive<true, true>(thread, reinterpret_cast<JSTaggedValue *>(dst),
+            reinterpret_cast<JSTaggedValue *>(src), count);
     } else {
-        auto thread = JSThread::GlueToJSThread(argGlue);
-        if (UNLIKELY(thread->NeedReadBarrier())) {
-            Barriers::CopyObjectPrimitive<true, true>(thread, reinterpret_cast<JSTaggedValue *>(dst),
-                reinterpret_cast<JSTaggedValue *>(src), count);
-        } else {
-            std::copy_n(src, count, dst);
-        }
+        std::copy_n(src, count, dst);
     }
 }
 
@@ -5605,35 +5569,6 @@ JSTaggedValue RuntimeStubs::GetExternalModuleVar(uintptr_t argGlue, JSFunction *
 {
     auto thread = JSThread::GlueToJSThread(argGlue);
     return ModuleManager::GetExternalModuleVarFastPathForJIT(thread, index, jsFunc);
-}
-
-bool RuntimeStubs::MarkRSetCardTable(BaseObject* obj)
-{
-    common::RegionDesc* region = common::RegionDesc::GetAliveRegionDescAt(reinterpret_cast<common::MAddress>(obj));
-    return region->MarkRSetCardTable(obj);
-}
-
-void RuntimeStubs::MarkInBuffer(uintptr_t argGlue, BaseObject* ref)
-{
-    ref = reinterpret_cast<BaseObject*>(reinterpret_cast<uintptr_t>(ref) & ~(common::Barrier::TAG_WEAK));
-    auto thread = JSThread::GlueToJSThread(argGlue);
-    common::Mutator* mutator = thread->GetMutator();
-    mutator->RememberObjectInSatbBuffer(ref);
-}
-
-void RuntimeStubs::BatchMarkInBuffer(uintptr_t argGlue, void* src, size_t count)
-{
-    uintptr *srcPtr = reinterpret_cast<uintptr_t *>(src);
-    auto thread = JSThread::GlueToJSThread(argGlue);
-    common::Mutator* mutator = thread->GetMutator();
-    for (size_t i = 0; i < count; i++) {
-        BaseObject* ref = reinterpret_cast<BaseObject*>(srcPtr[i]);
-        if (!common::Heap::IsTaggedObject(reinterpret_cast<common::HeapAddress>(ref))) {
-            continue;
-        }
-        ref = reinterpret_cast<BaseObject*>(reinterpret_cast<uintptr_t>(ref) & ~(common::Barrier::TAG_WEAK));
-        mutator->RememberObjectInSatbBuffer(ref);
-    }
 }
 
 DEF_RUNTIME_STUBS(PrintMethodName)

@@ -18,6 +18,7 @@
 
 #include "ecmascript/mem/mem_common.h"
 
+#include "macros.h"
 namespace panda::ecmascript {
 class Constants final {
 public:

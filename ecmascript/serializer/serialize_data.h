@@ -18,8 +18,6 @@
 
 #include <limits>
 
-#include "common_components/heap/heap.h"
-#include "common_components/serialize/serialize_utils.h"
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/mem/dyn_chunk.h"
 #include "ecmascript/runtime.h"
@@ -107,7 +105,6 @@ enum class SerializedObjectSpace : uint8_t {
 static constexpr int SERIALIZE_SPACE_NUM = static_cast<int>(SerializedObjectSpace::TOTAL_SPACE_NUM);
 static_assert(static_cast<uint8_t>(SerializedObjectSpace::TOTAL_SPACE_NUM) <= 0x10,
               "DecodeSpace keeps only the low 4 bits of the space type");
-using common::SerializedBaseObjectSpace;
 
 enum class SerializeErrorInfo : uint8_t {
     ONLY_MSG = 1,
@@ -152,20 +149,11 @@ public:
 
     static size_t AlignUpRegionAvailableSize(size_t size)
     {
-        if (g_isEnableCMCGC) {
-            constexpr size_t REGION_SIZE = common::Heap::GetNormalRegionAvailableSize();
-            if (size == 0) {
-                return REGION_SIZE;
-            }
-            ASSERT(REGION_SIZE != 0);
-            return ((size - 1) / REGION_SIZE + 1) * REGION_SIZE; // 1: align up
-        } else {
-            if (size == 0) {
-                return DefaultRegion::GetRegionAvailableSize();
-            }
-            size_t regionAvailableSize = DefaultRegion::GetRegionAvailableSize();
-            return ((size - 1) / regionAvailableSize + 1) * regionAvailableSize; // 1: align up
+        if (size == 0) {
+            return DefaultRegion::GetRegionAvailableSize();
         }
+        size_t regionAvailableSize = DefaultRegion::GetRegionAvailableSize();
+        return ((size - 1) / regionAvailableSize + 1) * regionAvailableSize; // 1: align up
     }
 
     bool ExpandBuffer(size_t requestedSize)
@@ -355,27 +343,9 @@ public:
         return incompleteData_;
     }
 
-    const std::vector<size_t>& GetRegularRemainSizeVector() const
-    {
-        return regularRemainSizeVector_;
-    }
-    const std::vector<size_t>& GetPinRemainSizeVector() const
-    {
-        return pinRemainSizeVector_;
-    }
     const std::array<std::vector<size_t>, SERIALIZE_SPACE_NUM>& GetRegionRemainSizeVectors() const
     {
         return regionRemainSizeVectors_;
-    }
-
-    size_t GetRegularSpaceSize() const
-    {
-        return regularSpaceSize_;
-    }
-
-    size_t GetPinSpaceSize() const
-    {
-        return pinSpaceSize_;
     }
 
     size_t GetOldSpaceSize() const
@@ -420,51 +390,38 @@ public:
 
     void CalculateSerializedObjectSize(SerializedObjectSpace space, size_t objectSize)
     {
-        if (g_isEnableCMCGC) {
-            switch (space) {
-                case SerializedObjectSpace::REGULAR_SPACE:
-                    AlignSpaceObjectSize(regularRemainSizeVector_, regularSpaceSize_, objectSize);
-                    break;
-                case SerializedObjectSpace::PIN_SPACE:
-                    AlignSpaceObjectSize(pinRemainSizeVector_, pinSpaceSize_, objectSize);
-                    break;
-                default:
-                    break;
+        switch (space) {
+            case SerializedObjectSpace::OLD_SPACE:
+                AlignSpaceObjectSize(oldSpaceSize_, objectSize, SerializedObjectSpace::OLD_SPACE);
+                break;
+            case SerializedObjectSpace::NATIVE_POINTER_SPACE:
+                nativePointerSpaceSize_ += objectSize;
+                break;
+            case SerializedObjectSpace::SLOT_SPACE:
+                // fixme: support;
+                break;
+            case SerializedObjectSpace::NON_MOVABLE_SPACE:
+                AlignSpaceObjectSize(nonMovableSpaceSize_, objectSize, SerializedObjectSpace::NON_MOVABLE_SPACE);
+                break;
+            case SerializedObjectSpace::MACHINE_CODE_SPACE:
+                AlignSpaceObjectSize(machineCodeSpaceSize_, objectSize, SerializedObjectSpace::MACHINE_CODE_SPACE);
+                break;
+            case SerializedObjectSpace::MODULE_SPACE:
+                AlignSpaceObjectSize(moduleSpaceSize_, objectSize, SerializedObjectSpace::MODULE_SPACE);
+                break;
+            case SerializedObjectSpace::HUGE_SPACE:
+                AlignHugeSpaceObjectSize(objectSize);
+                break;
+            case SerializedObjectSpace::SHARED_OLD_SPACE:
+                AlignSpaceObjectSize(sharedOldSpaceSize_, objectSize, SerializedObjectSpace::SHARED_OLD_SPACE);
+                break;
+            case SerializedObjectSpace::SHARED_NON_MOVABLE_SPACE:
+                AlignSpaceObjectSize(sharedNonMovableSpaceSize_, objectSize,
+                    SerializedObjectSpace::SHARED_NON_MOVABLE_SPACE);
+                break;
+            default:
+                break;
             }
-        } else {
-            switch (space) {
-                case SerializedObjectSpace::OLD_SPACE:
-                    AlignSpaceObjectSize(oldSpaceSize_, objectSize, SerializedObjectSpace::OLD_SPACE);
-                    break;
-                case SerializedObjectSpace::NATIVE_POINTER_SPACE:
-                    nativePointerSpaceSize_ += objectSize;
-                    break;
-                case SerializedObjectSpace::SLOT_SPACE:
-                    // fixme: support;
-                    break;
-                case SerializedObjectSpace::NON_MOVABLE_SPACE:
-                    AlignSpaceObjectSize(nonMovableSpaceSize_, objectSize, SerializedObjectSpace::NON_MOVABLE_SPACE);
-                    break;
-                case SerializedObjectSpace::MACHINE_CODE_SPACE:
-                    AlignSpaceObjectSize(machineCodeSpaceSize_, objectSize, SerializedObjectSpace::MACHINE_CODE_SPACE);
-                    break;
-                case SerializedObjectSpace::MODULE_SPACE:
-                    AlignSpaceObjectSize(moduleSpaceSize_, objectSize, SerializedObjectSpace::MODULE_SPACE);
-                    break;
-                case SerializedObjectSpace::HUGE_SPACE:
-                    AlignHugeSpaceObjectSize(objectSize);
-                    break;
-                case SerializedObjectSpace::SHARED_OLD_SPACE:
-                    AlignSpaceObjectSize(sharedOldSpaceSize_, objectSize, SerializedObjectSpace::SHARED_OLD_SPACE);
-                    break;
-                case SerializedObjectSpace::SHARED_NON_MOVABLE_SPACE:
-                    AlignSpaceObjectSize(sharedNonMovableSpaceSize_, objectSize,
-                                         SerializedObjectSpace::SHARED_NON_MOVABLE_SPACE);
-                    break;
-                default:
-                    break;
-            }
-        }
     }
 
     void AlignSpaceObjectSize(size_t &spaceSize, size_t objectSize, SerializedObjectSpace spaceType)
@@ -583,8 +540,6 @@ private:
     size_t sharedNonMovableSpaceSize_ {0};
     bool incompleteData_ {false};
     std::string errorMessage_;
-    std::vector<size_t> regularRemainSizeVector_ {};
-    std::vector<size_t> pinRemainSizeVector_ {};
     std::array<std::vector<size_t>, SERIALIZE_SPACE_NUM> regionRemainSizeVectors_ {};
     std::set<uintptr_t> sharedArrayBufferSet_ {};
     std::set<NativeBindingDetachInfo *> nativeBindingDetachInfos_ {};

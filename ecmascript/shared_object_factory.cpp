@@ -39,10 +39,13 @@ void ObjectFactory::NewSObjectHook() const
         thread_->InGlobalEnvInitialize() || !Runtime::GetInstance()->SharedConstInited()) {
         return;
     }
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::RequestGC(common::GC_REASON_USER, true, common::GC_TYPE_FULL);
-    } else {
-        if (count++ % frequency == 0) {
+    if (count++ % frequency == 0) {
+        if (count % (CONCURRENT_MARK_FREQUENCY_FACTOR * frequency) == 0) {
+            sHeap_->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread_);
+        } else if (sHeap_->CheckCanTriggerConcurrentMarking(thread_)) {
+            sHeap_->TriggerConcurrentMarking<TriggerGCType::SHARED_GC, MarkReason::OTHER>(thread_);
+        }
+        if (!ecmascript::AnFileDataManager::GetInstance()->IsEnable()) {
             if (count % (CONCURRENT_MARK_FREQUENCY_FACTOR * frequency) == 0) {
                 sHeap_->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread_);
             } else if (sHeap_->CheckCanTriggerConcurrentMarking(thread_)) {
@@ -50,17 +53,10 @@ void ObjectFactory::NewSObjectHook() const
             }
             if (!ecmascript::AnFileDataManager::GetInstance()->IsEnable()) {
                 if (count % (CONCURRENT_MARK_FREQUENCY_FACTOR * frequency) == 0) {
-                    sHeap_->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread_);
+                    sHeap_->WaitGCFinished(thread_);
+                    sHeap_->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread_);
                 } else if (sHeap_->CheckCanTriggerConcurrentMarking(thread_)) {
-                    sHeap_->TriggerConcurrentMarking<TriggerGCType::SHARED_GC, MarkReason::OTHER>(thread_);
-                }
-                if (!ecmascript::AnFileDataManager::GetInstance()->IsEnable()) {
-                    if (count % (CONCURRENT_MARK_FREQUENCY_FACTOR * frequency) == 0) {
-                        sHeap_->WaitGCFinished(thread_);
-                        sHeap_->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread_);
-                    } else if (sHeap_->CheckCanTriggerConcurrentMarking(thread_)) {
-                        sHeap_->TriggerConcurrentMarking<TriggerGCType::SHARED_PARTIAL_GC, MarkReason::OTHER>(thread_);
-                    }
+                    sHeap_->TriggerConcurrentMarking<TriggerGCType::SHARED_PARTIAL_GC, MarkReason::OTHER>(thread_);
                 }
             }
         }
@@ -444,11 +440,7 @@ JSHandle<TaggedArray> ObjectFactory::CopySArray(const JSHandle<TaggedArray> &old
 
     size_t size = TaggedArray::ComputeSize(JSTaggedValue::TaggedTypeSize(), newLength);
     JSHandle<JSHClass> arrayClass;
-    if (LIKELY(!g_isEnableCMCGC)) {
         arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
-    } else {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedTaggedArrayClass());
-    }
     TaggedObject *header = sHeap_->AllocateOldOrHugeObject(thread_, arrayClass, size);
     JSHandle<TaggedArray> newArray(thread_, header);
     newArray->SetLength(newLength);
@@ -458,7 +450,6 @@ JSHandle<TaggedArray> ObjectFactory::CopySArray(const JSHandle<TaggedArray> &old
         newArray->Set(thread_, i, old->Get(thread_, i));
     }
 
-    ASSERT(!g_isEnableCMCGC || newArray->IsInSharedHeap());
     return newArray;
 }
 
@@ -471,11 +462,7 @@ JSHandle<TaggedArray> ObjectFactory::ExtendSArray(const JSHandle<TaggedArray> &o
     JSHandle<JSHClass> arrayClass;
     // Shared-array does not support Mutantarray yet.
     ASSERT(!old->GetClass()->IsMutantTaggedArray());
-    if (LIKELY(!g_isEnableCMCGC)) {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
-    } else {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedTaggedArrayClass());
-    }
+    arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
 
     TaggedObject *header = sHeap_->AllocateOldOrHugeObject(thread_, arrayClass, size);
     JSHandle<TaggedArray> newArray(thread_, header);
@@ -489,7 +476,6 @@ JSHandle<TaggedArray> ObjectFactory::ExtendSArray(const JSHandle<TaggedArray> &o
     for (uint32_t i = oldLength; i < length; i++) {
         newArray->Set(thread_, i, initVal);
     }
-    ASSERT(!g_isEnableCMCGC || newArray->IsInSharedHeap());
     return newArray;
 }
 
@@ -499,11 +485,7 @@ JSHandle<TaggedArray> ObjectFactory::NewSTaggedArrayWithoutInit(uint32_t length,
     size_t size = TaggedArray::ComputeSize(JSTaggedValue::TaggedTypeSize(), length);
     TaggedObject *header;
     JSHandle<JSHClass> arrayClass;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
-    } else {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedTaggedArrayClass());
-    }
+    arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
     switch (spaceType) {
         case MemSpaceType::SHARED_OLD_SPACE:
             header = sHeap_->AllocateOldOrHugeObject(thread_, arrayClass, size);
@@ -517,7 +499,6 @@ JSHandle<TaggedArray> ObjectFactory::NewSTaggedArrayWithoutInit(uint32_t length,
     }
     JSHandle<TaggedArray> array(thread_, header);
     array->SetLength(length);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -585,16 +566,10 @@ JSHandle<TaggedArray> ObjectFactory::NewSDictionaryArray(uint32_t length)
     ASSERT(length > 0);
     size_t size = TaggedArray::ComputeSize(JSTaggedValue::TaggedTypeSize(), length);
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateOldOrHugeObject(
-            thread_, JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledDictionaryClass()), size);
-    } else {
-        header = sHeap_->AllocateOldOrHugeObject(
-            thread_, JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedDictionaryClass()), size);
-    }
+    header = sHeap_->AllocateOldOrHugeObject(
+        thread_, JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledDictionaryClass()), size);
     JSHandle<TaggedArray> array(thread_, header);
     array->InitializeWithSpecialValue(JSTaggedValue::Undefined(), length);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -641,18 +616,11 @@ JSHandle<TaggedArray> ObjectFactory::NewSEmptyArray()
 {
     NewSObjectHook();
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
-            JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass()), TaggedArray::SIZE);
-    } else {
-        header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
-            JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedTaggedArrayClass()),
-            TaggedArray::SIZE);
-    }
+    header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
+        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass()), TaggedArray::SIZE);
     JSHandle<TaggedArray> array(thread_, header);
     array->SetLength(0);
     array->SetExtraLength(0);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -660,19 +628,12 @@ JSHandle<MutantTaggedArray> ObjectFactory::NewSEmptyMutantArray()
 {
     NewSObjectHook();
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
-            JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMutantTaggedArrayClass()),
+    header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
+        JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledMutantTaggedArrayClass()),
             TaggedArray::SIZE);
-    } else {
-        header = sHeap_->AllocateReadOnlyOrHugeObject(thread_,
-            JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedMutantTaggedArrayClass()),
-            TaggedArray::SIZE);
-    }
     JSHandle<MutantTaggedArray> array(thread_, header);
     array->SetLength(0);
     array->SetExtraLength(0);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -711,7 +672,6 @@ JSHandle<JSNativePointer> ObjectFactory::NewSJSNativePointer(void *externalPoint
             sHeap_->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::NATIVE_LIMIT>(thread_);
         }
     }
-    ASSERT(!g_isEnableCMCGC || obj->IsInSharedHeap());
     return obj;
 }
 
@@ -727,7 +687,6 @@ JSHandle<JSNativePointer> ObjectFactory::NewSReadOnlyJSNativePointer(void* exter
     obj->SetData(nullptr);
     obj->SetBindingSize(0U);
     obj->SetNativeFlag(NativeFlag::NO_DIV);
-    ASSERT(!g_isEnableCMCGC || obj->IsInSharedHeap());
     return obj;
 }
 
@@ -749,16 +708,10 @@ JSHandle<ConstantPool> ObjectFactory::NewSConstantPool(uint32_t numOfCache)
     numOfCache = ConstantPool::AlignUpNumOfCacheForCompressedPointer(numOfCache);
     size_t size = ConstantPool::ComputeSize(numOfCache);
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateOldOrHugeObject(
-            thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledConstantPoolClass()), size);
-    } else {
-        header = sHeap_->AllocateOldOrHugeObject(
-            thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledSharedConstantPoolClass()), size);
-    }
+    header = sHeap_->AllocateOldOrHugeObject(
+        thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledConstantPoolClass()), size);
     JSHandle<ConstantPool> array(thread_, header);
     array->InitializeWithSpecialValue(thread_, CompressedJSTaggedValue::Hole(), numOfCache);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -769,16 +722,10 @@ JSHandle<COWTaggedArray> ObjectFactory::NewSCOWTaggedArray(uint32_t length, JSTa
 
     size_t size = TaggedArray::ComputeSize(JSTaggedValue::TaggedTypeSize(), length);
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateNonMovableOrHugeObject(
-            thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledCOWArrayClass()), size);
-    } else {
-        header = sHeap_->AllocateNonMovableOrHugeObject(
-            thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledSharedCOWArrayClass()), size);
-    }
+    header = sHeap_->AllocateNonMovableOrHugeObject(
+        thread_, JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledCOWArrayClass()), size);
     JSHandle<COWTaggedArray> cowArray(thread_, header);
     cowArray->InitializeWithSpecialValue(initVal, length);
-    ASSERT(!g_isEnableCMCGC || cowArray->IsInSharedHeap());
     return cowArray;
 }
 
@@ -878,11 +825,7 @@ JSHandle<TaggedArray> ObjectFactory::NewSTaggedArray(uint32_t length, JSTaggedVa
     size_t size = TaggedArray::ComputeSize(JSTaggedValue::TaggedTypeSize(), length);
     TaggedObject *header = nullptr;
     JSHandle<JSHClass> arrayClass;
-    if (LIKELY(!g_isEnableCMCGC)) {
         arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledTaggedArrayClass());
-    } else {
-        arrayClass = JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSharedTaggedArrayClass());
-    }
     switch (spaceType) {
         case MemSpaceType::SHARED_OLD_SPACE:
             header = sHeap_->AllocateOldOrHugeObject(thread_, arrayClass, size);
@@ -897,7 +840,6 @@ JSHandle<TaggedArray> ObjectFactory::NewSTaggedArray(uint32_t length, JSTaggedVa
 
     JSHandle<TaggedArray> array(thread_, header);
     array->InitializeWithSpecialValue(initVal, length);
-    ASSERT(!g_isEnableCMCGC || array->IsInSharedHeap());
     return array;
 }
 
@@ -1183,13 +1125,8 @@ JSHandle<AOTLiteralInfo> ObjectFactory::NewSAOTLiteralInfo(uint32_t length, JSTa
     NewObjectHook();
     size_t size = AOTLiteralInfo::ComputeSize(length);
     TaggedObject *header = nullptr;
-    if (LIKELY(!g_isEnableCMCGC)) {
-        header = sHeap_->AllocateOldOrHugeObject(thread_,
-            JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledAOTLiteralInfoClass()), size);
-    } else {
-        header = sHeap_->AllocateOldOrHugeObject(thread_,
-            JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledSharedAOTLiteralInfoClass()), size);
-    }
+    header = sHeap_->AllocateOldOrHugeObject(thread_,
+        JSHandle<JSHClass>(sHeap_->GetGlobalConst()->GetHandledAOTLiteralInfoClass()), size);
 
     JSHandle<AOTLiteralInfo> aotLiteralInfo(thread_, header);
     aotLiteralInfo->InitializeWithSpecialValue(initVal, length);

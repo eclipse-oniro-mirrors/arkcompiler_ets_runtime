@@ -268,15 +268,11 @@ void EcmaVM::PreFork()
 #if ENABLE_HUGE_PAGE_MEM
     MemMapAllocator::GetInstance()->PrepareHugePageBeforeFork();
 #endif
-    Runtime::GetInstance()->PreFork(thread_);
     auto sHeap = SharedHeap::GetInstance();
-    if (!g_isEnableCMCGC) {
-        heap_->CompactHeapBeforeFork();
-        heap_->GetReadOnlySpace()->SetReadOnly();
-        sHeap->CompactHeapBeforeFork(thread_);
-    }
+    heap_->CompactHeapBeforeFork();
+    heap_->GetReadOnlySpace()->SetReadOnly();
+    sHeap->CompactHeapBeforeFork(thread_);
 
-    // CMC-GC threads and GC Taskpool Thread should be merged together.
     heap_->DisableParallelGC();
     sHeap->DisableParallelGC(thread_);
     heap_->GetWorkManager()->FinishInPreFork();
@@ -372,7 +368,6 @@ EcmaVM::EcmaVM(JSRuntimeOptions options, EcmaParamConfiguration config)
     options_ = std::move(options);
     LOG_ECMA(DEBUG) << "multi-thread check enabled: " << GetThreadCheckStatus();
     icEnabled_ = options_.EnableIC();
-    isEnableCMCGC_ = g_isEnableCMCGC;
     optionalLogEnabled_ = options_.EnableOptionalLog();
     options_.ParseAsmInterOption();
     SetEnableOsr(options_.IsEnableOSR() && options_.IsEnableJIT() && options_.GetEnableAsmInterpreter());
@@ -385,7 +380,6 @@ EcmaVM::EcmaVM()
       heapRegionAllocator_(nullptr),
       chunk_(nativeAreaAllocator_.get())
 {
-    isEnableCMCGC_ = g_isEnableCMCGC;
 }
 
 void EcmaVM::InitializeForJit(JitThread *jitThread)
@@ -406,12 +400,7 @@ void EcmaVM::InitializePGOProfiler()
                   << ", profiler: " << pgoProfiler_;
     bool isEnablePGOProfiler = IsEnablePGOProfiler();
     if (pgoProfiler_ == nullptr) {
-        if (g_isEnableCMCGC) {
-            ThreadNativeScope scope(thread_);
-            pgoProfiler_ = PGOProfilerManager::GetInstance()->BuildProfiler(this, isEnablePGOProfiler);
-        } else {
-            pgoProfiler_ = PGOProfilerManager::GetInstance()->BuildProfiler(this, isEnablePGOProfiler);
-        }
+        pgoProfiler_ = PGOProfilerManager::GetInstance()->BuildProfiler(this, isEnablePGOProfiler);
     }
     pgo::PGOTrace::GetInstance()->SetEnable(options_.GetPGOTrace() || ohos::AotTools::GetPgoTraceEnable());
     thread_->SetPGOProfilerEnable(isEnablePGOProfiler);
@@ -582,11 +571,6 @@ bool EcmaVM::Initialize()
 
 EcmaVM::~EcmaVM()
 {
-    if (g_isEnableCMCGC) {
-        thread_->GetThreadHolder()->TransferToNative();
-        common::BaseRuntime::EnterGCCriticalSection();
-        thread_->GetThreadHolder()->TransferToRunning();
-    }
     if (isJitCompileVM_) {
         if (factory_ != nullptr) {
             chunk_.Delete(factory_);
@@ -596,9 +580,6 @@ EcmaVM::~EcmaVM()
         if (thread_ != nullptr) {
             delete thread_;
             thread_ = nullptr;
-        }
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::ExitGCCriticalSection();
         }
         return;
     }
@@ -703,17 +684,15 @@ EcmaVM::~EcmaVM()
     }
 #endif  // PANDA_JS_ETS_HYBRID_MODE
 
-    if (!g_isEnableCMCGC) {
-        SharedHeap *sHeap = SharedHeap::GetInstance();
-        const Heap *heap = Runtime::GetInstance()->GetMainThread()->GetEcmaVM()->GetHeap();
-        if (IsWorkerThread() && Runtime::SharedGCRequest()) {
-            // destroy workervm to release mem.
-            thread_->SetReadyForGCIterating(false);
-            if (sHeap->CheckCanTriggerConcurrentMarking(thread_)) {
-                sHeap->TriggerConcurrentMarking<TriggerGCType::SHARED_GC, MarkReason::WORKER_DESTRUCTION>(thread_);
-            } else if (heap && !heap->InSensitiveStatus() && !sHeap->GetConcurrentMarker()->IsEnabled()) {
-                sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::WORKER_DESTRUCTION>(thread_);
-            }
+    SharedHeap *sHeap = SharedHeap::GetInstance();
+    const Heap *heap = Runtime::GetInstance()->GetMainThread()->GetEcmaVM()->GetHeap();
+    if (IsWorkerThread() && Runtime::SharedGCRequest()) {
+        // destroy workervm to release mem.
+        thread_->SetReadyForGCIterating(false);
+        if (sHeap->CheckCanTriggerConcurrentMarking(thread_)) {
+            sHeap->TriggerConcurrentMarking<TriggerGCType::SHARED_GC, MarkReason::WORKER_DESTRUCTION>(thread_);
+        } else if (heap && !heap->InSensitiveStatus() && !sHeap->GetConcurrentMarker()->IsEnabled()) {
+            sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::WORKER_DESTRUCTION>(thread_);
         }
     }
 
@@ -828,10 +807,6 @@ EcmaVM::~EcmaVM()
     }
 
     pcVector_.clear();
-
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::ExitGCCriticalSection();
-    }
 }
 
 void EcmaVM::InitializeEcmaScriptRunStat()
@@ -949,9 +924,6 @@ JSTaggedValue EcmaVM::FastCallAot(size_t actualNumArgs, JSTaggedType *args, cons
     // When C++ enters ASM, save the current globalenv and restore to glue after call
     SaveEnv envScope(thread_);
     auto entry = thread_->GetRTInterface(kungfu::RuntimeStubCSigns::ID_OptimizedFastCallEntry);
-    if (g_isEnableCMCGC && thread_->NeedReadBarrier()) {
-        base::GCHelper::CopyCallTarget(thread_, (void *)args[0]);
-    }
     auto res = reinterpret_cast<FastCallAotEntryType>(entry)(thread_->GetGlueAddr(),
                                                              actualNumArgs,
                                                              args,
@@ -1074,7 +1046,6 @@ void EcmaVM::ProcessPendingRemovalLocalModules(const WeakRootVisitor &visitor)
     moduleManagers_.ProcessPendingRemovalLocalModules(visitor);
 }
 
-// for cmc-gc
 void EcmaVM::IteratorSnapShotEnv(WeakVisitor & visitor)
 {
     GetSnapshotEnv()->IteratorSnapShotEnv(visitor);
@@ -1136,18 +1107,6 @@ void EcmaVM::ClearBufferData()
 
 void EcmaVM::CollectGarbage(TriggerGCType gcType, panda::ecmascript::GCReason reason) const
 {
-    if (g_isEnableCMCGC) {
-        common::GCReason cmcReason = common::GC_REASON_USER;
-        bool async = true;
-        if (gcType == TriggerGCType::FULL_GC || gcType == TriggerGCType::SHARED_FULL_GC ||
-            gcType == TriggerGCType::APPSPAWN_FULL_GC || gcType == TriggerGCType::APPSPAWN_SHARED_FULL_GC ||
-            reason == GCReason::ALLOCATION_FAILED) {
-            cmcReason = common::GC_REASON_BACKUP;
-            async = false;
-        }
-        common::BaseRuntime::RequestGC(cmcReason, async, common::GC_TYPE_FULL);
-        return;
-    }
     heap_->CollectGarbage(gcType, reason);
 }
 
@@ -1165,7 +1124,7 @@ void EcmaVM::Iterate(RootVisitor &v)
 
 void EcmaVM::IterateSTWRoots(RootVisitor &v)
 {
-    ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "CMCGC::VisitRootEcmaVM", "");
+    ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "VisitRootEcmaVM", "");
     if (!internalNativeMethods_.empty()) {
         v.VisitRangeRoot(Root::ROOT_VM, ObjectSlot(ToUintPtr(&internalNativeMethods_.front())),
             ObjectSlot(ToUintPtr(&internalNativeMethods_.back()) + JSTaggedValue::TaggedTypeSize()));
@@ -1222,21 +1181,6 @@ void EcmaVM::IterateSTWRoots(RootVisitor &v)
         ptManager_->Iterate(v);
 #endif
     }
-#ifdef ARK_USE_SATB_BARRIER
-    auto iterator = cachedSharedConstpools_.begin();
-    while (iterator != cachedSharedConstpools_.end()) {
-        auto &constpools = iterator->second;
-        auto constpoolIter = constpools.begin();
-        while (constpoolIter != constpools.end()) {
-            JSTaggedValue constpoolVal = constpoolIter->second;
-            if (constpoolVal.IsHeapObject()) {
-                v.VisitRoot(Root::ROOT_VM, ObjectSlot(reinterpret_cast<uintptr_t>(&constpoolIter->second)));
-            }
-            ++constpoolIter;
-        }
-        ++iterator;
-    }
-#endif
 }
 
 size_t EcmaVM::IterateHandle(RootVisitor &visitor)
@@ -2603,11 +2547,7 @@ void EcmaVM::ResizeUnsharedConstpoolArray(int32_t oldCapacity, int32_t minCapaci
     }
     std::fill(newUnsharedConstpools, newUnsharedConstpools + newCapacity, JSTaggedValue::Hole());
     int32_t copyLen = GetUnsharedConstpoolsArrayLen();
-    if (g_isEnableCMCGC) {
-        Barriers::CopyObject<true, true>(thread_, nullptr, newUnsharedConstpools, unsharedConstpools_, copyLen);
-    } else {
-        Barriers::CopyObject<false, true>(thread_, nullptr, newUnsharedConstpools, unsharedConstpools_, copyLen);
-    }
+    Barriers::CopyObject<false, true>(thread_, nullptr, newUnsharedConstpools, unsharedConstpools_, copyLen);
     ClearUnsharedConstpoolArray();
     unsharedConstpools_ = newUnsharedConstpools;
     thread_->SetUnsharedConstpools(reinterpret_cast<uintptr_t>(unsharedConstpools_));
@@ -3008,7 +2948,7 @@ void EcmaVM::NotifyANR()
 
 void EcmaVM::ModuleManagers::Iterate(RootVisitor &v)
 {
-    LockHolder lock(CMCGCMutex_);
+    LockHolder lock(moduleManagersMutex_);
     for (ModuleManager *moduleManager : moduleManagersVec_) {
         moduleManager->Iterate(v);
     }
@@ -3016,7 +2956,7 @@ void EcmaVM::ModuleManagers::Iterate(RootVisitor &v)
 
 void EcmaVM::ModuleManagers::ProcessPendingRemovalLocalModules(const WeakRootVisitor &visitor)
 {
-    LockHolder lock(CMCGCMutex_);
+    LockHolder lock(moduleManagersMutex_);
     for (ModuleManager *moduleManager : moduleManagersVec_) {
         moduleManager->ProcessPendingRemovalLocalModules(visitor);
     }
@@ -3025,13 +2965,13 @@ void EcmaVM::ModuleManagers::ProcessPendingRemovalLocalModules(const WeakRootVis
 template <typename T>
 void EcmaVM::ModuleManagers::PushBack(T v)
 {
-    LockHolder lock(CMCGCMutex_);
+    LockHolder lock(moduleManagersMutex_);
     moduleManagersVec_.push_back(v);
 }
 
 void EcmaVM::ModuleManagers::DestroyAllNativeObj()
 {
-    LockHolder lock(CMCGCMutex_);
+    LockHolder lock(moduleManagersMutex_);
     for (auto &moduleManager : moduleManagersVec_) {
         moduleManager->NativeObjDestroy();
     }
@@ -3039,7 +2979,7 @@ void EcmaVM::ModuleManagers::DestroyAllNativeObj()
 
 void EcmaVM::ModuleManagers::Clear()
 {
-    LockHolder lock(CMCGCMutex_);
+    LockHolder lock(moduleManagersMutex_);
     for (auto &moduleManager : moduleManagersVec_) {
         delete moduleManager;
         moduleManager = nullptr;

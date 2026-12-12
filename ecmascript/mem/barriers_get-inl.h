@@ -16,10 +16,6 @@
 #ifndef ECMASCRIPT_MEM_BARRIERS_GET_INL_H
 #define ECMASCRIPT_MEM_BARRIERS_GET_INL_H
 
-#ifdef USE_CMC_GC
-#include "ecmascript/mem/cmc_gc/barriers_get-inl.h"
-#else
 #include "ecmascript/mem/local_cmc/barriers_get-inl.h"
-#endif
 
 #endif // ECMASCRIPT_MEM_BARRIERS_GET_INL_H

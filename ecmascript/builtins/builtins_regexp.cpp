@@ -1903,9 +1903,7 @@ bool BuiltinsRegExp::Matcher(JSThread *thread, const JSHandle<JSTaggedValue> reg
     bool ret = false;
     if (UNLIKELY(source == StringSource::OFFHEAP_STRING)) {
 #ifndef NDEBUG
-        if (!g_isEnableCMCGC) {
-            SharedHeap::GetInstance()->PostGCTaskForTest<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
-        }
+        SharedHeap::GetInstance()->PostGCTaskForTest<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
 #endif
         ThreadNativeScope scope(thread);
         ret = executor.Execute(buffer, lastIndex, static_cast<uint32_t>(length), bytecodeBuffer, isUtf16, extraFlags);

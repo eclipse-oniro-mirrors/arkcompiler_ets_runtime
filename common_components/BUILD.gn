@@ -23,54 +23,6 @@ source_Base = [
   "base/time_utils.cpp",
   "base/mem_utils.cpp",
 ]
-source_Common = [ "common/run_type.cpp" ]
-
-source_Heap = [
-  "heap/ark_collector/ark_collector.cpp",
-  "heap/ark_collector/copy_barrier.cpp",
-  "heap/ark_collector/idle_barrier.cpp",
-  "heap/ark_collector/enum_barrier.cpp",
-  "heap/ark_collector/marking_barrier.cpp",
-  "heap/ark_collector/remark_barrier.cpp",
-  "heap/ark_collector/preforward_barrier.cpp",
-  "heap/ark_collector/post_marking_barrier.cpp",
-  "heap/heap.cpp",
-  "heap/allocator/allocator.cpp",
-  "heap/allocator/treap.cpp",
-  "heap/allocator/memory_map.cpp",
-  "heap/allocator/region_manager.cpp",
-  "heap/allocator/regional_heap.cpp",
-  "heap/allocator/fix_heap.cpp",
-  "heap/barrier/barrier.cpp",
-  "heap/verification.cpp",
-  "heap/collector/collector.cpp",
-  "heap/collector/collector_proxy.cpp",
-  "heap/collector/collector_resources.cpp",
-  "heap/collector/finalizer_processor.cpp",
-  "heap/collector/gc_request.cpp",
-  "heap/collector/gc_stats.cpp",
-  "heap/collector/heuristic_gc_policy.cpp",
-  "heap/collector/task_queue.cpp",
-  "heap/collector/copy_data_manager.cpp",
-  "heap/collector/marking_collector.cpp",
-  "heap/collector/utils.cpp",
-  "heap/space/from_space.cpp",
-  "heap/space/nonmovable_space.cpp",
-  "heap/space/large_space.cpp",
-  "heap/space/old_space.cpp",
-  "heap/space/to_space.cpp",
-  "heap/space/young_space.cpp",
-  "heap/heap_manager.cpp",
-  "common/page_cache.cpp",
-  "profiler/heap_profiler_listener.cpp",
-]
-
-source_Mutator = [
-  "mutator/mutator.cpp",
-  "mutator/satb_buffer.cpp",
-  "mutator/mutator_manager.cpp",
-  "mutator/thread_local.cpp",
-]
 
 ohos_source_set("libarkcommon-runtime") {
   configs = [
@@ -82,9 +34,6 @@ ohos_source_set("libarkcommon-runtime") {
 
   sources = []
   sources += source_Base
-  sources += source_Common
-  sources += source_Heap
-  sources += source_Mutator
 
   include_dirs = []
   include_dirs += [
@@ -140,15 +89,6 @@ config("common_components_common_config") {
 
   defines = [ "PANDA_ENABLE_LTO" ]
 
-  if (ets_runtime_enable_cmc_gc) {
-    defines += [ "USE_CMC_GC" ]
-    if (is_ohos) {
-      defines += [ "ENABLE_COLD_STARTUP_GC_POLICY" ]
-    }
-  } else {
-    defines += [ "CMC_LCOV_EXCL" ]
-    print("########## ets_runtime disable cmc-gc ##############")
-  }
 
   if (ark_standalone_build) {
     defines += [ "STANDALONE_MODE" ]
@@ -369,24 +309,12 @@ ohos_shared_library("libark_common_components_test") {
   configs = [ ":common_components_test_config" ]
 
   sources = [
-    "common_runtime/base_runtime.cpp",
-    "common_runtime/base_runtime_param.cpp",
     "base/utf_helper.cpp",
-    "heap/heap_allocator.cpp",
     "log/log.cpp",
     "objects/base_object.cpp",
-    "objects/base_string_table.cpp",
-    "objects/base_string.cpp",
-    "objects/composite_base_class.cpp",
-    "objects/string_table/chained_hash_map.cpp",
     "taskpool/taskpool.cpp",
     "taskpool/runner.cpp",
     "taskpool/task_queue.cpp",
-    "tests/test_hooks.cpp",
-    "heap/heap_visitor.cpp",
-    "thread/thread_holder.cpp",
-    "thread/thread_holder_manager.cpp",
-    "platform/unix/map.cpp",
   ]
 
   if (is_mingw) {
@@ -429,12 +357,6 @@ ohos_shared_library("libark_common_components_test") {
       "bounds_checking_function:libsec_shared",
     ]
     external_deps += hiviewdfx_ext_deps
-  }
-
-  # init library for parameters.h used by objects/string_table/chained_hash_map.cpp
-  if (!ark_standalone_build && !(defined(is_arkui_x) && is_arkui_x) &&
-      is_ohos && is_standard_system) {
-    external_deps += [ "init:libbegetutil" ]
   }
 
   ldflags = []

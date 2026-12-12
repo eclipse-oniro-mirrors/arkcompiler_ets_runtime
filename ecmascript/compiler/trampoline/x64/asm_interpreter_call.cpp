@@ -175,9 +175,6 @@ void AsmInterpreterCall::AsmInterpEntryDispatch(ExtendedAssembler *assembler)
         __ Movq(kungfu::RuntimeStubCSigns::ID_CallRuntime, trampolineIdRegister);
         __ Movq(Operand(rax, trampolineIdRegister, Times8, JSThread::GlueData::GetRTStubEntriesOffset(false)),
             trampolineRegister);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        __ Movq(glueRegister, r15); // move glue to a callee-save register
-#endif
         __ Callq(trampolineRegister);
         __ UpdateReadBarrier();
         __ Addq(16, rsp);  // 16: skip argc and runtime_id
@@ -920,10 +917,6 @@ void AsmInterpreterCall::CallNativeWithArgv(ExtendedAssembler *assembler, bool c
     __ Addl(NUM_MANDATORY_JSFUNC_ARGS, numArgs);
     __ Pushq(numArgs);
     // push thread
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = r15; // move glue to a callee-save register
-    __ Movq(glue, calleeSaveGlue);
-#endif
     __ Pushq(glue);
     // EcmaRuntimeCallInfo
     __ Movq(rsp, rdi);
@@ -969,9 +962,6 @@ void AsmInterpreterCall::CallNativeWithArgv(ExtendedAssembler *assembler, bool c
         __ Movq(kungfu::RuntimeStubCSigns::ID_ThrowStackOverflowException, trampolineIdRegister);
         __ Movq(Operand(glue, trampolineIdRegister, Times8, JSThread::GlueData::GetRTStubEntriesOffset(false)),
             trampolineRegister);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        __ Movq(glue, r15); // move glue to a callee-save register
-#endif
         __ Callq(trampolineRegister);
         __ UpdateReadBarrier();
 
@@ -1021,10 +1011,6 @@ void AsmInterpreterCall::CallNativeEntry(ExtendedAssembler *assembler, bool isJS
     // 3: 24 means skip thread & argc & returnAddr
     __ Subq(3 * FRAME_SLOT_SIZE, rsp);
     PushBuiltinFrame(assembler, glue, FrameType::BUILTIN_ENTRY_FRAME);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = r15; // move glue to a callee-save register
-    __ Movq(glue, calleeSaveGlue);
-#endif
     __ Movq(argv, r11);
     // 2: 16 means skip numArgs & thread
     __ Subq(2 * FRAME_SLOT_SIZE, r11);
@@ -1189,10 +1175,6 @@ void AsmInterpreterCall::PushCallArgsAndDispatchNative(ExtendedAssembler *assemb
 
     __ Movq(Operand(rsp, FRAME_SLOT_SIZE), glue); // 8: glue
     PushBuiltinFrame(assembler, glue, FrameType::BUILTIN_FRAME);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = r15; // move glue to a callee-save register
-    __ Movq(glue, calleeSaveGlue);
-#endif
     __ Leaq(Operand(rbp, 2 * FRAME_SLOT_SIZE), rdi); // 2: skip argc & thread
     __ PushAlignBytes();
     CallNativeInternal(assembler, nativeCode);

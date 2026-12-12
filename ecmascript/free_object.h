@@ -32,6 +32,7 @@ public:
         return reinterpret_cast<FreeObject *>(object);
     }
     static FreeObject *FillFreeObject(BaseHeap *heap, uintptr_t address, size_t size);
+    static FreeObject *FillFreeObjectInSharedHeap(uintptr_t address, size_t size);
 
     inline bool IsEmpty() const
     {

@@ -94,10 +94,6 @@ public:
             EcmaVM* vm = JSNApi::CreateEcmaVM(options);
             ASSERT_NE(vm, nullptr);
             JSThread* testThread = vm->GetJSThread();
-            if (testThread->IsEnableCMCGC()) {
-                JSNApi::DestroyJSVM(vm);
-                GTEST_SKIP() << "STW bank permutations require the legacy heap configuration";
-            }
             testThread->ManagedCodeBegin();
             verify(testThread);
             testThread->ReleaseReadBarrier(ReadBarrierOwner::LOCAL_CC);

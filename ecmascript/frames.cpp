@@ -136,7 +136,7 @@ void FrameIterator::PrintText(uint32_t *jitTextBegin, uint32_t jitTextSize, std:
 static MachineCode *TryGetMachineCodeFromFunction(const FrameIterator &it, uintptr_t retAddr)
 {
     const JSThread *thread = it.GetThread();
-    if (g_isEnableCMCGC || thread == nullptr ||
+    if (thread == nullptr ||
         thread->GetThreadId() != JSThread::GetCurrentThreadId() || thread->IsCrossThreadExecutionEnable()) {
         return nullptr;
     }

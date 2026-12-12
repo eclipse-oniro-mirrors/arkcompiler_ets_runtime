@@ -349,29 +349,6 @@ private:
         Mutex workListMutex_;
     };
 
-    class ToRunningScope {
-    public:
-        ToRunningScope(ThreadHolder *holder, bool isEnable) : holder_(holder), scope_(nullptr)
-        {
-            if (isEnable) {
-                scope_ = new ThreadHolder::TryBindMutatorScope(holder);
-                holder->TransferToRunning();
-            }
-        }
-
-        ~ToRunningScope()
-        {
-            if (scope_ != nullptr) {
-                holder_->TransferToNative();
-                delete scope_;
-            }
-        }
-
-    private:
-        ThreadHolder *holder_;
-        ThreadHolder::TryBindMutatorScope *scope_;
-    };
-
 private:
     static constexpr uint32_t MERGED_EVERY_COUNT {50};
     static constexpr uint32_t MS_PRE_SECOND {1000};
@@ -392,7 +369,6 @@ private:
     CUnorderedSet<uint32_t> skipCtorMethodId_;
     Mutex skipCtorMethodIdMutex_;
     CVector<ProfileType> recordedTransRootType_;
-    ThreadHolder *holder_ {nullptr};
     friend class PGOProfilerManager;
 };
 

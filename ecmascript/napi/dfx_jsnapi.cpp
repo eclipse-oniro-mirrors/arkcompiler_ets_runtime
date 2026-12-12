@@ -22,7 +22,6 @@
 #include "ecmascript/base/json_helper.h"
 #include "ecmascript/builtins/builtins_ark_tools.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
-#include "common_components/mutator/mutator_manager.h"
 #include "ecmascript/debugger/debugger_api.h"
 #include "ecmascript/debugger/js_debugger_manager.h"
 #include "ecmascript/dfx/hprof/heap_profiler.h"
@@ -71,7 +70,6 @@ using ecmascript::FileDescriptorStream;
 using ecmascript::CMap;
 using ecmascript::Tracing;
 using ecmascript::DumpSnapShotOption;
-using ecmascript::g_isEnableCMCGC;
 using ecmascript::JSFunction;
 using ecmascript::JSPandaFileExecutor;
 using ecmascript::SourceTextModule;
@@ -620,15 +618,7 @@ bool DFXJSNApi::BuildJsStackTrace(const EcmaVM *vm, std::string &stackTraceStr)
 {
     JSThread *thread = vm->GetAssociatedJSThread();
     ecmascript::ThreadManagedScope managedScope(thread);
-    bool needUnbindMutator = false;
-    if (g_isEnableCMCGC) {
-        common::Mutator *mutator = reinterpret_cast<common::Mutator *>(thread->GetThreadHolder()->GetMutator());
-        needUnbindMutator = common::BaseRuntime::GetInstance()->GetMutatorManager().BindMutatorOnly(mutator);
-    }
     stackTraceStr = ecmascript::JsStackInfo::BuildJsStackTrace(thread, false);
-    if (needUnbindMutator) {
-        common::BaseRuntime::GetInstance()->GetMutatorManager().UnbindMutatorOnly();
-    }
     if (stackTraceStr.empty()) {
         return false;
     }
@@ -711,75 +701,40 @@ void DFXJSNApi::StopRuntimeStat(EcmaVM *vm)
     vm->GetJSThread()->GetEcmaVM()->SetRuntimeStatEnable(false);
 }
 
-size_t GetArrayBufferSizeForCMCGC()
-{
-    size_t result = 0;
-    auto visitor = [&result](common::BaseObject *obj) {
-        panda::ecmascript::JSTaggedValue entry = panda::ecmascript::JSTaggedValue(
-            reinterpret_cast<panda::ecmascript::JSTaggedType>(obj));
-        panda::ecmascript::TaggedObject *taggedObj = entry.GetTaggedObject();
-        panda::ecmascript::JSHClass* jsClass = taggedObj->GetClass();
-        result += jsClass->IsArrayBuffer() ? jsClass->GetObjectSize() : 0;
-    };
-    common::Heap::GetHeap().ForEachObject(visitor, true);
-    return result;
-}
-
 size_t DFXJSNApi::GetArrayBufferSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return GetArrayBufferSizeForCMCGC();
-    }
     ecmascript::ThreadManagedScope managedScope(vm->GetJSThread());
     return vm->GetHeap()->GetArrayBufferSize();
 }
 
 size_t DFXJSNApi::GetHeapTotalSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetCurrentCapacity();
-    }
     return vm->GetHeap()->GetCommittedSize();
 }
 
 size_t DFXJSNApi::GetHeapUsedSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetSurvivedSize();
-    }
     ecmascript::ThreadManagedScope managedScope(vm->GetJSThread());
     return vm->GetHeap()->GetLiveObjectSize();
 }
 
 size_t DFXJSNApi::GetHeapObjectSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetAllocatedSize();
-    }
     return vm->GetHeap()->GetHeapObjectSize();
 }
 
 size_t DFXJSNApi::GetSharedHeapSize()
 {
-    if (g_isEnableCMCGC) {
-        return 0;
-    }
     return ecmascript::SharedHeap::GetInstance()->GetHeapObjectSize();
 }
 
 size_t DFXJSNApi::GetHeapLimitSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetMaxCapacity();
-    }
     return vm->GetHeap()->GetHeapLimitSize();
 }
 
 size_t DFXJSNApi::GetProcessHeapLimitSize()
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetMaxCapacity();
-    }
     return ecmascript::MemMapAllocator::GetInstance()->GetCapacity();
 }
 
@@ -803,9 +758,6 @@ size_t DFXJSNApi::GetGCDuration(const EcmaVM *vm)
 
 size_t DFXJSNApi::GetAccumulatedAllocateSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetAccumulatedAllocateSize();
-    }
     if (vm->IsWorkerThread()) {
         return vm->GetEcmaGCStats()->GetAccumulatedAllocateSize();
     }
@@ -815,9 +767,6 @@ size_t DFXJSNApi::GetAccumulatedAllocateSize(const EcmaVM *vm)
 
 size_t DFXJSNApi::GetAccumulatedFreeSize(const EcmaVM *vm)
 {
-    if (g_isEnableCMCGC) {
-        return common::Heap::GetHeap().GetAccumulatedFreeSize();
-    }
     if (vm->IsWorkerThread()) {
         return vm->GetEcmaGCStats()->GetAccumulatedFreeSize();
     }
@@ -1497,17 +1446,11 @@ void DFXJSNApi::GetMainThreadStackTrace(const EcmaVM *vm, std::string &stackTrac
     } else {
         auto mainThread = ecmascript::Runtime::GetInstance()->GetMainThread();
         ecmascript::ThreadManagedScope runningScope(thread);
-        if (g_isEnableCMCGC) {
-            ecmascript::SuspendAllScope suspendAllScope(thread);
-            stackTraceStr = ecmascript::JsStackInfo::BuildJsStackTrace(
-                mainThread, false, false, ecmascript::JS_STACK_TRACE_DEPTH_MAX);
-        } else {
-            // ensure that BuildJsStackTrace does not need to wait gc finish,
-            // otherwise should acquire suspensionRequestMutex before suspend
-            ecmascript::SuspendOtherScope suspendOtherScope(thread, mainThread);
-            stackTraceStr = ecmascript::JsStackInfo::BuildJsStackTrace(
-                mainThread, false, false, ecmascript::JS_STACK_TRACE_DEPTH_MAX);
-        }
+        // ensure that BuildJsStackTrace does not need to wait gc finish,
+        // otherwise should acquire suspensionRequestMutex before suspend
+        ecmascript::SuspendOtherScope suspendOtherScope(thread, mainThread);
+        stackTraceStr = ecmascript::JsStackInfo::BuildJsStackTrace(
+            mainThread, false, false, ecmascript::JS_STACK_TRACE_DEPTH_MAX);
     }
     if (!stackTraceStr.empty()) {
         stackTraceStr = DFXJSNApi::SourceMapTranslateBySourceMap(stackTraceStr);

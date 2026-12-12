@@ -14,6 +14,7 @@
  */
 
 #include "ecmascript/snapshot/mem/snapshot_processor.h"
+#include "ecmascript/snapshot/mem/constants.h"
 
 #include "ecmascript/base/config.h"
 #include "ecmascript/builtins/builtins_ark_tools.h"
@@ -1019,29 +1020,22 @@ static uintptr_t g_nativeTable[] = {
 
 void SnapshotProcessor::Initialize()
 {
-    if (g_isEnableCMCGC) {
-        commonRegionSize_ = common::Heap::GetNormalRegionAvailableSize();
-        regularObjAllocator_.Initialize(commonRegionSize_);
-        pinnedObjAllocator_.Initialize(commonRegionSize_);
-        largeObjAllocator_.Initialize(commonRegionSize_);
-    } else {
-        auto heap = const_cast<Heap *>(vm_->GetHeap());
+    auto heap = const_cast<Heap *>(vm_->GetHeap());
 #if USE_CMS_GC
-        slotRegionAllocator_.Initialize();
-        size_t oldSpaceCapacity = heap->GetSlotSpace()->GetInitialCapacity();
+    slotRegionAllocator_.Initialize();
+    size_t oldSpaceCapacity = heap->GetSlotSpace()->GetInitialCapacity();
 #else
-        size_t oldSpaceCapacity = heap->GetOldSpace()->GetInitialCapacity();
-        oldLocalSpace_ = new LocalSpace(heap, oldSpaceCapacity, oldSpaceCapacity);
+    size_t oldSpaceCapacity = heap->GetOldSpace()->GetInitialCapacity();
+    oldLocalSpace_ = new LocalSpace(heap, oldSpaceCapacity, oldSpaceCapacity);
 #endif
-        size_t nonMovableCapacity = heap->GetNonMovableSpace()->GetInitialCapacity();
-        nonMovableLocalSpace_ = new LocalSpace(heap, nonMovableCapacity, nonMovableCapacity);
-        size_t machineCodeCapacity = heap->GetMachineCodeSpace()->GetInitialCapacity();
-        machineCodeLocalSpace_ = new LocalSpace(heap, machineCodeCapacity, machineCodeCapacity);
-        size_t snapshotSpaceCapacity = heap->GetSnapshotSpace()->GetMaximumCapacity();
-        snapshotLocalSpace_ = new SnapshotSpace(heap, snapshotSpaceCapacity, snapshotSpaceCapacity);
-        hugeObjectLocalSpace_ = new HugeObjectSpace(heap, heap->GetHeapRegionAllocator(),
+    size_t nonMovableCapacity = heap->GetNonMovableSpace()->GetInitialCapacity();
+    nonMovableLocalSpace_ = new LocalSpace(heap, nonMovableCapacity, nonMovableCapacity);
+    size_t machineCodeCapacity = heap->GetMachineCodeSpace()->GetInitialCapacity();
+    machineCodeLocalSpace_ = new LocalSpace(heap, machineCodeCapacity, machineCodeCapacity);
+    size_t snapshotSpaceCapacity = heap->GetSnapshotSpace()->GetMaximumCapacity();
+    snapshotLocalSpace_ = new SnapshotSpace(heap, snapshotSpaceCapacity, snapshotSpaceCapacity);
+    hugeObjectLocalSpace_ = new HugeObjectSpace(heap, heap->GetHeapRegionAllocator(),
                                                     oldSpaceCapacity, oldSpaceCapacity);
-    }
 }
 
 SnapshotProcessor::~SnapshotProcessor()
@@ -1050,9 +1044,6 @@ SnapshotProcessor::~SnapshotProcessor()
     stringVector_.clear();
     deserializeStringVector_.clear();
     regionIndexMap_.clear();
-    if (g_isEnableCMCGC) {
-        return;
-    }
     if (oldLocalSpace_ != nullptr) {
         oldLocalSpace_->Reset();
         delete oldLocalSpace_;
@@ -1082,39 +1073,27 @@ SnapshotProcessor::~SnapshotProcessor()
 
 void SnapshotProcessor::StopAllocate()
 {
-    if (g_isEnableCMCGC) {
-        regularObjAllocator_.StopAllocate(sHeap_);
-        pinnedObjAllocator_.StopAllocate(sHeap_);
-        largeObjAllocator_.StopAllocate(sHeap_);
-    } else {
 #if USE_CMS_GC
-        slotRegionAllocator_.StopAllocate();
+    slotRegionAllocator_.StopAllocate();
 #else
-        oldLocalSpace_->Stop();
+    oldLocalSpace_->Stop();
 #endif
-        nonMovableLocalSpace_->Stop();
-        machineCodeLocalSpace_->Stop();
+    nonMovableLocalSpace_->Stop();
+    machineCodeLocalSpace_->Stop();
         snapshotLocalSpace_->Stop();
-    }
 }
 
 void SnapshotProcessor::WriteObjectToFile(std::fstream &writer)
 {
-    if (g_isEnableCMCGC) {
-        regularObjAllocator_.WriteToFile(writer);
-        pinnedObjAllocator_.WriteToFile(writer);
-        largeObjAllocator_.WriteToFile(writer);
-    } else {
 #if USE_CMS_GC
-        slotRegionAllocator_.WriteToFile(writer);
+    slotRegionAllocator_.WriteToFile(writer);
 #else
-        WriteSpaceObjectToFile(oldLocalSpace_, writer);
+    WriteSpaceObjectToFile(oldLocalSpace_, writer);
 #endif
-        WriteSpaceObjectToFile(nonMovableLocalSpace_, writer);
-        WriteSpaceObjectToFile(machineCodeLocalSpace_, writer);
-        WriteSpaceObjectToFile(snapshotLocalSpace_, writer);
+    WriteSpaceObjectToFile(nonMovableLocalSpace_, writer);
+    WriteSpaceObjectToFile(machineCodeLocalSpace_, writer);
+    WriteSpaceObjectToFile(snapshotLocalSpace_, writer);
         WriteHugeObjectToFile(hugeObjectLocalSpace_, writer);
-    }
 }
 
 void SnapshotProcessor::WriteSpaceObjectToFile(MonoSpace* space, std::fstream &writer)
@@ -1164,21 +1143,15 @@ void SnapshotProcessor::WriteHugeObjectToFile(HugeObjectSpace* space, std::fstre
 std::vector<size_t> SnapshotProcessor::StatisticsObjectSize()
 {
     std::vector<size_t> objSizeVector;
-    if (g_isEnableCMCGC) {
-        objSizeVector.emplace_back(regularObjAllocator_.GetAllocatedSize());
-        objSizeVector.emplace_back(pinnedObjAllocator_.GetAllocatedSize());
-        objSizeVector.emplace_back(largeObjAllocator_.GetAllocatedSize());
-    } else {
 #if USE_CMS_GC
-        objSizeVector.emplace_back(slotRegionAllocator_.GetAllocatedSize());
+    objSizeVector.emplace_back(slotRegionAllocator_.GetAllocatedSize());
 #else
-        objSizeVector.emplace_back(StatisticsSpaceObjectSize(oldLocalSpace_));
+    objSizeVector.emplace_back(StatisticsSpaceObjectSize(oldLocalSpace_));
 #endif
-        objSizeVector.emplace_back(StatisticsSpaceObjectSize(nonMovableLocalSpace_));
-        objSizeVector.emplace_back(StatisticsSpaceObjectSize(machineCodeLocalSpace_));
-        objSizeVector.emplace_back(StatisticsSpaceObjectSize(snapshotLocalSpace_));
+    objSizeVector.emplace_back(StatisticsSpaceObjectSize(nonMovableLocalSpace_));
+    objSizeVector.emplace_back(StatisticsSpaceObjectSize(machineCodeLocalSpace_));
+    objSizeVector.emplace_back(StatisticsSpaceObjectSize(snapshotLocalSpace_));
         objSizeVector.emplace_back(StatisticsHugeObjectSize(hugeObjectLocalSpace_));
-    }
     return objSizeVector;
 }
 
@@ -1253,62 +1226,6 @@ void SnapshotProcessor::SetObjectEncodeField(uintptr_t obj, size_t offset, uint6
 void SnapshotProcessor::SetCompressedObjectEncodeField(uintptr_t obj, size_t offset, CompressedEncodeBit encodeBit)
 {
     *reinterpret_cast<RawDataType<ReferenceType::COMPRESSED> *>(obj + offset) = encodeBit.GetValue();
-}
-
-void SnapshotProcessor::DeserializeObjectExcludeString(uintptr_t regularObjBegin, size_t regularObjSize,
-                                                       size_t pinnedObjSize, size_t largeObjSize)
-{
-    uintptr_t pinnedObjBegin = regularObjBegin + regularObjSize;
-    uintptr_t largeObjBegin = pinnedObjBegin + pinnedObjSize;
-    auto heap = vm_->GetHeap();
-
-    DeserializeSpaceObject(regularObjBegin, regularObjSize, SerializedObjectSpace::REGULAR_SPACE);
-    DeserializeSpaceObject(pinnedObjBegin, pinnedObjSize, SerializedObjectSpace::PIN_SPACE);
-    DeserializeSpaceObject(largeObjBegin, largeObjSize, SerializedObjectSpace::LARGE_SPACE);
-}
-
-void SnapshotProcessor::DeserializeSpaceObject(uintptr_t beginAddr, size_t objSize,
-                                               SerializedObjectSpace spaceType)
-{
-    uintptr_t endAddr = beginAddr + objSize;
-    while (beginAddr < endAddr) {
-        SnapshotRegionHeadInfo *info = ToNativePtr<SnapshotRegionHeadInfo>(beginAddr);
-        beginAddr += SnapshotRegionHeadInfo::RegionHeadInfoSize();
-        uintptr_t objectBeginAddr = ToUintPtr(info) + SnapshotRegionHeadInfo::RegionHeadInfoSize();
-        size_t regionIndex = info->regionIndex_;
-        size_t liveObjectSize = info->aliveObjectSize_;
-        uintptr_t regionAddr;
-        switch (spaceType) {
-            case SerializedObjectSpace::REGULAR_SPACE:
-                regionAddr = common::HeapAllocator::AllocateOldRegion();
-                regularRegions_.emplace_back(regionAddr, liveObjectSize);
-                break;
-            case SerializedObjectSpace::PIN_SPACE:
-                regionAddr = common::HeapAllocator::AllocateNonMovableRegion();
-                pinnedRegions_.emplace_back(regionAddr, liveObjectSize);
-                break;
-            case SerializedObjectSpace::LARGE_SPACE:
-                regionAddr = common::HeapAllocator::AllocateLargeRegion(objSize);
-                largeRegions_.emplace_back(regionAddr, liveObjectSize);
-                break;
-            default:
-                LOG_ECMA(FATAL) << "unsupported space type " << static_cast<int>(spaceType);
-                UNREACHABLE();
-        }
-        regionIndexMap_.emplace(regionIndex, regionAddr);
-
-        if (errno_t ret = memcpy_s(ToVoidPtr(regionAddr), liveObjectSize, ToVoidPtr(beginAddr), liveObjectSize);
-            ret != EOK) {
-            LOG_FULL(FATAL) << "memcpy_s failed: " << ret;
-            UNREACHABLE();
-        }
-        if (spaceType != SerializedObjectSpace::LARGE_SPACE) {
-            uintptr_t top = regionAddr + liveObjectSize;
-            uintptr_t end = regionAddr + common::Heap::GetNormalRegionAvailableSize();
-            FreeObject::FillFreeObject(sHeap_, top, end - top);
-        }
-        beginAddr += liveObjectSize;
-    }
 }
 
 void SnapshotProcessor::DeserializeObjectExcludeString(uintptr_t oldSpaceBegin, size_t oldSpaceObjSize,
@@ -1448,15 +1365,11 @@ void SnapshotProcessor::DeserializeString(uintptr_t stringBegin, uintptr_t strin
                 vm_, hashcode,
                 [strSize, hugeSpace, thread, str, this]() {
                     uintptr_t newObj = 0;
-                    if (thread->IsEnableCMCGC()) {
-                        newObj = ToUintPtr(sHeap_->AllocateOldOrHugeObjectNoGC(thread, strSize));
-                    } else {
                         if (UNLIKELY(strSize > g_maxRegularHeapObjectSize)) {
                             newObj = hugeSpace->Allocate(thread, strSize);
                         } else {
                             newObj = this->sHeap_->GetOldSpace()->TryAllocateAndExpand(thread, strSize, true);
                         }
-                    }
                     if (newObj == 0) {
                         LOG_ECMA_MEM(FATAL) << "Snapshot Allocate OldSharedSpace OOM";
                         UNREACHABLE();
@@ -1643,28 +1556,22 @@ void SnapshotProcessor::Relocate(SnapshotType type, const JSPandaFile *jsPandaFi
         methods = jsPandaFile->GetMethodLiterals();
     }
 
-    if (g_isEnableCMCGC) {
-        RelocateSpaceObject(regularRegions_, type, methods, methodNums, rootObjSize);
-        RelocateSpaceObject(pinnedRegions_, type, methods, methodNums, rootObjSize);
-        RelocateSpaceObject(largeRegions_, type, methods, methodNums, rootObjSize);
-    } else {
-        auto heap = vm_->GetHeap();
-        auto nonMovableSpace = heap->GetNonMovableSpace();
-        auto machineCodeSpace = heap->GetMachineCodeSpace();
-        auto snapshotSpace = heap->GetSnapshotSpace();
-        auto hugeObjectSpace = heap->GetHugeObjectSpace();
+    auto heap = vm_->GetHeap();
+    auto nonMovableSpace = heap->GetNonMovableSpace();
+    auto machineCodeSpace = heap->GetMachineCodeSpace();
+    auto snapshotSpace = heap->GetSnapshotSpace();
+    auto hugeObjectSpace = heap->GetHugeObjectSpace();
 
 #if USE_CMS_GC
-        RelocateSlotSpaceObject(type, rootObjSize);
+    RelocateSlotSpaceObject(type, rootObjSize);
 #else
-        auto oldSpace = heap->GetOldSpace();
-        RelocateSpaceObject(oldSpace, type, methods, methodNums, rootObjSize);
+    auto oldSpace = heap->GetOldSpace();
+    RelocateSpaceObject(oldSpace, type, methods, methodNums, rootObjSize);
 #endif
-        RelocateSpaceObject(nonMovableSpace, type, methods, methodNums, rootObjSize);
-        RelocateSpaceObject(machineCodeSpace, type, methods, methodNums, rootObjSize);
-        RelocateSpaceObject(snapshotSpace, type, methods, methodNums, rootObjSize);
+    RelocateSpaceObject(nonMovableSpace, type, methods, methodNums, rootObjSize);
+    RelocateSpaceObject(machineCodeSpace, type, methods, methodNums, rootObjSize);
+    RelocateSpaceObject(snapshotSpace, type, methods, methodNums, rootObjSize);
         RelocateSpaceObject(hugeObjectSpace, type, methods, methodNums, rootObjSize);
-    }
 }
 
 void SnapshotProcessor::RelocateSpaceObject(std::vector<std::pair<uintptr_t, size_t>> &regions, SnapshotType type,
@@ -1850,13 +1757,8 @@ void SnapshotProcessor::DeserializeTaggedField(uint64_t *value, TaggedObject *ro
     if (!builtinsDeserialize_ && encodeBit.IsReference() && encodeBit.IsGlobalConstOrBuiltins()) {
         size_t index = encodeBit.GetNativePointerOrObjectIndex();
         auto object = vm_->GetSnapshotEnv()->RelocateRootObjectAddr(index);
-#ifdef USE_CMC_GC
-        *value = object;
-        WriteBarrier(vm_->GetJSThread(), reinterpret_cast<void *>(root), offset, object);
-#else
         WriteBarrier(vm_->GetJSThread(), reinterpret_cast<void *>(root), offset, object);
         *value = object;
-#endif
         return;
     }
 
@@ -1866,15 +1768,9 @@ void SnapshotProcessor::DeserializeTaggedField(uint64_t *value, TaggedObject *ro
 
     if (encodeBit.IsReference() && !encodeBit.IsSpecial()) {
         uintptr_t taggedObjectAddr = TaggedObjectEncodeBitToAddr<ReferenceType::NORMAL>(encodeBit);
-#ifdef USE_CMC_GC
-        *value = taggedObjectAddr;
-        WriteBarrier<WriteBarrierType::AOT_DESERIALIZE>(vm_->GetJSThread(), reinterpret_cast<void *>(root), offset,
-            static_cast<JSTaggedType>(taggedObjectAddr));
-#else
         WriteBarrier<WriteBarrierType::AOT_DESERIALIZE>(vm_->GetJSThread(), reinterpret_cast<void *>(root), offset,
             static_cast<JSTaggedType>(taggedObjectAddr));
         *value = taggedObjectAddr;
-#endif
         return;
     }
 
@@ -1892,15 +1788,9 @@ void SnapshotProcessor::DeserializeCompressedTaggedField(CompressedJSTaggedType 
         JSTaggedType object = vm_->GetSnapshotEnv()->RelocateRootObjectAddr(index);
         CompressedJSTaggedType compressedObject =
             CompressedJSTaggedValue::Compress(JSTaggedValue(object)).GetCompressedRawData();
-#ifdef USE_CMC_GC
-        *value = compressedObject;
-        WriteBarrier<WriteBarrierType::NORMAL, ReferenceType::COMPRESSED>(vm_->GetJSThread(),
-            reinterpret_cast<void *>(root), offset, object);
-#else
         WriteBarrier<WriteBarrierType::NORMAL, ReferenceType::COMPRESSED>(vm_->GetJSThread(),
             reinterpret_cast<void *>(root), offset, object);
         *value = compressedObject;
-#endif
         return;
     }
 
@@ -1912,15 +1802,9 @@ void SnapshotProcessor::DeserializeCompressedTaggedField(CompressedJSTaggedType 
     CompressedJSTaggedType compressedObject =
         CompressedJSTaggedValue::Compress(JSTaggedValue(static_cast<JSTaggedType>(taggedObjectAddr))).
         GetCompressedRawData();
-#ifdef USE_CMC_GC
-    *value = compressedObject;
-    WriteBarrier<WriteBarrierType::AOT_DESERIALIZE, ReferenceType::COMPRESSED>(vm_->GetJSThread(),
-        reinterpret_cast<void *>(root), offset, static_cast<JSTaggedType>(taggedObjectAddr));
-#else
     WriteBarrier<WriteBarrierType::AOT_DESERIALIZE, ReferenceType::COMPRESSED>(vm_->GetJSThread(),
         reinterpret_cast<void *>(root), offset, static_cast<JSTaggedType>(taggedObjectAddr));
     *value = compressedObject;
-#endif
 }
 
 void SnapshotProcessor::DeserializeClassWord(TaggedObject *object)
@@ -1934,26 +1818,15 @@ void SnapshotProcessor::DeserializeClassWord(TaggedObject *object)
         auto globalConst = const_cast<GlobalEnvConstants *>(vm_->GetJSThread()->GlobalConstants());
         JSTaggedValue hclassValue = globalConst->GetGlobalConstantObject(hclassIndex);
         ASSERT(hclassValue.IsJSHClass());
-#ifdef USE_CMC_GC
-        object->SetClassWithoutBarrier(JSHClass::Cast(hclassValue.GetTaggedObject()));
-        WriteBarrier(vm_->GetJSThread(), object, JSHClass::HCLASS_OFFSET, hclassValue.GetRawData());
-#else
         WriteBarrier(vm_->GetJSThread(), object, JSHClass::HCLASS_OFFSET, hclassValue.GetRawData());
         object->SetClassWithoutBarrier(JSHClass::Cast(hclassValue.GetTaggedObject()));
-#endif
         return;
     }
     uintptr_t hclassAddr = TaggedObjectEncodeBitToAddr<ReferenceType::NORMAL>(encodeBit);
     JSHClass *hclass = reinterpret_cast<JSHClass *>(hclassAddr);
-#ifdef USE_CMC_GC
-    object->SetClassWithoutBarrier(hclass);
-    WriteBarrier<WriteBarrierType::AOT_DESERIALIZE>(vm_->GetJSThread(), object, JSHClass::HCLASS_OFFSET,
-                                                    JSTaggedValue(hclass).GetRawData());
-#else
     WriteBarrier<WriteBarrierType::AOT_DESERIALIZE>(vm_->GetJSThread(), object, JSHClass::HCLASS_OFFSET,
                                                     JSTaggedValue(hclass).GetRawData());
     object->SetClassWithoutBarrier(hclass);
-#endif
 }
 
 SnapshotProcessor::DeserializeFieldVisitor::DeserializeFieldVisitor(SnapshotProcessor *processor)
@@ -2094,35 +1967,19 @@ void SnapshotProcessor::SerializePandaFileMethod()
 
 SnapshotProcessor::AllocResult SnapshotProcessor::GetNewObj(size_t objectSize, TaggedObject *objectHeader)
 {
-    if (g_isEnableCMCGC) {
-        SerializedObjectSpace spaceType = SerializedObjectSpace(
-            static_cast<int>(common::SerializeUtils::GetSerializeObjectSpace(ToUintPtr(objectHeader))));
-        switch (spaceType) {
-            case SerializedObjectSpace::REGULAR_SPACE:
-                return regularObjAllocator_.Allocate(objectSize, regionIndex_);
-            case SerializedObjectSpace::PIN_SPACE:
-                return pinnedObjAllocator_.Allocate(objectSize, regionIndex_);
-            case SerializedObjectSpace::LARGE_SPACE:
-                return largeObjAllocator_.Allocate(objectSize, regionIndex_);
-            default:
-                LOG_ECMA(FATAL) << "unsupported space type " << static_cast<int>(spaceType);
-                UNREACHABLE();
-        }
-    } else {
 #if USE_CMS_GC
-        auto region = Region::ObjectAddressToRange(objectHeader);
-        if (region->InSlotSpace() || region->InSharedOldSpace()) {
-            return slotRegionAllocator_.Allocate(objectSize, regionIndex_);
-        }
-#endif
-        uintptr_t newObj = GetNewObjAddress(objectSize, objectHeader);
-        auto currentRegion = Region::ObjectAddressToRange(newObj);
-        // region snapshotData_ low 32 bits is used to record region index for snapshot
-        uint64_t snapshotData = currentRegion->GetSnapshotData();
-        size_t regionIndex = SnapshotHelper::GetHugeObjectRegionIndex(snapshotData);
-        size_t objOffset = newObj - ToUintPtr(currentRegion);
-        return {newObj, objOffset, regionIndex};
+    auto region = Region::ObjectAddressToRange(objectHeader);
+    if (region->InSlotSpace() || region->InSharedOldSpace()) {
+        return slotRegionAllocator_.Allocate(objectSize, regionIndex_);
     }
+#endif
+    uintptr_t newObj = GetNewObjAddress(objectSize, objectHeader);
+    auto currentRegion = Region::ObjectAddressToRange(newObj);
+    // region snapshotData_ low 32 bits is used to record region index for snapshot
+    uint64_t snapshotData = currentRegion->GetSnapshotData();
+    size_t regionIndex = SnapshotHelper::GetHugeObjectRegionIndex(snapshotData);
+    size_t objOffset = newObj - ToUintPtr(currentRegion);
+        return {newObj, objOffset, regionIndex};
 }
 
 uintptr_t SnapshotProcessor::GetNewObjAddress(size_t objectSize, TaggedObject *objectHeader)
@@ -2286,89 +2143,6 @@ void SnapshotProcessor::ResetRegionUnusedRange(Region *region)
             LOG_FULL(FATAL) << "memset_s failed";
             UNREACHABLE();
         }
-    }
-}
-
-void SnapshotProcessor::AllocateProxy::Initialize(size_t commonRegionSize)
-{
-    commonRegionSize_ = commonRegionSize;
-}
-
-void SnapshotProcessor::AllocateProxy::AllocateNewRegion(size_t size, uintptr_t &regionIndex)
-{
-    size_t actualSize;
-    switch (spaceType_) {
-        case SerializedObjectSpace::REGULAR_SPACE:
-        case SerializedObjectSpace::PIN_SPACE:
-            actualSize = commonRegionSize_;
-            break;
-        case SerializedObjectSpace::LARGE_SPACE:
-            actualSize = size;
-            break;
-        default:
-            LOG_ECMA(FATAL) << "unsupported space type " << static_cast<int>(spaceType_);
-            UNREACHABLE();
-    }
-    void *ptr = malloc(actualSize);
-    if (ptr == nullptr) {
-        LOG_ECMA(FATAL) << "malloc failed, size = " << actualSize;
-        UNREACHABLE();
-    }
-    uintptr_t start = ToUintPtr(ptr);
-    uintptr_t end = start + actualSize;
-    currentRegion_.Reset(start, end, regionIndex++);
-}
-
-SnapshotProcessor::AllocResult SnapshotProcessor::AllocateProxy::Allocate(size_t size, uintptr_t &regionIndex)
-{
-    ASSERT(commonRegionSize_ > 0);
-    AllocResult result = currentRegion_.Allocate(size);
-    if (result.address != 0) {
-        ASSERT(result.regionIndex != -1);
-        return result;
-    }
-    if (!currentRegion_.IsEmpty()) {
-        regions_.push_back(currentRegion_);
-    }
-    AllocateNewRegion(size, regionIndex);
-    ASSERT(!currentRegion_.IsEmpty());
-    result = currentRegion_.Allocate(size);
-    ASSERT(result.address != 0);
-    ASSERT(result.regionIndex != -1);
-    return result;
-}
-
-void SnapshotProcessor::AllocateProxy::StopAllocate(SharedHeap *sHeap)
-{
-    if (!currentRegion_.IsEmpty()) {
-        regions_.push_back(currentRegion_);
-        currentRegion_.Reset(0, 0, -1);
-    }
-    ASSERT(currentRegion_.IsEmpty());
-    for (RegionProxy &region : regions_) {
-        ASSERT(!region.IsEmpty());
-        uintptr_t begin = region.GetBegin();
-        uintptr_t top = region.GetTop();
-        uintptr_t end = region.GetEnd();
-        allocatedSize_ += top - begin;
-    }
-    allocatedSize_ += regions_.size() * SnapshotRegionHeadInfo::RegionHeadInfoSize();
-}
-
-void SnapshotProcessor::AllocateProxy::WriteToFile(std::fstream &writer)
-{
-    for (RegionProxy &region : regions_) {
-        ASSERT(!region.IsEmpty());
-        uintptr_t begin = region.GetBegin();
-        uintptr_t top = region.GetTop();
-        size_t objSize = top - begin;
-        size_t regionIndex = region.GetRegionIndex();
-        SnapshotRegionHeadInfo info {regionIndex, objSize};
-        // Firstly, serialize the region head information into the file;
-        writer.write(reinterpret_cast<char *>(&info), SnapshotRegionHeadInfo::RegionHeadInfoSize());
-        // Secondly, write the valid region memory (exclude region head and GC bit set).
-        writer.write(reinterpret_cast<char *>(begin), objSize);
-        writer.flush();
     }
 }
 

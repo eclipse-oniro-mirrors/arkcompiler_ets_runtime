@@ -46,24 +46,14 @@ inline void TaggedObject::SetFreeObjectClass(JSHClass *hclass)
 
 inline void TaggedObject::SetClass(const JSThread *thread, JSHClass *hclass)
 {
-#if defined(USE_CMC_GC) && !defined(ARK_USE_SATB_BARRIER)
-    SetClassWithoutBarrier(hclass);
-    WriteBarrier(thread, this, HCLASS_OFFSET, JSTaggedValue(hclass).GetRawData());
-#else
     WriteBarrier(thread, this, HCLASS_OFFSET, JSTaggedValue(hclass).GetRawData());
     SetClassWithoutBarrier(hclass);
-#endif
 }
 
 inline void TaggedObject::SynchronizedTransitionClass(const JSThread *thread, JSHClass *hclass)
 {
-#if defined(USE_CMC_GC) && !defined(ARK_USE_SATB_BARRIER)
-    reinterpret_cast<TaggedStateWord *>(this)->SynchronizedSetClass(reinterpret_cast<uintptr_t>(hclass));
-    WriteBarrier(thread, this, HCLASS_OFFSET, JSTaggedValue(hclass).GetRawData());
-#else
     WriteBarrier(thread, this, HCLASS_OFFSET, JSTaggedValue(hclass).GetRawData());
     reinterpret_cast<TaggedStateWord *>(this)->SynchronizedSetClass(reinterpret_cast<uintptr_t>(hclass));
-#endif
 }
 
 inline JSHClass *TaggedObject::SynchronizedGetClass() const

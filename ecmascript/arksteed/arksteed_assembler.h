@@ -524,7 +524,6 @@ public:
     void InitializeArrayFields(ArkSteedRegister glue, ArkSteedRegister object, uint32_t objectSize,
                                ArkSteedRegister value);
     inline void JumpIfCMSGCEnabled(Label* target);
-    inline void JumpIfCMCGCEnabled(ArkSteedRegister glue, ArkSteedRegister temp, Label* target);
     inline void JumpIfHeapSamplingActive(ArkSteedRegister glue, ArkSteedRegister temp, Label* target);
 
     // =========================================================================
