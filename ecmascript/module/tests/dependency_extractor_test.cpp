@@ -54,11 +54,27 @@ void *CaptureTimerTask(EcmaVM *vm, void *data, TimerCallbackFunc callback, uint6
     return &g_timerTaskCapture;
 }
 
+void *FailTimerTask(EcmaVM *vm, void *data, TimerCallbackFunc callback, uint64_t timeout, bool repeat)
+{
+    return nullptr;
+}
+
 void ClearPendingDynamicImports()
 {
     DependencyGraph graph;
     DynamicImportRecorder::MergeDynamicEdges(graph);
 }
+
+static constexpr const char *CALLER_RECORD_NAME = "caller";
+static constexpr const char *CALLER_FILE_NAME = "caller.abc";
+static constexpr const char *TARGET_RECORD_NAME = "target";
+static constexpr const char *TARGET_SPECIFIER = "./target";
+static constexpr const char *LATE_RECORD_NAME = "late";
+static constexpr const char *LATE_SPECIFIER = "./late";
+static constexpr const char *SAME_RECORD_NAME = "same";
+static constexpr const char *MODULE_BASE_ABC_NAME = "module_test_module_test_module_base.abc";
+static constexpr const char *CJS_ABC_NAME = "module_test_module_test_A.abc";
+static constexpr const char *IMPORTED_SPECIFIER = "./module_test_module_test_module.js";
 }  // namespace
 
 class DependencyExtractorTest : public testing::Test {
@@ -464,5 +480,110 @@ HWTEST_F_L0(DependencyExtractorTest, DependencyLogger_NullTaskData)
 {
     DependencyLogger::PrintDependencyGraphTask(nullptr);
     SUCCEED();
+}
+
+/**
+ * @tc.name: DependencyLogger_TimerRegisterFailedStopsRecording
+ * @tc.desc: Verify a failed timer registration stops recording and drops pending imports.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DependencyExtractorTest, DependencyLogger_TimerRegisterFailedStopsRecording)
+{
+    auto &options = instance->GetJSOptions();
+    options.SetArkProperties(originalArkProperties | ArkProperties::ENABLE_MODULE_DEPENDENCY_LOG);
+    options.SetIsWorker(false);
+    instance->SetTimerTaskCallback(FailTimerTask);
+
+    DependencyLogger::SetDependencyLoggerTask(instance);
+
+    DynamicImportRecorder::RecordDynamicImport(CALLER_RECORD_NAME, CALLER_FILE_NAME, LATE_RECORD_NAME, LATE_SPECIFIER);
+    EXPECT_FALSE(DynamicImportRecorder::HasDynamicEdges());
+}
+
+/**
+ * @tc.name: DependencyLogger_PrintGraphWithDynamicEdges
+ * @tc.desc: Verify the timer callback with a real VM prints dynamic edges and consumes the queue.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DependencyExtractorTest, DependencyLogger_PrintGraphWithDynamicEdges)
+{
+    DynamicImportRecorder::StartRecording();
+    DynamicImportRecorder::RecordDynamicImport(CALLER_RECORD_NAME, CALLER_FILE_NAME,
+                                              TARGET_RECORD_NAME, TARGET_SPECIFIER);
+
+    DependencyLogger::PrintDependencyGraphTask(instance);
+
+    EXPECT_FALSE(DynamicImportRecorder::HasDynamicEdges());
+}
+
+/**
+ * @tc.name: DependencyLogger_PrintGraphEmptyAndNullVm
+ * @tc.desc: Verify an empty graph returns early and a null VM still prints edges whose specifier equals target.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DependencyExtractorTest, DependencyLogger_PrintGraphEmptyAndNullVm)
+{
+    DependencyLogger emptyLogger(nullptr);
+    emptyLogger.PrintDependencyGraph();
+
+    DynamicImportRecorder::StartRecording();
+    DynamicImportRecorder::RecordDynamicImport(CALLER_RECORD_NAME, CALLER_FILE_NAME,
+                                               SAME_RECORD_NAME, SAME_RECORD_NAME);
+
+    DependencyLogger logger(nullptr);
+    logger.PrintDependencyGraph();
+
+    EXPECT_FALSE(DynamicImportRecorder::HasDynamicEdges());
+}
+
+/**
+ * @tc.name: DependencyExtractor_BuildGraphFromLoadedPandaFiles
+ * @tc.desc: Verify module records from a loaded panda file form the graph and commonjs records are skipped.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DependencyExtractorTest, DependencyExtractor_BuildGraphFromLoadedPandaFiles)
+{
+    auto *manager = JSPandaFileManager::GetInstance();
+    CString moduleAbc = CString(MODULE_ABC_PATH) + MODULE_BASE_ABC_NAME;
+    CString cjsAbc = CString(MODULE_ABC_PATH) + CJS_ABC_NAME;
+
+    auto modulePf = manager->OpenJSPandaFile(moduleAbc);
+    auto cjsPf = manager->OpenJSPandaFile(cjsAbc);
+    ASSERT_NE(modulePf, nullptr);
+    ASSERT_NE(cjsPf, nullptr);
+    manager->AddJSPandaFile(modulePf);
+    manager->AddJSPandaFile(cjsPf);
+
+    auto graph = DependencyExtractor::BuildDependencyGraph();
+    DependencyLogger(nullptr).PrintDependencyGraph();
+    const auto &cjsRecords = cjsPf->GetJSRecordInfo();
+    ASSERT_FALSE(cjsRecords.empty());
+    CString cjsRecord(cjsRecords.begin()->first.data(), cjsRecords.begin()->first.size());
+    std::vector<CString> cjsRequests = DependencyExtractor::ExtractModuleRequests(cjsPf.get(), cjsRecord);
+
+    manager->RemoveJSPandaFile(modulePf.get());
+    manager->RemoveJSPandaFile(cjsPf.get());
+
+    ASSERT_FALSE(graph->Empty());
+    const auto &nodes = graph->GetNodes();
+    bool foundImport = false;
+    CString moduleRecord;
+    for (const auto &[name, node] : nodes) {
+        if (node.dependencies.empty()) {
+            continue;
+        }
+        moduleRecord = name;
+        for (const auto &dep : node.dependencies) {
+            if (dep.target == IMPORTED_SPECIFIER) {
+                foundImport = true;
+            }
+        }
+    }
+    EXPECT_TRUE(foundImport);
+    ASSERT_FALSE(moduleRecord.empty());
+    std::vector<CString> requests = DependencyExtractor::ExtractModuleRequests(modulePf.get(), moduleRecord);
+    ASSERT_FALSE(requests.empty());
+    EXPECT_EQ(requests[0], IMPORTED_SPECIFIER);
+    EXPECT_TRUE(cjsRequests.empty());
 }
 }  // namespace panda::test
