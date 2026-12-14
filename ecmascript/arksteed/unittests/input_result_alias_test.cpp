@@ -19,7 +19,6 @@
 #include "ecmascript/arksteed/arksteed_assembler-inl.h"
 #include "ecmascript/arksteed/arksteed_graph.h"
 #include "ecmascript/arksteed/arksteed_regalloc.h"
-#include "ecmascript/arksteed/arksteed_regalloc_processors.h"
 #include "ecmascript/arksteed/arksteed_side_effect_classifier.h"
 #include "ecmascript/js_array.h"
 #include "ecmascript/js_object.h"
@@ -1090,50 +1089,6 @@ HWTEST_F_L0(ArkSteedRegisterAllocatorTest, FastAllocationPreservesLiveRegisters)
 {
     CheckAllocationRegisters<AllocateInYoungVertex>();
     CheckAllocationRegisters<AllocateInYoungVertex>(true);
-}
-
-HWTEST_F_L0(ArkSteedRegisterAllocatorTest, YoungAllocationRuntimeSlots)
-{
-    NativeAreaAllocator native;
-    Chunk chunk {&native};
-    Graph graph {&chunk};
-    auto* allocation
-        = Vertex::New<AllocateInYoungVertex>(&chunk, static_cast<size_t>(AllocateInYoungVertex::NUM_INPUTS));
-    auto* initializer = Vertex::New<InitializeArrayWithBufferVertex>(
-        &chunk,
-        static_cast<size_t>(InitializeArrayWithBufferVertex::NUM_INPUTS),
-        static_cast<uint32_t>(JSArray::SIZE + JSTaggedValue::TaggedTypeSize()));
-    MaxCallDepthProcessor processor;
-    ArkSteedState state(nullptr);
-    processor.PreProcessGraph(&graph);
-    processor.ProcessVertex(initializer, state);
-    processor.PostProcessGraph(&graph);
-    EXPECT_EQ(graph.GetMaxCallStackArgs(), 0U);
-    processor.ProcessVertex(allocation, state);
-    processor.PostProcessGraph(&graph);
-    EXPECT_EQ(allocation->GetInputCount(), 1U);
-    EXPECT_EQ(graph.GetMaxCallStackArgs(), 0U);
-    auto* slow
-        = Vertex::New<CallRuntimeVertex>(&chunk,
-                                         std::initializer_list<ValueVertex*> {graph.GetTaggedConstant(
-                                             JSTaggedValue(static_cast<int32_t>(JSObject::SIZE)).GetRawData())},
-                                         RTSTUB_ID(AllocateInYoung));
-    processor.ProcessVertex(slow, state);
-    processor.PostProcessGraph(&graph);
-    EXPECT_EQ(graph.GetMaxCallStackArgs(), slow->GetInputCount());
-    EXPECT_TRUE(slow->IsCall());
-    EXPECT_TRUE(slow->CanAllocate());
-    // Generic flags are conservative; uninitialized allocation has no recovery metadata.
-    EXPECT_TRUE(slow->CanThrow());
-    EXPECT_FALSE(slow->CanEagerDeopt());
-    EXPECT_TRUE(slow->CanLazyDeopt());
-    EXPECT_TRUE(slow->ReturnsUninitializedAllocation());
-    EXPECT_FALSE(slow->HasLazyDeoptFrameState());
-    EXPECT_FALSE(slow->HasCatchBlock());
-    EXPECT_FALSE(slow->HasExceptionLazyDeopt());
-    EXPECT_FALSE(slow->CanParticipateInCSE());
-    slow->VerifyInputs();
-    EXPECT_EQ(ArkSteedSideEffectClassifier::Classify(slow).kind, SideEffectKind::UNKNOWN_CALL);
 }
 
 HWTEST_F_L0(ArkSteedRegisterAllocatorTest, EmptyObjectConstraints)

@@ -43,7 +43,6 @@ public:
           float64Constants_(chunk),
           taggedConstants_(chunk),
           heapConstants_(chunk),
-          maxCallStackArgs_(0),
           taggedStackSlots_(0),
           untaggedStackSlots_(0),
           maxBlockId_(0),
@@ -267,17 +266,6 @@ public:
         return chunk_;
     }
 
-    // Max call stack args for code generation
-    void SetMaxCallStackArgs(uint32_t args)
-    {
-        maxCallStackArgs_ = args;
-    }
-
-    uint32_t GetMaxCallStackArgs() const
-    {
-        return maxCallStackArgs_;
-    }
-
     void SetTaggedStackSlots(uint32_t slots)
     {
         taggedStackSlots_ = slots;
@@ -335,7 +323,6 @@ private:
     ChunkMap<uint64_t, Float64ConstantVertex *> float64Constants_;
     ChunkMap<uint64_t, TaggedConstantVertex *> taggedConstants_;
     ChunkMap<uint32_t, HeapConstantVertex *> heapConstants_;
-    uint32_t maxCallStackArgs_ = 0;
     uint32_t taggedStackSlots_ = 0;
     uint32_t untaggedStackSlots_ = 0;
     uint32_t maxBlockId_;

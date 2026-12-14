@@ -150,8 +150,6 @@ CodegenRun RunCodegen(const GraphShape &shape)
     vertexInfoProcessor.Run(graph);
     GraphProcessor<ValueLocationConstraintProcessor> constraintProcessor;
     constraintProcessor.Run(graph);
-    GraphProcessor<MaxCallDepthProcessor> callDepthProcessor;
-    callDepthProcessor.Run(graph);
     GraphProcessor<LivenessProcessor> livenessProcessor;
     livenessProcessor.Run(graph);
     ArkSteedRegisterAllocator registerAllocator(graph);

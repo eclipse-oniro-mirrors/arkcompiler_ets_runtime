@@ -17,12 +17,11 @@
 
 namespace panda::ecmascript::arksteed {
 
-
 // =============================================================================
 // ArkSteedDce::Run - root marking, dependency closure and filtering
 //
 // Closure scenarios use real Graph/BB/Vertex::New fixtures and the production
-// verifier. Most committed graphs also reach the four production pre-regalloc
+// verifier. Most committed graphs also reach the production pre-regalloc
 // consumers, exposing stale references through production code. Consumer runs
 // follow repeat-DCE checks because they install register-allocation metadata.
 // =============================================================================
@@ -36,7 +35,7 @@ namespace panda::ecmascript::arksteed {
  *           the live Phi and the indexed parameter descriptor keep their
  *           identity, order and structure. A second `Run` on the filtered graph
  *           returns `Unchanged` with an equal structure snapshot, and the result
- *           is consumable by all four production pre-regalloc consumers.
+ *           is consumable by all production pre-regalloc consumers.
  * @tc.type: FUNC
  */
 HWTEST_F_L0(ArkSteedDceTest, ClosureRemovesDeadChainAndRetainsSharedLiveProducer)

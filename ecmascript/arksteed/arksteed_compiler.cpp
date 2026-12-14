@@ -244,7 +244,6 @@ void ArkSteedCompilerTask::RunPreRegallocProcessors()
 
     GraphProcessor<VertexInfoAllocateProcessor>().Run(graph_);
     GraphProcessor<ValueLocationConstraintProcessor>().Run(graph_);
-    GraphProcessor<MaxCallDepthProcessor>().Run(graph_);
     GraphProcessor<LivenessProcessor>().Run(graph_);
 }
 
@@ -293,11 +292,11 @@ bool ArkSteedCompilerTask::Compile()
 
     // Core dead-value/Phi elimination. It runs after the existing producers
     // (graph construction, CSE/folding and `WriteBarrierValueKindPass`) and
-    // before allocation metadata, location constraints, maximum call depth and
-    // allocator liveness, so all four pre-regalloc consumers observe the final
-    // filtered graph. The pass has no failure result: the graph is verified
-    // immediately before this boundary and Release trusts internal IR;
-    // unknown effects are retained by the removal policy.
+    // before allocation metadata, location constraints and allocator liveness,
+    // so all pre-regalloc consumers observe the final filtered graph. The pass
+    // has no failure result: the graph is verified immediately before this
+    // boundary and Release trusts internal IR. The removal policy retains
+    // unknown effects.
     {
         ArkSteedPipelineStatistics stats(pipelineStatistics_, "CoreDce");
         ArkSteedDce::Run(graph_);

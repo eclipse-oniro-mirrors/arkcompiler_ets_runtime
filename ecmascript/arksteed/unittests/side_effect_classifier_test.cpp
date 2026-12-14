@@ -471,7 +471,8 @@ HWTEST_F_L0(ArkSteedSideEffectClassifierTest, AllocateInYoungHasNoSideEffect)
 
 HWTEST_F_L0(ArkSteedSideEffectClassifierTest, UninitializedAllocationRuntimeInvalidatesFacts)
 {
-    auto* size = NewTagged();
+    auto *size =
+        Vertex::New<TaggedConstantVertex>(&chunk_, 0, JSTaggedValue(static_cast<int32_t>(JSObject::SIZE)).GetRawData());
     auto* hclass = NewTagged();
     auto* sizeOnly = Vertex::New<CallRuntimeVertex>(
         &chunk_, std::initializer_list<ValueVertex*> {size}, RTSTUB_ID(AllocateInYoung));
@@ -482,7 +483,14 @@ HWTEST_F_L0(ArkSteedSideEffectClassifierTest, UninitializedAllocationRuntimeInva
         EXPECT_TRUE(vertex->IsCall());
         EXPECT_TRUE(vertex->CanAllocate());
         EXPECT_TRUE(vertex->CanThrow());
+        EXPECT_FALSE(vertex->CanEagerDeopt());
         EXPECT_TRUE(vertex->CanLazyDeopt());
+        // The generic call flags are conservative; uninitialized allocation has no recovery metadata.
+        EXPECT_FALSE(vertex->HasLazyDeoptFrameState());
+        EXPECT_FALSE(vertex->HasCatchBlock());
+        EXPECT_FALSE(vertex->HasExceptionLazyDeopt());
+        EXPECT_FALSE(vertex->CanParticipateInCSE());
+        vertex->VerifyInputs();
         ExpectEffectWithoutLocation(Classifier::Classify(vertex), SideEffectKind::UNKNOWN_CALL);
     }
 }

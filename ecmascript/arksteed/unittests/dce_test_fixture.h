@@ -262,12 +262,12 @@ protected:
 
     // Runs the production pre-regalloc consumers of the retained graph exactly in
     // the `RunPreRegallocProcessors` order of `ArkSteedCompilerTask::Compile`:
-    // metadata allocation, location constraints, maximum call depth and allocator
-    // liveness. Liveness indexes a merge Phi with the unconditional predecessor id
-    // and pushes/pops loop headers, so executing it proves that a committed result
-    // is consumable by the allocator rather than merely well-shaped for this
-    // domain's validator. It must run only after the pointer/structure and
-    // no-identifier assertions, because it allocates regalloc metadata and ids.
+    // metadata allocation, location constraints and allocator liveness. Liveness
+    // indexes a merge Phi with the unconditional predecessor id and pushes/pops
+    // loop headers, so executing it proves that a committed result is consumable
+    // by the allocator rather than merely well-shaped for this domain's validator.
+    // It must run only after the pointer/structure and no-identifier assertions,
+    // because it allocates regalloc metadata and ids.
     void RunPreRegallocConsumers(Graph *graph);
 
     struct AllocationFixture {
