@@ -108,9 +108,13 @@ ArkSteedRegisterAllocator::ArkSteedRegisterAllocator(Graph *graph) : graph_(grap
     uint32_t taggedStackSlots = tagged_.top;
     uint32_t untaggedStackSlots = untagged_.top;
 
+    uint32_t builtinArgvBaseSlot = taggedStackSlots;
+    taggedStackSlots += builtinArgvSlotCount_;
+
     taggedStackSlots = taggedStackSlots + !(taggedStackSlots & 1);
     untaggedStackSlots = untaggedStackSlots + (untaggedStackSlots & 1);
 
+    graph_->SetBuiltinArgvStackSlots(builtinArgvBaseSlot, builtinArgvSlotCount_);
     graph_->SetTaggedStackSlots(taggedStackSlots);
     graph_->SetUntaggedStackSlots(untaggedStackSlots);
 }
@@ -269,6 +273,10 @@ void ArkSteedRegisterAllocator::AllocateVertex(Vertex *vertex)
 
     // Spill registers if this is a call
     if (vertex->IsCall()) {
+        if (auto *call = vertex->TryCast<CallKnownBuiltinVertex>();
+            call != nullptr && call->UsesFastStubWithArgv()) {
+            builtinArgvSlotCount_ = std::max(builtinArgvSlotCount_, call->GetActualArgc());
+        }
         SpillAndClearRegisters();
     }
     // Save after inputs and temporaries have their physical locations.

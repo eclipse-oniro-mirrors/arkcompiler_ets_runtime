@@ -396,6 +396,10 @@ uint32_t CallKnownBuiltinVertex::GetReservedCallSlotCount() const
         constexpr uint32_t BUILTIN_ARG_COUNT = static_cast<uint32_t>(kungfu::BuiltinsArgs::NUM_OF_INPUTS);
         uint32_t registerArgCount = static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS);
         logicalSlotCount = BUILTIN_ARG_COUNT > registerArgCount ? BUILTIN_ARG_COUNT - registerArgCount : 0;
+    } else if (UsesFastStubWithArgv()) {
+        constexpr uint32_t builtinWithArgvArgCount = static_cast<uint32_t>(kungfu::BuiltinsArgs::ARG0_OR_ARGV) + 1U;
+        uint32_t registerArgCount = static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS);
+        logicalSlotCount = builtinWithArgvArgCount > registerArgCount ? builtinWithArgvArgCount - registerArgCount : 0;
     } else {
         logicalSlotCount = actualArgc_ + NUM_MANDATORY_JSFUNC_ARGS + 2U;  // Glue and total argc.
     }
@@ -405,14 +409,14 @@ uint32_t CallKnownBuiltinVertex::GetReservedCallSlotCount() const
 void CallKnownBuiltinVertex::SetValueLocationConstraints()
 {
     DefineAsFixed(this, 0);
-    if (UsesFastStub()) {
+    if (UsesFastStub() || UsesFastStubWithArgv()) {
         UseAndClobberFixed(Arg(TARGET_INDEX), ArkSteedAssembler::GetParameterRegister(2));  // 2: builtin call target
         UseAndClobberFixed(Arg(NEW_TARGET_INDEX), ArkSteedAssembler::GetParameterRegister(3));  // 3: builtin newTarget
         UseAndClobberFixed(Arg(RECEIVER_INDEX), ArkSteedAssembler::GetParameterRegister(4));  // 4: builtin this value
-        constexpr uint32_t FIRST_USER_ARG_PARAMETER = static_cast<uint32_t>(kungfu::BuiltinsArgs::ARG0_OR_ARGV);
+        constexpr uint32_t firstUserArgParameter = static_cast<uint32_t>(kungfu::BuiltinsArgs::ARG0_OR_ARGV);
         for (uint32_t index = 0; index < actualArgc_; index++) {
-            uint32_t parameterIndex = FIRST_USER_ARG_PARAMETER + index;
-            if (parameterIndex < static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS)) {
+            uint32_t parameterIndex = firstUserArgParameter + index;
+            if (UsesFastStub() && parameterIndex < static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS)) {
                 UseAndClobberFixed(Arg(FIRST_ARG_INDEX + index),
                                    ArkSteedAssembler::GetParameterRegister(static_cast<int>(parameterIndex)));
             } else {
@@ -2017,9 +2021,15 @@ DUMP_EXTRA(CallKnownJSFunction)
 
 DUMP_EXTRA(CallKnownBuiltin)
 {
+    const char *entryName = "native-cpp";
+    if (vertex->UsesFastStub()) {
+        entryName = "fast-stub";
+    } else if (vertex->UsesFastStubWithArgv()) {
+        entryName = "fast-stub-with-argv";
+    }
     out << "  actualArgc = " << vertex->GetActualArgc()
         << "  builtin = " << kungfu::BuiltinsStubCSigns::GetBuiltinName(vertex->GetBuiltinId())
-        << "  entry = " << (vertex->UsesFastStub() ? "fast-stub" : "native-cpp")
+        << "  entry = " << entryName
         << "  reservedCallSlotCount = " << vertex->GetReservedCallSlotCount()
         << "  source = feedback";
 }

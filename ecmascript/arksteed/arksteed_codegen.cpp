@@ -1208,6 +1208,18 @@ void StoreUndefinedCallArgSlot(ArkSteedAssembler *assembler, int32_t slot)
     assembler->MoveRepr(MachineRepresentation::Tagged, assembler->GetCallArgSlot(slot), scratch);
 }
 
+void LoadBuiltinArgvAddress(ArkSteedAssembler *assembler, ArkSteedRegister dst, uint32_t baseSlot, uint32_t actualArgc)
+{
+    if (actualArgc == 0) {
+        assembler->Move(dst, static_cast<int32_t>(0));
+        return;
+    }
+    int32_t firstArgSlot = static_cast<int32_t>(baseSlot + actualArgc - 1U);
+    int32_t argvOffset = assembler->GetFramePointerOffsetForStackSlot(firstArgSlot, MachineRepresentation::Tagged);
+    assembler->Move(dst, kFramePointerRegister);
+    assembler->Add(dst, argvOffset);
+}
+
 template <typename GetConstant>
 bool TryEmitZeroCompareBranch(ArkSteedAssembler *assembler, const Vertex *vertex, Condition condition, Label *target,
                               GetConstant getConstant, bool isInt32)
@@ -2064,9 +2076,80 @@ int ArkSteedCodeGenerator::PrepareKnownBuiltinStubArguments(CallKnownBuiltinVert
     return reservedSlotCount;
 }
 
+int ArkSteedCodeGenerator::PrepareKnownBuiltinStubWithArgvArguments(CallKnownBuiltinVertex *call)
+{
+    ASSERT(call->UsesFastStubWithArgv());
+    int reservedSlotCount = static_cast<int>(call->GetReservedCallSlotCount());
+    __ ReserveCallArgSlots(reservedSlotCount);
+
+    uint32_t actualArgc = call->GetActualArgc();
+    uint32_t baseSlot = graph_->GetBuiltinArgvBaseSlot();
+    ASSERT(actualArgc <= graph_->GetBuiltinArgvSlotCount());
+    ASSERT(baseSlot + actualArgc <= graph_->GetTaggedStackSlots());
+
+    // Spill user arguments into the dedicated GC-scanned tagged argv stack slots
+    // before writing C argument registers, because user inputs use UseAny and may
+    // currently reside in caller-saved parameter registers. Tagged stack slots grow
+    // downward from FP, so store arg i at slot (baseSlot + actualArgc - 1 - i) to
+    // form a contiguous ascending JSTaggedType argv[0..actualArgc-1] array.
+    for (uint32_t index = 0; index < actualArgc; index++) {
+        uint32_t slotIndex = baseSlot + (actualArgc - 1U - index);
+        AllocatedState slotState(AllocatedState::LocationKind::STACK_SLOT, MachineRepresentation::Tagged,
+                                 static_cast<int32_t>(slotIndex));
+        StoreStubStackArgument(call, static_cast<int>(CallKnownBuiltinVertex::FIRST_ARG_INDEX + index),
+                               __ GetStackSlot(slotState));
+    }
+
+    ArkSteedRegister glue = ArkSteedAssembler::GetParameterRegister(static_cast<int>(kungfu::BuiltinsArgs::GLUE));
+    ArkSteedRegister nativeCode =
+        ArkSteedAssembler::GetParameterRegister(static_cast<int>(kungfu::BuiltinsArgs::NATIVECODE));
+    ArkSteedRegister target = GetInputRegister(call, CallKnownBuiltinVertex::TARGET_INDEX);
+    __ LoadGlue(glue);
+    __ LoadField(nativeCode, target, JSFunction::CODE_ENTRY_OFFSET);
+    __ Move(ArkSteedAssembler::GetParameterRegister(static_cast<int>(kungfu::BuiltinsArgs::NUMARGS)),
+            static_cast<int32_t>(actualArgc));
+
+    constexpr uint32_t argvParameter = static_cast<uint32_t>(kungfu::BuiltinsArgs::ARG0_OR_ARGV);
+    if constexpr (argvParameter < static_cast<uint32_t>(ArkSteedAssembler::NUM_ARG_REGISTERS)) {
+        ArkSteedRegister argvReg = ArkSteedAssembler::GetParameterRegister(static_cast<int>(argvParameter));
+        LoadBuiltinArgvAddress(assembler_, argvReg, baseSlot, actualArgc);
+    } else {
+        int32_t argvSlot = static_cast<int32_t>(argvParameter) - ArkSteedAssembler::NUM_ARG_REGISTERS;
+        TemporaryRegisterScope scope(assembler_);
+        ArkSteedRegister scratch = scope.AcquireScratch();
+        LoadBuiltinArgvAddress(assembler_, scratch, baseSlot, actualArgc);
+        __ MoveRepr(MachineRepresentation::Word64, __ GetCallArgSlot(argvSlot), scratch);
+        if (reservedSlotCount > argvSlot + 1) {
+            __ Move(scratch, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
+            for (int32_t slot = argvSlot + 1; slot < reservedSlotCount; ++slot) {
+                __ MoveRepr(MachineRepresentation::Tagged, __ GetCallArgSlot(slot), scratch);
+            }
+        }
+    }
+    return reservedSlotCount;
+}
+
+void ArkSteedCodeGenerator::ClearKnownBuiltinArgvSlots(CallKnownBuiltinVertex *call)
+{
+    ASSERT(call->UsesFastStubWithArgv());
+    uint32_t actualArgc = call->GetActualArgc();
+    if (actualArgc == 0) {
+        return;
+    }
+    uint32_t baseSlot = graph_->GetBuiltinArgvBaseSlot();
+    TemporaryRegisterScope scope(assembler_);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    __ Move(scratch, static_cast<uint64_t>(JSTaggedValue::VALUE_UNDEFINED));
+    for (uint32_t index = 0; index < actualArgc; index++) {
+        AllocatedState slotState(AllocatedState::LocationKind::STACK_SLOT, MachineRepresentation::Tagged,
+                                 static_cast<int32_t>(baseSlot + index));
+        __ MoveRepr(MachineRepresentation::Tagged, __ GetStackSlot(slotState), scratch);
+    }
+}
+
 int ArkSteedCodeGenerator::PrepareKnownBuiltinNativeArguments(CallKnownBuiltinVertex *call)
 {
-    ASSERT(!call->UsesFastStub());
+    ASSERT(call->GetEntryKind() == BuiltinCallEntryKind::NATIVE_CPP);
     int reservedSlotCount = static_cast<int>(call->GetReservedCallSlotCount());
     __ ReserveCallArgSlots(reservedSlotCount);
 
@@ -2824,8 +2907,9 @@ template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<CallKnownBuiltinVertex>(CallKnownBuiltinVertex *call)
 {
     int reservedSlotCount = 0;
-    if (call->UsesFastStub()) {
-        reservedSlotCount = PrepareKnownBuiltinStubArguments(call);
+    if (call->UsesFastStub() || call->UsesFastStubWithArgv()) {
+        reservedSlotCount = call->UsesFastStub() ? PrepareKnownBuiltinStubArguments(call)
+                                                 : PrepareKnownBuiltinStubWithArgvArguments(call);
         TemporaryRegisterScope scope(assembler_);
         ArkSteedRegister entry = scope.AcquireScratch();
         __ LoadBuiltinStubEntry(entry, ArkSteedAssembler::GLUE_ROOT_REGISTER,
@@ -2844,6 +2928,9 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<CallKnownBuiltinVertex>(CallKn
         safepointBuilder_->DefineSafepoint(__ GetPcOffset());
     }
     __ FreeCallArgSlots(reservedSlotCount);
+    if (call->UsesFastStubWithArgv()) {
+        ClearKnownBuiltinArgvSlots(call);
+    }
 }
 
 template <>

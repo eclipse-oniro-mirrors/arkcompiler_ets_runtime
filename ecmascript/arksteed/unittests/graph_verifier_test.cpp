@@ -16,6 +16,7 @@
 #include "ecmascript/arksteed/arksteed_graph.h"
 #include "ecmascript/arksteed/arksteed_graph_processor.h"
 #include "ecmascript/arksteed/arksteed_graph_verifier.h"
+#include "ecmascript/arksteed/unittests/graph_builder_test_access.h"
 #include "ecmascript/arksteed/arksteed_opcode.h"
 #include "ecmascript/frames.h"
 #include "ecmascript/js_tagged_value.h"
@@ -740,6 +741,106 @@ HWTEST_F_L0(ArkSteedGraphVerifierTest, ValidGraphPassesEveryProcessorStageWithou
     EXPECT_TRUE(before == afterSecond) << "the second verifier run changed the graph\nbefore:\n" <<
         Describe(before) << "\nafter:\n" <<
         Describe(afterSecond);
+}
+
+HWTEST_F_L0(ArkSteedGraphVerifierTest, CallKnownBuiltinEntryKindContract)
+{
+    using ID = kungfu::BuiltinsStubCSigns::ID;
+    constexpr uint32_t maxArgs = CallKnownBuiltinVertex::MAX_FAST_STUB_WITH_ARGV_ARGS;
+    NativeAreaAllocator allocator;
+    Chunk chunk(&allocator);
+    Graph graph(&chunk);
+    ValueVertex *undef = graph.GetTaggedConstant(JSTaggedValue::VALUE_UNDEFINED);
+
+    auto checkInputs = [&chunk, undef](uint32_t actualArgc, ID id, BuiltinCallEntryKind kind) {
+        size_t inputCount = static_cast<size_t>(CallKnownBuiltinVertex::FIRST_ARG_INDEX) + actualArgc;
+        auto *call = Vertex::New<CallKnownBuiltinVertex>(&chunk, inputCount, actualArgc, id, kind);
+        for (size_t i = 0; i < inputCount; ++i) {
+            call->SetInput(i, undef);
+        }
+        return call->CheckInputs();
+    };
+
+    // Valid constructor fast-stub-with-argv calls at 0, 1, and max (8) args.
+    EXPECT_TRUE(checkInputs(0U, ID::Uint8ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_TRUE(checkInputs(1U, ID::Uint8ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_TRUE(checkInputs(maxArgs, ID::ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+
+    // Reject arg count exceeding MAX_FAST_STUB_WITH_ARGV_ARGS.
+    EXPECT_FALSE(checkInputs(maxArgs + 1U, ID::ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+
+    // Reject method stub IDs (9-arg BuiltinsCallSignature) paired with FAST_STUB_WITH_ARGV.
+    EXPECT_FALSE(checkInputs(1U, ID::StringCharAt, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+
+    // Reject non-stub constructors, Shared* constructors, and boundary IDs paired with FAST_STUB_WITH_ARGV.
+    EXPECT_FALSE(checkInputs(0U, ID::ObjectConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(1U, ID::ErrorConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(1U, ID::BigIntConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(0U, ID::SharedArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(0U, ID::SharedMapConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(1U, ID::SharedUint8ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(1U, ID::SharedBigUint64ArrayConstructor, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(0U, ID::ArkToolsHashCode, BuiltinCallEntryKind::FAST_STUB_WITH_ARGV));
+    EXPECT_FALSE(checkInputs(0U, ID::NUM_OF_BUILTINS_STUBS, BuiltinCallEntryKind::NATIVE_CPP));
+
+    // Reject constructor stub IDs paired with 9-arg FAST_STUB, while accepting method stubs and NATIVE_CPP.
+    EXPECT_FALSE(checkInputs(1U, ID::Uint8ArrayConstructor, BuiltinCallEntryKind::FAST_STUB));
+    EXPECT_TRUE(checkInputs(1U, ID::StringCharAt, BuiltinCallEntryKind::FAST_STUB));
+    EXPECT_TRUE(checkInputs(maxArgs + 1U, ID::ArrayConstructor, BuiltinCallEntryKind::NATIVE_CPP));
+    EXPECT_TRUE(checkInputs(1U, ID::ErrorConstructor, BuiltinCallEntryKind::NATIVE_CPP));
+    EXPECT_TRUE(checkInputs(1U, ID::SharedUint8ArrayConstructor, BuiltinCallEntryKind::NATIVE_CPP));
+}
+
+HWTEST_F_L0(ArkSteedGraphVerifierTest, BuiltinConstructPlanRouting)
+{
+    using ID = kungfu::BuiltinsStubCSigns::ID;
+    constexpr uint32_t maxArgs = CallKnownBuiltinVertex::MAX_FAST_STUB_WITH_ARGV_ARGS;
+
+    // Non-Shared constructor stubs within MAX_FAST_STUB_WITH_ARGV_ARGS must route to FAST_STUB_WITH_ARGV.
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::Uint8ArrayConstructor, 0U),
+              BuiltinCallEntryKind::FAST_STUB_WITH_ARGV);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::Uint8ArrayConstructor, 1U),
+              BuiltinCallEntryKind::FAST_STUB_WITH_ARGV);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::BooleanConstructor, 1U),
+              BuiltinCallEntryKind::FAST_STUB_WITH_ARGV);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::BigUint64ArrayConstructor, 1U),
+              BuiltinCallEntryKind::FAST_STUB_WITH_ARGV);
+
+    // 8 vs 9 arguments boundary split on ArrayConstructor.
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::ArrayConstructor, maxArgs),
+              BuiltinCallEntryKind::FAST_STUB_WITH_ARGV);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::ArrayConstructor, maxArgs + 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+
+    // Shared* (Sendable) constructors must remain optimizable but conservatively stay on NATIVE_CPP.
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::SharedArrayConstructor, 0U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::SharedSetConstructor, 0U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::SharedMapConstructor, 0U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::SharedUint8ArrayConstructor, 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(
+                  ID::SharedBigUint64ArrayConstructor, 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+
+    // Non-stub optimizable constructors must stay on NATIVE_CPP.
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::BigIntConstructor, 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::ObjectConstructor, 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+    EXPECT_EQ(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::ErrorConstructor, 1U),
+              BuiltinCallEntryKind::NATIVE_CPP);
+
+    // Non-constructor boundary IDs (including ArkToolsHashCode right after the constructor range) must be rejected.
+    EXPECT_FALSE(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::ArkToolsHashCode, 0U)
+                     .has_value());
+    EXPECT_FALSE(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::StringCharAt, 1U)
+                     .has_value());
+    EXPECT_FALSE(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::NUM_OF_BUILTINS_STUBS, 0U)
+                     .has_value());
+    EXPECT_FALSE(ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(ID::NONE, 0U).has_value());
 }
 
 }  // namespace panda::ecmascript::arksteed

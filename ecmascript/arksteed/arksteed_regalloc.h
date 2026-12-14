@@ -376,6 +376,7 @@ private:
 
     SpillLocations untagged_;
     SpillLocations tagged_;
+    uint32_t builtinArgvSlotCount_ = 0;
 
     void SetupConstantLocations();
     void InitializeBlockState(BB *block);
