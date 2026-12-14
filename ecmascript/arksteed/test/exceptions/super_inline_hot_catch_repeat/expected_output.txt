@@ -1,0 +1,1 @@
+caught = 2, error = ReferenceError, d.x = 5

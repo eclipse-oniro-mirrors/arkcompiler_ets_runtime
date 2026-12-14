@@ -13,17 +13,20 @@
  * limitations under the License.
  */
 
-// Self-healing carrier: the interpreter fires the same TDZ read once BEFORE
-// `readEarly` is compiled, which materializes the name string into the shared
-// constant pool. The subsequent compilation must therefore fold the name into
-// a heap constant and keep a real deferred `Throw` on the hole branch: no
-// unfired-throw deopt is emitted and no runtime deopt occurs.
+// The interpreter fires this dynamic TDZ read once before compilation to
+// materialize the name. JIT compilation must keep the hole branch as a real
+// Throw instead of an unfired-throw Deopt. Both the compiled throwing call and
+// the compiled call after initialization then run without deoptimization.
 //! METHOD readEarly
+//! BYTECODE_COUNT throw.undefinedifholewithname *early* 1
 //! HAS HeapConstant
+//! HAS BranchIfReferenceEqual
 //! HAS Throw
 //! HAS_NOT CallCommonStub GetStringFromConstPool
 //! HAS_NOT Deopt
+//! CODEGEN_COUNT *RTStub_ThrowUndefinedIfHoleWithoutLazyDeopt* 1
 //! COMPILE_COUNT_GE *readEarly* 1
+//! EXEC_COUNT *readEarly* 2
 //! DEOPT_COUNT *Deoptimize* 0
 
 declare function print(arg: string): void;
@@ -42,8 +45,13 @@ try {
     print(e.name);
 }
 
-let early = 9;
-
 ArkTools.arkSteedCompileSync(readEarly);
 
+try {
+    print("unexpected " + readEarly());
+} catch (e) {
+    print(e.message);
+}
+
+let early = 9;
 print(readEarly());

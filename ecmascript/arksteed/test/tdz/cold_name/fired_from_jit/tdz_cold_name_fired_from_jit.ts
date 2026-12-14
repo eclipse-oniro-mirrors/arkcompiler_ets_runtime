@@ -19,11 +19,16 @@
 // vertex. Firing the read from JIT-compiled code must execute that deopt,
 // rebuild the interpreter frame at the same bytecode, materialize the name and
 // throw a ReferenceError carrying the variable name; the follow-up call after
-// initialization still returns the attached value from the compiled entry.
+// initialization returns the attached value through whichever entry remains.
 //! METHOD readEarly
-//! COUNT_LE Deopt 1
+//! BYTECODE_COUNT throw.undefinedifholewithname *early* 1
+//! HAS BranchIfReferenceEqual
+//! COUNT Deopt 1
+//! HAS_NOT Throw
 //! HAS_NOT CallCommonStub GetStringFromConstPool
+//! CODEGEN_COUNT *RTStub_ThrowUndefinedIfHoleWithoutLazyDeopt* 0
 //! COMPILE_COUNT_GE *readEarly* 1
+//! EXEC_COUNT *readEarly* 1
 //! DEOPT_COUNT_GE *Deoptimize* 1
 
 declare function print(arg: string): void;
