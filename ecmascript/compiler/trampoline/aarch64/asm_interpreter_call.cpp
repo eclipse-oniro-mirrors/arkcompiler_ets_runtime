@@ -2118,19 +2118,18 @@ void AsmInterpreterCall::ThrowStackOverflowExceptionAndReturn(ExtendedAssembler 
     if (fpReg != sp) {
         __ Mov(sp, fpReg);
     }
-    __ Mov(op, Immediate(kungfu::RuntimeStubCSigns::ID_ThrowStackOverflowException));
-    // 3 : 3 means *8
-    __ Add(op, glue, Operand(op, LSL, 3));
-    __ Ldr(op, MemoryOperand(op, JSThread::GlueData::GetRTStubEntriesOffset(false)));
     if (glue != x0) {
         __ Mov(x0, glue);
     }
-
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Mov(x28, glue); // move glue to a callee-save register
-#endif
-    __ Blr(op);
-    __ UpdateGlueAndReadBarrier();
+    // Complete the bridge frame around the fp/lr pair saved by the caller.
+    // CallRuntime publishes the leave frame before RangeError construction walks the stack.
+    __ Mov(op, Immediate(static_cast<int64_t>(FrameType::ASM_BRIDGE_FRAME)));
+    __ Stp(xzr, op, MemoryOperand(sp, -DOUBLE_SLOT_SIZE, PREINDEX));
+    __ Add(fp, sp, Immediate(DOUBLE_SLOT_SIZE));
+    __ Mov(op, Immediate(RTSTUB_ID(ThrowStackOverflowException)));
+    __ Stp(op, xzr, MemoryOperand(sp, -DOUBLE_SLOT_SIZE, PREINDEX));
+    __ CallAssemblerStub(RTSTUB_ID(CallRuntime), false);
+    __ Mov(sp, fp);
     __ RestoreFpAndLr();
     __ Ret();
 }
