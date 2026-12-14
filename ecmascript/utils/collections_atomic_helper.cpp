@@ -19,6 +19,7 @@
 
 #include "ecmascript/base/typed_array_helper-inl.h"
 #include "ecmascript/containers/containers_errors.h"
+#include "ecmascript/log_wrapper.h"
 
 namespace panda::ecmascript::collections {
 using TypedArrayHelper = base::TypedArrayHelper;
@@ -64,7 +65,7 @@ JSTaggedValue CreateRequiredError(JSThread *thread, uint32_t index)
 {
     std::string message = "Parameter error. Param[" + std::to_string(index) +
         "] is required, cannot be null or undefined";
-    return ContainerError::ParamError(thread, message.c_str());
+    return CollectionsAtomicHelper::CreateParamError(thread, message.c_str());
 }
 
 JSTaggedValue CreateTypeError(JSThread *thread, const JSHandle<JSTaggedValue> &value, uint32_t index,
@@ -72,7 +73,7 @@ JSTaggedValue CreateTypeError(JSThread *thread, const JSHandle<JSTaggedValue> &v
 {
     std::string message = "Parameter error. Param[" + std::to_string(index) +
         "] type mismatch. Expected: " + expected + ", Actual: " + GetActualType(thread, value);
-    return ContainerError::ParamError(thread, message.c_str());
+    return CollectionsAtomicHelper::CreateParamError(thread, message.c_str());
 }
 
 bool ValidateArgumentCount(EcmaRuntimeCallInfo *argv, uint32_t requiredCount, uint32_t maximumCount)
@@ -88,7 +89,7 @@ bool ValidateArgumentCount(EcmaRuntimeCallInfo *argv, uint32_t requiredCount, ui
     std::string message = "Parameter error. Incorrect parameter count. Expected: " + expected +
         ", Actual: " + std::to_string(actualCount);
     auto *thread = argv->GetThread();
-    auto error = ContainerError::ParamError(thread, message.c_str());
+    auto error = CollectionsAtomicHelper::CreateParamError(thread, message.c_str());
     THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, false);
 }
 
@@ -152,6 +153,12 @@ void StoreInteger(JSThread *thread, uint8_t *address, DataViewType type,
 }
 }  // namespace
 
+JSTaggedValue CollectionsAtomicHelper::CreateParamError(JSThread *thread, const char *message)
+{
+    LOG_ECMA(ERROR) << "errorCode " << containers::ErrorFlag::TYPE_ERROR << ", errorMsg: " << message;
+    return ContainerError::ParamError(thread, message);
+}
+
 bool CollectionsAtomicHelper::ValidateArguments(EcmaRuntimeCallInfo *argv, uint32_t requiredCount,
     uint32_t maximumCount, bool waitable, bool hasArray)
 {
@@ -204,7 +211,7 @@ bool CollectionsAtomicHelper::ValidateIntegerTypedArray(JSThread *thread, const 
     }
     if (buffer->IsSendableArrayBuffer() &&
         BuiltinsSendableArrayBuffer::IsDetachedBuffer(thread, buffer.GetTaggedValue())) {
-        auto error = ContainerError::ParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
+        auto error = CreateParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, false);
     }
 
@@ -244,8 +251,9 @@ uint32_t CollectionsAtomicHelper::ValidateAtomicAccess(JSThread *thread, const A
     double numericIndex = accessIndex.GetNumber();
     // Throw a BusinessError when the access index is outside the array.
     if (numericIndex < 0 || numericIndex >= witness.length) {
-        auto error = ContainerError::BusinessError(thread, containers::ErrorFlag::RANGE_ERROR,
-            "Parameter error. Index is overflow.");
+        constexpr char message[] = "The value of index is out of range.";
+        LOG_ECMA(ERROR) << "errorCode " << containers::ErrorFlag::RANGE_ERROR << ", errorMsg: " << message;
+        auto error = ContainerError::BusinessError(thread, containers::ErrorFlag::RANGE_ERROR, message);
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, 0);
     }
 
@@ -276,7 +284,7 @@ JSTaggedValue CollectionsAtomicHelper::AtomicStore(JSThread *thread, const JSHan
         JSHandle<JSTypedArray>::Cast(typedArray)->GetViewedArrayBufferOrByteArray(thread));
     if (buffer->IsSendableArrayBuffer() &&
         BuiltinsSendableArrayBuffer::IsDetachedBuffer(thread, buffer.GetTaggedValue())) {
-        auto error = ContainerError::ParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
+        auto error = CreateParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
     }
     auto *block = reinterpret_cast<uint8_t *>(
@@ -300,7 +308,7 @@ JSTaggedValue CollectionsAtomicHelper::AtomicLoad(JSThread *thread, const JSHand
         JSHandle<JSTypedArray>::Cast(typedArray)->GetViewedArrayBufferOrByteArray(thread));
     if (buffer->IsSendableArrayBuffer() &&
         BuiltinsSendableArrayBuffer::IsDetachedBuffer(thread, buffer.GetTaggedValue())) {
-        auto error = ContainerError::ParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
+        auto error = CreateParamError(thread, "Parameter error. The SendableArrayBuffer is detached.");
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
     }
     auto *block = reinterpret_cast<uint8_t *>(

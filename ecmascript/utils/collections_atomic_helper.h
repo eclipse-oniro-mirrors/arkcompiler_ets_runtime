@@ -30,6 +30,7 @@ public:
         uint32_t byteOffset {0};
         bool isSendable {true};
     };
+    static JSTaggedValue CreateParamError(JSThread *thread, const char *message);
     static bool ValidateArguments(EcmaRuntimeCallInfo *argv, uint32_t requiredCount, uint32_t maximumCount,
         bool waitable = false, bool hasArray = true);
     static JSTaggedValue ValidateIntegerTypedArray(JSThread *thread, JSHandle<JSTaggedValue> typedArray,
