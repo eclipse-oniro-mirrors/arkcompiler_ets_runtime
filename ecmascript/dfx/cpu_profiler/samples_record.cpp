@@ -73,6 +73,10 @@ int SamplesRecord::ResolveProfileNodeId(struct NodeKey &nodeKey)
     auto result = nodeMap_.find(nodeKey);
     if (result != nodeMap_.end()) {
         previousId_ = result->second;
+        // Self-heal a label left empty by a lost symbol entry.
+        if (result->second > SYNTHETIC_NODE_COUNT) {
+            SelfHealNodeLabel(profileInfo_->nodes[result->second - 1], nodeKey.methodKey);
+        }
         return result->second;
     }
     if (profileInfo_->nodeCount >= MAX_NODE_COUNT) {
@@ -198,6 +202,13 @@ void SamplesRecord::StringifyStateTimeStatistic()
 
 void SamplesRecord::StringifyNodes()
 {
+    // Last chance for nodes that lost their symbol entry and were never re-sampled.
+    for (const auto &entry : nodeMap_) {
+        if (entry.second <= SYNTHETIC_NODE_COUNT || entry.second > profileInfo_->nodeCount) {
+            continue;
+        }
+        SelfHealNodeLabel(profileInfo_->nodes[entry.second - 1], entry.first.methodKey);
+    }
     sampleData_ += "\"nodes\":[";
     size_t nodeCount = static_cast<size_t>(profileInfo_->nodeCount);
     bool translateCallback = false;
@@ -259,7 +270,7 @@ std::string SamplesRecord::GetSampleData() const
     return sampleData_;
 }
 
-struct FrameInfo SamplesRecord::GetMethodInfo(struct MethodKey &methodKey)
+struct FrameInfo SamplesRecord::GetMethodInfo(const struct MethodKey &methodKey) const
 {
     struct FrameInfo entry;
     auto iter = stackInfoMap_.find(methodKey);
@@ -267,6 +278,24 @@ struct FrameInfo SamplesRecord::GetMethodInfo(struct MethodKey &methodKey)
         entry = iter->second;
     }
     return entry;
+}
+
+void SamplesRecord::SelfHealNodeLabel(struct CpuProfileNode &node, const struct MethodKey &methodKey)
+{
+    if (!node.codeEntry.functionName.empty()) {
+        return;
+    }
+    struct FrameInfo codeEntry = GetMethodInfo(methodKey);
+    if (!codeEntry.functionName.empty()) {
+        node.codeEntry.functionName = std::move(codeEntry.functionName);
+    }
+    if (node.codeEntry.url.empty() && !codeEntry.url.empty()) {
+        node.codeEntry.url = std::move(codeEntry.url);
+        node.codeEntry.scriptId = codeEntry.scriptId;
+        node.codeEntry.lineNumber = codeEntry.lineNumber;
+        node.codeEntry.columnNumber = codeEntry.columnNumber;
+        node.codeEntry.moduleName = std::move(codeEntry.moduleName);
+    }
 }
 
 std::string SamplesRecord::AddRunningState(const char *functionName, RunningState state, kungfu::DeoptType type)
@@ -577,7 +606,10 @@ void SamplesRecord::FrameInfoTempToMap(const FrameInfoTemp *frameInfoTemps, int 
         }
         frameInfo.columnNumber = frameInfoTemps[i].columnNumber;
         frameInfo.lineNumber = frameInfoTemps[i].lineNumber;
-        stackInfoMap_.emplace(frameInfoTemps[i].methodKey, frameInfo);
+        auto ret = stackInfoMap_.emplace(frameInfoTemps[i].methodKey, frameInfo);
+        if (!ret.second && ret.first->second.functionName.empty() && !frameInfo.functionName.empty()) {
+            ret.first->second = frameInfo;
+        }
     }
     frameInfoTempLength_ = 0;
 }
@@ -606,7 +638,10 @@ void SamplesRecord::NapiFrameInfoTempToMap()
         }
         frameInfo.columnNumber = napiFrameInfoTemps_[i].columnNumber;
         frameInfo.lineNumber = napiFrameInfoTemps_[i].lineNumber;
-        stackInfoMap_.emplace(napiFrameInfoTemps_[i].methodKey, frameInfo);
+        auto ret = stackInfoMap_.emplace(napiFrameInfoTemps_[i].methodKey, frameInfo);
+        if (!ret.second && ret.first->second.functionName.empty() && !frameInfo.functionName.empty()) {
+            ret.first->second = frameInfo;
+        }
     }
 }
 
@@ -811,23 +846,24 @@ void SamplesQueue::PostNapiFrame(CVector<FrameInfoTemp> &napiFrameInfoTemps,
 
 bool SamplesQueue::PopFrame(FrameStackAndInfo &out)
 {
-    int index = 0;
     {
         LockHolder holder(mtx_);
         if (IsEmpty()) {
             return false;
         }
-        index = front_;
-        out.frameInfoTempsLength =  frames_[index].frameInfoTempsLength;
+        int index = front_;
+        out.frameInfoTempsLength = frames_[index].frameInfoTempsLength;
         out.frameStackLength = frames_[index].frameStackLength;
         out.timeStamp = frames_[index].timeStamp;
+        // Copy before advancing front_: a producer may reuse the slot once front_ moves.
+        // The bounded MAX_STACK_SIZE copy under mtx_ is an intentional correctness trade-off.
+        for (int i = 0; i < out.frameInfoTempsLength; i++) {
+            out.frameInfoTemps[i] = frames_[index].frameInfoTemps[i];
+        }
+        for (int i = 0; i < out.frameStackLength; ++i) {
+            out.frameStack[i] = frames_[index].frameStack[i];
+        }
         front_ = (front_ + 1) % QUEUE_CAPACITY;  // 递增索引，允许PostFrame写入
-    }
-    for (int i = 0; i < out.frameInfoTempsLength; i++) {
-        out.frameInfoTemps[i] = frames_[index].frameInfoTemps[i];
-    }
-    for (int i = 0; i < out.frameStackLength; ++i) {
-        out.frameStack[i] = frames_[index].frameStack[i];
     }
     return true;
 }

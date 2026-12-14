@@ -186,11 +186,14 @@ private:
     void StringifyStateTimeStatistic();
     void StringifyNodes();
     void StringifySamples();
-    struct FrameInfo GetMethodInfo(struct MethodKey &methodKey);
+    struct FrameInfo GetMethodInfo(const struct MethodKey &methodKey) const;
+    void SelfHealNodeLabel(struct CpuProfileNode &node, const struct MethodKey &methodKey);
     std::string AddRunningState(const char *functionName, RunningState state, kungfu::DeoptType type);
     // Sentinel returned when the profile tree hit MAX_NODE_COUNT; the caller
     // aborts the sample being folded in.
     static constexpr int NODE_ID_OVERFLOW = -1;
+    // (root)/(program)/(idle) nodes created by NodeInit()
+    static constexpr int SYNTHETIC_NODE_COUNT = 3;
     int ResolveProfileNodeId(struct NodeKey &nodeKey);
     void FrameInfoTempToMap(const FrameInfoTemp *frameInfoTemps, int frameInfoTempLength);
     void NapiFrameInfoTempToMap();
