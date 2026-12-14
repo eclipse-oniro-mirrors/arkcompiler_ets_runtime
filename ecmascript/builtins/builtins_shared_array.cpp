@@ -240,12 +240,6 @@ JSTaggedValue BuiltinsSharedArray::From(EcmaRuntimeCallInfo *argv)
         JSHandle<EcmaString> strItems(items);
         return BuiltinsString::StringToSList(thread, strItems);
     }
-    // Fast path for TypedArray
-    if (!mapping && (items->IsTypedArray() || items->IsSharedTypedArray())) {
-        auto error = ContainerError::ParamError(thread, "Parameter error.TypedArray not support yet.");
-        THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
-    }
-
     JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
     JSHandle<JSTaggedValue> iteratorSymbol = thread->GlobalConstants()->GetHandledIteratorSymbol();
     JSHandle<JSTaggedValue> usingIterator = JSObject::GetMethod(thread, items, iteratorSymbol);

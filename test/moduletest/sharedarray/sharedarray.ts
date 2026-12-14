@@ -1005,6 +1005,77 @@ function fromTemplate(): void {
   trace('arkTSTest2: ' + arkTSTest2);
 }
 
+// Regression test of issue 14366: SharedArray.from no longer rejects TypedArray /
+// SharedTypedArray input with "Parameter error.TypedArray not support yet.".
+// Such input goes through the standard iterator path. Every iterated element is a
+// primitive number (bigint for BigInt64Array/BigUint64Array), which satisfies the
+// sendable constraint, so the elements can be stored into shared collections.
+function checkFromTypedArray(result: any, expected: any): void {
+    assert_equal(result.length, expected.length);
+    const expectedType: string = typeof expected[0];
+    for (let i: number = 0; i < expected.length; i++) {
+        assert_equal(result[i], expected[i]);
+        assert_true(typeof result[i] === expectedType);
+    }
+    // Pushing into a SendableArray enforces the per-element sendable check at runtime.
+    // This must succeed for every element produced by SharedArray.from.
+    const shared: SendableArray<number> = new SendableArray<number>();
+    for (const element of result) {
+        assert_true(typeof element === expectedType);
+        shared.push(element);
+    }
+    assert_equal(shared.length, expected.length);
+}
+
+function fromTypedArray(): void {
+    // Typed arrays without mapFn: used to throw "TypedArray not support yet" before the fix.
+    const cases: any[][] = [
+        [Int8Array, [1, -2, 3]], [Uint8Array, [0, 128, 255]],
+        [Uint8ClampedArray, [0, 42, 255]], [Int16Array, [1, -32768, 32767]],
+        [Uint16Array, [0, 65535]], [Int32Array, [1, -2147483648, 2147483647]],
+        [Uint32Array, [0, 4294967295]], [Float32Array, [1.5, -2.25, 3.125]],
+        [Float64Array, [1.5, -2.25, 3.125]], [BigInt64Array, [1n, -2n, 3n]],
+        [BigUint64Array, [0n, 18446744073709551615n]],
+        [SendableInt8Array, [1, -2, 3]], [SendableUint8Array, [0, 128, 255]],
+        [SendableUint8ClampedArray, [0, 42, 255]], [SendableInt16Array, [1, -32768, 32767]],
+        [SendableUint16Array, [0, 65535]], [SendableInt32Array, [1, -2147483648, 2147483647]],
+        [SendableUint32Array, [0, 4294967295]], [SendableFloat32Array, [1.5, -2.25, 3.125]],
+        [SendableFloat64Array, [1.5, -2.25, 3.125]], [SendableBigInt64Array, [1n, -2n, 3n]],
+        [SendableBigUint64Array, [0n, 1n]]
+    ];
+    cases.forEach((c: any[]) => checkFromTypedArray(SendableArray.from(new c[0](c[1])), c[1]));
+    // A view with byteOffset iterates only its own elements; an empty typed array yields length 0.
+    checkFromTypedArray(SendableArray.from(new Int32Array([1, 2, 3, 4]).subarray(1, 3)), [2, 3]);
+    assert_equal(SendableArray.from(new Float64Array(0)).length, 0);
+    // mapFn: mapped values and (value, index) parameters.
+    checkFromTypedArray(SendableArray.from(new Int32Array([1, 2, 3]), (x: number) => x * 2), [2, 4, 6]);
+    checkFromTypedArray(SendableArray.from(new Uint8Array([10, 20, 30]), (x: number, i: number) => i), [0, 1, 2]);
+    // A non-sendable mapFn result is still rejected.
+    try {
+        SendableArray.from(new Int8Array([1, 2]), (x: number) => new SuperUnSharedClass(1));
+        assert_unreachable();
+    } catch (err) {
+        assert_equal(err.code, 401);
+    }
+    // A custom Symbol.iterator is adopted instead of a buffer read.
+    const custom: Int8Array = new Int8Array([1, 2, 3]);
+    custom[Symbol.iterator] = function (): any {
+        let produced: number = 0;
+        return { next: function (): any { produced++; return { done: produced > 2, value: produced * 10 }; } };
+    };
+    checkFromTypedArray(SendableArray.from(custom), [10, 20]);
+    // Live reads: a mutation of the shared source during conversion is visible to later reads.
+    const mutated: SendableInt32Array = new SendableInt32Array([1, 2, 3, 4]);
+    const live: SendableArray<number> = SendableArray.from<number>(mutated, (x: number): number => {
+        if (x === 1) { mutated[3] = 999; }
+        return x;
+    });
+    checkFromTypedArray(live, [1, 2, 3, 999]);
+    // The produced array is a shared object and nests into other shared collections.
+    const nested: SendableArray<number> = new SendableArray<number>(SendableArray.from(new Uint8Array([5, 6])));
+    assert_equal(nested.length, 1);
+}
+
 function length(): void {
     trace("Start Test length")
     let array: SendableArray<number> = new SendableArray<number>(1, 3, 5);
@@ -2285,6 +2356,7 @@ randomGet();
 randomAdd();
 create();
 from();
+fromTypedArray();
 fromTemplate();
 length();
 push();
