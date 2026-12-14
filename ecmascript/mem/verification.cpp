@@ -456,7 +456,7 @@ void Verification::VerificationRootVisitor::VisitRangeRoot([[maybe_unused]] Root
         JSTaggedValue value(slot.GetTaggedType());
         // Skip verifying shared object in local gc verification.
         if (value.IsInSharedHeap()) {
-            return;
+            continue;
         }
         verification_->VerifyObjectSlot(slot, &failCount_);
     }
