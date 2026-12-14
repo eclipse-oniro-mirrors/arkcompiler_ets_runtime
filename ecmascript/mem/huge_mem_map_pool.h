@@ -295,4 +295,4 @@ private:
 
 #endif // ENABLE_HUGE_PAGE_MEM
 }  // namespace panda::ecmascript
-#endif // ECMASCRIPT_MEM_HUGE_MEM_MAP_POOL_H
+#endif  // ECMASCRIPT_MEM_HUGE_MEM_MAP_POOL_H

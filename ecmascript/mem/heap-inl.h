@@ -796,8 +796,8 @@ TaggedObject *Heap::AllocateHugeObject(size_t size)
                 // if allocate huge object OOM, temporarily increase space size to avoid vm crash
                 size_t oomOvershootSize = config_.GetOutOfMemoryOvershootSize();
                 oldSpace_->IncreaseOutOfMemoryOvershootSize(oomOvershootSize);
-                DumpHeapSnapshotBeforeOOM(false, ToSpaceTypeName(hugeObjectSpace_->GetSpaceType()), size,
-                                          LOCAL_HEAP_STR);
+                DumpHeapSnapshotBeforeOOM(false,
+                    ToSpaceTypeName(hugeObjectSpace_->GetSpaceType()), size, LOCAL_HEAP_STR);
                 StatisticHeapDetail();
                 ThrowOutOfMemoryError(thread_, size,
                     "Heap::AllocateHugeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
@@ -850,8 +850,11 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
         // Jit Fort disabled
         ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
         if (UNLIKELY(g_isEnableCMCGC)) {
-            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
-                size, common::LanguageType::DYNAMIC));
+            object = (size > g_maxRegularHeapObjectSize) ?
+                reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInHuge(
+                    size, common::LanguageType::DYNAMIC)) :
+                reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
+                    size, common::LanguageType::DYNAMIC));
         } else {
             object = (size > g_maxRegularHeapObjectSize) ?
                 reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size)) :
@@ -1142,6 +1145,10 @@ void Heap::ReclaimRegions(TriggerGCType gcType, bool cmsGC)
         }
         moduleSpace_->ReclaimFromRegions();
         inactiveSemiSpace_->ReclaimRegions(cachedSize);
+    }
+    hugeObjectSpace_->ReclaimHugeRegion();
+    hugeMachineCodeSpace_->ReclaimHugeRegion();
+    sweeper_->WaitAllTaskFinished();
 #if ENABLE_HUGE_PAGE_MEM
     if constexpr (!G_USE_CMS_GC) {
         if (shouldBatchHugeSlotRelease) {
@@ -1150,10 +1157,6 @@ void Heap::ReclaimRegions(TriggerGCType gcType, bool cmsGC)
         }
     }
 #endif
-    }
-    hugeObjectSpace_->ReclaimHugeRegion();
-    hugeMachineCodeSpace_->ReclaimHugeRegion();
-    sweeper_->WaitAllTaskFinished();
     if (cmsGC) {
         clearActiveSemiSpace(true);
     }
@@ -2028,7 +2031,7 @@ void Heap::DestroyNativePointer(const JSNativePointer* pointer)
         return;
     }
     if constexpr (!G_USE_CMS_GC) {
-        auto region = Region::ObjectAddressToRange(const_cast<JSNativePointer *>(pointer));
+        [[maybe_unused]] auto region = Region::ObjectAddressToRange(const_cast<JSNativePointer *>(pointer));
         ASSERT(region->InNativePointerSpace());
         CleanNativePointer(const_cast<JSNativePointer *>(pointer));
         return;

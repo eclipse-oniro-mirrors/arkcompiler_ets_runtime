@@ -17,7 +17,7 @@
 #define ECMASCRIPT_MEM_HEAP_H
 
 #include <atomic>
-
+#include "common_components/taskpool/task.h"
 #include "ecmascript/base/config.h"
 #include "ecmascript/cross_vm/heap_hybrid.h"
 #include "ecmascript/daemon/daemon_thread.h"
@@ -2155,8 +2155,17 @@ public:
         return false;
     }
 
-    PUBLIC_API GCListenerId AddGCListener(FinishGCListener listener, void *data);
-    PUBLIC_API void RemoveGCListener(GCListenerId listenerId);
+    GCListenerId AddGCListener(FinishGCListener listener, void *data)
+    {
+        gcListeners_.emplace_back(std::make_pair(listener, data));
+        return std::prev(gcListeners_.cend());
+    }
+
+    void RemoveGCListener(GCListenerId listenerId)
+    {
+        gcListeners_.erase(listenerId);
+    }
+
     void ProcessGCListeners();
 
     inline void ProcessNativeDelete(const WeakRootVisitor& visitor);
@@ -2463,7 +2472,6 @@ private:
     size_t pendingAsyncNativeCallbackSize_ {0};
     std::atomic_bool deferredCleanCallback_ {false};
     Mutex nativePointerCallbackMutex_;
-
     MemGrowingType memGrowingtype_ {MemGrowingType::HIGH_THROUGHPUT};
 
     // parallel evacuator task number.
