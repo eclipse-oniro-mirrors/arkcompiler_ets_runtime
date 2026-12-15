@@ -19,6 +19,7 @@
 #include "utils.h"
 
 #include <cstdlib>
+#include <string_view>
 #include <vector>
 
 namespace rawheap_translate {
@@ -89,6 +90,53 @@ bool ParseArgsTwoFile(const int argc, const char **argv, std::string &dynamicInp
 namespace {
 constexpr int EXIT_CODE_UNKNOWN_OPTION = 2;
 
+struct TranslateOptions {
+    bool prune = false;
+    bool showHelp = false;
+    bool showVersion = false;
+    std::vector<const char *> positional;
+
+    // Without files, require -h/--help or -v/--version.
+    // Accept one or two .rawheap inputs followed by an optional output path.
+    // Reject extra paths and output names ending in .rawheap.
+    bool IsValid() const
+    {
+        if (positional.size() < MIN_ARGC_SINGLE) {
+            return showHelp || showVersion;
+        }
+        if (!EndsWith(positional[ARG_INDEX_INPUT], ".rawheap")) {
+            return false;
+        }
+        if (positional.size() < MIN_ARGC_TWO_FILE_OUTPUT) {
+            return true;
+        }
+        return positional.size() == MIN_ARGC_TWO_FILE_OUTPUT &&
+               EndsWith(positional[ARG_INDEX_STATIC], ".rawheap") &&
+               !EndsWith(positional[ARG_INDEX_TWO_FILE_OUTPUT], ".rawheap");
+    }
+};
+
+bool ParseOptions(int argc, const char **argv, TranslateOptions &options)
+{
+    options.positional.reserve(static_cast<size_t>(argc));
+    options.positional.push_back(argv[0]);
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--prune") {
+            options.prune = true;
+        } else if (arg == "--help" || arg == "-h") {
+            options.showHelp = true;
+        } else if (arg == "--version" || arg == "-v") {
+            options.showVersion = true;
+        } else if (arg.rfind("--", 0) == 0) {
+            return false;
+        } else {
+            options.positional.push_back(argv[i]);
+        }
+    }
+    return true;
+}
+
 // Translate the positional inputs in two-file mode first, then fall back to the
 // single-file path. Mirrors the argv[1..3] indexing contract of the parse helpers.
 int RunTranslation(const int argc, const char **argv)
@@ -122,35 +170,29 @@ int Main(const int argc, const char **argv)
         std::cout << "Input error!\n" << RAWHEAP_TRANSLATE_HELPER << std::endl;
         return 0;
     }
-    std::vector<const char *> positional {argv[0]};
-    positional.reserve(static_cast<size_t>(argc));
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--prune") {
-            RawHeap::SetPruneMode(PruneMode::ENABLED);
-            continue;
-        }
-        if (arg == "--version" || arg == "-v") {
-            std::cout << VERSION.ToString() << std::endl;
-            return 0;
-        }
-        if (arg == "--help" || arg == "-h") {
-            std::cout << RAWHEAP_TRANSLATE_HELPER << std::endl;
-            return 0;
-        }
-        if (!arg.empty() && arg[0] == '-') {
-            std::cout << "Input error!\n" << RAWHEAP_TRANSLATE_HELPER << std::endl;
-            return EXIT_CODE_UNKNOWN_OPTION;
-        }
-        positional.push_back(argv[i]);
+    TranslateOptions options;
+    if (!ParseOptions(argc, argv, options)) {
+        std::cout << "Input error!\n" << RAWHEAP_TRANSLATE_HELPER << std::endl;
+        return EXIT_CODE_UNKNOWN_OPTION;
     }
-
-    const int cleanArgc = static_cast<int>(positional.size());
-    if (cleanArgc < MIN_ARGC_SINGLE) {
+    if (!options.IsValid()) {
         std::cout << "Input error!\n" << RAWHEAP_TRANSLATE_HELPER << std::endl;
         return 0;
     }
-    return RunTranslation(cleanArgc, positional.data());
+
+    const int cleanArgc = static_cast<int>(options.positional.size());
+    const bool hasInput = cleanArgc >= MIN_ARGC_SINGLE;
+    if (options.prune && hasInput) {
+        RawHeap::SetPruneMode(PruneMode::ENABLED);
+    }
+    if (options.showVersion) {
+        std::cout << VERSION.ToString() << std::endl;
+    }
+    if (options.showHelp) {
+        std::cout << RAWHEAP_TRANSLATE_HELPER << std::endl;
+    }
+
+    return hasInput ? RunTranslation(cleanArgc, options.positional.data()) : 0;
 }
 
 }  // namespace rawheap_translate
