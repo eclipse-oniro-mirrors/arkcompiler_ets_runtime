@@ -559,8 +559,11 @@ HWTEST_F_L0(FlatBufferSerializeTest, TruncatedBuffer_DeserializeReturnsUndefined
 
     // Create a truncated buffer：copy only the first 4 bytes
     size_t truncatedSize = 4;
-    uint8_t *truncatedBuf = static_cast<uint8_t *>(malloc(truncatedSize));
-    ASSERT_EQ(memcpy_s(truncatedBuf, truncatedSize, fullBuf, truncatedSize), EOK);
+    uint8_t *truncatedBuf = static_cast<uint8_t *>(malloc(outSize));
+    ASSERT_NE(truncatedBuf, nullptr);
+    ASSERT_EQ(memcpy_s(truncatedBuf, outSize, fullBuf, truncatedSize), EOK);
+    ASSERT_EQ(memset_s(truncatedBuf + truncatedSize, outSize - truncatedSize,
+                       0xFF, outSize - truncatedSize), EOK);
     free(fullBuf);
 
     // Deserialize truncated buffer: should return Undefined without crashing
