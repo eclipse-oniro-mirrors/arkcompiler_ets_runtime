@@ -1842,6 +1842,7 @@ struct GraphBuilder::BytecodeVisitor {
         uint32_t holderDepth {0};
         bool isConst {false};
         bool isJSArrayLength {false};
+        bool isStringLength {false};
         JSType typedArrayLengthType {JSType::INVALID};
         OnHeapMode typedArrayOnHeapMode {OnHeapMode::NONE};
         bool canAssumeStableHClasses {false};
@@ -8206,6 +8207,9 @@ struct GraphBuilder::BytecodeVisitor {
 
     static bool IsSupportedNamedLoadAccessInfo(const PropertyAccessInfo &accessInfo)
     {
+        if (accessInfo.IsStringReceiver()) {
+            return accessInfo.IsStringLength();
+        }
         if (accessInfo.IsTypedArrayLength()) {
             return accessInfo.mode == AccessMode::NAMED_LOAD && accessInfo.expectedHClass.IsSafeForCompile() &&
                 !accessInfo.holderIsReceiver && accessInfo.hasProtoCell &&
@@ -8263,15 +8267,22 @@ struct GraphBuilder::BytecodeVisitor {
         if (broker == nullptr) {
             return std::nullopt;
         }
-        if (accessInfo.IsTypedArrayLength()) {
+        if (accessInfo.IsStringLength() || accessInfo.IsTypedArrayLength()) {
             auto receiverHClass = TryResolveHClassRef(accessInfo.expectedHClass);
-            if (!receiverHClass.has_value() || !IsFixedLengthTypedArrayType(receiverHClass.value()->GetObjectType())) {
+            if (!receiverHClass.has_value()) {
                 return std::nullopt;
             }
             NamedLoadAccessInfo result;
             result.receiverHClass = receiverHClass.value();
             result.lookupStartObjectHClasses = {receiverHClass.value()};
             result.lookupStartObjectHClassRefs = {accessInfo.expectedHClass};
+            if (accessInfo.IsStringLength()) {
+                result.isStringLength = true;
+                return result;
+            }
+            if (!IsFixedLengthTypedArrayType(receiverHClass.value()->GetObjectType())) {
+                return std::nullopt;
+            }
             result.typedArrayLengthType = receiverHClass.value()->GetObjectType();
             result.typedArrayOnHeapMode = receiverHClass.value()->IsOnHeapFromBitField() ?
                 OnHeapMode::ON_HEAP : OnHeapMode::NOT_ON_HEAP;
@@ -8362,7 +8373,7 @@ struct GraphBuilder::BytecodeVisitor {
 
     static bool HasSameLoadFieldAccess(const NamedLoadAccessInfo &lhs, const NamedLoadAccessInfo &rhs)
     {
-        if (lhs.isJSArrayLength != rhs.isJSArrayLength ||
+        if (lhs.isStringLength != rhs.isStringLength || lhs.isJSArrayLength != rhs.isJSArrayLength ||
             lhs.typedArrayLengthType != rhs.typedArrayLengthType ||
             lhs.typedArrayOnHeapMode != rhs.typedArrayOnHeapMode ||
             lhs.plr.GetData() != rhs.plr.GetData() || lhs.isConst != rhs.isConst ||
@@ -12321,6 +12332,9 @@ struct GraphBuilder::BytecodeVisitor {
     ValueVertex *BuildPolymorphicPropertyLoad(uint32_t bcIndex, ValueVertex *object,
                                               const NamedLoadAccessInfo &accessInfo)
     {
+        if (accessInfo.isStringLength) {
+            return BuildTaggedI32Result(BuildLoadStringLength(object).first);
+        }
         if (accessInfo.isJSArrayLength) {
             ValueVertex *length = self->NewVertex<LoadInt32FieldVertex>(
                 compileInfoFacts_, currentBlock, {object},
@@ -12352,7 +12366,7 @@ struct GraphBuilder::BytecodeVisitor {
             }
             for (uint32_t i = 0; i < accessInfo.lookupStartObjectHClasses.size(); ++i) {
                 JSHClass *hclass = accessInfo.lookupStartObjectHClasses[i];
-                if (hclass == nullptr || hclass->IsString() ||
+                if (hclass == nullptr ||
                     std::find(allExpectedHClasses.begin(), allExpectedHClasses.end(), hclass) !=
                         allExpectedHClasses.end()) {
                     return false;
@@ -12473,6 +12487,49 @@ struct GraphBuilder::BytecodeVisitor {
         return true;
     }
 
+    std::pair<ValueVertex *, ValueVertex *> BuildLoadStringLength(ValueVertex *receiver)
+    {
+        ValueVertex *lengthAndFlags = self->NewVertex<LoadInt32FieldVertex>(
+            compileInfoFacts_, currentBlock, {receiver}, static_cast<int32_t>(BaseString::LENGTH_AND_FLAGS_OFFSET));
+        ValueVertex *lengthShift =
+            self->graph_->GetInt32Constant(static_cast<int32_t>(BaseString::LengthBits::START_BIT));
+        ValueVertex *length = self->NewVertex<I32BitwiseBinaryVertex>(
+            compileInfoFacts_, currentBlock, {lengthAndFlags, lengthShift}, IntBitwiseKind::SHIFT_RIGHT_LOGICAL);
+        return {length, lengthAndFlags};
+    }
+
+    bool TryBuildStringNamedLoad(ValueVertex *receiver, const PropertyAccessInfo &access)
+    {
+        if (access.IsStringLength()) {
+            ValueVertex *checked = BuildCheckedTaggedString(receiver);
+            ValueVertex *length = BuildLoadStringLength(checked).first;
+            frameState.SetAcc(BuildTaggedI32Result(length));
+            return true;
+        }
+
+        ASSERT(access.IsDataField());
+        auto holderHClass = TryResolveHClassRef(access.holderHClass);
+        if (!holderHClass.has_value()) {
+            return false;
+        }
+        auto plr = TryMakePropertyLookupResultFromAccessInfo(access, *holderHClass, access.name);
+        if (!plr.has_value()) {
+            return false;
+        }
+        ValueVertex *holder = GetHeapConstant(access.holder);
+        if (holder == nullptr) {
+            return false;
+        }
+
+        auto *broker = self->pgoContext_.GetBroker();
+        if (!broker->DependOnStableStringPrototypeChain(access.holder, *holderHClass, access.name)) {
+            return false;
+        }
+        BuildCheckedTaggedString(receiver);
+        frameState.SetAcc(BuildLoadField(holder, *plr));
+        return true;
+    }
+
     bool TryBuildLoadNamedProperty(const BytecodeInfo *bcInfo, uint32_t bcIndex, ValueVertex *receiver,
                                    uint16_t constDataId)
     {
@@ -12488,6 +12545,10 @@ struct GraphBuilder::BytecodeVisitor {
             return false;
         }
 
+        if (std::all_of(accessSet.cases.begin(), accessSet.cases.begin() + accessSet.caseCount,
+                        [](const auto &info) { return info.IsStringReceiver(); })) {
+            return TryBuildStringNamedLoad(receiver, accessSet.cases[0]);
+        }
         NamedLoadAccessInfosOpt accessInfos = TryGetLoadObjByNameAccessInfos(accessSet, constDataId);
         if (!accessInfos.has_value()) {
             return false;
@@ -12672,12 +12733,7 @@ struct GraphBuilder::BytecodeVisitor {
         }
 
         ValueVertex *index = BuildCheckedTaggedIntToI32(key);
-        ValueVertex *lengthAndFlags = self->NewVertex<LoadInt32FieldVertex>(
-            compileInfoFacts_, currentBlock, {receiver}, static_cast<int32_t>(BaseString::LENGTH_AND_FLAGS_OFFSET));
-        ValueVertex *lengthShift =
-            self->graph_->GetInt32Constant(static_cast<int32_t>(BaseString::LengthBits::START_BIT));
-        ValueVertex *length = self->NewVertex<I32BitwiseBinaryVertex>(
-            compileInfoFacts_, currentBlock, {lengthAndFlags, lengthShift}, IntBitwiseKind::SHIFT_RIGHT_LOGICAL);
+        auto [length, lengthAndFlags] = BuildLoadStringLength(receiver);
         BuildDeoptIfInt32Condition(index, length, Condition::ABOVE_OR_EQUAL, kungfu::DeoptType::RANGE_ERROR);
 
         ValueVertex *charCode = self->NewVertex<LineStringLoadElementVertex>(compileInfoFacts_, currentBlock,

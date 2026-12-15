@@ -249,6 +249,12 @@ struct PropertyAccessInfo {
         return kind == AccessKind::TYPED_ARRAY_LENGTH;
     }
 
+    bool IsStringReceiver() const
+    {
+        auto type = static_cast<JSType>(expectedHClass.GetHClassObjectType());
+        return type >= JSType::STRING_FIRST && type <= JSType::STRING_LAST;
+    }
+
     bool HasHolder() const
     {
         return HasHolderHClass();
