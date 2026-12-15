@@ -388,6 +388,8 @@ void GlobalCC::PrepareLocalHeapsForEvacuation()
         heap->EnumerateNonNewSpaceRegions([](Region *current) {
             current->DeleteOldToNewRSet();
         });
+        // Region allocation during evacuation uses the GC reserve path.
+        heap->SetGCState(true);
         // Distinguish GlobalCC ownership while preserving copying semantics.
         thread->SetCCStatus(CCStatus::GLOBAL_COPYING);
         heap->SelectFromSpace();
@@ -758,6 +760,8 @@ void GlobalCC::PrepareNewThread(JSThread *thread)
         if (!ccRunning_) {
             return;
         }
+        // A VM joining during copying can still allocate local regions during initialization.
+        thread->GetEcmaVM()->GetHeap()->SetGCState(true);
         if (thread->GetSharedCCEvacuator() == nullptr) {
             auto *evacuator = new SharedCCEvacuator(sHeap_);
             evacuators_.push_back(evacuator);
@@ -1373,6 +1377,7 @@ void GlobalCC::ReclaimLocalHeapsThenShared(SharedHeap *sHeap, const std::vector<
 
 void GlobalCC::RestoreLocalThreadAfterGlobalCC(JSThread *thread, Heap *heap)
 {
+    heap->SetGCState(false);
     thread->SetCCStatus(CCStatus::READY);
     // Restore the mark states set by GlobalCCMarker::InitializeMarking so
     // local concurrent marking can trigger again between rounds.
