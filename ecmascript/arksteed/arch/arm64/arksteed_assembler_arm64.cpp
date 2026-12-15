@@ -185,6 +185,16 @@ void ArkSteedAssembler::Move(ArkSteedRegister dst, ArkSteedDoubleRegister src)
 // Memory Operations
 // =============================================================================
 
+namespace {
+// Whether an immediate-offset operand can be encoded directly by a load/store whose immediate
+// is scaled by `scale` bytes (1: byte, 2: halfword, 4: single-precision).
+bool FitsScaledImmediateOffsetOfScale(const aarch64::MemoryOperand &operand, int64_t scale)
+{
+    return operand.IsImmediateOffset() && operand.GetAddrMode() == aarch64::AddrMode::OFFSET &&
+           FitsScaledImmediateOffset(operand.GetImmediate().Value(), scale);
+}
+}  // namespace
+
 void ArkSteedAssembler::LoadField(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset)
 {
     aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
@@ -193,13 +203,18 @@ void ArkSteedAssembler::LoadField(ArkSteedRegister dst, ArkSteedRegister base, i
 
 void ArkSteedAssembler::LoadUint8Field(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset)
 {
-    assembler_.Ldrb(dst.W(), aarch64::MemoryOperand(base, offset));
+    aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
+    if (FitsScaledImmediateOffsetOfScale(operand, 1)) {  // 1: byte scale
+        assembler_.Ldrb(dst.W(), operand);
+    } else {
+        assembler_.Ldrb(dst.W(), MaterializeAddress(operand));
+    }
 }
 
 void ArkSteedAssembler::LoadInt32Field(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset)
 {
     aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
-    assembler_.Ldr(dst.W(), operand);
+    LoadRegisterWithOperand(dst.W(), operand);
 }
 
 std::optional<int32_t> ArkSteedAssembler::TryGetTaggedElementOffset(int32_t index)
@@ -453,12 +468,26 @@ void ArkSteedAssembler::StoreField(ArkSteedRegister src, ArkSteedRegister base, 
 
 void ArkSteedAssembler::StoreInt8Field(ArkSteedRegister src, ArkSteedRegister base, int32_t offset)
 {
-    assembler_.Strb(src.W(), aarch64::MemoryOperand(base, offset, aarch64::AddrMode::OFFSET));
+    aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
+    if (FitsScaledImmediateOffsetOfScale(operand, 1)) {  // 1: byte scale
+        assembler_.Strb(src.W(), operand);
+    } else {
+        // MaterializeAddress may take the value register from the scratch pool.
+        ASSERT(src.GetId() != kScratchRegister.GetId() && src.GetId() != kScratchRegister2.GetId());
+        assembler_.Strb(src.W(), MaterializeAddress(operand));
+    }
 }
 
 void ArkSteedAssembler::StoreInt16Field(ArkSteedRegister src, ArkSteedRegister base, int32_t offset)
 {
-    assembler_.Strh(src.W(), aarch64::MemoryOperand(base, offset, aarch64::AddrMode::OFFSET));
+    aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
+    if (FitsScaledImmediateOffsetOfScale(operand, 2)) {  // 2: halfword scale
+        assembler_.Strh(src.W(), operand);
+    } else {
+        // MaterializeAddress may take the value register from the scratch pool.
+        ASSERT(src.GetId() != kScratchRegister.GetId() && src.GetId() != kScratchRegister2.GetId());
+        assembler_.Strh(src.W(), MaterializeAddress(operand));
+    }
 }
 
 bool ArkSteedAssembler::CanStoreConstant(int32_t value)
@@ -481,7 +510,13 @@ void ArkSteedAssembler::StoreInt32Field(ArkSteedRegister src, ArkSteedRegister b
 void ArkSteedAssembler::StoreInt32FieldRelease(ArkSteedRegister src, ArkSteedRegister base, int32_t offset)
 {
     aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
-    assembler_.Stlr(src.W(), operand);
+    // STLR has no immediate offset form.
+    if (offset == 0) {
+        assembler_.Stlr(src.W(), operand);
+    } else {
+        ASSERT(src.GetId() != kScratchRegister.GetId() && src.GetId() != kScratchRegister2.GetId());
+        assembler_.Stlr(src.W(), MaterializeAddress(operand));
+    }
 }
 
 void ArkSteedAssembler::StoreHeaderRelease(ArkSteedRegister src,
@@ -507,7 +542,13 @@ void ArkSteedAssembler::StoreFloat32Field(ArkSteedDoubleRegister src, ArkSteedDo
 {
     auto floatScratch = aarch64::VRegister::Create(scratch.Code(), 32);
     assembler_.FcvtFloat32(floatScratch, src);
-    assembler_.StrFloat32(floatScratch, aarch64::MemoryOperand(base, offset, aarch64::AddrMode::OFFSET));
+
+    aarch64::MemoryOperand operand(base, offset, aarch64::AddrMode::OFFSET);
+    if (FitsScaledImmediateOffsetOfScale(operand, 4)) {  // 4: single-precision scale
+        assembler_.StrFloat32(floatScratch, operand);
+    } else {
+        assembler_.StrFloat32(floatScratch, MaterializeAddress(operand));
+    }
 }
 
 void ArkSteedAssembler::LoadActualArgc(ArkSteedRegister dst)

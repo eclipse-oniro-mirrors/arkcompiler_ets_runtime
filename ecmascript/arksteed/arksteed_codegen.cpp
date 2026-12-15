@@ -3628,7 +3628,7 @@ template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<LoadGlueI32FieldVertex>(LoadGlueI32FieldVertex *loadField)
 {
     auto dst = GetResultRegister(loadField);
-    __ LoadField(dst, ArkSteedAssembler::GLUE_ROOT_REGISTER, loadField->GetOffset());
+    __ LoadInt32Field(dst, ArkSteedAssembler::GLUE_ROOT_REGISTER, loadField->GetOffset());
 }
 
 template <>
@@ -3644,7 +3644,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<LoadI32FromAddressVertex>(Load
 {
     auto dst = GetResultRegister(loadField);
     auto obj = GetInputRegister(loadField, LoadI32FromAddressVertex::OBJECT_INDEX);
-    __ LoadField(dst, obj, loadField->GetOffset());
+    __ LoadInt32Field(dst, obj, loadField->GetOffset());
 }
 
 template <>

@@ -2413,11 +2413,13 @@ void BaseHeap::ThrowOutOfMemoryError(JSThread *thread, size_t size, std::string 
     THROW_OOM_ERROR(thread, oss.str().c_str());
 } // LCOV_EXCL_STOP
 
-void BaseHeap::SetMachineCodeOutOfMemoryError(JSThread *thread, size_t size, std::string functionName)
+void BaseHeap::SetMachineCodeOutOfMemoryError(JSThread *thread, size_t size)
 {
     std::ostringstream oss;
-    oss << "OutOfMemory when trying to allocate " << size << " bytes" << " function name: "
-        << functionName.c_str();
+    oss << "Local heap out of memory when trying to allocate "
+        << size << " bytes via Heap::AllocateMachineCodeObject(). Used size: "
+        << GetHeapObjectSize() << " bytes. Committed size: "
+        << GetCommittedSize() << " bytes.";
     LOG_ECMA_MEM(ERROR) << oss.str().c_str();
 
     EcmaVM *ecmaVm = thread->GetEcmaVM();

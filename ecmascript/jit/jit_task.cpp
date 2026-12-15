@@ -373,13 +373,17 @@ void DumpJitCode(const JSThread *thread, JSHandle<MachineCode> &machineCode, JSH
     Close(reinterpret_cast<fd_t>(fd));
 }
 
-static void FillHeapConstantTable(JSHandle<MachineCode> &machineCodeObj, const MachineCodeDesc &codeDesc)
+static void FillHeapConstantTable(JSThread *thread,
+                                  JSHandle<MachineCode> &machineCodeObj,
+                                  const MachineCodeDesc &codeDesc)
 {
     if (codeDesc.heapConstantTableAddr == 0) {
         return;
     }
     ASSERT(!g_isEnableCMCGC);
-    uint64_t *heapConstantTableAddr = reinterpret_cast<uint64_t*>(machineCodeObj->GetHeapConstantTableAddress());
+    void *machineCode = machineCodeObj.GetTaggedValue().GetRawHeapObject();
+    void *heapConstantTable = machineCodeObj->GetHeapConstantTableAddress();
+    size_t tableOffset = ToUintPtr(heapConstantTable) - ToUintPtr(machineCode);
     JSHandle<JSTaggedValue> *heapConstantTableInCodeDesc =
         reinterpret_cast<JSHandle<JSTaggedValue>*>(codeDesc.heapConstantTableAddr);
 
@@ -387,16 +391,9 @@ static void FillHeapConstantTable(JSHandle<MachineCode> &machineCodeObj, const M
     LOG_JIT(DEBUG) << "constant table size: " << constTableSlotNum << "\n";
     for (uint64_t i = 0; i < constTableSlotNum; ++i) {
         JSHandle<JSTaggedValue> heapObj = heapConstantTableInCodeDesc[i];
-        heapConstantTableAddr[i] = heapObj->GetRawData();
-        Region *heapObjRegion = Region::ObjectAddressToRange(heapObj->GetRawData());
-        Region *curMachineCodeObjRegion =
-            Region::ObjectAddressToRange(machineCodeObj.GetTaggedValue().GetRawHeapObject());
-        uintptr_t addr = reinterpret_cast<uintptr_t>(&(heapConstantTableAddr[i]));
-        if (heapObjRegion->InYoungSpace()) {
-            curMachineCodeObjRegion->InsertOldToNewRSet<ReferenceType::NORMAL>(addr);
-        } else if (heapObjRegion->InSharedHeap()) {
-            curMachineCodeObjRegion->InsertLocalToShareRSet<ReferenceType::NORMAL>(addr);
-        }
+
+        size_t offset = tableOffset + i * JSTaggedValue::TaggedTypeSize();
+        Barriers::SetObject<true>(thread, machineCode, offset, heapObj->GetRawData());
     }
 }
 
@@ -439,15 +436,19 @@ void JitTask::InstallCode()
         machineCodeObj = hostThread_->GetEcmaVM()->GetFactory()->NewMachineCodeObject(
             size, codeDesc_, methodHandle);
     }
-    if (machineCodeObj.GetAddress() == ToUintPtr(nullptr)) {
-        // skip install
+    if (UNLIKELY(machineCodeObj.GetAddress() == ToUintPtr(nullptr))) {
+        // Machine code allocation failed (local heap OOM). Drop the JIT OOM error and stop JIT-ing this VM.
+        if (hostThread_->HasPendingException()) {
+            hostThread_->SetMachineCodeLowMemory(true);
+            hostThread_->ClearExceptionAndExtraErrorMessage();
+        }
         return;
     }
 #if READ_BARRIER_INTRINSIC_DFX
     DumpJitCode(hostThread_, machineCodeObj, methodHandle);
 #endif
     machineCodeObj->SetOSROffset(offset_);
-    FillHeapConstantTable(machineCodeObj, codeDesc_);
+    FillHeapConstantTable(hostThread_, machineCodeObj, codeDesc_);
 
     if (hostThread_->HasPendingException()) {
         // check is oom exception

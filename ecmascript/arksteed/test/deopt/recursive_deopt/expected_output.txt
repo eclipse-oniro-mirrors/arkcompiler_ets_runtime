@@ -1,0 +1,9 @@
+dependent compiled: true
+rec compiled: true
+compiled int call: 6
+recursive deopt call: 18
+dependency invalidated: true
+rec uncompiled after deopt: true
+interpreter call: 7
+result: 2
+OK

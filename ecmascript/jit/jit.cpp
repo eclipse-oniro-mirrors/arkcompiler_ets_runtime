@@ -408,6 +408,7 @@ void Jit::RequestInstallCode(std::shared_ptr<JitTask> jitTask)
     LockHolder holder(threadTaskInfoLock_);
     ThreadTaskInfo &info = threadTaskInfo_[jitTask->GetHostThread()];
     if (info.skipInstallTask_) {
+        info.installJitTasksCv_.SignalAll();
         return;
     }
     info.installJitTasks_.push_back(jitTask);
@@ -415,6 +416,22 @@ void Jit::RequestInstallCode(std::shared_ptr<JitTask> jitTask)
     // set
     jitTask->GetHostThread()->SetInstallMachineCode(true);
     jitTask->GetHostThread()->SetCheckSafePointStatus();
+    info.installJitTasksCv_.SignalAll();
+}
+
+void Jit::WaitForInstallRequest(JSThread *hostThread)
+{
+    constexpr uint64_t INSTALL_REQUEST_WAIT_MS = 1;
+    ThreadNativeScope native(hostThread);
+    LockHolder holder(threadTaskInfoLock_);
+    auto it = threadTaskInfo_.find(hostThread);
+    if (it == threadTaskInfo_.end()) {
+        return;
+    }
+    ThreadTaskInfo &info = it->second;
+    if (info.installJitTasks_.empty() && !hostThread->HasInstallMachineCode()) {
+        info.installJitTasksCv_.TimedWait(&threadTaskInfoLock_, INSTALL_REQUEST_WAIT_MS);
+    }
 }
 
 uint32_t Jit::GetRunningTaskCnt(EcmaVM *vm)
@@ -434,6 +451,7 @@ void Jit::InstallTasks(JSThread *jsThread)
         ThreadTaskInfo &info = threadTaskInfo_[jsThread];
         taskQueue = info.installJitTasks_;
         info.installJitTasks_.clear();
+        jsThread->SetInstallMachineCode(false);
     }
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
         ConvertToStdString("Jit::InstallTasks count:" + ToCString(taskQueue.size())).c_str(), "");
@@ -600,8 +618,12 @@ bool Jit::WaitForInFlightArkSteedTask(EcmaVM *vm, JSHandle<JSFunction> &jsFuncti
 {
     JSThread *hostThread = vm->GetJSThread();
     while (jsFunction->IsJitCompiling() && GetRunningTaskCnt(vm) > 0) {
-        hostThread->SetInstallMachineCode(true);
-        hostThread->CheckSafepoint();
+        if (hostThread->HasInstallMachineCode()) {
+            // The installation of the in-flight result has to run on the host thread.
+            hostThread->CheckSafepoint();
+        } else {
+            WaitForInstallRequest(hostThread);
+        }
     }
     return jsFunction->IsCompiledCode();
 }

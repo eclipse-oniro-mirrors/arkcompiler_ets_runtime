@@ -1,0 +1,9 @@
+dynamic compiled: true
+dynamic bodyRuns: 1
+dynamic initialized: 999
+dynamic proto ok: true
+known compiled: true
+known bodyRuns: 2
+known p: 7
+known proto ok: true
+known warm p: 1
