@@ -18,12 +18,34 @@
 #include "ecmascript/mem/local_cmc/cc_evacuator-inl.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator.h"
 #include "ecmascript/mem/work_manager-inl.h"
+#include "ecmascript/mem/young_gc_evacuator.h"
 #include "common_components/heap/allocator/region_desc.h"
 #include "common_components/mutator/mutator.h"
 #include "ecmascript/runtime.h"
 
 namespace panda::ecmascript {
 namespace {
+#if ENABLE_CONCURRENT_COPY
+JSTaggedType ForwardYoungValue(const JSThread *thread, JSTaggedValue value, Region *region)
+{
+    auto *object = value.GetHeapObject();
+    if (value.IsWeakForHeapObject() &&
+        (region->IsFromRegion() || region->InNewToNewSet() || region->InNewToOldSet()) && !region->Test(object)) {
+        return JSTaggedValue::VALUE_UNDEFINED;
+    }
+    if (!region->IsFromRegion()) {
+        return value.GetRawData();
+    }
+    MarkWord markWord(object, ACQUIRE_LOAD);
+    JSTaggedValue forwarded(markWord.IsForwardingAddress() ? markWord.ToForwardingAddress() :
+                            thread->GetYoungGCEvacuator()->Copy(object));
+    if (value.IsWeakForHeapObject()) {
+        forwarded.CreateWeakRef();
+    }
+    return forwarded.GetRawData();
+}
+#endif
+
 JSTaggedType ForwardGCRootValue(const JSThread *thread, JSTaggedType rawValue)
 {
     JSTaggedValue value(rawValue);
@@ -33,6 +55,11 @@ JSTaggedType ForwardGCRootValue(const JSThread *thread, JSTaggedType rawValue)
 
     TaggedObject *object = value.GetHeapObject();
     Region *objectRegion = Region::ObjectAddressToRange(object);
+#if ENABLE_CONCURRENT_COPY
+    if (thread->IsConcurrentYoungGC() && !objectRegion->InSharedHeap()) {
+        return ForwardYoungValue(thread, value, objectRegion);
+    }
+#endif
     if (objectRegion->InSharedHeap() || !objectRegion->IsFromRegion()) {
         return rawValue;
     }
@@ -380,6 +407,15 @@ JSTaggedType ReadBarrierImpl(const JSThread *thread, uintptr_t slotAddress, JSTa
         return slot.GetTaggedType();
     }
     Region *objectRegion = Region::ObjectAddressToRange(object);
+#if ENABLE_CONCURRENT_COPY
+    if (thread->IsConcurrentYoungGC() && !objectRegion->InSharedHeap()) {
+        auto forwarded = ForwardYoungValue(thread, value, objectRegion);
+        if (forwarded != value.GetRawData() && !slot.AtomicUpdate(value.GetRawData(), forwarded)) {
+            return slot.AtomicGetRawValue();
+        }
+        return forwarded;
+    }
+#endif
     if (objectRegion->IsFromRegion()) {
         MarkWord markWord(object, RELAXED_LOAD);
         TaggedObject *toObject = nullptr;
@@ -415,6 +451,13 @@ TemporaryJSTaggedValue ReadBarrierForCompressedImpl(const JSThread *thread, uint
         return slot.GetTaggedValue();
     }
     Region *objectRegion = Region::ObjectAddressToRange(object);
+#if ENABLE_CONCURRENT_COPY
+    if (thread->IsConcurrentYoungGC() && !objectRegion->InSharedHeap() && objectRegion->IsFromRegion()) {
+        ASSERT(!temporaryValue.IsWeakForHeapObject());
+        slot.CASUpdate(object, thread->GetYoungGCEvacuator()->Copy(object));
+        return slot.GetTaggedValue();
+    }
+#endif
     if (objectRegion->IsFromRegion()) {
         MarkWord markWord(object, RELAXED_LOAD);
         TaggedObject *toObject = nullptr;

@@ -4241,6 +4241,7 @@ host_unittest_action("GC_LOCAL_CC_Test") {
 
   sources = [
     # test file
+    "concurrent_young_gc_test.cpp",
     "local_cc_test.cpp",
   ]
 

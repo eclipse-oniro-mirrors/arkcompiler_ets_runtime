@@ -151,16 +151,20 @@ HWTEST_F_L0(GCTest, LargeOverShootSizeTest)
 
         heap->NotifyHighSensitive(false);
         heap->CollectGarbage(TriggerGCType::YOUNG_GC);
+        bool concurrent = thread->IsConcurrentYoungGC();
+        heap->WaitAndHandleCCFinished();
         newYoungSize = heap->GetNewSpace()->GetCommittedSize();
         size_t newOverShootSize = heap->GetNewSpace()->GetOvershootSize();
         size_t newCapacity = heap->GetNewSpace()->GetInitialCapacity();
         EXPECT_TRUE(originalYoungSize < newYoungSize);
-        EXPECT_TRUE(originalOverShootSize < newOverShootSize);
-        EXPECT_TRUE(0 < newOverShootSize);
+        if (concurrent) {
+            EXPECT_EQ(newOverShootSize, 0U);
+        } else {
+            EXPECT_GT(newOverShootSize, originalOverShootSize);
+        }
         EXPECT_TRUE(originalCapacity < newCapacity);
         EXPECT_TRUE(heap->GetNewSpace()->GetMaximumCapacity() == newCapacity);
     }
-    originalOverShootSize = heap->GetNewSpace()->GetOvershootSize();
     {
         [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
         for (int i = 0; i < 2049; i++) {

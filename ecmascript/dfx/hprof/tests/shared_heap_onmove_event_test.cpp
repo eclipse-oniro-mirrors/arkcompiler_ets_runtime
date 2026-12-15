@@ -348,6 +348,9 @@ HWTEST_F_L0(SharedHeapOnMoveEventTest, AnchorsFireOnRealGCPaths)
 
     before = MovedObjectScanner::GetScanInvocationCount();
     heap->CollectGarbage(TriggerGCType::YOUNG_GC);
+    // The move scanner runs at the end of concurrent young evacuation.
+    heap->WaitAndHandleCCFinished();
+    ASSERT_FALSE(thread_->IsConcurrentYoungGC());
     EXPECT_EQ(MovedObjectScanner::GetScanInvocationCount(), before);
 
     EXPECT_EQ(tracker.singleMoveEventCount_, 0U);
@@ -370,6 +373,9 @@ HWTEST_F_L0(SharedHeapOnMoveEventTest, LocalAnchorFiresWhenRecording)
     EXPECT_EQ(MovedObjectScanner::GetLastStats().trackers, 1U);
 
     heap->CollectGarbage(TriggerGCType::YOUNG_GC);
+    // The move scanner runs at the end of concurrent young evacuation.
+    heap->WaitAndHandleCCFinished();
+    ASSERT_FALSE(thread_->IsConcurrentYoungGC());
     EXPECT_GT(MovedObjectScanner::GetScanInvocationCount(), fullCount);
 
     EXPECT_TRUE(profiler->StopHeapTracking(&stream, nullptr, false));

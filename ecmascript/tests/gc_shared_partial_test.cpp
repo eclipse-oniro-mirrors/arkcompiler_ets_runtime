@@ -29,12 +29,28 @@ public:
     void SetUp() override
     {
         JSRuntimeOptions options;
+        CreateVM(options);
+    }
+
+    void CreateVM(JSRuntimeOptions &options)
+    {
         instance = JSNApi::CreateEcmaVM(options);
         ASSERT_TRUE(instance != nullptr) << "Cannot create EcmaVM";
         thread = instance->GetJSThread();
         thread->ManagedCodeBegin();
         scope = new EcmaHandleScope(thread);
     }
+
+    void CheckIdleStubs() const
+    {
+        // A VM that can start concurrent young evacuation needs barrier-capable
+        // stubs even while no collection owns the read barrier.
+        EXPECT_FALSE(thread->NeedReadBarrier());
+        bool useStw = !ENABLE_CONCURRENT_COPY || g_isEnableCMCGC || G_USE_CMS_GC ||
+                      !instance->GetJSOptions().EnableParallelGC();
+        EXPECT_EQ(thread->HasSwitchedToStwStub(), useStw);
+    }
+
     JSHandle<TaggedObject> CreateSharedObjectsInOneRegion(std::shared_ptr<SharedTestSpace> space, double aliveRate);
 
     JSHandle<TaggedArray> AllocateSharedArray(std::shared_ptr<SharedTestSpace> space, size_t arrayLen);
@@ -399,12 +415,10 @@ HWTEST_F_L0(SharedPartialGCTest, LocalCCConflictTest)
         EXPECT_TRUE(thread->NeedReadBarrier());
         EXPECT_FALSE(thread->HasSwitchedToStwStub());
     } else {
-        EXPECT_FALSE(thread->NeedReadBarrier());
-        EXPECT_TRUE(thread->HasSwitchedToStwStub());
+        CheckIdleStubs();
     }
     sHeap->WaitAllTasksFinished(thread);
-    EXPECT_FALSE(thread->NeedReadBarrier());
-    EXPECT_TRUE(thread->HasSwitchedToStwStub());
+    CheckIdleStubs();
 }
 
 HWTEST_F_L0(SharedPartialGCTest, LocalCCConflictTest2)
@@ -466,20 +480,50 @@ HWTEST_F_L0(SharedPartialGCTest, DisableParallelGCTest)
         sHeap->CollectGarbage<TriggerGCType::SHARED_PARTIAL_GC, GCReason::OTHER>(thread);
     }
     sHeap->WaitAllTasksFinished(thread);
-    EXPECT_FALSE(thread->NeedReadBarrier());
-    EXPECT_TRUE(thread->HasSwitchedToStwStub());
+    CheckIdleStubs();
 }
 
 HWTEST_F_L0(SharedPartialGCTest, CheckSwitchRBStubTest)
 {
     instance->GetJSOptions().SetEnableForceGC(false);
+    CheckIdleStubs();
     thread->SetSwitchRBStubRequest(true);
     thread->CheckSwitchRBStub();
-    EXPECT_TRUE(!thread->HasSwitchedToStwStub());
+    EXPECT_FALSE(thread->NeedReadBarrier());
+    EXPECT_FALSE(thread->HasSwitchedToStwStub());
+    EXPECT_FALSE(thread->TryRestoreNormalStubs());
+    thread->AcquireReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
+    EXPECT_TRUE(thread->NeedReadBarrier());
     thread->ReleaseReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
     EXPECT_TRUE(thread->TryRestoreNormalStubs());
     thread->SetSwitchRBStubRequest(false);
     thread->CheckSwitchRBStub();
+    CheckIdleStubs();
+}
+
+class SerialYoungGCStubTest : public SharedPartialGCTest {
+public:
+    void SetUp() override
+    {
+        JSRuntimeOptions options;
+        options.SetArkProperties(options.GetArkProperties() & ~ArkProperties::PARALLEL_GC);
+        CreateVM(options);
+    }
+};
+
+HWTEST_F_L0(SerialYoungGCStubTest, RestoreStwStubsAfterSharedGC)
+{
+    ASSERT_FALSE(instance->GetJSOptions().EnableParallelGC());
+    thread->SetSwitchRBStubRequest(true);
+    thread->CheckSwitchRBStub();
+    EXPECT_FALSE(thread->NeedReadBarrier());
+    EXPECT_FALSE(thread->HasSwitchedToStwStub());
+    EXPECT_FALSE(thread->TryRestoreNormalStubs());
+    thread->AcquireReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
+    EXPECT_TRUE(thread->NeedReadBarrier());
+    thread->ReleaseReadBarrier(ReadBarrierOwner::SHARED_PARTIAL_GC);
+    EXPECT_TRUE(thread->TryRestoreNormalStubs());
+    EXPECT_FALSE(thread->NeedReadBarrier());
     EXPECT_TRUE(thread->HasSwitchedToStwStub());
 }
 

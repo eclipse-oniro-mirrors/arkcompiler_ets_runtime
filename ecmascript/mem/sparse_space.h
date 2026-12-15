@@ -180,14 +180,29 @@ private:
 class ToSpace : public SparseSpace {
 public:
     ToSpace(Heap *heap, size_t initialCapacity, size_t maximumCapacity);
-    Region *ForceExpandSync();
+    Region *ForceExpandSync(bool prepareOldToNew = false);
+    Region *TryExpandSync(bool prepareOldToNew = false);
     uintptr_t Allocate(size_t size, bool allowGC = true);
 
     NO_COPY_SEMANTIC(ToSpace);
     NO_MOVE_SEMANTIC(ToSpace);
 
+protected:
+    ToSpace(Heap *heap, MemSpaceType type, size_t initialCapacity, size_t maximumCapacity);
+
 private:
+    Region *ExpandSync(bool prepareOldToNew, bool allowFailure);
     Mutex mutex_;
+};
+
+class YoungToSpace final : public ToSpace {
+public:
+    YoungToSpace(Heap *heap, size_t initialCapacity, size_t maximumCapacity)
+        : ToSpace(heap, MemSpaceType::SEMI_SPACE, initialCapacity, maximumCapacity) {}
+    ~YoungToSpace() override = default;
+
+    NO_COPY_SEMANTIC(YoungToSpace);
+    NO_MOVE_SEMANTIC(YoungToSpace);
 };
 
 class OldSpace : public SparseSpace {
@@ -275,6 +290,7 @@ public:
 
     void Merge(LocalSpace *localSpace);
     void MergeToSpace(ToSpace *toSpace);
+    void MergeYoungPromotionToSpace(ToSpace *toSpace);
 private:
     static constexpr int64_t PARTIAL_GC_MAX_EVACUATION_SIZE_FOREGROUND = 2_MB;
     static constexpr int64_t PARTIAL_GC_MAX_EVACUATION_SIZE_BACKGROUND = 6_MB;

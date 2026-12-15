@@ -580,9 +580,7 @@ void AOTFileManager::InitializeStubEntries(const StubFileInfo &stubInfo)
     }
     thread->CheckOrSwitchPGOStubs();
     if (!g_isEnableCMCGC) {
-        thread->SwitchStwCopyBCStubs(true);
-        thread->SwitchStwCopyCommonStubs(true);
-        thread->SwitchStwCopyBuiltinsStubs(true);
+        thread->SwitchAllStub(true);
     }
     AdjustBCStubAndDebuggerStubEntries(thread, stubInfo);
 }
@@ -625,9 +623,7 @@ void AOTFileManager::InitializeStubEntries(const std::vector<AnFileInfo::FuncEnt
     }
     thread->CheckOrSwitchPGOStubs();
     if (!g_isEnableCMCGC) {
-        thread->SwitchStwCopyBCStubs(true);
-        thread->SwitchStwCopyCommonStubs(true);
-        thread->SwitchStwCopyBuiltinsStubs(true);
+        thread->SwitchAllStub(true);
     }
     AdjustBCStubAndDebuggerStubEntries(thread, stubs);
 }

@@ -168,23 +168,26 @@ void ParallelEvacuator::ProcessFromSpaceEvacuation()
     }
 }
 
+void ParallelEvacuator::ProcessWeakLinkedHashMaps()
+{
+    // Process WeakLinkedHashMap before evacuate
+    // fixme: process in parallel
+    uint32_t totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
+    for (uint32_t i = 0; i < totalThreadCount; ++i) {
+        if (heap_->IsYoungMark()) {
+            UpdateRecordWeakLinkedHashMap<TriggerGCType::YOUNG_GC>(i);
+        } else {
+            UpdateRecordWeakLinkedHashMap<TriggerGCType::OLD_GC>(i);
+        }
+    }
+}
+
 void ParallelEvacuator::EvacuateSpace()
 {
     TRACE_GC(GCStats::Scope::ScopeId::EvacuateSpace, heap_->GetEcmaVM()->GetEcmaGCStats());
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "GC::EvacuateSpace", "");
     MEM_ALLOCATE_AND_GC_TRACE(heap_->GetEcmaVM(), ParallelEvacuator);
-    {
-        // Process WeakLinkedHashMap before evacuate
-        // fixme: process in parallel
-        uint32_t totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
-        for (uint32_t i = 0; i < totalThreadCount; ++i) {
-            if (heap_->IsYoungMark()) {
-                UpdateRecordWeakLinkedHashMap<TriggerGCType::YOUNG_GC>(i);
-            } else {
-                UpdateRecordWeakLinkedHashMap<TriggerGCType::OLD_GC>(i);
-            }
-        }
-    }
+    ProcessWeakLinkedHashMaps();
     auto &workloadSet = evacuateWorkloadSet_;
     {
         ProcessFromSpaceEvacuation();

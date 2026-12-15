@@ -17,6 +17,7 @@
 
 #include "common_components/taskpool/taskpool.h"
 #include "ecmascript/mem/concurrent_marker.h"
+#include "ecmascript/mem/concurrent_young_gc.h"
 #include "ecmascript/mem/parallel_evacuator.h"
 #include "ecmascript/mem/parallel_marker.h"
 #include "ecmascript/mem/old_gc_visitor-inl.h"
@@ -42,6 +43,8 @@ void PartialGC::RunPhases()
         + ";Startup" + std::to_string(static_cast<int>(heap_->GetStartupStatus()))
         + ";ConMark" + std::to_string(static_cast<int>(heap_->GetJSThread()->GetMarkStatus()))
         + ";Young" + std::to_string(heap_->GetNewSpace()->GetCommittedSize())
+        + ";YoungCapacity" + std::to_string(heap_->GetNewSpace()->GetInitialCapacity())
+        + ";YoungOvershoot" + std::to_string(heap_->GetNewSpace()->GetOvershootSize())
         + ";Old" + std::to_string(heap_->GetOldSpace()->GetCommittedSize())
         + ";TotalCommit" + std::to_string(heap_->GetCommittedSize())
         + ";NativeBindingSize" + std::to_string(heap_->GetNativeBindingSize())
@@ -74,6 +77,14 @@ void PartialGC::RunPhases()
     }
     LOG_GC(DEBUG) << "evacuate nonmovable space " << heap_->GetEvacuateNonMovableSpace();
     Sweep();
+#if ENABLE_CONCURRENT_COPY
+    if (heap_->IsYoungMark() && heap_->GetConcurrentYoungGC()->TryStart()) {
+        if (mainThreadInForeground && needAjustGCThreadPrio) {
+            common::Taskpool::GetCurrentTaskpool()->SetThreadPriority(common::PriorityMode::FOREGROUND);
+        }
+        return;
+    }
+#endif
     Evacuate();
     if (heap_->IsFullMark() || heap_->GetCmsGC()) {
         heap_->GetSweeper()->PostTask(TriggerGCType::OLD_GC);
@@ -84,6 +95,27 @@ void PartialGC::RunPhases()
     Finish();
     if (mainThreadInForeground && needAjustGCThreadPrio) {
         common::Taskpool::GetCurrentTaskpool()->SetThreadPriority(common::PriorityMode::FOREGROUND);
+    }
+}
+
+void PartialGC::FinishMarking()
+{
+    if (markingInProgress_) {
+        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ConcurrentMarker::Reset", "");
+        heap_->GetConcurrentMarker()->Reset(false);
+    } else {
+        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "WorkManager::Finish", "");
+        workManager_->Finish();
+    }
+}
+
+void PartialGC::FinishConcurrentYoungGC()
+{
+    heap_->SetCmsGC(false);
+    heap_->SetDisableCmsGC(false);
+    heap_->SetEvacuateNonMovableSpace(false);
+    if (heap_->IsNearGCInSensitive()) {
+        heap_->SetNearGCInSensitive(false);
     }
 }
 
@@ -128,14 +160,7 @@ void PartialGC::Finish()
         heap_->ProcessNativePointerCallbacks();
         heap_->GetNativePointerSpace()->MergeToGCRegions();
     }
-    if (markingInProgress_) {
-        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ConcurrentMarker::Reset", "");
-        auto marker = heap_->GetConcurrentMarker();
-        marker->Reset(false);
-    } else {
-        ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "WorkManager::Finish", "");
-        workManager_->Finish();
-    }
+    FinishMarking();
     heap_->Resume(OLD_GC, cmsGC);
     if (heap_->IsFullMark() || cmsGC) {
         heap_->GetSweeper()->TryFillSweptRegion();

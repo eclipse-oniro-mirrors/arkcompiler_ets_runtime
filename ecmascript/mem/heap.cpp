@@ -16,6 +16,7 @@
 #ifdef ENABLE_HEAP_ALLOCATION_PROFILE
 #include "ecmascript/mem/heap.h"
 #endif
+#include "ecmascript/mem/gc_pause_scope.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
@@ -33,6 +34,7 @@
 #include "ecmascript/mem/global_cc/global_cc.h"
 #include "ecmascript/mem/global_cc/global_concurrent_marker.h"
 #include "ecmascript/mem/global_cc/global_mark_work_manager.h"
+#include "ecmascript/mem/concurrent_young_gc.h"
 #include "ecmascript/mem/idle_gc_trigger.h"
 #include "ecmascript/mem/module_space.h"
 #include "ecmascript/mem/local_cmc/cc_evacuator-inl.h"
@@ -201,6 +203,7 @@ void SharedHeap::DestroyInstance()
 
 void SharedHeap::ForceCollectGarbageWithoutDaemonThread(TriggerGCType gcType, GCReason gcReason, JSThread *thread)
 {
+    GCPauseScope pause(thread, gcType, GCPauseScope::Phase::MAIN);
     ASSERT(gcType != TriggerGCType::SHARED_CC);
     RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
     {
@@ -659,6 +662,7 @@ void SharedHeap::NotifyGCCompleted()
 
 void SharedHeap::WaitGCFinished(JSThread *thread)
 {
+    GCPauseScope pause(thread, TriggerGCType::SHARED_GC, GCPauseScope::Phase::WAIT);
     ASSERT(thread->GetThreadId() != dThread_->GetThreadId());
     ASSERT(thread->IsInRunningState());
     ThreadSuspensionScope scope(thread);
@@ -1386,6 +1390,9 @@ void Heap::Initialize()
         sweepGC_ = new SweepGC(this);
     } else {
         partialGC_ = new PartialGC(this);
+#if ENABLE_CONCURRENT_COPY
+        concurrentYoungGC_ = new ConcurrentYoungGC(this);
+#endif
     }
     sweeper_ = new ConcurrentSweeper(this, ecmaVm_->GetJSOptions().EnableConcurrentSweep() ?
         EnableConcurrentSweepType::ENABLE : EnableConcurrentSweepType::CONFIG_DISABLE);
@@ -1455,6 +1462,9 @@ void Heap::InitializeSpaces()
         oldSpace_ = new OldSpace(this, oldSpaceCapacity, oldSpaceCapacity);
         compressSpace_ = new OldSpace(this, oldSpaceCapacity, oldSpaceCapacity);
         toSpace_ = new ToSpace(this, oldSpaceCapacity, oldSpaceCapacity);
+#if ENABLE_CONCURRENT_COPY
+        youngToSpace_ = new YoungToSpace(this, maxSemiSpaceCapacity, maxSemiSpaceCapacity);
+#endif
         oldSpace_->Initialize();
         nativePointerSpace_ = new NativePointerSpace(this, oldSpaceCapacity, oldSpaceCapacity);
         nativePointerSpace_->Initialize();
@@ -1690,6 +1700,13 @@ void Heap::Destroy()
         delete toSpace_;
         toSpace_ = nullptr;
     }
+#if ENABLE_CONCURRENT_COPY
+    if (youngToSpace_ != nullptr) {
+        youngToSpace_->Destroy();
+        delete youngToSpace_;
+        youngToSpace_ = nullptr;
+    }
+#endif
     if (nonMovableSpace_ != nullptr) {
         nonMovableSpace_->Reset();
         delete nonMovableSpace_;
@@ -1745,6 +1762,12 @@ void Heap::Destroy()
         delete ccGC_;
         ccGC_ = nullptr;
     }
+#if ENABLE_CONCURRENT_COPY
+    if (concurrentYoungGC_ != nullptr) {
+        delete concurrentYoungGC_;
+        concurrentYoungGC_ = nullptr;
+    }
+#endif
     if (fullGC_ != nullptr) {
         delete fullGC_;
         fullGC_ = nullptr;
@@ -1839,6 +1862,33 @@ void Heap::Resume(TriggerGCType gcType, bool cmsGC)
         ReclaimRegions(gcType, cmsGC);
     }
 }
+
+#if ENABLE_CONCURRENT_COPY
+void Heap::ResumeConcurrentYoungGC()
+{
+    ASSERT(!G_USE_CMS_GC);
+    if (mode_ != HeapMode::SPAWN) {
+        activeSemiSpace_->AdjustCapacity(inactiveSemiSpace_->GetAllocatedSizeSinceGC(), thread_);
+    }
+    size_t capacity = std::max({activeSemiSpace_->GetInitialCapacity(), activeSemiSpace_->GetCommittedSize(),
+                                concurrentYoungGC_->GetNextYoungCapacityFloor()});
+    capacity = std::min(capacity, activeSemiSpace_->GetMaximumCapacity());
+    activeSemiSpace_->SetInitialCapacity(capacity);
+    activeSemiSpace_->SetOverShootSize(0);
+    inactiveSemiSpace_->SetInitialCapacity(capacity);
+    inactiveSemiSpace_->SetOverShootSize(0);
+
+    PrepareRecordRegionsForReclaim();
+    if (parallelGC_) {
+        clearTaskFinished_ = false;
+        common::Taskpool::GetCurrentTaskpool()->PostTask(
+            std::make_unique<AsyncClearTask>(GetJSThread()->GetThreadId(), this,
+                                             TriggerGCType::YOUNG_GC, false));
+    } else {
+        ReclaimRegions(TriggerGCType::YOUNG_GC, false);
+    }
+}
+#endif
 
 void Heap::ResumeCC()
 {
@@ -2060,6 +2110,7 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         memController_->StartCalculationBeforeGC();
         StatisticHeapObject(gcType);
         gcType_ = gcType;
+        GCPauseScope::SetCollectionType(gcType_);
 #ifndef EXCLUDE_PGO
         {
             pgo::PGODumpPauseScope pscope(GetEcmaVM()->GetPGOProfiler());
@@ -2074,6 +2125,7 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
                     if (markType_ == MarkType::MARK_FULL) {
                         // gcType_ must be sure. Functions ProcessNativeReferences need to use it.
                         gcType_ = TriggerGCType::OLD_GC;
+                        GCPauseScope::SetCollectionType(gcType_);
                     }
                     partialGC_->RunPhases();
                     break;
@@ -2145,7 +2197,9 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         UpdateHeapStatsAfterGC(gcType_);
         // Adjust the old space capacity and global limit for the first partial GC with full mark.
         // Trigger full mark next time if the current survival rate is much less than half the average survival rates.
-        AdjustBySurvivalRate(originalNewSpaceSize);
+        if (!thread_->IsConcurrentYoungGC()) {
+            AdjustBySurvivalRate(originalNewSpaceSize);
+        }
         memController_->StopCalculationAfterGC(gcType);
         if (gcType == TriggerGCType::FULL_GC || IsConcurrentFullMark()) {
             // Only when the gc type is not semiGC and after the old space sweeping has been finished,
@@ -2162,6 +2216,11 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
             concurrentMarker_->EnableConcurrentMarking(EnableConcurrentMarkType::DISABLE);
         }
         // GC log
+#if ENABLE_CONCURRENT_COPY
+        if (thread_->IsConcurrentYoungGC()) {
+            concurrentYoungGC_->RecordInitialPause();
+        }
+#endif
         GetEcmaGCStats()->RecordStatisticAfterGC();
 #ifdef ENABLE_HISYSEVENT
         GetEcmaGCKeyStats()->IncGCCount();
@@ -2170,6 +2229,11 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         }
 #endif
         GetEcmaGCStats()->PrintGCStatistic();
+    }
+
+    if (thread_->IsConcurrentYoungGC()) {
+        SetGCState(true);
+        return;
     }
 
     if (gcType_ == TriggerGCType::OLD_GC) {
@@ -2241,6 +2305,7 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
 
 void Heap::CollectGarbage(TriggerGCType gcType, GCReason reason)
 {
+    GCPauseScope pause(thread_, gcType, GCPauseScope::Phase::MAIN);
     if (g_isEnableCMCGC) {
         common::GCReason cmcReason = common::GC_REASON_USER;
         bool async = true;
@@ -2266,7 +2331,9 @@ void Heap::CollectGarbage(TriggerGCType gcType, GCReason reason)
         concurrentMarker_->Reset();
     }
     CollectGarbageImpl(gcType, reason);
-    ProcessGCCallback();
+    if (!thread_->IsConcurrentYoungGC()) {
+        ProcessGCCallback();
+    }
     if (gcType != TriggerGCType::YOUNG_GC) {
         GetEcmaVM()->CheckHeapMemoryPressure(this);
     }
@@ -2274,6 +2341,8 @@ void Heap::CollectGarbage(TriggerGCType gcType, GCReason reason)
 
 void Heap::CollectGarbageFromCCMark(GCReason reason)
 {
+    GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::MAIN);
+    GCPauseScope::SetCollectionType(TriggerGCType::LOCAL_CC);
     ASSERT(IsCCMark() && !thread_->IsConcurrentCopying());
     if (thread_->IsCrossThreadExecutionEnable() || GetOnSerializeEvent()) {
         return;
@@ -2414,11 +2483,17 @@ void Heap::AdjustBySurvivalRate(size_t originalNewSpaceSize)
     if constexpr (G_USE_CMS_GC) {
         return;
     }
-    promotedSize_ = GetEvacuator()->GetPromotedSize();
+    AdjustBySurvivalRate(originalNewSpaceSize, activeSemiSpace_->GetHeapObjectSize(),
+                         GetEvacuator()->GetPromotedSize());
+}
+
+void Heap::AdjustBySurvivalRate(size_t originalNewSpaceSize, size_t copiedSize, size_t promotedSize)
+{
+    promotedSize_ = promotedSize;
     if (originalNewSpaceSize <= 0) {
         return;
     }
-    semiSpaceCopiedSize_ = activeSemiSpace_->GetHeapObjectSize();
+    semiSpaceCopiedSize_ = copiedSize;
     double copiedRate = semiSpaceCopiedSize_ * 1.0 / originalNewSpaceSize;
     double promotedRate = promotedSize_ * 1.0 / originalNewSpaceSize;
     double survivalRate = std::min(copiedRate + promotedRate, 1.0);
@@ -2877,14 +2952,44 @@ bool Heap::CheckOngoingConcurrentMarkingImpl(ThreadType threadType, int threadIn
 
 bool Heap::CheckCanTriggerConcurrentMarking()
 {
-    return concurrentMarker_->IsEnabled() && thread_->IsReadyToConcurrentMark();
+    return concurrentMarker_->IsEnabled() && thread_->IsReadyToConcurrentMark() && !thread_->IsConcurrentYoungGC();
 }
+
+namespace {
+// An active STW-only frame cannot be fixed by switching entry tables.
+// With parallel Young GC the interpreter uses dynamic barriers from VM
+// startup, including builtin callbacks. Keep the empty-stack rule otherwise.
+bool CanStartLocalCCWithStack(JSThread *thread)
+{
+    auto vm = thread->GetEcmaVM();
+    return thread->GetLastLeaveFrame() == nullptr ||
+        (ENABLE_CONCURRENT_COPY && !g_isEnableCMCGC && !G_USE_CMS_GC && vm->GetJSOptions().EnableParallelGC() &&
+         !thread->HasSwitchedToStwStub() && !vm->IsEnableFastJit() && !vm->IsEnableBaselineJit());
+}
+
+bool TryAutomaticLocalCC(Heap *heap, MarkReason reason)
+{
+    JSThread *thread = heap->GetJSThread();
+    if (!ENABLE_AUTO_LOCALCC || G_USE_CMS_GC || g_isEnableCMCGC || !thread->IsMainThreadFast() ||
+        !heap->IsParallelGCEnabled() || thread->IsGlobalConcurrentMarking() ||
+        thread->IsCrossThreadExecutionEnable() || heap->GetOnSerializeEvent()) {
+        return false;
+    }
+    return heap->TryTriggerCCMarking(reason);
+}
+}  // namespace
 
 bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
 {
     if (g_isEnableCMCGC) {
         return false;
     }
+#if ENABLE_CONCURRENT_COPY
+    if (concurrentMarker_->IsEnabled() && thread_->IsConcurrentYoungGC()) {
+        RequestPendingYoungMark(markReason);
+        return true;
+    }
+#endif
     // When concurrent marking is enabled, concurrent marking will be attempted to trigger.
     // When the size of old space or global space reaches the limit, isFullMarkNeeded will be set to true.
     // If the predicted duration of current full mark may not result in the new and old spaces reaching their limit,
@@ -2903,6 +3008,10 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
         return false;
     }
     if (fullMarkRequested_) {
+        if (markReason == MarkReason::SHARED_LIMIT && !shouldThrowOOMError_ &&
+            TryAutomaticLocalCC(this, markReason)) {
+            return true;
+        }
         markType_ = MarkType::MARK_FULL;
         OPTIONAL_LOG(ecmaVm_, INFO) << " fullMarkRequested, trigger full mark.";
         TriggerConcurrentMarking(markReason);
@@ -2958,9 +3067,6 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
     }
 
     double oldSpaceMarkDuration = 0;
-    double newSpaceMarkDuration = 0;
-    double newSpaceRemainSize = 0;
-    double newSpaceAllocToLimitDuration = 0;
     double oldSpaceAllocToLimitDuration = 0;
     double oldSpaceAllocSpeed = memController_->GetOldSpaceAllocationThroughputPerMS();
     double oldSpaceConcurrentMarkSpeed = memController_->GetFullSpaceConcurrentMarkSpeedPerMS();
@@ -2971,6 +3077,9 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
     if (oldSpaceConcurrentMarkSpeed == 0 || oldSpaceAllocSpeed == 0) {
         if (oldSpaceHeapObjectSize >= oldSpaceAllocLimit || globalHeapObjectSize >= globalSpaceAllocLimit_ ||
             GlobalNativeSizeLargerThanLimit()) {
+            if (!shouldThrowOOMError_ && TryAutomaticLocalCC(this, markReason)) {
+                return true;
+            }
             markType_ = MarkType::MARK_FULL;
             OPTIONAL_LOG(ecmaVm_, INFO) << "Trigger the first full mark";
             TriggerConcurrentMarking(markReason);
@@ -2979,6 +3088,9 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
     } else {
         if (oldSpaceHeapObjectSize >= oldSpaceAllocLimit || globalHeapObjectSize >= globalSpaceAllocLimit_ ||
             GlobalNativeSizeLargerThanLimit()) {
+            if (!shouldThrowOOMError_ && TryAutomaticLocalCC(this, markReason)) {
+                return true;
+            }
             markType_ = MarkType::MARK_FULL;
             TriggerConcurrentMarking(markReason);
             OPTIONAL_LOG(ecmaVm_, INFO) << "Trigger full mark";
@@ -2989,6 +3101,9 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
         // oldSpaceRemainSize means the predicted size which can be allocated after the full concurrent mark.
         double oldSpaceRemainSize = (oldSpaceAllocToLimitDuration - oldSpaceMarkDuration) * oldSpaceAllocSpeed;
         if (oldSpaceRemainSize > 0 && oldSpaceRemainSize < DEFAULT_REGION_SIZE) {
+            if (!shouldThrowOOMError_ && TryAutomaticLocalCC(this, markReason)) {
+                return true;
+            }
             markType_ = MarkType::MARK_FULL;
             TriggerConcurrentMarking(markReason);
             OPTIONAL_LOG(ecmaVm_, INFO) << "Trigger full mark";
@@ -2996,7 +3111,15 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
         }
     }
 
+#if ENABLE_CONCURRENT_COPY
+    constexpr double ALLOCATION_SPEED_SAFETY_FACTOR = 1.25;
+    constexpr size_t YOUNG_HEADROOM_REGION_COUNT = 2;
+    double newSpaceAllocSpeed = std::max(memController_->GetNewSpaceAllocationThroughputPerMS(),
+                                         memController_->GetConcurrentYoungAllocationThroughputPerMS()) *
+                                ALLOCATION_SPEED_SAFETY_FACTOR;
+#else
     double newSpaceAllocSpeed = memController_->GetNewSpaceAllocationThroughputPerMS();
+#endif
     double newSpaceConcurrentMarkSpeed = memController_->GetNewSpaceConcurrentMarkSpeedPerMS();
     if (newSpaceConcurrentMarkSpeed == 0 || newSpaceAllocSpeed == 0) {
         if (activeSemiSpace_->GetCommittedSize() >= config_.GetSemiSpaceTriggerConcurrentMark()) {
@@ -3007,15 +3130,44 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
         }
         return false;
     }
+#if ENABLE_CONCURRENT_COPY
+    // Startup and sensitive-scene policies grant additional allocation room.
+    // Ignoring it starts a new mark at the small base capacity even though the
+    // mutator is allowed to keep allocating. Keep the concurrent copy budget
+    // bounded by the configured maximum, including this temporary headroom.
+    size_t semiSpaceCapacity =
+        std::min(activeSemiSpace_->GetInitialCapacity(), activeSemiSpace_->GetMaximumCapacity());
+    semiSpaceCapacity += std::min(activeSemiSpace_->GetOvershootSize(),
+                                  activeSemiSpace_->GetMaximumCapacity() - semiSpaceCapacity);
+#else
     size_t semiSpaceCapacity = activeSemiSpace_->GetInitialCapacity() + activeSemiSpace_->GetOvershootSize();
+#endif
     size_t semiSpaceCommittedSize = activeSemiSpace_->GetCommittedSize();
     bool triggerMark = semiSpaceCapacity <= semiSpaceCommittedSize;
     if (!triggerMark) {
-        newSpaceAllocToLimitDuration = (semiSpaceCapacity - semiSpaceCommittedSize) / newSpaceAllocSpeed;
-        newSpaceMarkDuration = activeSemiSpace_->GetHeapObjectSize() / newSpaceConcurrentMarkSpeed;
+#if ENABLE_CONCURRENT_COPY
+        double youngObjectSize = static_cast<double>(activeSemiSpace_->GetSurvivalObjectSize() +
+            activeSemiSpace_->GetAllocatedSizeSinceGC(activeSemiSpace_->GetTop()));
+        double markDuration = youngObjectSize / newSpaceConcurrentMarkSpeed;
+        double margin = static_cast<double>(YOUNG_HEADROOM_REGION_COUNT * DEFAULT_REGION_SIZE);
+        double markHeadroom = newSpaceAllocSpeed * markDuration + margin;
+        double freeCapacity = static_cast<double>(semiSpaceCapacity - semiSpaceCommittedSize);
+
+        double survivalRate = memController_->GetPredictedSurvivalRate();
+        survivalRate = survivalRate > 0 ? survivalRate : 0.5;
+        double predictedSourceSize = youngObjectSize + newSpaceAllocSpeed * markDuration;
+        double evacuationDuration =
+            memController_->GetPredictedConcurrentYoungDuration(static_cast<size_t>(predictedSourceSize));
+        double cycleNeed = predictedSourceSize * survivalRate +
+                           newSpaceAllocSpeed * (evacuationDuration + markDuration) + margin;
+        triggerMark = freeCapacity <= markHeadroom || cycleNeed >= static_cast<double>(semiSpaceCapacity);
+#else
+        double newSpaceAllocToLimitDuration = (semiSpaceCapacity - semiSpaceCommittedSize) / newSpaceAllocSpeed;
+        double newSpaceMarkDuration = activeSemiSpace_->GetHeapObjectSize() / newSpaceConcurrentMarkSpeed;
         // newSpaceRemainSize means the predicted size which can be allocated after the semi concurrent mark.
-        newSpaceRemainSize = (newSpaceAllocToLimitDuration - newSpaceMarkDuration) * newSpaceAllocSpeed;
+        double newSpaceRemainSize = (newSpaceAllocToLimitDuration - newSpaceMarkDuration) * newSpaceAllocSpeed;
         triggerMark = newSpaceRemainSize < DEFAULT_REGION_SIZE;
+#endif
     }
 
     if (triggerMark) {
@@ -3029,7 +3181,7 @@ bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
 
 bool Heap::TryTriggerCCMarking(MarkReason markReason)
 {
-    if (!LocalCCEnabled()) {
+    if (!LocalCCEnabled() || !CanStartLocalCCWithStack(thread_)) {
         return false;
     }
     if (CheckCanTriggerConcurrentMarking() && !thread_->IsConcurrentCopying() &&
@@ -3037,7 +3189,7 @@ bool Heap::TryTriggerCCMarking(MarkReason markReason)
         GetEcmaGCStats()->SetMarkReason(markReason);
         SetMarkType(MarkType::MARK_FOR_CC);
         thread_->HoldReadBarrier(ReadBarrierOwner::LOCAL_CC);
-        ASSERT(thread_->GetLastLeaveFrame() == nullptr);
+        ASSERT(CanStartLocalCCWithStack(thread_));
         GetConcurrentMarker()->Mark();
         return true;
     }
@@ -3081,6 +3233,9 @@ bool Heap::TryTriggerFullMarkBySharedLimit()
             return keepFullMarkRequest;
         }
         WaitAndHandleCCFinished(false);
+        if (!shouldThrowOOMError_ && TryAutomaticLocalCC(this, MarkReason::SHARED_LIMIT)) {
+            return false;
+        }
         markType_ = MarkType::MARK_FULL;
         if (ConcurrentMarker::TryIncreaseTaskCounts()) {
             GetEcmaGCStats()->SetMarkReason(MarkReason::SHARED_LIMIT);
@@ -3194,12 +3349,39 @@ void Heap::PrepareRecordNonmovableRegions()
 
 void Heap::TriggerConcurrentMarking(MarkReason markReason)
 {
+#if ENABLE_CONCURRENT_COPY
+    if (concurrentMarker_->IsEnabled() && thread_->IsConcurrentYoungGC()) {
+        RequestPendingYoungMark(markReason);
+        return;
+    }
+#endif
     if (concurrentMarker_->IsEnabled() && !fullGCRequested_ && ConcurrentMarker::TryIncreaseTaskCounts()) {
         WaitAndHandleCCFinished(false);
         GetEcmaGCStats()->SetMarkReason(markReason);
         concurrentMarker_->Mark();
     }
 }
+
+#if ENABLE_CONCURRENT_COPY
+void Heap::RequestPendingYoungMark(MarkReason markReason)
+{
+    pendingYoungMarkReason_ = markReason;
+    pendingYoungMark_ = true;
+}
+
+bool Heap::TryTriggerPendingYoungMark()
+{
+    if (!pendingYoungMark_) {
+        return false;
+    }
+    MarkReason markReason = pendingYoungMarkReason_;
+    pendingYoungMark_ = false;
+    if (!CheckCanTriggerConcurrentMarking()) {
+        return false;
+    }
+    return TryTriggerConcurrentMarking(markReason);
+}
+#endif
 
 void Heap::WaitAllTasksFinished()
 {
@@ -3219,6 +3401,12 @@ void Heap::WaitConcurrentMarkingFinished()
 
 void Heap::WaitCCFinished() const
 {
+#if ENABLE_CONCURRENT_COPY
+    if (thread_->IsConcurrentYoungGC()) {
+        concurrentYoungGC_->WaitFinished();
+        return;
+    }
+#endif
     if (thread_->IsConcurrentCopying()) {
         ccGC_->WaitFinished();
     }
@@ -3226,7 +3414,15 @@ void Heap::WaitCCFinished() const
 
 void Heap::WaitAndHandleCCFinished(bool cleanCallback)
 {
+#if ENABLE_CONCURRENT_COPY
+    if (thread_->IsConcurrentYoungGC()) {
+        pendingYoungMark_ = false;
+        concurrentYoungGC_->HandleUpdateFinished();
+        return;
+    }
+#endif
     if (thread_->IsConcurrentCopying()) {
+        GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::FINAL);
         ccGC_->WaitFinished();
         ccGC_->HandleUpdateFinished(cleanCallback);
     }
@@ -4137,6 +4333,11 @@ void Heap::AddNativePointerCallbacks(const std::vector<NativePointerCallbackData
 
 void Heap::HandleDeferredCleanCallback()
 {
+#if ENABLE_CONCURRENT_COPY
+    if (UNLIKELY(deferredYoungCallback_.load(std::memory_order_acquire))) {
+        concurrentYoungGC_->HandleDeferredCallback();
+    }
+#endif
     if (deferredCleanCallback_.exchange(false, std::memory_order_acq_rel)) {
         CleanCallback();
     }

@@ -1562,6 +1562,7 @@ HWTEST_F_L0(JSNApiTests, Hint_GC)
                     1024, JSTaggedValue::Hole(), MemSpaceType::SEMI_SPACE);
             }
         }
+        heap->WaitAndHandleCCFinished();
         beforeSize = heap->GetHeapObjectSize();
     }
 #endif
@@ -1580,6 +1581,7 @@ HWTEST_F_L0(JSNApiTests, Hint_GC)
     ASSERT_EQ("1", origin->ToString(vm_));
 #ifdef NDEBUG
     if (!g_isEnableCMCGC) {
+        heap->WaitAndHandleCCFinished();
         size_t afterSize = heap->GetHeapObjectSize();
         EXPECT_TRUE(afterSize < beforeSize);
     }

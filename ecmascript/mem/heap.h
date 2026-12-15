@@ -55,6 +55,8 @@ class HeapTestHelper;
 
 namespace panda::ecmascript {
 class ConcurrentCopyGC;
+class ConcurrentYoungGC;
+class YoungToSpace;
 class CCEvacuator;
 class ConcurrentMarker;
 class ConcurrentSweeper;
@@ -1286,6 +1288,7 @@ private:
     SHAREDHEAP_PRIVATE_HYBRID_EXTENSION();
 
     friend class ConcurrentCopyGC;
+    friend class ConcurrentYoungGC;
 };
 
 class RunningMarkTaskSnapshot {
@@ -1395,6 +1398,21 @@ public:
     {
         return compressSpace_;
     }
+
+#if ENABLE_CONCURRENT_COPY
+    void ResumeConcurrentYoungGC();
+    bool TryTriggerPendingYoungMark();
+
+    YoungToSpace *GetYoungToSpace() const
+    {
+        return youngToSpace_;
+    }
+
+    ConcurrentYoungGC *GetConcurrentYoungGC() const
+    {
+        return concurrentYoungGC_;
+    }
+#endif
 
     ToSpace *GetToSpace() const
     {
@@ -1682,6 +1700,7 @@ public:
     bool TryReserveLocalCCTrigger();
     void ReleaseLocalCCTrigger();
     void AdjustBySurvivalRate(size_t originalNewSpaceSize);
+    void AdjustBySurvivalRate(size_t originalNewSpaceSize, size_t copiedSize, size_t promotedSize);
     void TriggerConcurrentMarking(MarkReason markReason = MarkReason::OTHER);
     bool CheckCanTriggerConcurrentMarking();
     void UpdateWorkManager(WorkManager *workManager);
@@ -2430,6 +2449,14 @@ private:
     FullGC *fullGC_ {nullptr};
 
     ConcurrentCopyGC *ccGC_ {nullptr};
+#if ENABLE_CONCURRENT_COPY
+    YoungToSpace *youngToSpace_ {nullptr};
+    ConcurrentYoungGC *concurrentYoungGC_ {nullptr};
+    void RequestPendingYoungMark(MarkReason markReason);
+    bool pendingYoungMark_ {false};
+    MarkReason pendingYoungMarkReason_ {MarkReason::OTHER};
+    std::atomic<bool> deferredYoungCallback_ {false};
+#endif
     // Concurrent marker which coordinates actions of GC markers and mutators.
     ConcurrentMarker *concurrentMarker_ {nullptr};
 
@@ -2541,6 +2568,7 @@ private:
 #endif
 
     friend class ConcurrentCopyGC;
+    friend class ConcurrentYoungGC;
     friend class ConcurrentMarker;
     friend panda::test::HProfTestHelper;
     friend panda::test::GCTest_CallbackTask_Test;

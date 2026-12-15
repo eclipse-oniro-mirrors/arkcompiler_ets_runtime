@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "ecmascript/mem/gc_pause_scope.h"
 #include "ecmascript/mem/local_cmc/concurrent_copy_gc.h"
 
 #include "common_components/taskpool/taskpool.h"
@@ -76,6 +77,7 @@ ConcurrentCopyGC::ConcurrentCopyGC(Heap *heap) : heap_(heap), thread_(heap->GetJ
 
 bool ConcurrentCopyGC::StartLocalCCCopy()
 {
+    GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::WAIT);
     ASSERT(thread_->IsInRunningState());
     SharedHeap *sHeap = SharedHeap::GetInstance();
     {
@@ -103,6 +105,7 @@ bool ConcurrentCopyGC::StartLocalCCCopy()
 
 void ConcurrentCopyGC::RunPhase()
 {
+    GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::COPY);
     ASSERT("ConcurrentCopyGC should be disabled" && !g_isEnableCMCGC);
     GCStats *gcStats = heap_->GetEcmaVM()->GetEcmaGCStats();
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
@@ -653,6 +656,7 @@ void ConcurrentCopyGC::RunUpdatePhase()
 
 void ConcurrentCopyGC::WaitFinished()
 {
+    GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::WAIT);
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ConcurrentCopyGC::WaitFinished", "");
     LockHolder lock(waitMutex_);
     while (!ccUpdateFinished_) {
@@ -662,6 +666,7 @@ void ConcurrentCopyGC::WaitFinished()
 
 void ConcurrentCopyGC::HandleUpdateFinished(bool cleanCallback)
 {
+    GCPauseScope pause(thread_, TriggerGCType::LOCAL_CC, GCPauseScope::Phase::FINAL);
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ConcurrentCopyGC::HandleUpdateFinished", "");
     ASSERT(thread_->NeedReadBarrier());
     heap_->ProcessNativePointerCallbacks();

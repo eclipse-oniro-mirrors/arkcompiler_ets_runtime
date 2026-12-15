@@ -102,8 +102,13 @@ HWTEST_F_L0(ConcurrentMarkingTest, ConcurrentMarkingWithOldSpace)
 
             heap->GetOldSpace()->SetInitialCapacity(static_cast<size_t>(length));
             EXPECT_FALSE(heap->IsConcurrentFullMark());
-            heap->TryTriggerConcurrentMarking();
+            EXPECT_FALSE(heap->IsCCMark());
+            ASSERT_TRUE(heap->TryTriggerConcurrentMarking());
+#if ENABLE_AUTO_LOCALCC
+            EXPECT_TRUE(heap->IsCCMark());
+#else
             EXPECT_TRUE(heap->IsConcurrentFullMark());
+#endif
         }
     }
 }

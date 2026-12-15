@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "ecmascript/mem/gc_pause_scope.h"
 #include "ecmascript/js_thread.h"
 
 #include "ecmascript/ecma_vm.h"
@@ -22,6 +23,7 @@
 #include "ecmascript/mem/local_cmc/cc_evacuator-inl.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator-inl.h"
 #include "ecmascript/mem/local_cmc/concurrent_copy_gc.h"
+#include "ecmascript/mem/young_gc_evacuator.h"
 #include "ecmascript/mem/tagged_state_word.h"
 #include "ecmascript/runtime.h"
 #include "ecmascript/stubs/runtime_stubs.h"
@@ -52,6 +54,7 @@
 #include "ecmascript/ic/properties_cache.h"
 #include "ecmascript/interpreter/interpreter.h"
 #include "ecmascript/mem/concurrent_marker.h"
+#include "ecmascript/mem/concurrent_young_gc.h"
 #include "ecmascript/mem/shared_heap/shared_cc.h"
 #include "ecmascript/platform/file.h"
 #include "ecmascript/jit/jit.h"
@@ -311,6 +314,10 @@ JSThread::~JSThread()
         delete localEvacuator_;
         localEvacuator_ = nullptr;
     }
+#if ENABLE_CONCURRENT_COPY
+    delete youngEvacuator_;
+    youngEvacuator_ = nullptr;
+#endif
     sharedCCEvacuator_ = nullptr;
     if (glueData_.moduleLogger_ != nullptr) {
         delete glueData_.moduleLogger_;
@@ -1056,8 +1063,21 @@ void JSThread::SwitchJitProfileStubs(bool isEnablePgo)
 }
 #endif
 
+namespace {
+bool UseReadBarrierStubsForYoungGC(EcmaVM *vm)
+{
+    // Young evacuation can start inside an executing stub, including inside a
+    // JS callback made by a builtin. Switching entry tables at that point does
+    // not change the active frames, so they must support read barriers from
+    // the start. Use the VM option, which survives temporarily disabling the
+    // taskpool around fork, rather than the current marking/copying state.
+    return ENABLE_CONCURRENT_COPY && !g_isEnableCMCGC && !G_USE_CMS_GC && vm->GetJSOptions().EnableParallelGC();
+}
+}  // namespace
+
 void JSThread::SwitchStwCopyBCStubs(bool isStwCopy)
 {
+    isStwCopy = isStwCopy && !UseReadBarrierStubsForYoungGC(vm_);
     bool isSwitch = false;
     if (isStwCopy && GetBCStubStatus() == BCStubStatus::NORMAL_BC_STUB) {
         SetBCStubStatus(BCStubStatus::STW_COPY_BC_STUB);
@@ -1080,6 +1100,7 @@ void JSThread::SwitchStwCopyBCStubs(bool isStwCopy)
 
 void JSThread::SwitchStwCopyCommonStubs(bool isStwCopy)
 {
+    isStwCopy = isStwCopy && !UseReadBarrierStubsForYoungGC(vm_);
     bool isSwitch = false;
     if (isStwCopy && GetCommonStubStatus() == CommonStubStatus::NORMAL_COMMON_STUB) {
         SetCommonStubStatus(CommonStubStatus::STW_COPY_COMMON_STUB);
@@ -1102,6 +1123,7 @@ void JSThread::SwitchStwCopyCommonStubs(bool isStwCopy)
 
 void JSThread::SwitchStwCopyBuiltinsStubs(bool isStwCopy)
 {
+    isStwCopy = isStwCopy && !UseReadBarrierStubsForYoungGC(vm_);
     bool isSwitch = false;
     if (isStwCopy && GetBuiltinsStubStatus() == BuiltinsStubStatus::NORMAL_BUILTINS_STUB) {
         SetBuiltinsStubStatus(BuiltinsStubStatus::STW_COPY_BUILTINS_STUB);
@@ -1156,6 +1178,7 @@ JSThread::BCDebugStubSwitchScope::~BCDebugStubSwitchScope()
 
 void JSThread::SwitchAllStub(bool isStwCopy)
 {
+    isStwCopy = isStwCopy && !UseReadBarrierStubsForYoungGC(vm_);
     BCDebugStubSwitchScope scope(this);
     SwitchStwCopyBCStubs(isStwCopy);
     SwitchStwCopyCommonStubs(isStwCopy);
@@ -1185,6 +1208,7 @@ void JSThread::ExecuteSharedCCStubSwitch()
 
 void JSThread::WaitCCSuspend()
 {
+    GCPauseScope pause(this, TriggerGCType::SHARED_CC, GCPauseScope::Phase::WAIT);
     constexpr int TIMEOUT = 100;
     LockHolder lock(suspendLock_);
     while (HasCCSuspend()) {
@@ -1318,6 +1342,14 @@ bool JSThread::CheckSafepoint()
             heap->SetCanThrowOOMError(true);
             gcTriggered = true;
         } else {
+#if ENABLE_CONCURRENT_COPY
+            if (IsConcurrentYoungGC()) {
+                GCPauseScope pause(this, TriggerGCType::YOUNG_GC, GCPauseScope::Phase::FINAL);
+                heap->GetConcurrentYoungGC()->HandleUpdateFinished();
+                heap->TryTriggerPendingYoungMark();
+                return gcTriggered;
+            }
+#endif
             heap->GetCCGC()->HandleUpdateFinished();
         }
     }
@@ -1560,6 +1592,7 @@ void JSThread::ResumeThread(bool internalSuspend)
 
 void JSThread::WaitSuspension()
 {
+    GCPauseScope pause(this, TriggerGCType::GC_TYPE_LAST, GCPauseScope::Phase::SUSPEND);
     if (!g_isEnableCMCGC && IsJitThread()) {
         CHECK_NO_GC;
     }
@@ -1801,6 +1834,7 @@ void JSThread::StoreRunningState([[maybe_unused]] ThreadState newState)
         } else if ((oldStateAndFlags.asNonvolatileStruct.flags & ThreadFlag::ACTIVE_BARRIER) != 0) {
             PassSuspendBarrier();
         } else if ((oldStateAndFlags.asNonvolatileStruct.flags & ThreadFlag::SUSPEND_REQUEST) != 0) {
+            GCPauseScope pause(this, TriggerGCType::GC_TYPE_LAST, GCPauseScope::Phase::SUSPEND);
             constexpr int TIMEOUT = 100;
             OHOS_HITRACE(HITRACE_LEVEL_COMMERCIAL, "SuspendTime::StoreRunningState", "");
             LockHolder lock(suspendLock_);

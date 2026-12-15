@@ -138,6 +138,15 @@ declare_args() {
 
   enable_handle_leak_detect = false
 
+  # Evacuate young objects concurrently.
+  enable_concurrent_copy = false
+
+  # Prefer LocalCC when memory pressure would otherwise trigger full marking.
+  enable_auto_localcc = false
+
+  # Optimize LocalCC reference processing and module root scanning.
+  enable_localcc_optimization = false
+
   enable_cms_gc = false
 
   enable_sticky_cms_gc = false

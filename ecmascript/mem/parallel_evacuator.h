@@ -43,6 +43,7 @@ public:
     void Initialize();
     void Finalize();
     void Evacuate();
+    void ProcessWeakLinkedHashMaps();
     void SweepNewToOldRegions();
 
     size_t GetPromotedSize() const
