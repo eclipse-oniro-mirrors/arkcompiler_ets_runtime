@@ -15,8 +15,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <thread>
 #include <ucontext.h>
 
@@ -123,9 +126,36 @@ public:
         return cpu_profiler.ProcessRawSample(sample);
     }
 
-    bool ConsumeRawSamplesTest()
+    bool ConsumeSamplesTest(bool allowIdle = false)
     {
-        return cpu_profiler.ConsumeRawSamples();
+        return cpu_profiler.ConsumeSamples(allowIdle);
+    }
+
+    void BeginSymbolizerSession(void *(*nativePtrGetter)(void *))
+    {
+        cpu_profiler.symbolizer_.BeginSession(nativePtrGetter);
+    }
+
+    bool ConsumeNapiFrameTest(std::unique_ptr<FrameStackAndInfo> &frame)
+    {
+        return cpu_profiler.ConsumeNapiFrame(frame);
+    }
+
+    uint64_t MetadataCursor() const
+    {
+        return cpu_profiler.symbolizer_.MetadataCursor();
+    }
+
+    void RunFinalDrain()
+    {
+        // Register the current VM before Run looks it up for trace events.
+        void *taskHandle = nullptr;
+        ASSERT_TRUE(cpu_profiler.PrepareProfilerSession(&taskHandle));
+        cpu_profiler.generator_->SetIsStart(false);
+        auto *params = new RunParams(cpu_profiler.generator_, cpu_profiler.interval_, pthread_self(),
+                                     taskHandle, &cpu_profiler);
+        std::thread processor(SamplingProcessor::Run, params);
+        processor.join();
     }
 
     void ScheduleSampleTest(pthread_t jsThreadId)
@@ -149,6 +179,29 @@ public:
         ASSERT_NE(slot, nullptr);
         *slot = sample;
         cpu_profiler.rawQueue_.FinishEnqueue();
+    }
+
+    void GetStackSignalHandlerLockFreeTest(int signal)
+    {
+        cpu_profiler.GetStackSignalHandlerLockFree(signal, nullptr, nullptr);
+    }
+
+    size_t FillRawQueueTest()
+    {
+        size_t pushed = 0;
+        RawSample *slot = cpu_profiler.rawQueue_.TryStartEnqueue();
+        while (slot != nullptr) {
+            *slot = RawSample();
+            cpu_profiler.rawQueue_.FinishEnqueue();
+            pushed++;
+            slot = cpu_profiler.rawQueue_.TryStartEnqueue();
+        }
+        return pushed;
+    }
+
+    void SetOutToFileTest(bool flag)
+    {
+        cpu_profiler.outToFile_ = flag;
     }
 
     std::unique_ptr<ProfileInfo> GetProfileInfoTest()
@@ -448,9 +501,13 @@ HWTEST_F_L0(CpuProfilerTest, TestTimeDeltasMonotonic)
     ASSERT_FALSE(profileInfo->timeDeltas.empty());
     // Fire-and-forget consumption must never emit non-monotonic timestamps:
     // negative deltas would poison the uint64 state-time statistics.
-    for (size_t i = 0; i < profileInfo->timeDeltas.size(); ++i) {
-        EXPECT_GE(profileInfo->timeDeltas[i], MIN_TIME_DELTA) << "timeDelta[" << i << "]";
+    ASSERT_EQ(profileInfo->samples.size(), profileInfo->timeDeltas.size());
+    uint64_t endTime = profileInfo->startTime;
+    for (int delta : profileInfo->timeDeltas) {
+        ASSERT_GE(delta, MIN_TIME_DELTA);
+        endTime += delta;
     }
+    EXPECT_EQ(endTime, profileInfo->stopTime);
     // SC2: aggressive real sampling must not trip any interception hook.
     EXPECT_EQ(GetProfilerSignalHandlerViolationsForTest(), violationsBefore);
 }
@@ -695,28 +752,574 @@ HWTEST_F_L0(CpuProfilerTest, TestProcessRawSampleDropsHandlerMarkedSamples)
 #endif // !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
 
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
-// ConsumeRawSamples counts only applied samples as consumed, keeping the
+#if defined(__cpp_exceptions) && GTEST_HAS_EXCEPTIONS
+HWTEST_F_L0(CpuProfilerTest, TestDrainPreservesPendingSamplesOnSymbolizationException)
+{
+    // Exercise unwinding synchronously on the consumer, never in the SIGPROF handler.
+    struct ResolverError {};
+    CpuProfilerFriendTest profiler(instance, 500);
+    profiler.BeginSymbolizerSession([](void *) -> void * { throw ResolverError {}; });
+    auto *generator = profiler.GetGenerator();
+    generator->PostNapiFrame();
+    uint64_t first = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(first));
+    generator->SetThreadStartTime(first - 10);
+
+    RawSample raw;
+    raw.timestamp = first + 5;
+    raw.frameCount = 1;
+    raw.frames[0].kind = RawFrameKind::BUILTIN;
+    raw.frames[0].state = RawRunningState::NAPI;
+    raw.frames[0].nativePointer = 1;
+    raw.frames[0].value = reinterpret_cast<uintptr_t>(generator);
+    profiler.PushRawSampleTest(raw);
+    raw.frameCount = 0;
+    raw.timestamp = first + 20;
+    profiler.PushRawSampleTest(raw);
+
+    EXPECT_THROW(profiler.ConsumeSamplesTest(), ResolverError);
+    // The NAPI frame was committed before the error. The failed raw sample
+    // must not advance the baseline or discard the next queued sample.
+    EXPECT_TRUE(generator->samplesQueue_->IsEmpty());
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    EXPECT_FALSE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {10, 20}));
+    EXPECT_EQ(profile->stopTime, first + 20);
+}
+#endif
+
+HWTEST_F_L0(CpuProfilerTest, TestMergeRawAndNapiByTime)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+    MethodKey key;
+    key.methodIdentifier = reinterpret_cast<void *>(0x12340000);
+    key.state = RunningState::NAPI;
+    FrameInfoTemp info;
+    strcpy_s(info.functionName, sizeof(info.functionName), "napi_between_raw_samples");
+    info.methodKey = key;
+    ASSERT_TRUE(generator->PushNapiFrameStack(key));
+    ASSERT_TRUE(generator->PushNapiStackInfo(info));
+    generator->PostNapiFrame();
+
+    // Bracket the actual NAPI timestamp without relying on scheduler timing.
+    uint64_t napiTime = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(napiTime));
+    generator->SetThreadStartTime(napiTime - 8);
+    RawSample raw;
+    raw.timestamp = napiTime - 3;
+    profiler.PushRawSampleTest(raw);
+    raw.timestamp = napiTime + 2;
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    EXPECT_FALSE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->samples.size(), 3U);
+    EXPECT_EQ(profile->samples.front(), PROGRAM_NODE_ID);
+    EXPECT_EQ(profile->nodes[profile->samples[1] - 1].codeEntry.functionName, "napi_between_raw_samples(NAPI)");
+    EXPECT_EQ(profile->samples.back(), PROGRAM_NODE_ID);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {5, 3, 2}));
+    EXPECT_EQ(profile->stopTime, napiTime + 2);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestConsumeNapiFrameDoesNotReplayPreviousFrame)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->PostNapiFrame();
+    uint64_t timestamp = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(timestamp));
+    generator->SetThreadStartTime(timestamp - 10);
+
+    std::unique_ptr<FrameStackAndInfo> frame;
+    ASSERT_TRUE(profiler.ConsumeNapiFrameTest(frame));
+    EXPECT_FALSE(profiler.ConsumeNapiFrameTest(frame));
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {10}));
+    EXPECT_EQ(profile->stopTime, timestamp);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestConsumeRepeatedNapiFrames)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(std::numeric_limits<int>::max());
+    MethodKey key {};
+    key.methodIdentifier = reinterpret_cast<void *>(0x12340000);
+    key.state = RunningState::NAPI;
+    FrameInfoTemp info {};
+    info.methodKey = key;
+    ASSERT_EQ(strcpy_s(info.functionName, sizeof(info.functionName), "repeated"), EOK);
+    ASSERT_TRUE(generator->PushNapiFrameStack(key));
+    ASSERT_TRUE(generator->PushNapiStackInfo(info));
+    generator->PostNapiFrame();
+    generator->PostNapiFrame();
+    uint64_t first = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(first));
+    generator->SetThreadStartTime(first - 5);
+
+    // Drain both frames in one tick, even with no raw sample to drive the loop.
+    ASSERT_TRUE(profiler.ConsumeSamplesTest(true));
+    EXPECT_FALSE(profiler.ConsumeSamplesTest());
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->samples.size(), 2U);
+    EXPECT_EQ(profile->samples[0], profile->samples[1]);
+    EXPECT_EQ(profile->nodes[profile->samples[0] - 1].codeEntry.functionName, "repeated(NAPI)");
+    ASSERT_EQ(profile->timeDeltas.size(), 2U);
+    EXPECT_EQ(profile->timeDeltas[0], 5);
+    EXPECT_GE(profile->timeDeltas[1], MIN_TIME_DELTA);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestConsumePublishedSampleDuringHandlerAndIdleAfterDrop)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    profiler.GetGenerator()->SetThreadStartTime(1000);
+    RawSample raw;
+    raw.timestamp = 1010;
+    profiler.PushRawSampleTest(raw);
+    auto *ctx = profiler.GetSignalCtx();
+    ctx->handlerRunning.store(true, std::memory_order_release);
+    EXPECT_TRUE(profiler.ConsumeSamplesTest(true));
+    ctx->handlerRunning.store(false, std::memory_order_release);
+
+    raw.status = SampleStatus::GC_SKIPPED;
+    profiler.PushRawSampleTest(raw);
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(true));
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->samples.size(), 2U);
+    ASSERT_EQ(profile->timeDeltas.size(), 2U);
+    EXPECT_EQ(profile->timeDeltas.front(), 10);
+    EXPECT_EQ(profile->samples.back(), PROGRAM_NODE_ID);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestConsumeDefersUnloadUntilMatchingSample)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->SetThreadStartTime(100);
+    auto &registry = ProfilerMetadataRegistry::Instance();
+    // Only the file identity is used. No frame is symbolized against this file.
+    auto *file = reinterpret_cast<const JSPandaFile *>(0x2000);
+    registry.Activate();
+    registry.OnLoad(file);
+    RawSample raw;
+    raw.metadataSequence = registry.PublishedSequence()->load(std::memory_order_acquire);
+    raw.timestamp = 120;
+    profiler.PushRawSampleTest(raw);
+    registry.OnUnload(file, nullptr);
+    // Both events are visible, but the first sample predates the unload.
+    EXPECT_TRUE(profiler.ConsumeSamplesTest());
+    EXPECT_EQ(profiler.MetadataCursor(), raw.metadataSequence);
+
+    raw.metadataSequence = registry.PublishedSequence()->load(std::memory_order_acquire);
+    raw.timestamp = 150;
+    raw.frameCount = 1;
+    raw.frames[0].jsPandaFile = reinterpret_cast<uintptr_t>(file);
+    profiler.PushRawSampleTest(raw);
+    EXPECT_FALSE(profiler.ConsumeSamplesTest());
+    EXPECT_EQ(profiler.MetadataCursor(), raw.metadataSequence);
+    EXPECT_EQ(profiler.GetSignalCtx()->dropMetadataStale.load(), 1U);
+
+    // The rejected sample must not shorten the next interval.
+    raw.frameCount = 0;
+    raw.timestamp = 170;
+    profiler.PushRawSampleTest(raw);
+    EXPECT_TRUE(profiler.ConsumeSamplesTest());
+    registry.Deactivate();
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {20, 50}));
+    EXPECT_EQ(profile->stopTime, 170U);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestConsumeLateRawAfterNapiAcrossTicks)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+    MethodKey key {};
+    key.methodIdentifier = generator;
+    key.state = RunningState::NAPI;
+    ASSERT_TRUE(generator->PushNapiFrameStack(key));
+    generator->PostNapiFrame();
+    uint64_t napiTime = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(napiTime));
+    generator->SetThreadStartTime(napiTime - 10);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+
+    // A handler publishes an older stack after the NAPI tick has committed.
+    RawSample raw;
+    raw.timestamp = napiTime - 5;
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest(true));
+    raw.timestamp = napiTime + 20;
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {10, 1, 19}));
+    EXPECT_EQ(profile->napiTime, 1U);
+    EXPECT_EQ(profile->stopTime, napiTime + 20);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestStopWithDrainedQueuesPreservesStopTime)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->SetThreadStartTime(1000);
+    generator->AddEmptyStackSample(1020);
+    generator->SetThreadStopTime();
+    // Model a processor that has completed its final drain and signalled stop.
+    ASSERT_EQ(generator->SemPost(), 0);
+    ProfilerMetadataRegistry::Instance().Activate();
+    profiler.SetIsProfiling(true);
+    profiler.SetOutToFile(false);
+    std::unique_ptr<ProfileInfo> profile;
+    ASSERT_TRUE(profiler.StopCpuProfilerForInfoTest(profile));
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->stopTime, 1020U);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {20}));
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestInFlightSampleSuppressesIdle)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *ctx = profiler.GetSignalCtx();
+    profiler.GetGenerator()->SetThreadStartTime(SamplingProcessor::GetMicrosecondsTimeStamp());
+    ctx->handlerRunning.store(true, std::memory_order_release);
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(true));
+    ctx->handlerRunning.store(false, std::memory_order_release);
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(true));
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->samples.size(), 1U);
+}
+
+// Equal timestamps on both channels: the raw sample must fold first
+// (deterministic tie rule of the merge loop), the NAPI frame follows
+// one MIN_TIME_DELTA later.
+HWTEST_F_L0(CpuProfilerTest, TestMergeRawAndNapiSameTimestamp)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+    MethodKey key;
+    key.methodIdentifier = reinterpret_cast<void *>(0x12350000);
+    key.state = RunningState::NAPI;
+    FrameInfoTemp info;
+    strcpy_s(info.functionName, sizeof(info.functionName), "napi_same_microsecond");
+    info.methodKey = key;
+    ASSERT_TRUE(generator->PushNapiFrameStack(key));
+    ASSERT_TRUE(generator->PushNapiStackInfo(info));
+    generator->PostNapiFrame();
+
+    uint64_t napiTime = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(napiTime));
+    generator->SetThreadStartTime(napiTime - 5);
+    RawSample raw;
+    raw.timestamp = napiTime;
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->samples.size(), 2U);
+    EXPECT_EQ(profile->samples.front(), PROGRAM_NODE_ID);
+    EXPECT_EQ(profile->nodes[profile->samples[1] - 1].codeEntry.functionName, "napi_same_microsecond(NAPI)");
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {5, MIN_TIME_DELTA}));
+    EXPECT_EQ(profile->stopTime, napiTime + static_cast<uint64_t>(MIN_TIME_DELTA));
+}
+
+// A late publication carrying an earlier timestamp still must never emit a
+// negative delta: AdvanceSampleTime clamps each inverted sample to
+// MIN_TIME_DELTA and only ever moves the baseline forward (audit F-1 backstop).
+HWTEST_F_L0(CpuProfilerTest, TestOutOfOrderRawTimestampsStayMonotonic)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+    generator->SetThreadStartTime(2000);
+    RawSample raw;
+    raw.timestamp = 3000;
+    profiler.PushRawSampleTest(raw);
+    raw.timestamp = 2500; // Earlier stamp published after a later one.
+    profiler.PushRawSampleTest(raw);
+    raw.timestamp = 2600; // And a third one still earlier than the first.
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    // First folds at its own stamp; the inverted ones only get MIN_TIME_DELTA apart.
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {1000, MIN_TIME_DELTA, MIN_TIME_DELTA}));
+    EXPECT_EQ(profile->stopTime, 2000 + 1000 + 2 * static_cast<uint64_t>(MIN_TIME_DELTA));
+}
+
+// The tick policy encoded by previousTickEmpty in SamplingProcessor::Run:
+// the first empty tick inserts nothing, the second inserts one idle sample,
+// and a consumed tick resets the chain (the fourth tick stays silent).
+HWTEST_F_L0(CpuProfilerTest, TestIdleRequiresTwoConsecutiveEmptyTicks)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+    generator->SetThreadStartTime(SamplingProcessor::GetMicrosecondsTimeStamp());
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(false)); // tick 1: previous tick had content
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(true));  // tick 2: idle sample inserted
+    RawSample raw;
+    raw.timestamp = SamplingProcessor::GetMicrosecondsTimeStamp();
+    profiler.PushRawSampleTest(raw);
+    EXPECT_TRUE(profiler.ConsumeSamplesTest(true));   // tick 3: real sample resets the chain
+    EXPECT_FALSE(profiler.ConsumeSamplesTest(false)); // tick 4: empty again, no idle
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    // Exactly one idle (tick 2) and one real sample (tick 3): ticks 1 and 4 stayed silent.
+    ASSERT_EQ(profile->samples.size(), 2U);
+    EXPECT_EQ(profile->samples.front(), PROGRAM_NODE_ID);
+    ASSERT_EQ(profile->timeDeltas.size(), 2U);
+    for (int delta : profile->timeDeltas) {
+        EXPECT_GE(delta, MIN_TIME_DELTA);
+    }
+}
+
+// A gap beyond INT_MAX microseconds must not overflow the recorded int
+// delta: the ledger clamps it (audit F-3).
+HWTEST_F_L0(CpuProfilerTest, TestHugeGapDeltaClampedToIntMax)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(std::numeric_limits<int>::max());
+    generator->SetThreadStartTime(1000);
+    RawSample raw;
+    raw.timestamp = 1000 + static_cast<uint64_t>(std::numeric_limits<int>::max()) + 5000;
+    profiler.PushRawSampleTest(raw);
+    ASSERT_TRUE(profiler.ConsumeSamplesTest());
+    generator->SetThreadStopTime();
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->timeDeltas.size(), 1U);
+    EXPECT_EQ(profile->timeDeltas.front(), std::numeric_limits<int>::max());
+    EXPECT_EQ(profile->stopTime, 1000U + std::numeric_limits<int>::max());
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestInFlightHandlerSuppressesIdleAcrossProcessorTicks)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *ctx = profiler.GetSignalCtx();
+    // Hold the handler gate closed before the processor can issue its first signal.
+    ctx->handlerRunning.store(true, std::memory_order_release);
+    ASSERT_TRUE(profiler.StartProfilerForInfoTest());
+    constexpr uint32_t minTicks = 3; // First empty tick followed by two idle candidates.
+    constexpr uint64_t timeoutUs = 1000000; // 1 second
+    uint64_t deadline = SamplingProcessor::GetMicrosecondsTimeStamp() + timeoutUs;
+    while (ctx->handlerOverrunTicks.load(std::memory_order_relaxed) < minTicks &&
+           SamplingProcessor::GetMicrosecondsTimeStamp() < deadline) {
+        std::this_thread::yield();
+    }
+    std::unique_ptr<ProfileInfo> profile;
+    bool stopped = profiler.StopCpuProfilerForInfoTest(profile);
+    ctx->handlerRunning.store(false, std::memory_order_release);
+    ASSERT_TRUE(stopped);
+    ASSERT_NE(profile, nullptr);
+    EXPECT_GE(ctx->handlerOverrunTicks.load(std::memory_order_relaxed), minTicks);
+    EXPECT_TRUE(profile->samples.empty());
+    EXPECT_TRUE(profile->timeDeltas.empty());
+    EXPECT_EQ(profile->stopTime, profile->startTime);
+}
+
+HWTEST_F_L0(CpuProfilerTest, TestProcessorFinalDrainMergesPendingQueues)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    auto *generator = profiler.GetGenerator();
+    generator->PostNapiFrame();
+    uint64_t napiTime = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(napiTime));
+    generator->SetThreadStartTime(napiTime - 10);
+    RawSample raw;
+    raw.timestamp = napiTime + 5;
+    profiler.PushRawSampleTest(raw);
+
+    profiler.RunFinalDrain();
+    EXPECT_TRUE(generator->samplesQueue_->IsEmpty());
+    EXPECT_FALSE(profiler.ConsumeSamplesTest());
+    auto profile = profiler.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {10, 5}));
+    EXPECT_EQ(profile->stopTime, napiTime + 5);
+}
+
+// The three early-out guards of the signal handler: wrong signal, missing
+// request bit, and a full capture queue. All must leave the context clean.
+HWTEST_F_L0(CpuProfilerTest, TestSignalHandlerDropBranches)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    CpuProfilerSignalContext *ctx = profiler.GetSignalCtx();
+    ctx->jsThread = thread;
+    ctx->anFileDataManager = AnFileDataManager::GetInstance();
+    ctx->metadataSequence = ProfilerMetadataRegistry::Instance().PublishedSequence();
+    profiler.SetProfilerSignalStateTest(ProfilerSignalState::RUNNING);
+    ASSERT_TRUE(profiler.RegisterGetStackSignalTest());
+    profiler.RebindSignalContextTest(static_cast<uint64_t>(os::thread::GetCurrentThreadId()));
+    const JSTaggedType *savedLeave = thread->GetLastLeaveFrame();
+    thread->SetLastLeaveFrame(nullptr);
+
+    // Wrong signal: ignored before any state is touched.
+    profiler.GetStackSignalHandlerLockFreeTest(SIGALRM);
+    EXPECT_EQ(ctx->samplesRecorded.load(std::memory_order_relaxed), 0U);
+    EXPECT_EQ(ctx->activeHandlerCount.load(std::memory_order_acquire), 0U);
+
+    // No pending request: the pending-bit exchange rejects the stray signal.
+    profiler.GetStackSignalHandlerLockFreeTest(SIGPROF);
+    EXPECT_EQ(ctx->samplesRecorded.load(std::memory_order_relaxed), 0U);
+    EXPECT_FALSE(ctx->handlerRunning.load());
+
+    // Queue full: the capture is dropped and counted; the flags still clear.
+    ASSERT_GE(profiler.FillRawQueueTest(), 1U);
+    ctx->shouldRecordSample.store(true, std::memory_order_release);
+    profiler.GetStackSignalHandlerLockFreeTest(SIGPROF);
+    EXPECT_FALSE(ctx->shouldRecordSample.load());
+    EXPECT_FALSE(ctx->handlerRunning.load());
+    EXPECT_EQ(ctx->activeHandlerCount.load(std::memory_order_acquire), 0U);
+    EXPECT_EQ(ctx->dropQueueFull.load(std::memory_order_relaxed), 1U);
+    EXPECT_EQ(ctx->samplesRecorded.load(std::memory_order_relaxed), 0U);
+
+    thread->SetLastLeaveFrame(const_cast<JSTaggedType *>(savedLeave));
+    profiler.SetProfilerSignalStateTest(ProfilerSignalState::STOPPED);
+}
+
+// Double start is rejected by the isProfiling_ guard, a file stop on an info
+// session by the outToFile_ guard, and a stale raw sample never leaks into
+// the new session.
+HWTEST_F_L0(CpuProfilerTest, TestStartProfilerForInfoGuards)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    RawSample stale;
+    stale.timestamp = 123;
+    profiler.PushRawSampleTest(stale);
+
+    ASSERT_TRUE(profiler.StartProfilerForInfoTest());
+    EXPECT_FALSE(profiler.StartProfilerForInfoTest());
+    profiler.SetOutToFileTest(true);
+    std::unique_ptr<ProfileInfo> profileInfo;
+    EXPECT_FALSE(profiler.StopCpuProfilerForInfoTest(profileInfo));
+    profiler.SetOutToFileTest(false);
+    ASSERT_TRUE(profiler.StopCpuProfilerForInfoTest(profileInfo));
+}
+
+// CheckFileName rejects the empty name, an over-long name, a nonexistent
+// directory, and a directory as output file.
+HWTEST_F_L0(CpuProfilerTest, TestCheckFileNameRejects)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    EXPECT_FALSE(profiler.StartCpuProfilerForFileTest(""));
+    std::string tooLong(PATH_MAX + 10, 'a');
+    EXPECT_FALSE(profiler.StartCpuProfilerForFileTest(tooLong));
+    EXPECT_FALSE(profiler.StartCpuProfilerForFileTest("/tmp/opencode/no/such/dir/x.cpuprofile"));
+    EXPECT_FALSE(profiler.StartCpuProfilerForFileTest("/tmp"));
+}
+
+// Every RawRunningState maps to its profile-facing state; a frame from a dead
+// JSPandaFile aborts the whole sample before any symbolization.
+HWTEST_F_L0(CpuProfilerTest, TestProcessRawSampleStateMatrix)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    SamplesRecord *generator = profiler.GetGenerator();
+    generator->SetTimeDeltaThreshold(500);
+
+    const struct {
+        RawRunningState raw;
+        RunningState mapped;
+    } states[] = {
+        {RawRunningState::GC, RunningState::GC},
+        {RawRunningState::CINT, RunningState::CINT},
+        {RawRunningState::AINT, RunningState::AINT},
+        {RawRunningState::AOT, RunningState::AOT},
+        {RawRunningState::AINT_D, RunningState::AINT_D},
+        {RawRunningState::BUILTIN, RunningState::BUILTIN},
+        {RawRunningState::NAPI, RunningState::NAPI},
+        {RawRunningState::ARKUI_ENGINE, RunningState::ARKUI_ENGINE},
+        {RawRunningState::RUNTIME, RunningState::RUNTIME},
+        {RawRunningState::JIT, RunningState::JIT},
+        {RawRunningState::OTHER, RunningState::OTHER},
+        {static_cast<RawRunningState>(0xFF), RunningState::OTHER},
+    };
+    int idx = 0;
+    for (const auto &s : states) {
+        // Prime the symbolization cache so the walk never dereferences a
+        // synthetic method identifier.
+        struct MethodKey key;
+        key.methodIdentifier = reinterpret_cast<void *>(0x20000 + idx);
+        key.state = s.mapped;
+        key.deoptType = kungfu::DeoptType::NONE;
+        key.lineNumber = 0;
+        struct FrameInfo info;
+        info.functionName = "state_matrix";
+        generator->InsertStackInfo(key, info);
+        RawSample raw;
+        raw.timestamp = 50000 + idx * 10;
+        raw.frameCount = 1;
+        raw.frames[0].value = 0x20000 + idx;
+        raw.frames[0].jsPandaFile = 0;
+        raw.frames[0].kind = RawFrameKind::INTERPRETER;
+        raw.frames[0].state = s.raw;
+        EXPECT_TRUE(profiler.ProcessRawSampleTest(raw));
+        idx++;
+    }
+
+    RawSample deadFile;
+    deadFile.timestamp = 60000;
+    deadFile.frameCount = 1;
+    deadFile.frames[0].value = 0x1234;
+    deadFile.frames[0].jsPandaFile = 0x9999; // never live
+    deadFile.frames[0].kind = RawFrameKind::INTERPRETER;
+    deadFile.frames[0].state = RawRunningState::CINT;
+    EXPECT_FALSE(profiler.ProcessRawSampleTest(deadFile));
+}
+
+// Both stop entry points early-out on a session that was never started.
+HWTEST_F_L0(CpuProfilerTest, TestStopGuardsWithoutSession)
+{
+    CpuProfilerFriendTest profiler(instance, 500);
+    std::unique_ptr<ProfileInfo> profileInfo;
+    EXPECT_TRUE(profiler.StopCpuProfilerForInfoTest(profileInfo));
+    EXPECT_TRUE(profiler.StopCpuProfilerForFileTest());
+}
+
+// ConsumeSamples counts only applied samples as consumed, keeping the
 // idle-fallback tick policy alive during dropped-only drains.
-HWTEST_F_L0(CpuProfilerTest, TestConsumeRawSamplesCountsOnlyAppliedSamples)
+HWTEST_F_L0(CpuProfilerTest, TestConsumeSamplesCountsOnlyAppliedSamples)
 {
     int interval = 500;
     CpuProfilerFriendTest cpuProfilerFriend(instance, interval);
 
     // Empty drain: nothing consumed.
-    EXPECT_FALSE(cpuProfilerFriend.ConsumeRawSamplesTest());
+    EXPECT_FALSE(cpuProfilerFriend.ConsumeSamplesTest());
 
     // Dropped-only drain: not consumed, no nodes created.
     RawSample dropped;
     dropped.status = SampleStatus::GC_SKIPPED;
     cpuProfilerFriend.PushRawSampleTest(dropped);
-    EXPECT_FALSE(cpuProfilerFriend.ConsumeRawSamplesTest());
+    EXPECT_FALSE(cpuProfilerFriend.ConsumeSamplesTest());
 
     // An applied sample is consumed and folds into the profile.
     RawSample okEmpty;
     okEmpty.status = SampleStatus::OK;
     okEmpty.timestamp = 1000; // 1000: small delta against the zero start time
     cpuProfilerFriend.PushRawSampleTest(okEmpty);
-    EXPECT_TRUE(cpuProfilerFriend.ConsumeRawSamplesTest());
+    EXPECT_TRUE(cpuProfilerFriend.ConsumeSamplesTest());
 
     std::unique_ptr<ProfileInfo> profileInfo = cpuProfilerFriend.GetProfileInfoTest();
     ASSERT_NE(profileInfo, nullptr);
@@ -727,7 +1330,7 @@ HWTEST_F_L0(CpuProfilerTest, TestConsumeRawSamplesCountsOnlyAppliedSamples)
 
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
 // ScheduleSample skips the whole tick while the previous handler is still
-// running: no timestamp write, no request bit, no re-entry SIGPROF.
+// running: no request bit, no re-entry SIGPROF.
 HWTEST_F_L0(CpuProfilerTest, TestScheduleSampleSkipsWhileHandlerRunning)
 {
     int interval = 500;
@@ -743,13 +1346,10 @@ HWTEST_F_L0(CpuProfilerTest, TestScheduleSampleSkipsWhileHandlerRunning)
     EXPECT_TRUE(ctx->shouldRecordSample.load());
     ctx->shouldRecordSample.store(false); // retract: no handler claimed the request
 
-    // Handler in flight: the tick is skipped, the bit stays retracted and the
-    // timestamp is left untouched; only the overrun is counted.
-    uint64_t tsBefore = ctx->requestTimestamp.load();
+    // While the handler runs, only the overrun counter changes.
     ctx->handlerRunning.store(true, std::memory_order_release);
     cpuProfilerFriend.ScheduleSampleTest(pthread_self());
     EXPECT_FALSE(ctx->shouldRecordSample.load());
-    EXPECT_EQ(ctx->requestTimestamp.load(), tsBefore);
     EXPECT_EQ(ctx->handlerOverrunTicks.load(std::memory_order_relaxed), 1U);
     ctx->handlerRunning.store(false, std::memory_order_release);
 }
@@ -890,18 +1490,35 @@ HWTEST_F_L0(CpuProfilerTest, TestSignalHandlerLifecycleClearsRunningFlag)
     const JSTaggedType *savedLeave = thread->GetLastLeaveFrame();
     thread->SetLastLeaveFrame(nullptr);
 
-    // pthread_kill to self: the handler runs before this call returns.
+    // Delay delivery beyond MIN_TIME_DELTA so a request-time stamp fails even after clamping.
+    sigset_t signals;
+    sigset_t oldMask;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGPROF);
+    ASSERT_EQ(pthread_sigmask(SIG_BLOCK, &signals, &oldMask), 0);
+    cpuProfilerFriend.GetGenerator()->SetThreadStartTime(SamplingProcessor::GetMicrosecondsTimeStamp());
     cpuProfilerFriend.ScheduleSampleTest(pthread_self());
+    usleep(1000); // 1 ms
+    const uint64_t beforeDelivery = SamplingProcessor::GetMicrosecondsTimeStamp();
+    EXPECT_EQ(pthread_sigmask(SIG_SETMASK, &oldMask, nullptr), 0);
+    const uint64_t afterDelivery = SamplingProcessor::GetMicrosecondsTimeStamp();
 
     EXPECT_FALSE(ctx->shouldRecordSample.load()); // request consumed by the handler
     EXPECT_FALSE(ctx->handlerRunning.load());     // in-flight flag cleared on exit
     EXPECT_EQ(ctx->activeHandlerCount.load(std::memory_order_acquire), 0U);
     EXPECT_EQ(ctx->samplesRecorded.load(std::memory_order_relaxed), 1U);
-    EXPECT_TRUE(cpuProfilerFriend.ConsumeRawSamplesTest()); // the sample folds
+    EXPECT_TRUE(cpuProfilerFriend.ConsumeSamplesTest());
 
     thread->SetLastLeaveFrame(const_cast<JSTaggedType *>(savedLeave));
     // Leave the context stopped so any stray SIGPROF finds it inert.
     cpuProfilerFriend.SetProfilerSignalStateTest(ProfilerSignalState::STOPPED);
+
+    auto profile = cpuProfilerFriend.GetProfileInfoTest();
+    ASSERT_NE(profile, nullptr);
+    ASSERT_EQ(profile->timeDeltas.size(), 1U);
+    const uint64_t sampleTime = profile->startTime + profile->timeDeltas.front();
+    EXPECT_GE(sampleTime, beforeDelivery);
+    EXPECT_LE(sampleTime, afterDelivery);
 }
 #endif // !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
 
@@ -1125,7 +1742,9 @@ HWTEST_F_L0(CpuProfilerTest, TestStopFoldsResidualNapiFrames)
     SamplesRecord *generator = cpuProfilerFriend.GetGenerator();
 
     cpuProfilerFriend.BreakSamplingLoop();
-    CpuProfilerFriendTest::SleepThroughSignalInterruptions(50000); // 50ms: thread exits
+    // Wait for the final drain, then restore the completion token for StopProfilerCommon.
+    ASSERT_EQ(generator->SemWait(), 0);
+    ASSERT_EQ(generator->SemPost(), 0);
 
     // Post frames that only the stop path can fold anymore.
     struct MethodKey key;
@@ -1137,12 +1756,14 @@ HWTEST_F_L0(CpuProfilerTest, TestStopFoldsResidualNapiFrames)
     ASSERT_TRUE(generator->PushNapiFrameStack(key));
     ASSERT_TRUE(generator->PushNapiStackInfo(info));
     generator->PostNapiFrame();
-    ASSERT_FALSE(generator->samplesQueue_->IsEmpty());
+    uint64_t residualTime = 0;
+    ASSERT_TRUE(generator->samplesQueue_->PeekTimeStamp(residualTime));
 
     std::unique_ptr<ProfileInfo> profileInfo;
     ASSERT_TRUE(cpuProfilerFriend.StopCpuProfilerForInfoTest(profileInfo));
     ASSERT_NE(profileInfo, nullptr);
     EXPECT_TRUE(generator->samplesQueue_->IsEmpty());
+    EXPECT_GE(profileInfo->stopTime, residualTime);
     bool found = false;
     for (int i = 0; i < profileInfo->nodeCount; ++i) {
         if (strstr(profileInfo->nodes[i].codeEntry.functionName.c_str(), "napi_residual_func") != nullptr) {

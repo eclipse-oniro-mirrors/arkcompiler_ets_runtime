@@ -15,6 +15,8 @@
 
 #include "ecmascript/dfx/cpu_profiler/samples_record.h"
 
+#include <algorithm>
+#include <limits>
 
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
 #include "ecmascript/dfx/tracing/tracing.h"
@@ -97,6 +99,17 @@ int SamplesRecord::ResolveProfileNodeId(struct NodeKey &nodeKey)
     return id;
 }
 
+// Advance by exactly the delta written to the profile. A late sample must not
+// move the baseline back or stretch the next interval by the same amount.
+int SamplesRecord::AdvanceSampleTime(uint64_t timeStamp)
+{
+    uint64_t previous = previousTimeStamp_ == 0 ? profileInfo_->startTime : previousTimeStamp_;
+    uint64_t delta = timeStamp > previous ? timeStamp - previous : MIN_TIME_DELTA;
+    int timeDelta = static_cast<int>(std::min<uint64_t>(delta, std::numeric_limits<int>::max()));
+    previousTimeStamp_ = previous + timeDelta;
+    return timeDelta;
+}
+
 void SamplesRecord::AddSample(const FrameStackAndInfo &frame)
 {
     int frameStackLength = frame.frameStackLength;
@@ -115,22 +128,13 @@ void SamplesRecord::AddSample(const FrameStackAndInfo &frame)
         nodeKey.parentId = methodNode.id;
         int nodeId = ResolveProfileNodeId(nodeKey);
         if (nodeId == NODE_ID_OVERFLOW) {
-            previousTimeStamp_ = frame.timeStamp;
             return;
         }
         methodNode.id = nodeId;
     }
 
     int sampleNodeId = previousId_ == 0 ? 1 : methodNode.id;
-    int timeDelta = static_cast<int>(frame.timeStamp -
-        (previousTimeStamp_ == 0 ? profileInfo_->startTime : previousTimeStamp_));
-    if (timeDelta < MIN_TIME_DELTA) {
-        // Fire-and-forget sampling can deliver a sample stamped (request time)
-        // before the previously consumed one; clamp to keep deltas monotonic
-        // (Oracle review F2).
-        timeDelta = MIN_TIME_DELTA;
-    }
-
+    int timeDelta = AdvanceSampleTime(frame.timeStamp);
     // delete abnormal sample
     if (timeDelta > static_cast<int>(timeDeltaThreshold_) && previousState_ != RunningState::NAPI) {
         uint32_t size = profileInfo_->samples.size();
@@ -144,17 +148,11 @@ void SamplesRecord::AddSample(const FrameStackAndInfo &frame)
     profileInfo_->nodes[sampleNodeId - 1].hitCount++;
     profileInfo_->samples.push_back(sampleNodeId);
     profileInfo_->timeDeltas.push_back(timeDelta);
-    previousTimeStamp_ = frame.timeStamp;
 }
 
 void SamplesRecord::AddEmptyStackSample(uint64_t sampleTimeStamp)
 {
-    int timeDelta = static_cast<int>(sampleTimeStamp -
-        (previousTimeStamp_ == 0 ? profileInfo_->startTime : previousTimeStamp_));
-    if (timeDelta < MIN_TIME_DELTA) {
-        timeDelta = MIN_TIME_DELTA;
-    }
-
+    int timeDelta = AdvanceSampleTime(sampleTimeStamp);
     // delete abnormal sample
     if (timeDelta > static_cast<int>(timeDeltaThreshold_) && previousState_ != RunningState::NAPI) {
         uint32_t size = profileInfo_->samples.size();
@@ -169,7 +167,6 @@ void SamplesRecord::AddEmptyStackSample(uint64_t sampleTimeStamp)
     profileInfo_->nodes[1].hitCount++;
     profileInfo_->samples.push_back(PROGRAM_NODE_ID);
     profileInfo_->timeDeltas.push_back(timeDelta);
-    previousTimeStamp_ = sampleTimeStamp;
 }
 
 void SamplesRecord::StringifySampleData()
@@ -412,7 +409,7 @@ uint64_t SamplesRecord::GetThreadStartTime()
 
 void SamplesRecord::SetThreadStopTime()
 {
-    profileInfo_->stopTime = previousTimeStamp_;
+    profileInfo_->stopTime = previousTimeStamp_ == 0 ? profileInfo_->startTime : previousTimeStamp_;
 }
 
 void SamplesRecord::SetFileName(std::string &fileName)
@@ -842,6 +839,17 @@ void SamplesQueue::PostNapiFrame(CVector<FrameInfoTemp> &napiFrameInfoTemps,
 
         rear_ = (rear_ + 1) % QUEUE_CAPACITY;
     }
+}
+
+// Only the consumer advances front_, so the head stays valid until its PopFrame.
+bool SamplesQueue::PeekTimeStamp(uint64_t &timeStamp)
+{
+    LockHolder holder(mtx_);
+    if (IsEmpty()) {
+        return false;
+    }
+    timeStamp = frames_[front_].timeStamp;
+    return true;
 }
 
 bool SamplesQueue::PopFrame(FrameStackAndInfo &out)

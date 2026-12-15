@@ -148,11 +148,10 @@ public:
     static CMap<pthread_t, struct TaskInfo> profilerMap_;
     static EcmaVM *GetVmbyTid(pthread_t tid);
 
-    // Processor-thread side: send one sampling request (pending bit + timestamp) and
-    // consume whatever raw samples have arrived. Skips the tick while the previous
-    // handler is still running. Never blocks on the handler.
+    // Skip the tick while the previous handler is still running.
     void ScheduleSample(pthread_t jsThreadId);
-    bool ConsumeRawSamples();
+    // Merge published raw and NAPI frames. Only real samples reset the idle counter.
+    bool ConsumeSamples(bool allowIdle = false);
     // Sampling-thread side: migrate the signal-context tid binding when the FFRT
     // task moves to another worker (called via SamplingProcessor::Run).
     void RebindSignalContext(uint64_t newTid);
@@ -174,6 +173,10 @@ private:
     // Processor-thread side: orchestrates symbolization of one raw sample;
     // returns false for dropped samples (no nodes created, not consumed).
     bool ProcessRawSample(const RawSample &sample);
+    bool DrainSamples();
+    bool MergeSamples(const CVector<ProfilerMetadataRegistry::Event> &events,
+                      std::unique_ptr<FrameStackAndInfo> &frame);
+    bool ConsumeNapiFrame(std::unique_ptr<FrameStackAndInfo> &frame);
     void ResetSamplingStats();
     void LogSamplingStats();
     void WaitHandlersDrained();

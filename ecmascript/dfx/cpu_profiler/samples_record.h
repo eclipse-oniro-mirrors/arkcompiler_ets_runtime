@@ -32,7 +32,7 @@
 namespace panda::ecmascript {
 const int MAX_STACK_SIZE = 128; // 128:the maximum size of the js stack
 const int MAX_NODE_COUNT = 20000; // 20000:the maximum size of the array
-const int MIN_TIME_DELTA = 10; // 10: the minimum value of the time delta
+constexpr int MIN_TIME_DELTA = 1; // Keep coincident samples one microsecond apart.
 const int PROGRAM_NODE_ID = 2; // 2: the (program) node id
 const int QUEUE_CAPACITY = 51; // the capacity of the circular queue is QUEUE_CAPACITY - 1
 const size_t NAPI_CALL_SETP = 2; // 2: step size of the variable napiCallIdx in while loop
@@ -99,6 +99,7 @@ public:
                    int frameInfoTempsLength, int frameStackLength);
     void PostNapiFrame(CVector<FrameInfoTemp> &napiFrameInfoTemps,
                        CVector<MethodKey> &napiFrameStack);
+    bool PeekTimeStamp(uint64_t &timeStamp);
     bool PopFrame(FrameStackAndInfo &out);
     bool IsEmpty();
     bool IsFull();
@@ -197,6 +198,7 @@ private:
     int ResolveProfileNodeId(struct NodeKey &nodeKey);
     void FrameInfoTempToMap(const FrameInfoTemp *frameInfoTemps, int frameInfoTempLength);
     void NapiFrameInfoTempToMap();
+    int AdvanceSampleTime(uint64_t timeStamp);
     void StatisticStateTime(int timeDelta, RunningState state);
     void TranslateUrlPositionBySourceMap(struct FrameInfo &codeEntry);
 

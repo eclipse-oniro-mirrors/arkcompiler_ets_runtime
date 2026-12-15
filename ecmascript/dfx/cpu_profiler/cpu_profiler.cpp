@@ -355,14 +355,9 @@ bool CpuProfiler::StopProfilerCommon()
         LOG_ECMA(ERROR) << "CpuProfiler::StopProfilerCommon, sem wait failed, errno = " << errno;
         return false;
     }
-    ConsumeRawSamples();
-    // Fold residual legacy-channel frames (hybrid/NAPI) posted by handlers that
-    // finished during the drain; the in-loop ConsumeAndFold has already stopped.
-    {
-        auto frame = std::make_unique<FrameStackAndInfo>();
-        while (generator_->samplesQueue_->PopFrame(*frame)) {
-            generator_->AddSample(*frame);
-        }
+    // Account for samples published after the processor's final drain.
+    if (ConsumeSamples()) {
+        generator_->SetThreadStopTime();
     }
     {
         LockHolder lock(synchronizationMutex_);
@@ -965,6 +960,8 @@ void CpuProfiler::GetStackSignalHandlerLockFree(int signal, [[maybe_unused]] sig
     if (signal != SIGPROF) {
         return;
     }
+    // SIGPROF delivery can lag the request. Timestamp the interrupted stack before lookup and unwinding.
+    const uint64_t captureTime = SamplingProcessor::GetMicrosecondsTimeStamp();
     CpuProfilerSignalContext *ctx = g_profilerSignalContextTable.Lookup(
         static_cast<uint64_t>(os::thread::GetCurrentThreadId()));
     if (ctx == nullptr || !ctx->IsRunning()) {
@@ -992,8 +989,7 @@ void CpuProfiler::GetStackSignalHandlerLockFree(int signal, [[maybe_unused]] sig
     if (slot == nullptr) {
         ctx->dropQueueFull.fetch_add(1, std::memory_order_relaxed);
     } else {
-        slot->timestamp = ctx->requestTimestamp.load(std::memory_order_acquire);
-        slot->timestampIsApproximate = true;
+        slot->timestamp = captureTime;
         slot->metadataSequence = ctx->metadataSequence->load(std::memory_order_acquire);
         slot->threadOrTaskId = ctx->threadOrTaskId;
         slot->profilerGeneration = ctx->generation.load(std::memory_order_acquire);
@@ -1228,8 +1224,6 @@ void CpuProfiler::ScheduleSample(pthread_t jsThreadId)
         signalCtx_.handlerOverrunTicks.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    signalCtx_.requestTimestamp.store(SamplingProcessor::GetMicrosecondsTimeStamp(),
-                                      std::memory_order_release);
     signalCtx_.shouldRecordSample.store(true, std::memory_order_release);
     if (pthread_kill(jsThreadId, SIGPROF) != 0) {
         // The signal was not delivered, so the requesting thread may retract the bit.
@@ -1237,30 +1231,72 @@ void CpuProfiler::ScheduleSample(pthread_t jsThreadId)
     }
 }
 
-bool CpuProfiler::ConsumeRawSamples()
+bool CpuProfiler::ConsumeSamples(bool allowIdle)
 {
-    // Fetch the metadata event log once per drain; events are applied per sample
-    // in sequence order before symbolization (plan §7.2), so each sample is judged
-    // against the code view that existed at its capture time.
+    // Take the idle boundary before checking either queue. A handler already
+    // collecting an older stack must finish before we insert an idle sample.
+    uint64_t idleTime = allowIdle ? SamplingProcessor::GetMicrosecondsTimeStamp() : 0;
+    allowIdle = allowIdle && !signalCtx_.handlerRunning.load(std::memory_order_acquire);
+    bool consumed = DrainSamples();
+    if (!consumed && allowIdle) {
+        generator_->AddEmptyStackSample(idleTime);
+    }
+    return consumed;
+}
+
+bool CpuProfiler::ConsumeNapiFrame(std::unique_ptr<FrameStackAndInfo> &frame)
+{
+    if (!frame) {
+        frame = std::make_unique<FrameStackAndInfo>();
+    }
+    if (!generator_->samplesQueue_->PopFrame(*frame)) {
+        return false;
+    }
+    generator_->AddSample(*frame);
+    return true;
+}
+
+bool CpuProfiler::DrainSamples()
+{
+    // Snapshot metadata once and reuse one lazily allocated NAPI buffer for this drain.
     CVector<ProfilerMetadataRegistry::Event> events;
     ProfilerMetadataRegistry::Instance().GetEvents(symbolizer_.MetadataCursor(), events);
+    std::unique_ptr<FrameStackAndInfo> frame;
+    return MergeSamples(events, frame);
+}
+
+bool CpuProfiler::MergeSamples(const CVector<ProfilerMetadataRegistry::Event> &events,
+                               std::unique_ptr<FrameStackAndInfo> &frame)
+{
     size_t eventIdx = 0;
-    uint64_t applied = 0;
     bool consumed = false;
     RawSample sample;
-    while (rawQueue_.TryPop(sample)) {
-        while (eventIdx < events.size() && events[eventIdx].sequence <= sample.metadataSequence) {
-            symbolizer_.ApplyEvent(events[eventIdx]);
-            eventIdx++;
-            applied++;
+    uint64_t frameTime = 0;
+    bool hasFrame = generator_->samplesQueue_->PeekTimeStamp(frameTime);
+    bool hasRaw = rawQueue_.TryPop(sample);
+    while (hasRaw || hasFrame) {
+        if (!hasRaw) {
+            // Recheck after acquiring the frame queue lock: an earlier raw sample may now be visible.
+            hasRaw = rawQueue_.TryPop(sample);
         }
-        // Dropped samples create no nodes; counting them as consumed would
-        // starve the idle-fallback tick policy.
-        if (ProcessRawSample(sample)) {
-            consumed = true;
+        // Keep a pending raw sample until all strictly earlier NAPI frames have been folded.
+        if (hasFrame && (!hasRaw || frameTime < sample.timestamp)) {
+            consumed |= ConsumeNapiFrame(frame);
+        } else {
+            while (eventIdx < events.size() && events[eventIdx].sequence <= sample.metadataSequence) {
+                symbolizer_.ApplyEvent(events[eventIdx]);
+                eventIdx++;
+            }
+            // Dropped samples create no nodes; counting them as consumed would
+            // starve the idle-fallback tick policy.
+            if (ProcessRawSample(sample)) {
+                consumed = true;
+            }
+            hasRaw = rawQueue_.TryPop(sample);
         }
+        hasFrame = generator_->samplesQueue_->PeekTimeStamp(frameTime);
     }
-    symbolizer_.AdvanceCursor(applied);
+    symbolizer_.AdvanceCursor(eventIdx);
     return consumed;
 }
 

@@ -71,41 +71,18 @@ bool ProfileTreeExceedsLimit(SamplesRecord *generator)
 }
 
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
-// Drains the raw queue and the legacy NAPI queue, folds samples into the
-// profile, and maintains the idle-fallback counter (two consecutive empty
-// ticks before an idle sample, keeping timestamps monotonic; Oracle F2).
-int ConsumeAndFold(SamplesRecord *generator, CpuProfiler *profiler, int emptyTicks)
-{
-    bool consumedRaw = profiler->ConsumeRawSamples();
-    bool consumedLegacy = !generator->samplesQueue_->IsEmpty();
-    if (consumedLegacy) {
-        // Legacy queue carries NAPI active-sampling frames posted by the JS
-        // thread itself; drain it every tick like the old loop did.
-        auto frame = std::make_unique<FrameStackAndInfo>();
-        while (generator->samplesQueue_->PopFrame(*frame)) {
-            generator->AddSample(*frame);
-        }
-    }
-    if (consumedRaw || consumedLegacy) {
-        return 0;
-    }
-    if (++emptyTicks >= 2) { // 2: emit idle only after two empty ticks
-        generator->AddEmptyStackSample(SamplingProcessor::GetMicrosecondsTimeStamp());
-    }
-    return emptyTicks;
-}
-
 // One lock-free tick: fire-and-forget signal, then fold whatever arrived.
 // Returns false when the profile tree hit MAX_NODE_COUNT (loop must stop).
 bool RunOneLockFreeTick(CpuProfiler *profiler, SamplesRecord *generator, pthread_t jsThreadId,
-                        int &emptyTicks)
+                        bool &previousTickEmpty)
 {
     profiler->ScheduleSample(jsThreadId);
     if (ProfileTreeExceedsLimit(generator)) {
         LOG_ECMA(ERROR) << "SamplingProcessor::Run, exceed MAX_NODE_COUNT";
         return false;
     }
-    emptyTicks = ConsumeAndFold(generator, profiler, emptyTicks);
+    // Require two consecutive empty ticks before inserting an idle sample.
+    previousTickEmpty = !profiler->ConsumeSamples(previousTickEmpty);
     return true;
 }
 #endif // !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
@@ -148,7 +125,7 @@ void *SamplingProcessor::Run(void *arg)
     uint64_t startTime = generator->GetThreadStartTime();
     uint64_t endTime = startTime;
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
-    int emptyTicks = 0;
+    bool previousTickEmpty = false;
 #endif
     generator->AddStartTraceEvent();
     while (generator->GetIsStart()) {
@@ -159,7 +136,7 @@ void *SamplingProcessor::Run(void *arg)
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
             // Task hung: fold whatever arrived under the normal empty-tick idle
             // policy instead of emitting an idle sample every tick.
-            emptyTicks = ConsumeAndFold(generator, profiler, emptyTicks);
+            previousTickEmpty = !profiler->ConsumeSamples(previousTickEmpty);
 #else
             // The samplesQueue_ may not be empty due to the call of PostNapiFrame
             SamplingProcessor::AddSample(generator);
@@ -171,7 +148,7 @@ void *SamplingProcessor::Run(void *arg)
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
         bool tickOk = RunOneLegacyTick(generator, jsThreadId);
 #else
-        bool tickOk = RunOneLockFreeTick(profiler, generator, jsThreadId, emptyTicks);
+        bool tickOk = RunOneLockFreeTick(profiler, generator, jsThreadId, previousTickEmpty);
 #endif
         if (!tickOk) {
             break;
@@ -179,7 +156,7 @@ void *SamplingProcessor::Run(void *arg)
         generator->AddTraceEvent(false);
     }
 #if !defined(ECMASCRIPT_SUPPORT_CPUPROFILER_LEGACY)
-    profiler->ConsumeRawSamples();
+    profiler->ConsumeSamples();
 #endif
     generator->SetThreadStopTime();
     generator->AddTraceEvent(true);

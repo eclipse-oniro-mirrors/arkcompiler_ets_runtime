@@ -49,8 +49,6 @@ struct CpuProfilerSignalContext {
     // skips the tick instead of posting another SIGPROF.
     std::atomic<bool> handlerRunning {false};
     std::atomic<uint32_t> activeHandlerCount {0};
-    // Request timestamp written by the sending thread (plan §5.2: approximate time).
-    std::atomic<uint64_t> requestTimestamp {0};
     // Signal-safe drop counters, preallocated; written by the handler and the
     // processor, reset at Start and reported once at Stop (LogSamplingStats).
     std::atomic<uint32_t> dropQueueFull {0};
