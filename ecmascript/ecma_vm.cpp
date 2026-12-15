@@ -1593,7 +1593,11 @@ bool EcmaVM::LoadAOTFilesInternal(const std::string& aotFileName)
 #endif
 #endif
     std::string anFile = aotFileName + AOTFileManager::FILE_EXTENSION_AN;
+#ifdef LLDB_DEBUGGER
+    if (!aotFileManager_->LoadAnFile(anFile, GetJSOptions().IsLLDBDebug())) {
+#else
     if (!aotFileManager_->LoadAnFile(anFile)) {
+#endif
         LOG_ECMA(WARN) << "Load " << anFile << " failed. Destroy aot data and rollback to interpreter";
         ecmascript::AnFileDataManager::GetInstance()->SafeDestroyAnData(anFile);
         return false;

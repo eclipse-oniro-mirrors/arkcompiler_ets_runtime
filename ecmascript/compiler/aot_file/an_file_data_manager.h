@@ -81,6 +81,18 @@ public:
         anEnable_ = enable;
     }
 
+#ifdef LLDB_DEBUGGER
+    void SetLLDBDebug(bool enable)
+    {
+        lldbDebug_ = enable;
+    }
+
+    bool IsLLDBDebug() const
+    {
+        return lldbDebug_;
+    }
+#endif
+
 private:
     AnFileDataManager() = default;
     std::shared_ptr<AnFileInfo> UnsafeFind(const std::string &fileName) const;
@@ -106,6 +118,9 @@ private:
     bool anEnable_ {false};
 #if defined(STUB_FUNCTION_REORDERING)
     bool stubEntriesInitFlag_ {false};
+#endif
+#ifdef LLDB_DEBUGGER
+    bool lldbDebug_ {false};
 #endif
     NO_COPY_SEMANTIC(AnFileDataManager);
     NO_MOVE_SEMANTIC(AnFileDataManager);

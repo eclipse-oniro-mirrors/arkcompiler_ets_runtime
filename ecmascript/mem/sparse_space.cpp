@@ -16,6 +16,9 @@
 #include "ecmascript/mem/sparse_space.h"
 
 #include "ecmascript/base/config.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
+#endif
 #include "ecmascript/js_hclass-inl.h"
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/platform/map.h"
@@ -306,6 +309,11 @@ void SparseSpace::FreeRegion(Region *current, bool isMain)
 template<bool releaseMemory>
 void SparseSpace::FreeLiveRange(Region *current, uintptr_t freeStart, uintptr_t freeEnd, bool isMain)
 {
+#ifdef LLDB_DEBUGGER
+    if (spaceType_ == MemSpaceType::MACHINE_CODE_SPACE) {
+        jit_debug::UnregisterELFsInRange(freeStart, freeEnd);
+    }
+#endif
 #if ENABLE_MEMORY_OPTIMIZATION
     if constexpr (releaseMemory) {
         constexpr size_t HEADER_SIZE = FreeObject::SIZE;

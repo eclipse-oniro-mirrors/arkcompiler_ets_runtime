@@ -16,6 +16,9 @@
 #include "ecmascript/compiler/file_generators.h"
 
 #include "ecmascript/compiler/pgo_type/pgo_type_manager.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
+#endif
 #include "ecmascript/platform/code_sign.h"
 #include "ecmascript/platform/directory.h"
 #include "ecmascript/platform/os.h"
@@ -506,7 +509,20 @@ Module* AOTFileGenerator::AddModule(const std::string &name, const std::string &
     }
 #endif
 #ifndef DISABLE_LLVM_BACKEND
+#ifdef LLDB_DEBUGGER
+    bool lldbDebug = compilationEnv_ != nullptr && compilationEnv_->GetJSOptions().IsLLDBDebug();
+    std::string debugObjectFileName;
+    if (lldbDebug && !isJit) {
+        const auto anFileName =
+            compilationEnv_->GetJSOptions().GetAOTOutputFile() + AOTFileManager::FILE_EXTENSION_AN;
+        debugObjectFileName = jit_debug::GetDebuggerFileName(anFileName);
+    }
+    LLVMModule *m = new LLVMModule(compilationEnv_->GetNativeAreaAllocator(), name, logDebug, triple,
+                                   isLLDBMergeTsAbc_, lldbDebug, debugObjectFileName);
+#else
     LLVMModule *m = new LLVMModule(compilationEnv_->GetNativeAreaAllocator(), name, logDebug, triple);
+#endif
+    m->SetIsJit(isJit);
     LLVMAssembler *ass = new LLVMAssembler(m, jitCodeSpace_, option);
     modulePackage_.emplace_back(Module(m, ass));
     if (stackMapInfo_ == nullptr) {
@@ -660,6 +676,11 @@ void AOTFileGenerator::CompileLatestModuleThenDestroy(bool isJit)
         lastModulePC = lmirModule->GetModule()->GetCurModulePC();
     }
 #endif
+#if defined(LLDB_DEBUGGER) && !defined(DISABLE_LLVM_BACKEND)
+    if (latestModule->IsLLVM()) {
+        debugObject_ = static_cast<LLVMModule *>(latestModule->GetModule())->GetDebugObject();
+    }
+#endif
     latestModule->DestroyModule();
 }
 
@@ -801,6 +822,9 @@ bool AOTFileGenerator::GetMemoryCodeInfos(MachineCodeDesc &machineCodeDesc)
         return false;
     }
 
+#ifdef LLDB_DEBUGGER
+    machineCodeDesc.debugObject = std::move(debugObject_);
+#endif
     // get func entry Map
     aotInfo_.GenerateMethodToEntryIndexMap();
 

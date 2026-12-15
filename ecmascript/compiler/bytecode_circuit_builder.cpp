@@ -981,6 +981,11 @@ void BytecodeCircuitBuilder::NewJSGate(BytecodeRegion &bb)
         gate = circuit_->NewGate(meta, MachineType::NOVALUE, inList.size(),
                                  inList.data(), GateType::Empty());
     }
+#ifdef LLDB_DEBUGGER
+    if (!debugSrcLineColumns_.empty()) {
+        circuit_->SetLineColumn(gate, GetDebugSrcLineColumns(iterator.Index()));
+    }
+#endif
     byteCodeToJSGates_[iterator.Index()].emplace_back(gate);
     jsGatesToByteCode_[gate] = iterator.Index();
     gateAcc_.NewIn(gate, 0, state);

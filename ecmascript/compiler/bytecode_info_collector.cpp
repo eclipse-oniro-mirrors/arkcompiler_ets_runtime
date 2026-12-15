@@ -42,6 +42,22 @@ BytecodeInfoCollector::BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *j
     ProcessClasses();
 }
 
+#ifdef LLDB_DEBUGGER
+BytecodeInfoCollector::BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile,
+                                             PGOProfilerDecoder &pfDecoder, DebugInfoExtractor *debugInfoExtractor,
+                                             size_t maxAotMethodSize)
+    : compilationEnv_(env),
+      jsPandaFile_(jsPandaFile),
+      bytecodeInfo_(maxAotMethodSize),
+      pfDecoder_(pfDecoder),
+      debugInfoExtractor_(debugInfoExtractor),
+      snapshotCPData_(new SnapshotConstantPoolData(env->GetEcmaVM(), jsPandaFile, &pfDecoder))
+{
+    ASSERT(env->IsAotCompiler());
+    ProcessClasses();
+}
+#endif
+
 BytecodeInfoCollector::BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile,
                                              PGOProfilerDecoder &pfDecoder)
     : compilationEnv_(env),
@@ -54,6 +70,47 @@ BytecodeInfoCollector::BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *j
     ASSERT(env->IsJitCompiler());
     ProcessCurrMethod();
 }
+
+#ifdef LLDB_DEBUGGER
+BytecodeInfoCollector::BytecodeInfoCollector(CompilationEnv *env, JSPandaFile *jsPandaFile,
+                                             PGOProfilerDecoder &pfDecoder, DebugInfoExtractor *debugInfoExtractor)
+    : compilationEnv_(env),
+      jsPandaFile_(jsPandaFile),
+      bytecodeInfo_(env->GetJSOptions().GetMaxAotMethodSize()),
+      pfDecoder_(pfDecoder),
+      debugInfoExtractor_(debugInfoExtractor),
+      snapshotCPData_(nullptr)
+{
+    ASSERT(env->IsJitCompiler());
+    ProcessCurrMethod();
+}
+
+void BytecodeInfoCollector::ProcessDebugInfo(EntityId methodId, std::vector<MethodPcInfo> &methodPcInfos,
+                                             const uint8_t *insns)
+{
+    ASSERT(debugInfoExtractor_ != nullptr);
+    auto &pcOffsets = methodPcInfos.back().pcOffsets;
+    auto &srcLineColumn = methodPcInfos.back().srcLineColumn;
+    srcLineColumn.clear();
+    srcLineColumn.reserve(pcOffsets.size());
+    for (auto pc : pcOffsets) {
+        uint32_t offset = static_cast<uint32_t>(pc - insns);
+        int32_t line = 0;
+        int32_t column = 0;
+        debugInfoExtractor_->MatchLineWithOffset([&line](int32_t l) {
+            line = l;
+            return true;
+            }, methodId, offset);
+        debugInfoExtractor_->MatchColumnWithOffset([&column](int32_t c) {
+            column = c;
+            return true;
+            }, methodId, offset);
+        uint32_t uLine = (line < 0) ? 0 : static_cast<uint32_t>(line);
+        uint32_t uColumn = (column < 0) ? 0 : static_cast<uint32_t>(column);
+        srcLineColumn.emplace_back(uLine, uColumn);
+    }
+}
+#endif
 
 void BytecodeInfoCollector::ProcessClasses()
 {
@@ -114,6 +171,11 @@ void BytecodeInfoCollector::ProcessClasses()
             }
 
             SetMethodPcInfoIndex(methodOffset, processedMethod[methodOffset], recordNamePtr);
+#ifdef LLDB_DEBUGGER
+            if (debugInfoExtractor_ != nullptr) {
+                ProcessDebugInfo(methodId, methodPcInfos, insns);
+            }
+#endif
             jsPandaFile_->SetMethodLiteralToMap(methodLiteral);
             pfDecoder_.MatchAndMarkMethod(jsPandaFile_, *recordNamePtr, name.c_str(), methodId);
         });
@@ -199,7 +261,21 @@ void BytecodeInfoCollector::ProcessMethod(MethodLiteral *methodLiteral)
     CollectMethodPcsFromBC(codeSize, insns, methodLiteral, methodOffset, recordNamePtr);
     ASSERT(methodPcInfos.size() > 0);
     SetMethodPcInfoIndex(methodOffset, {methodPcInfos.size() - 1, methodOffset}, recordNamePtr);
+#ifdef LLDB_DEBUGGER
+    if (debugInfoExtractor_ != nullptr) {
+        ProcessDebugInfo(methodIdx, methodPcInfos, insns);
+    }
+#endif
     processedMethod_.emplace(methodOffset);
+}
+
+inline void EmplaceMethodPcInfo(std::vector<MethodPcInfo> &methodPcInfos, uint32_t insSz)
+{
+#ifdef LLDB_DEBUGGER
+    methodPcInfos.emplace_back(MethodPcInfo {{}, {}, insSz});
+#else
+    methodPcInfos.emplace_back(MethodPcInfo {{}, insSz});
+#endif
 }
 
 void BytecodeInfoCollector::CollectMethodPcsFromBC(const uint32_t insSz, const uint8_t *insArr,
@@ -210,7 +286,7 @@ void BytecodeInfoCollector::CollectMethodPcsFromBC(const uint32_t insSz, const u
     auto bcInsLast = bcIns.JumpTo(insSz);
     int32_t bcIndex = 0;
     auto &methodPcInfos = bytecodeInfo_.GetMethodPcInfos();
-    methodPcInfos.emplace_back(MethodPcInfo { {}, insSz });
+    EmplaceMethodPcInfo(methodPcInfos, insSz);
     auto &pcOffsets = methodPcInfos.back().pcOffsets;
     const uint8_t *curPc = bcIns.GetAddress();
     bool canFastCall = true;

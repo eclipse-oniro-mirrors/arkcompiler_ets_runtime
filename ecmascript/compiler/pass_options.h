@@ -46,7 +46,8 @@ namespace panda::ecmascript::kungfu {
     V(VerifierPass, true)                                                        \
     V(MergePoly, true)                                                           \
     V(BranchElimination, true)                                                   \
-    V(BreProfiling, false)
+    V(BreProfiling, false) \
+    V(IsLLDBDebug, false)
 
 #define OPTION_BUILDER(NAME, DEFAULT)                                            \
     Builder &Enable##NAME(bool value) {                                          \

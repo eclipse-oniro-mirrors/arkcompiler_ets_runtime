@@ -1003,9 +1003,16 @@ public:
         bool enableOptBranchProfiling = passOptions->EnableOptBranchProfiling();
         CreateCodeGen(module, enableLog);
         CodeGenerator codegen(cgImpl_, data->GetMethodName());
+#ifdef LLDB_DEBUGGER
+        bool isLLDBDebug = passOptions->EnableIsLLDBDebug();
+        codegen.Run(data->GetCircuit(), data->GetConstScheduleResult(), data->GetCompilerConfig(),
+                    data->GetMethodLiteral(), data->GetJSPandaFile(), data->GetCircuit()->GetFrameType(),
+                    enableOptInlining, enableOptBranchProfiling, isLLDBDebug);
+#else
         codegen.Run(data->GetCircuit(), data->GetConstScheduleResult(), data->GetCompilerConfig(),
                     data->GetMethodLiteral(), data->GetJSPandaFile(), data->GetCircuit()->GetFrameType(),
                     enableOptInlining, enableOptBranchProfiling);
+#endif
         return true;
     }
 private:

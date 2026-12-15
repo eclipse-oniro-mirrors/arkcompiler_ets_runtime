@@ -808,6 +808,10 @@ void Gate::DumpHeader(std::ostringstream &oss, const std::string& additionOp) co
         oss << "\"" << additionOpName << "\":\"" << additionOp;
         oss << "\", ";
     }
+#ifdef LLDB_DEBUGGER
+    oss << "\"line\":" << GetDebugSrcLine() << ", ";
+    oss << "\"column\":" << GetDebugSrcColumn() << ", ";
+#endif
     oss << "\"MType\":\"" << MachineTypeStr(GetMachineType()) << ", ";
 
     oss << "bitfield=0x" << std::hex << TryGetValue() << std::dec << ", ";

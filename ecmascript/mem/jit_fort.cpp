@@ -15,6 +15,9 @@
 
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/jit_fort.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
+#endif
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/platform/backtrace.h"
 #include "ecmascript/platform/file.h"
@@ -97,6 +100,12 @@ void JitFort::InitHugeRegion()
 
 JitFort::~JitFort()
 {
+#ifdef LLDB_DEBUGGER
+    jit_debug::UnregisterELFsInRange(jitFortBegin_, jitFortBegin_ + jitFortSize_);
+    if (hugeInUse_) {
+        jit_debug::UnregisterELFsInRange(hugeJitFortBegin_, hugeJitFortBegin_ + hugeJitFortSize_);
+    }
+#endif
     constexpr size_t numRegions = JIT_FORT_REG_SPACE_MAX / DEFAULT_REGION_SIZE;
     for (size_t i = 0; i < numRegions; i++) {
         if (regions_[i] != nullptr) {
@@ -372,6 +381,9 @@ void JitFort::FreeRegion(JitFortRegion *region, bool inHuge)
                           << "JitFort::FreeRegion, freeStart: " << reinterpret_cast<void *>(freeStart)
                           << ", size: " << std::hex << freeEnd - freeStart;
             auto *allocator = inHuge ? hugeAlloc_ : allocator_;
+#ifdef LLDB_DEBUGGER
+            jit_debug::UnregisterELFsInRange(freeStart, freeEnd);
+#endif
             allocator->Free(freeStart, freeEnd - freeStart, true);
         }
         freeStart = freeEnd + size;
@@ -382,6 +394,9 @@ void JitFort::FreeRegion(JitFortRegion *region, bool inHuge)
                       << "JitFort::FreeRegion last, freeStart: " << reinterpret_cast<void *>(freeStart)
                       << ", size: " << std::hex << freeEnd - freeStart;
         auto *allocator = inHuge ? hugeAlloc_ : allocator_;
+#ifdef LLDB_DEBUGGER
+        jit_debug::UnregisterELFsInRange(freeStart, freeEnd);
+#endif
         allocator->Free(freeStart, freeEnd - freeStart, true);
     }
 }

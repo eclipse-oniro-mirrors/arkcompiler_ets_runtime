@@ -253,6 +253,11 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
 #ifdef ENABLE_BRANCH_PROFILE
         {"compiler-enable-bre-profiling", required_argument, nullptr, OPTION_ENABLE_BRE_PROFILE},
 #endif
+#ifdef LLDB_DEBUGGER
+        {"lldb-merge-ts-abc", required_argument, nullptr, OPTION_LLDB_MERGE_TS_ABC},
+        {"lldb-opt-level", required_argument, nullptr, OPTION_LLDB_OPT_LEVEL},
+        {"lldb-debug", required_argument, nullptr, OPTION_LLDB_DEBUG},
+#endif
         {nullptr, 0, nullptr, 0},
     };
 
@@ -385,6 +390,16 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                     return false;
                 }
                 break;
+#ifdef LLDB_DEBUGGER
+            case OPTION_LLDB_MERGE_TS_ABC:
+                ret = ParseBoolParam(&argBool);
+                if (ret) {
+                    SetLLDBMergeTsAbc(argBool);
+                } else {
+                    return false;
+                }
+                break;
+#endif
             case OPTION_PGO_TRACE:
                 ret = ParseBoolParam(&argBool);
                 if (ret) {
@@ -1701,6 +1716,24 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                 ret = ParseBoolParam(&argBool);
                 if (ret) {
                     SetEnableBranchElimination(argBool);
+                } else {
+                    return false;
+                }
+                break;
+#endif
+#ifdef LLDB_DEBUGGER
+            case OPTION_LLDB_OPT_LEVEL:
+                ret = ParseUint32Param("lldb-opt-level", &argUint32);
+                if (ret) {
+                    SetLLDBOptLevel(argUint32);
+                } else {
+                    return false;
+                }
+                break;
+            case OPTION_LLDB_DEBUG:
+                ret = ParseBoolParam(&argBool);
+                if (ret) {
+                    SetLLDBDebug(argBool);
                 } else {
                     return false;
                 }

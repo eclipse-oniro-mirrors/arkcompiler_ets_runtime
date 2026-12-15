@@ -69,6 +69,8 @@ struct JitCompilationOptions {
     bool isEnableNativeInline_;
     bool isEnableLoweringBuiltin_;
     bool isEnableLazyDeopt_;
+    bool isLLDBMergeTsAbc_ {false};
+    bool isLLDBDebug_ {false};
 };
 
 class JitCompilerTask final {

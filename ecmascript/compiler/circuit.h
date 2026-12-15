@@ -309,6 +309,10 @@ public:
     void Print(GateRef gate) const;
     bool AddComment(GateRef g, std::string &&str);
     std::string_view GetComment(GateRef gate) const;
+#ifdef LLDB_DEBUGGER
+    std::pair<uint32_t, uint32_t> GetLineColumn(GateRef gate);
+    void SetLineColumn(GateRef gate, std::pair<uint32_t, uint32_t> lineColumn);
+#endif
 
 private:
     GateType GetGateType(GateRef gate) const;

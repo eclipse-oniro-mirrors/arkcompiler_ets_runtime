@@ -48,6 +48,9 @@ void AnFileDataManager::SafeDestroyAllData()
     }
 
     for (auto &iter : loadedAn_) {
+#ifdef LLDB_DEBUGGER
+        iter->UnregisterFromDebugger();
+#endif
         DestroyFileMapMem(iter->GetFileMapMem());
     }
     loadedAn_.clear();
@@ -164,6 +167,9 @@ bool AnFileDataManager::UnsafeLoadFromAOT(const std::string &fileName)
     // note: This method is not thread-safe
     // need to ensure that the instance of AnFileDataManager has been locked before use
     std::shared_ptr<AnFileInfo> info = std::make_shared<AnFileInfo>(AnFileInfo());
+#ifdef LLDB_DEBUGGER
+    info->SetLLDBDebug(lldbDebug_);
+#endif
     if (!info->Load(fileName)) {
         return false;
     }

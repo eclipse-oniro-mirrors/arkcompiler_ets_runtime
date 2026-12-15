@@ -17,6 +17,10 @@
 #include "ecmascript/compiler/bytecode_circuit_builder.h"
 #include "ecmascript/compiler/pgo_type/pgo_type_parser.h"
 #include "ecmascript/compiler/pass_manager.h"
+#ifdef LLDB_DEBUGGER
+#include "ecmascript/jspandafile/debug_info_extractor.h"
+#include "ecmascript/jspandafile/js_pandafile_manager.h"
+#endif
 #include "ecmascript/module/module_resolver.h"
 #include "ecmascript/ohos/ohos_pgo_processor.h"
 #include "ecmascript/platform/file.h"
@@ -91,6 +95,9 @@ CompilationOptions::CompilationOptions(JSRuntimeOptions &runtimeOptions)
         ParseOption(optionSkipMethods, optionSkipMethods_);
     }
     anFileMaxByteSize_ = runtimeOptions.GetCompilerAnFileMaxByteSize();
+#ifdef LLDB_DEBUGGER
+    isLLDBDebug_ = runtimeOptions.IsLLDBDebug();
+#endif
 }
 
 std::vector<std::string> CompilationOptions::SplitString(const std::string &str, const char ch) const
@@ -294,6 +301,15 @@ void AotCompilerPreprocessor::GenerateBytecodeInfoCollectors(const CompilationOp
     bcInfoCollectors_.reserve(fileInfos_.size());
     for (const AbcFileInfo &fileInfo : fileInfos_) {
         JSPandaFile *jsPandaFile = fileInfo.jsPandaFile_.get();
+#ifdef LLDB_DEBUGGER
+        if (cOptions.isLLDBDebug_) {
+            auto *extractor = JSPandaFileManager::GetInstance()->GetJSPtExtractorAndExtract(jsPandaFile);
+            auto collectorPtr = std::make_unique<BytecodeInfoCollector>(
+                &aotCompilationEnv_, jsPandaFile, profilerDecoder_, extractor, cOptions.maxAotMethodSize_);
+            bcInfoCollectors_.emplace_back(std::move(collectorPtr));
+            continue;
+        }
+#endif
         auto collectorPtr = std::make_unique<BytecodeInfoCollector>(&aotCompilationEnv_, jsPandaFile,
                                                                     profilerDecoder_, cOptions.maxAotMethodSize_);
         bcInfoCollectors_.emplace_back(std::move(collectorPtr));

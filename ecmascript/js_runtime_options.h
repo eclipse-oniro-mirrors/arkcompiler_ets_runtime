@@ -16,6 +16,7 @@
 #ifndef ECMASCRIPT_JS_RUNTIME_OPTIONS_H_
 #define ECMASCRIPT_JS_RUNTIME_OPTIONS_H_
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -306,6 +307,11 @@ enum CommandValues {
 
     // .hap file descriptor passed from compiler_service via Binder
     OPTION_HAP_FD,
+#ifdef LLDB_DEBUGGER
+    OPTION_LLDB_MERGE_TS_ABC,
+    OPTION_LLDB_OPT_LEVEL,
+    OPTION_LLDB_DEBUG,
+#endif
 
     OPTION_COMPILER_JIT_BACKEND,
     OPTION_COMPILER_JIT_WORKER_COUNT,
@@ -394,10 +400,68 @@ public:
         return WasOptionSet(OPTION_OPEN_ARK_TOOLS);
     }
 
+#ifdef LLDB_DEBUGGER
+    bool IsLLDBMergeTsAbc() const
+    {
+        return lldbMergeTsAbc_;
+    }
+
+    void SetLLDBMergeTsAbc(bool value)
+    {
+        lldbMergeTsAbc_ = value;
+    }
+
+    bool IsLLDBDebug() const
+    {
+        return lldbDebug_;
+    }
+
+    void SetLLDBDebug(bool value)
+    {
+        enableOptPGOType_ = value ? false : enableOptPGOType_;
+        lldbDebug_ = value;
+        lldbMergeTsAbc_ = value;
+    }
+#endif
+
     bool IsEnableRuntimeStat() const
     {
         return enableRuntimeStat_;
     }
+
+#ifdef LLDB_DEBUGGER
+    uint32_t GetLLDBOptLevel() const
+    {
+        return lldbOptLevel_;
+    }
+
+    void SetLLDBOptLevel(uint32_t value)
+    {
+        lldbOptLevel_ = value;
+        asmOptLevel_ = value;
+        if (lldbOptLevel_ == 0) {
+            enableIC_ = false;
+            enableBuiltinsLazy_ = false;
+            enableFrameStateElimination_ = false;
+            enableTypeLowering_ = false;
+            enableEarlyElimination_ = false;
+            enableLaterElimination_ = false;
+            enableValueNumbering_ = false;
+            enableOptString_ = false;
+            enableOptTrackField_ = false;
+            enableInstrcutionCombine = false;
+            enableNewValueNumbering_ = false;
+            enableOptInlining_ = false;
+            verifyVTable_ = true;
+            maxInlineBytecodes_ = 0;
+            enableOptLoopPeeling_ = false;
+            enableOptConstantFolding_ = false;
+            enableOptOnHeapCheck_ = false;
+            enableNativeInline_ = false;
+            enableLoweringBuiltin_ = false;
+        }
+    }
+#endif
 
     void SetEnableRuntimeStat(bool value)
     {
@@ -3234,6 +3298,11 @@ private:
     ArkTSMode arkTSMode_ {ArkTSMode::DYNAMIC};
     bool enableEvacuateNonMovableSpace_ {true};
     bool enableHoleMemory_ {true};
+#ifdef LLDB_DEBUGGER
+    bool lldbMergeTsAbc_ {false};
+    uint32_t lldbOptLevel_ {2};
+    bool lldbDebug_ {false};
+#endif
 };
 } // namespace panda::ecmascript
 

@@ -18,6 +18,7 @@
 #include "ecmascript/base/dtoa_helper.h"
 #include "ecmascript/compiler/aot_file/elf_builder.h"
 #include "ecmascript/compiler/aot_file/elf_reader.h"
+#include "ecmascript/compiler/aot_file/gdb_jit.h"
 #include "macros.h"
 #include <cerrno>
 #include <sstream>
@@ -121,7 +122,7 @@ bool AnFileInfo::Save(int fd, const std::string &filename, Triple triple, size_t
 #endif
 }
 
-bool AnFileInfo::LoadInternal(const std::string &filename)
+bool AnFileInfo::LoadInternal(const std::string &filename, [[maybe_unused]] const std::string &realPath)
 {
     if (fileMapMem_.GetOriginAddr() == nullptr) {
         LOG_ECMA(ERROR) << "File mmap failed";
@@ -151,6 +152,13 @@ bool AnFileInfo::LoadInternal(const std::string &filename)
 
     UpdateFuncEntries();
 
+#ifdef LLDB_DEBUGGER
+    if (lldbDebug_) {
+        uint64_t textAddr = reinterpret_cast<uint64_t>(des.GetSecAddr(ElfSecName::TEXT));
+        jit_debug::UpdateAndRegisterELF(textAddr, filename, realPath);
+        debuggerCodeAddr_ = reinterpret_cast<const char *>(textAddr);
+    }
+#endif
     LOG_COMPILER(INFO) << "loaded an file: " << filename.c_str();
     isLoad_ = true;
     return true;
@@ -170,7 +178,7 @@ bool AnFileInfo::Load(const std::string &filename)
     }
 
     fileMapMem_ = FileMap(realPath.c_str(), FILE_RDONLY, PAGE_PROT_READ);
-    return LoadInternal(filename);
+    return LoadInternal(filename, realPath);
 }
 
 bool AnFileInfo::TryRemoveAnFile(const char *filename)
@@ -262,8 +270,21 @@ const std::vector<ElfSecName> &AnFileInfo::GetDumpSectionNames()
     return secNames;
 }
 
+#ifdef LLDB_DEBUGGER
+void AnFileInfo::UnregisterFromDebugger()
+{
+    if (debuggerCodeAddr_ != nullptr) {
+        jit_debug::UnregisterELFFromDebugger(debuggerCodeAddr_);
+        debuggerCodeAddr_ = nullptr;
+    }
+}
+#endif
+
 void AnFileInfo::Destroy()
 {
+#ifdef LLDB_DEBUGGER
+    UnregisterFromDebugger();
+#endif
     mainEntryMap_.clear();
     isLoad_ = false;
     curTextSecOffset_ = 0;

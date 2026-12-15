@@ -16,9 +16,13 @@
 #include "ecmascript/compiler/aot_file/gdb_jit.h"
 
 #include <securec.h>
+#include <cstring>
 #include <mutex>
+#include <fstream>
+#include <limits>
 
 #include "ecmascript/log_wrapper.h"
+#include "ecmascript/platform/map.h"
 #include "libpandabase/macros.h"
 #include "llvm/BinaryFormat/ELF.h"
 
@@ -37,6 +41,8 @@ struct jit_code_entry {
     const char *symfile_addr;
     uint64_t symfile_size;
     const char *file_addr; // extend the standard
+    void *ehFrameAddr; // extend the standard
+    uint64_t ehFrameSize; // extend the standard
 };
 
 struct jit_descriptor {
@@ -67,6 +73,320 @@ std::mutex g_descMutex;
 namespace panda::ecmascript {
 namespace jit_debug {
 using namespace llvm::ELF;
+#ifdef LLDB_DEBUGGER
+struct ElfSectionData {
+    llvm::ELF::Elf64_Ehdr *header {nullptr};
+    llvm::ELF::Elf64_Shdr *sections {nullptr};
+    const char *names {nullptr};
+    uint64_t namesSize {0};
+};
+
+struct DebugSectionIndices {
+    int text {-1};
+    int ehFrame {-1};
+    int relaEhFrame {-1};
+
+    bool HasEhFrameRelocations() const
+    {
+        return ehFrame >= 0 && relaEhFrame >= 0;
+    }
+};
+
+static bool CollectElfSectionData(char *elfData, size_t elfSize, ElfSectionData &data)
+{
+    if (elfData == nullptr || elfSize < sizeof(llvm::ELF::Elf64_Ehdr)) {
+        return false;
+    }
+    data.header = reinterpret_cast<llvm::ELF::Elf64_Ehdr *>(elfData);
+    if (data.header->e_shoff == 0 || data.header->e_shnum == 0 ||
+        data.header->e_shentsize != sizeof(llvm::ELF::Elf64_Shdr)) {
+        return false;
+    }
+    if (data.header->e_shstrndx >= data.header->e_shnum) {
+        return false;
+    }
+    uint64_t shdrEnd = static_cast<uint64_t>(data.header->e_shoff) +
+                       static_cast<uint64_t>(data.header->e_shnum) * sizeof(llvm::ELF::Elf64_Shdr);
+    if (shdrEnd > elfSize) {
+        return false;
+    }
+    data.sections = reinterpret_cast<llvm::ELF::Elf64_Shdr *>(elfData + data.header->e_shoff);
+    const llvm::ELF::Elf64_Shdr &shstrtab = data.sections[data.header->e_shstrndx];
+    uint64_t shstrEnd = static_cast<uint64_t>(shstrtab.sh_offset) + static_cast<uint64_t>(shstrtab.sh_size);
+    if (shstrEnd > elfSize) {
+        return false;
+    }
+    data.names = elfData + shstrtab.sh_offset;
+    data.namesSize = shstrtab.sh_size;
+    return true;
+}
+
+static DebugSectionIndices FindDebugSections(const ElfSectionData &data)
+{
+    DebugSectionIndices indices;
+    for (size_t i = 0; i < data.header->e_shnum; ++i) {
+        if (data.sections[i].sh_name >= data.namesSize) {
+            continue;
+        }
+        const char *secName = data.names + data.sections[i].sh_name;
+        if (std::strcmp(secName, ".text") == 0) {
+            indices.text = static_cast<int>(i);
+        } else if (std::strcmp(secName, ".eh_frame") == 0) {
+            indices.ehFrame = static_cast<int>(i);
+        } else if (std::strcmp(secName, ".rela.eh_frame") == 0) {
+            indices.relaEhFrame = static_cast<int>(i);
+        }
+    }
+    return indices;
+}
+
+static bool ApplyEhFrameRelocations(std::vector<uint8_t> &ehFrameData, const llvm::ELF::Elf64_Rela *relas,
+                                    size_t relaCount, uint64_t newTextAddr, uintptr_t mappedAddr)
+{
+    for (size_t i = 0; i < relaCount; ++i) {
+        uint32_t type = static_cast<uint32_t>(relas[i].r_info);
+        uint64_t offset = relas[i].r_offset;
+        if (type != llvm::ELF::R_X86_64_PC32 || offset + sizeof(int32_t) > ehFrameData.size()) {
+            return false;
+        }
+        int64_t targetAddr = static_cast<int64_t>(newTextAddr) + relas[i].r_addend;
+        int64_t fieldAddr = static_cast<int64_t>(mappedAddr + offset);
+        int64_t displacement = targetAddr - fieldAddr;
+        if (displacement < std::numeric_limits<int32_t>::min() ||
+            displacement > std::numeric_limits<int32_t>::max()) {
+            return false;
+        }
+        int32_t value = static_cast<int32_t>(displacement);
+        if (memcpy_s(ehFrameData.data() + offset, sizeof(value), &value, sizeof(value)) != EOK) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool BuildRelocatedEhFrame(char *elfData, const llvm::ELF::Elf64_Shdr &ehFrame,
+                                  const llvm::ELF::Elf64_Shdr &relaEhFrame, uint64_t newTextAddr,
+                                  uintptr_t mappedAddr, std::vector<uint8_t> &ehFrameData)
+{
+    if (memcpy_s(ehFrameData.data(), ehFrameData.size(),
+                 elfData + ehFrame.sh_offset, ehFrame.sh_size) != EOK) {
+        return false;
+    }
+    auto *relas = reinterpret_cast<llvm::ELF::Elf64_Rela *>(elfData + relaEhFrame.sh_offset);
+    size_t relaCount = relaEhFrame.sh_size / relaEhFrame.sh_entsize;
+    return ApplyEhFrameRelocations(ehFrameData, relas, relaCount, newTextAddr, mappedAddr);
+}
+
+static bool RelocateEhFrame(char *elfData, size_t elfSize, uint64_t newTextAddr,
+                            llvm::ELF::Elf64_Shdr &ehFrame, llvm::ELF::Elf64_Shdr &relaEhFrame,
+                            void **ehFrameAddr, size_t *ehFrameSize)
+{
+    uint64_t ehFrameEnd = static_cast<uint64_t>(ehFrame.sh_offset) + ehFrame.sh_size;
+    uint64_t relaEnd = static_cast<uint64_t>(relaEhFrame.sh_offset) + relaEhFrame.sh_size;
+    if (ehFrameEnd > elfSize || relaEnd > elfSize ||
+        relaEhFrame.sh_entsize != sizeof(llvm::ELF::Elf64_Rela)) {
+        return false;
+    }
+
+    size_t mappedSize = AlignUp(static_cast<size_t>(ehFrame.sh_size), PageSize());
+    uintptr_t pageMask = PageSize() - 1;
+    constexpr uintptr_t MAP_DISTANCE = 1ULL << 30U;
+    uintptr_t hintAddr = (newTextAddr - MAP_DISTANCE) & ~pageMask;
+    MemMap ehFrameMap = PageMap(mappedSize, PAGE_PROT_READWRITE, 0, reinterpret_cast<void *>(hintAddr));
+    uintptr_t mappedAddr = reinterpret_cast<uintptr_t>(ehFrameMap.GetMem());
+
+    std::vector<uint8_t> relocatedEhFrame(ehFrame.sh_size);
+    if (!BuildRelocatedEhFrame(elfData, ehFrame, relaEhFrame, newTextAddr, mappedAddr, relocatedEhFrame)) {
+        PageUnmap(ehFrameMap);
+        return false;
+    }
+
+    if (memcpy_s(elfData + ehFrame.sh_offset, ehFrame.sh_size,
+                 relocatedEhFrame.data(), relocatedEhFrame.size()) != EOK ||
+        memcpy_s(ehFrameMap.GetMem(), mappedSize,
+                 relocatedEhFrame.data(), relocatedEhFrame.size()) != EOK ||
+        PageProtect(ehFrameMap.GetMem(), mappedSize, PAGE_PROT_READ) != 0) {
+        PageUnmap(ehFrameMap);
+        return false;
+    }
+    ehFrame.sh_addr = mappedAddr;
+    relaEhFrame.sh_size = 0;
+    *ehFrameAddr = ehFrameMap.GetMem();
+    *ehFrameSize = mappedSize;
+    return true;
+}
+
+static bool UpdateTextSectionAddress(char *elfData, size_t elfSize, uint64_t newTextAddr,
+                                     void **ehFrameAddr, size_t *ehFrameSize)
+{
+    *ehFrameAddr = nullptr;
+    *ehFrameSize = 0;
+    ElfSectionData data;
+    if (!CollectElfSectionData(elfData, elfSize, data)) {
+        return false;
+    }
+    DebugSectionIndices indices = FindDebugSections(data);
+    if (indices.text < 0) {
+        return false;
+    }
+    data.sections[indices.text].sh_addr = newTextAddr;
+    if (data.header->e_machine == llvm::ELF::EM_X86_64 && indices.HasEhFrameRelocations()) {
+        return RelocateEhFrame(elfData, elfSize, newTextAddr, data.sections[indices.ehFrame],
+                               data.sections[indices.relaEhFrame], ehFrameAddr, ehFrameSize);
+    }
+    return true;
+}
+
+static void RegisterELFToDebugger(const char *symfileAddr, size_t symfileSize, const char *codeAddr,
+                                  void *ehFrameAddr, size_t ehFrameSize)
+{
+    std::lock_guard<std::mutex> guard(g_descMutex);
+    auto *jitCodeEntry = new (std::nothrow) jit_code_entry();
+    if (jitCodeEntry == nullptr) {
+        LOG_COMPILER(ERROR) << "Allocation failed when registering a JIT entry!";
+        delete[] symfileAddr;
+        if (ehFrameAddr != nullptr) {
+            PageUnmap(MemMap(ehFrameAddr, ehFrameSize));
+        }
+        return;
+    }
+    jitCodeEntry->symfile_addr = symfileAddr;
+    jitCodeEntry->symfile_size = symfileSize;
+    jitCodeEntry->file_addr = codeAddr;
+    jitCodeEntry->ehFrameAddr = ehFrameAddr;
+    jitCodeEntry->ehFrameSize = ehFrameSize;
+
+    __jit_debug_descriptor.action_flag = JIT_REGISTER_FN;
+
+    // Insert this entry at the head of the list.
+    jitCodeEntry->prev_entry = nullptr;
+    jit_code_entry *nextEntry = __jit_debug_descriptor.first_entry;
+    jitCodeEntry->next_entry = nextEntry;
+    if (nextEntry) {
+        nextEntry->prev_entry = jitCodeEntry;
+    }
+    __jit_debug_descriptor.first_entry = jitCodeEntry;
+    __jit_debug_descriptor.relevant_entry = jitCodeEntry;
+    __jit_debug_register_code();
+}
+
+void UpdateAndRegisterELF(uint64_t newTextAddr, const std::string &anFileName, const std::string &realPath)
+{
+    static std::mutex updateMutex;
+    std::lock_guard<std::mutex> lock(updateMutex);
+
+    std::string fileName = GetDebuggerFileName(realPath);
+    std::ifstream elfFile(fileName, std::ios::in | std::ios::binary);
+    if (!elfFile.is_open() && realPath != anFileName) {
+        // The compiler names the debug object from its output argument, which can be a symlink.
+        fileName = GetDebuggerFileName(anFileName);
+        elfFile.open(fileName, std::ios::in | std::ios::binary);
+    }
+    if (!elfFile.is_open()) {
+        LOG_COMPILER(ERROR) << "Failed to open ELF file: " << fileName;
+        return;
+    }
+    elfFile.seekg(0, std::ios::end);
+    std::streamoff fileSize = elfFile.tellg();
+    if (fileSize <= 0) {
+        LOG_COMPILER(ERROR) << "Invalid ELF file size: " << fileName;
+        return;
+    }
+
+    elfFile.seekg(0, std::ios::beg);
+    auto *buffer = new (std::nothrow) char[static_cast<size_t>(fileSize)];
+    if (buffer == nullptr) {
+        LOG_COMPILER(ERROR) << "Allocation failed when reading ELF: " << fileName;
+        return;
+    }
+    elfFile.read(buffer, fileSize);
+    if (!elfFile) {
+        delete[] buffer;
+        LOG_COMPILER(ERROR) << "Failed to read ELF: " << fileName;
+        return;
+    }
+
+    void *ehFrameAddr = nullptr;
+    size_t ehFrameSize = 0;
+    if (!UpdateTextSectionAddress(buffer, static_cast<size_t>(fileSize), newTextAddr,
+                                  &ehFrameAddr, &ehFrameSize)) {
+        delete[] buffer;
+        LOG_COMPILER(ERROR) << "Failed to update ELF .text address: " << fileName;
+        return;
+    }
+
+    RegisterELFToDebugger(buffer, static_cast<size_t>(fileSize), reinterpret_cast<const char *>(newTextAddr),
+                          ehFrameAddr, ehFrameSize);
+}
+
+void UpdateAndRegisterJitELF(uint64_t newTextAddr, const char *data, size_t size)
+{
+    auto *buffer = new (std::nothrow) char[size];
+    if (buffer == nullptr) {
+        return;
+    }
+    if (memcpy_s(buffer, size, data, size) != EOK) {
+        delete[] buffer;
+        return;
+    }
+    void *ehFrameAddr = nullptr;
+    size_t ehFrameSize = 0;
+    if (!UpdateTextSectionAddress(buffer, size, newTextAddr, &ehFrameAddr, &ehFrameSize)) {
+        delete[] buffer;
+        LOG_COMPILER(ERROR) << "Failed to relocate JIT debug object";
+        return;
+    }
+    RegisterELFToDebugger(buffer, size, reinterpret_cast<const char *>(newTextAddr), ehFrameAddr, ehFrameSize);
+}
+
+static void UnregisterEntry(jit_code_entry *entry)
+{
+    if (entry->prev_entry != nullptr) {
+        entry->prev_entry->next_entry = entry->next_entry;
+    } else {
+        __jit_debug_descriptor.first_entry = entry->next_entry;
+    }
+    if (entry->next_entry != nullptr) {
+        entry->next_entry->prev_entry = entry->prev_entry;
+    }
+    __jit_debug_descriptor.action_flag = JIT_UNREGISTER_FN;
+    __jit_debug_descriptor.relevant_entry = entry;
+    __jit_debug_register_code();
+    __jit_debug_descriptor.relevant_entry = nullptr;
+    delete[] entry->symfile_addr;
+    if (entry->ehFrameAddr != nullptr) {
+        PageUnmap(MemMap(entry->ehFrameAddr, entry->ehFrameSize));
+    }
+    delete entry;
+}
+
+void UnregisterELFFromDebugger(const char *codeAddr)
+{
+    std::lock_guard<std::mutex> guard(g_descMutex);
+    auto *entry = __jit_debug_descriptor.first_entry;
+    while (entry != nullptr) {
+        if (entry->file_addr == codeAddr) {
+            UnregisterEntry(entry);
+            return;
+        }
+        entry = entry->next_entry;
+    }
+}
+
+void UnregisterELFsInRange(uintptr_t start, uintptr_t end)
+{
+    std::lock_guard<std::mutex> guard(g_descMutex);
+    auto *entry = __jit_debug_descriptor.first_entry;
+    while (entry != nullptr) {
+        auto *next = entry->next_entry;
+        uintptr_t codeAddr = reinterpret_cast<uintptr_t>(entry->file_addr);
+        if (codeAddr >= start && codeAddr < end) {
+            UnregisterEntry(entry);
+        }
+        entry = next;
+    }
+}
+#endif
 
 static bool RegisterStubAnToDebuggerImpl(const char *fileAddr);
 
@@ -99,6 +419,8 @@ void UnregisterStubAnFromDebugger(const char *fileAddr)
     }
     if (entry->prev_entry != nullptr) {
         entry->prev_entry->next_entry = entry->next_entry;
+    } else {
+        __jit_debug_descriptor.first_entry = entry->next_entry;
     }
     if (entry->next_entry != nullptr) {
         entry->next_entry->prev_entry = entry->prev_entry;
@@ -107,7 +429,10 @@ void UnregisterStubAnFromDebugger(const char *fileAddr)
     __jit_debug_descriptor.relevant_entry = entry;
     __jit_debug_register_code();
     __jit_debug_descriptor.relevant_entry = nullptr;
-    delete entry->symfile_addr;
+    delete[] entry->symfile_addr;
+    if (entry->ehFrameAddr != nullptr) {
+        PageUnmap(MemMap(entry->ehFrameAddr, entry->ehFrameSize));
+    }
     delete entry;
 }
 
@@ -429,6 +754,8 @@ static bool RegisterStubAnToDebuggerImpl(const char *fileAddr)
     }
     entry->prev_entry = nullptr;
     entry->file_addr = fileAddr;
+    entry->ehFrameAddr = nullptr;
+    entry->ehFrameSize = 0;
 
     // Insert this entry at the head of the list.
     jit_code_entry *nextEntry = __jit_debug_descriptor.first_entry;
@@ -449,6 +776,31 @@ static bool RegisterStubAnToDebuggerImpl(const char *fileAddr)
 #else
 namespace panda::ecmascript {
 namespace jit_debug {
+#ifdef LLDB_DEBUGGER
+void UpdateAndRegisterELF(uint64_t newTextAddr, const std::string &anFileName,
+                          [[maybe_unused]] const std::string &realPath)
+{
+    LOG_COMPILER(INFO) << "MACOS doesn't support UpdateAndRegisterELF, newTextAddr is" << newTextAddr
+                       << ", anFileName is " << anFileName;
+}
+
+void UnregisterELFFromDebugger(const char *codeAddr)
+{
+    LOG_COMPILER(INFO) << "UnregisterELFFromDebugger is unsupported, code_addr is" << codeAddr;
+}
+
+void UnregisterELFsInRange(uintptr_t start, uintptr_t end)
+{
+    LOG_COMPILER(INFO) << "UnregisterELFsInRange is unsupported, start is" << start << ", end is" << end;
+}
+
+void UpdateAndRegisterJitELF([[maybe_unused]] uint64_t newTextAddr,
+                             [[maybe_unused]] const char *data, [[maybe_unused]] size_t size)
+{
+}
+
+#endif
+
 void RegisterStubAnToDebugger(const char *fileAddr)
 {
     LOG_COMPILER(INFO) << "MACOS doesn't support RegisterStubAnToDebugger, fileAddr is" << fileAddr;

@@ -32,6 +32,7 @@
 #include "ecmascript/jspandafile/js_pandafile.h"
 #include "ecmascript/jspandafile/method_literal.h"
 #include "index_accessor.h"
+#include <algorithm>
 
 namespace panda::ecmascript::kungfu {
 struct ExceptionItem {
@@ -233,6 +234,9 @@ public:
           enableLog_(enableLog), enableTypeLowering_(enableTypeLowering),
           enableTraceCallNum_(enableTraceCallNum),
           pcOffsets_(methodPCInfo.pcOffsets),
+#ifdef LLDB_DEBUGGER
+          debugSrcLineColumns_(methodPCInfo.srcLineColumn),
+#endif
           frameStateBuilder_(this, circuit, methodLiteral),
           methodName_(name), recordName_(recordName),
           bytecodes_(bytecodes),
@@ -445,6 +449,13 @@ public:
     {
         return bytecodes_;
     }
+#ifdef LLDB_DEBUGGER
+    std::pair<uint32_t, uint32_t> GetDebugSrcLineColumns(uint32_t bcIndex) const
+    {
+        ASSERT(bcIndex < debugSrcLineColumns_.size());
+        return debugSrcLineColumns_[bcIndex];
+    }
+#endif
 
     uint32_t GetLastBcIndex() const
     {
@@ -735,6 +746,9 @@ private:
     bool enableTraceCallNum_ {false};
     std::vector<GateRef> suspendAndResumeGates_ {};
     std::vector<const uint8_t*> pcOffsets_;
+#ifdef LLDB_DEBUGGER
+    std::vector<std::pair<uint32_t, uint32_t>> debugSrcLineColumns_;
+#endif
     FrameStateBuilder frameStateBuilder_;
     std::string methodName_;
     const CString &recordName_;

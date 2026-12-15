@@ -1301,6 +1301,10 @@ void GateAccessor::ExceptionReturn(GateRef state, GateRef depend)
 void GateAccessor::ReplaceHirWithIfBranch(GateRef hirGate, StateDepend success,
                                           StateDepend exception, GateRef value)
 {
+#ifdef LLDB_DEBUGGER
+    // copy debug line and column
+    auto srcLineColumn = circuit_->GetLineColumn(hirGate);
+#endif
     auto uses = Uses(hirGate);
     GateRef ifException = Circuit::NullGate();
     for (auto it = uses.begin(); it != uses.end();) {
@@ -1328,6 +1332,10 @@ void GateAccessor::ReplaceHirWithIfBranch(GateRef hirGate, StateDepend success,
         } else {
             ASSERT(IsValueIn(it));
             it = ReplaceIn(it, value);
+#ifdef LLDB_DEBUGGER
+            // copy debug line and column
+            circuit_->SetLineColumn(value, srcLineColumn);
+#endif
         }
     }
 
@@ -1355,7 +1363,11 @@ void GateAccessor::ReplaceHirDirectly(GateRef hirGate,
             it = ReplaceIn(it, value);
         }
     }
-
+#ifdef LLDB_DEBUGGER
+    // copy debug line and column
+    auto srcLineColumn = circuit_->GetLineColumn(hirGate);
+    circuit_->SetLineColumn(value, srcLineColumn);
+#endif
     // delete old gate
     DeleteGate(hirGate);
 }
@@ -1394,7 +1406,11 @@ void GateAccessor::ReplaceHirAndReplaceDeadIfException(GateRef hirGate,
             it = ReplaceIn(it, value);
         }
     }
-
+#ifdef LLDB_DEBUGGER
+    // copy debug line and column
+    auto srcLineColumn = circuit_->GetLineColumn(hirGate);
+    circuit_->SetLineColumn(value, srcLineColumn);
+#endif
     // delete old gate
     DeleteGate(hirGate);
     if (ifException != Circuit::NullGate()) {
@@ -1650,6 +1666,11 @@ void GateAccessor::ReplaceGate(GateRef gate, GateRef state, GateRef depend, Gate
 #ifndef NDEBUG
     GetCircuit()->AddComment(value,  "old V " + std::to_string(GetId(gate)));
 #endif
+#ifdef LLDB_DEBUGGER
+    // copy debug line and column
+    auto srcLineColumn = circuit_->GetLineColumn(gate);
+    circuit_->SetLineColumn(value, srcLineColumn);
+#endif
     DeleteGate(gate);
 }
 
@@ -1687,6 +1708,11 @@ void GateAccessor::ReplaceGate(GateRef gate, StateDepend stateDepend, GateRef re
     }
 #ifndef NDEBUG
     GetCircuit()->AddComment(replacement,  "old V " + std::to_string(GetId(gate)));
+#endif
+#ifdef LLDB_DEBUGGER
+    // copy debug line and column
+    auto srcLineColumn = circuit_->GetLineColumn(gate);
+    circuit_->SetLineColumn(replacement, srcLineColumn);
 #endif
     DeleteGate(gate);
 }
