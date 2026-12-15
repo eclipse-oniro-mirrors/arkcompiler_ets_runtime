@@ -1,9 +1,3 @@
 # x64: Unit Tests Debug Runtime
 #35677
 obj/arkcompiler/ets_runtime/test/jittest/lazy_deopt_10/lazy_deopt_10
-
-#workitem 44
-obj/arkcompiler/ets_runtime/ecmascript/arksteed/unittests/ArkSteedInitializationIntervalVerifierTest
-
-#workitem 52
-obj/arkcompiler/ets_runtime/ecmascript/arksteed/unittests/ArkSteedRegisterAllocatorTest
