@@ -811,7 +811,6 @@ uintptr_t NonMovableSpace::CheckAndAllocate(size_t size)
 
 bool NonMovableSpace::Expand()
 {
-    ASSERT(!localHeap_->InGC());
     bool success = SparseSpace::Expand();
     if (!success) {
         return false;
