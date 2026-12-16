@@ -148,6 +148,7 @@ public:
     static void RemoveSnapshotFiles(const CString& path);
     static void RemoveFile(const CString& path);
     static void HandleCorruptedFile(const CString& dir, const CString& endsWith);
+    static bool HasFileWithSuffix(const CString& dir, const CString& suffix);
     static bool SetReadOnly(const std::string_view& path, std::string* errorMsg = nullptr);
 
     static bool WriteDataToFile(const std::unique_ptr<SerializeData>& data, const CString& filePath,

@@ -13,24 +13,24 @@
  * limitations under the License.
  */
 
-#include "ecmascript/js_object-inl.h"
-#include "ecmascript/tests/test_helper.h"
 #include "ecmascript/ecma_vm.h"
-#include "ecmascript/module/js_module_manager.h"
-#include "ecmascript/js_promise.h"
-#include "ecmascript/module/napi_module_loader.h"
-#include "ecmascript/js_array.h"
 #include "ecmascript/global_env.h"
-#include "ecmascript/module/module_path_helper.h"
-#include "ecmascript/js_proxy.h"
+#include "ecmascript/js_array.h"
 #include "ecmascript/js_object.h"
-#include "ecmascript/module/js_shared_module_manager.h"
-#include "ecmascript/module/js_module_deregister.h"
-#include "ecmascript/module/module_value_accessor.h"
-#include "ecmascript/module/module_tools.h"
-#include "ecmascript/shared_objects/js_shared_array.h"
+#include "ecmascript/js_object-inl.h"
+#include "ecmascript/js_promise.h"
+#include "ecmascript/js_proxy.h"
 #include "ecmascript/jspandafile/js_pandafile.h"
 #include "ecmascript/jspandafile/js_pandafile_manager.h"
+#include "ecmascript/module/js_module_deregister.h"
+#include "ecmascript/module/js_module_manager.h"
+#include "ecmascript/module/js_shared_module_manager.h"
+#include "ecmascript/module/module_path_helper.h"
+#include "ecmascript/module/module_value_accessor.h"
+#include "ecmascript/module/napi_module_loader.h"
+#include "ecmascript/module/module_tools.h"
+#include "ecmascript/shared_objects/js_shared_array.h"
+#include "ecmascript/tests/test_helper.h"
 
 using namespace panda;
 using namespace panda::ecmascript;

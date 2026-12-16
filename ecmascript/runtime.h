@@ -489,13 +489,15 @@ public:
 
     void SetEntryAbilityName(const CString &abilityName)
     {
+        LockHolder lock(entryAbilityNameLock_);
         if (entryAbilityName_.empty()) {
             entryAbilityName_ = abilityName;
         }
     }
 
-    CString GetEntryAbilityName() const
+    CString GetEntryAbilityName()
     {
+        LockHolder lock(entryAbilityNameLock_);
         return entryAbilityName_;
     }
 
@@ -661,6 +663,7 @@ private:
     bool isMainProcess_ {false};
     TaskPoolShrinkCallback taskpoolShrinkCallback_ {nullptr};
     bool enableEvacuateNonMovableSpace_ {true};
+    Mutex entryAbilityNameLock_;
     CString entryAbilityName_;
 
     static std::atomic<bool> hiProfilerEnabled_;

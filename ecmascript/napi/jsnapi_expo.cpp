@@ -31,9 +31,9 @@
 #include "ecmascript/interpreter/fast_runtime_stub-inl.h"
 #include "ecmascript/interpreter/interpreter_assembly.h"
 #include "ecmascript/jsnapi_sendable.h"
-#include "ecmascript/jspandafile/js_pandafile_executor.h"
 #include "ecmascript/js_hclass.h"
 #include "ecmascript/lexical_env.h"
+#include "ecmascript/jspandafile/js_pandafile_executor.h"
 #include "ecmascript/linked_hash_table.h"
 #include "ecmascript/mem/idle_gc_trigger.h"
 #include "ecmascript/module/dependency_extractor.h"
@@ -5111,8 +5111,7 @@ void JSNApi::SetAbilityName(const std::string &abilityName)
 // Only used for env created by napi to set module execution mode
 void JSNApi::SetExecuteBufferMode(const EcmaVM *vm)
 {
-    ecmascript::ModuleManager *moduleManager =
-        vm->GetAssociatedJSThread()->GetModuleManager();
+    ecmascript::ModuleManager *moduleManager = vm->GetAssociatedJSThread()->GetModuleManager();
     moduleManager->SetExecuteMode(ecmascript::ModuleExecuteMode::ExecuteBufferMode);
 }
 
@@ -5278,10 +5277,8 @@ void JSNApi::SynchronizVMInfo(EcmaVM *vm, const EcmaVM *hostVM)
     vm->SetOhExportsList(const_cast<EcmaVM *>(hostVM)->GetOhExportList());
 #endif // ENABLE_MODULE_PKGCONTEXT_OPTIMIZATION
 
-    ecmascript::ModuleManager *vmModuleManager =
-        vm->GetAssociatedJSThread()->GetModuleManager();
-    ecmascript::ModuleManager *hostVMModuleManager =
-        hostVM->GetAssociatedJSThread()->GetModuleManager();
+    ecmascript::ModuleManager *vmModuleManager = vm->GetAssociatedJSThread()->GetModuleManager();
+    ecmascript::ModuleManager *hostVMModuleManager = hostVM->GetAssociatedJSThread()->GetModuleManager();
     vmModuleManager->SetExecuteMode(hostVMModuleManager->GetExecuteMode());
     vm->SetResolveBufferCallback(hostVM->GetResolveBufferCallback());
     vm->SetResolveBufferCallbackForHybridApp(hostVM->GetResolveBufferCallbackForHybridApp());
@@ -6337,6 +6334,14 @@ bool JSNApi::ExecuteModuleBufferSecure(EcmaVM *vm, uint8_t* data, int32_t size, 
     CROSS_THREAD_AND_EXCEPTION_CHECK_WITH_RETURN(vm, false);
     LOG_ECMA(INFO) << "ExecuteModuleBufferSecure: " << filename;
     ecmascript::ThreadManagedScope scope(thread);
+    auto runtime = ecmascript::Runtime::GetInstance();
+    if (runtime->GetEntryAbilityName().empty()) {
+        ecmascript::CString abilityName = ModulePathHelper::GetAbilityNameFromFileName(filename.c_str());
+        if (!abilityName.empty()) {
+            runtime->SetEntryAbilityName(abilityName);
+            DeserializeModuleSnapshotOnce(vm);
+        }
+    }
     if (!ecmascript::JSPandaFileExecutor::ExecuteModuleBufferSecure(thread, data, size, filename.c_str(),
                                                                     needUpdate, fileMapper)) {
         if (thread->HasPendingException()) {
@@ -7000,6 +7005,16 @@ void JSNApi::ModuleDeserialize(EcmaVM *vm, const uint32_t appVersion)
     vm->SetApplicationVersionCode(appVersion);
     ecmascript::CString path(ecmascript::ohos::OhosConstants::PANDAFILE_AND_MODULE_SNAPSHOT_DIR);
     ecmascript::ohos::JSPandaFileSnapshotInterfaces::ReadCrossBundleHspInfo(vm, path);
+}
+
+void JSNApi::DeserializeModuleSnapshotOnce(const EcmaVM *vm)
+{
+    ecmascript::ThreadManagedScope scope(vm->GetJSThread());
+    if (vm->GetJSOptions().DisableJSPandaFileAndModuleSnapshot() ||
+        vm->GetJSOptions().DisableModuleSnapshot()) {
+        return;
+    }
+    ecmascript::CString path(ecmascript::ohos::OhosConstants::PANDAFILE_AND_MODULE_SNAPSHOT_DIR);
     ecmascript::ohos::ModuleSnapshotInterfaces::Deserialize(vm, path);
 }
 

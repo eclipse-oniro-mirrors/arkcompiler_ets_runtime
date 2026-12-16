@@ -310,6 +310,10 @@ JSTaggedValue BuiltinsPromiseJob::DynamicImportJob(EcmaRuntimeCallInfo *argv)
             thread, entryPoint, ModuleTypes::JSON_MODULE, resolve, reject, jsPandaFile.get(),
             callerRec, fileName);
     }
+    if (jsPandaFile->IsSharedModule(recordInfo)) {
+        return DynamicImport::ExecuteSharedModule(
+            thread, entryPoint, jsPandaFile.get(), entryPoint, resolve, reject);
+    }
     // IsInstantiatedModule is for lazy module to execute
     if (!moduleManager->IsModuleLoaded(moduleName) || moduleManager->IsInstantiatedModule(moduleName)) {
         if (!JSPandaFileExecutor::ExecuteFromAbcFile(

@@ -224,7 +224,7 @@ bool JSPandaFileSnapshot::ReadDataFromFile(JSThread *thread, JSPandaFile *jsPand
         LOG_ECMA(ERROR) << "JSPandaFileSnapshot::ReadDataFromFile open file failed:" << filename;
         return false;
     }
-#if defined(PANDA_TARGET_OHOS) && ENABLE_V70_OPTIMIZATION
+#if defined(PANDA_TARGET_OHOS)
     if (madvise(fileMapMem.GetOriginAddr(), fileMapMem.GetSize(), MADV_WILLNEED) != 0) {
         LOG_ECMA(INFO) << "JSPandaFileSnapshot::ReadDataFromFile madvise failed:" << filename
                        << ", errno: " << errno
@@ -238,6 +238,11 @@ bool JSPandaFileSnapshot::ReadDataFromFile(JSThread *thread, JSPandaFile *jsPand
         "JSPandaFileSnapshot::ReadDataFromFile");
 
     size_t checksumSize = sizeof(uint32_t);
+    if (fileMapMem.GetSize() < checksumSize) {
+        LOG_ECMA(ERROR) << "JSPandaFileSnapshot::ReadDataFromFile file too small: " << filename;
+        ModulesSnapshotHelper::RemoveFile(filename);
+        return false;
+    }
     uint32_t contentSize = fileMapMem.GetSize() - checksumSize;
     uint32_t readCheckSum = 0;
     if (!reader.ReadFromOffset(&readCheckSum, checksumSize, contentSize, "checksum")) {
@@ -508,6 +513,10 @@ bool JSPandaFileSnapshot::ReadCrossBundleHspDataFromFile(JSThread *thread, const
     FileMemMapReader reader(fileMapMem, std::bind(ModulesSnapshotHelper::RemoveFile, filename),
         "JSPandaFileSnapshot::ReadCrossBundleHspDataFromFile");
     constexpr const uint32_t fileCheckSumSize = sizeof(uint32_t);
+    if (fileMapMem.GetSize() < fileCheckSumSize) {
+        LOG_ECMA(ERROR) << "JSPandaFileSnapshot::ReadCrossBundleHspDataFromFile file too small: " << filename;
+        return false;
+    }
     const uint32_t contentSize = fileMapMem.GetSize() - fileCheckSumSize;
     uint32_t readCheckSum = 0;
     if (!reader.ReadFromOffset(&readCheckSum, fileCheckSumSize, contentSize, "fileChecksum")) {

@@ -1,0 +1,8 @@
+single_instance.js;single_instance;esm;single_instance.js;xxsingle_instancexx
+single_instance_test_shared.js;single_instance_test_shared;esm;single_instance_test_shared.js;xxsingle_instance_test_sharedxx
+single_instance_test.js;single_instance_test;esm;single_instance_test.js;xxsingle_instance_testxx
+string.js;string;esm;string.js;xxstringxx
+entry.js;entry;esm;entry.js;xxentryxx
+lazy_shared.js;lazy_shared;esm;lazy_shared.js;xxlazy_sharedxx
+shared_lazy_entry.js;shared_lazy_entry;esm;shared_lazy_entry.js;xxshared_lazy_entryxx
+shared_import_lazy_shared.js;shared_import_lazy_shared;esm;shared_import_lazy_shared.js;xxshared_import_lazy_sharedxx

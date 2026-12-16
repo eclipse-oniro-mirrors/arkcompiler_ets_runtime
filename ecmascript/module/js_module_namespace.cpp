@@ -164,7 +164,7 @@ OperationResult ModuleNamespace::GetProperty(JSThread *thread, const JSHandle<JS
                     JSHandle<SourceTextModule> sharedModule = SharedModuleManager::GetInstance()->GetSModule(
                         thread, module->GetEcmaModuleRecordNameString());
                     if (sharedModule.GetTaggedValue().IsSourceTextModule()) {
-                        module.Update(sharedModule);
+                        module.Update(sharedModule.GetTaggedValue());
                     }
                 }
                 result = module->GetModuleValue(thread, resolvedBind->GetIndex(), true);

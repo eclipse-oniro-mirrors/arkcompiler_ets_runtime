@@ -195,7 +195,6 @@ JSHandle<JSTaggedValue> NapiModuleLoader::GetModuleNameSpace(JSThread *thread, c
             THROW_NEW_ERROR_AND_RETURN_HANDLE(thread, ErrorType::REFERENCE_ERROR, JSTaggedValue, msg.c_str());
         }
     }
-
     JSHandle<SourceTextModule> moduleRecord = moduleManager->GetImportedModule(entryPoint);
     auto &options = const_cast<EcmaVM *>(thread->GetEcmaVM())->GetJSOptions();
     if (options.EnableModuleException()) {

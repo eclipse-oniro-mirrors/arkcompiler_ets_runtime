@@ -171,15 +171,15 @@ public:
         return currentPath;
     }
 
+    void InsertInSModuleManager(JSThread *thread, const CString &recordName,
+                                JSHandle<SourceTextModule> &moduleRecord) const
+    {
+        SharedModuleManager::GetInstance()->TryInsertInSModuleManager(thread, recordName, moduleRecord);
+    }
+
     ModulesSnapshotHelper::SnapshotVersionInfo::UniquePtr NewHeader(const CString& version)
     {
         return MockModuleSnapshot::NewHeader(instance->GetApplicationVersionCode(), version);
-    }
-
-    bool TryInsertInSModuleManager(JSThread *thread, const CString &recordName,
-                                   const JSHandle<SourceTextModule> &moduleRecord) const
-    {
-        return SharedModuleManager::GetInstance()->TryInsertInSModuleManager(thread, recordName, moduleRecord);
     }
 
     void InitEntries(JSHandle<SourceTextModule> module, JSHandle<SourceTextModule> jsonModule) const
@@ -1425,7 +1425,7 @@ HWTEST_F_L0(ModuleSnapshotTest, DeserializeDataWithSharedModule)
     sharedModule->SetTypes(ModuleTypes::ECMA_MODULE);
     sharedModule->SetStatus(ModuleStatus::INSTANTIATED);
 
-    TryInsertInSModuleManager(thread, recordName, sharedModule);
+    InsertInSModuleManager(thread, recordName, sharedModule);
     thread->GetModuleManager()->AddResolveImportedModule(recordName, sharedModule.GetTaggedValue());
 
     CString path = GetSnapshotPath();
@@ -1464,7 +1464,7 @@ HWTEST_F_L0(ModuleSnapshotTest, DeserializeSharedModuleFilenameUsesSharedStorage
     sharedModule->SetTypes(ModuleTypes::ECMA_MODULE);
     sharedModule->SetStatus(ModuleStatus::INSTANTIATED);
 
-    TryInsertInSModuleManager(thread, recordName, sharedModule);
+    InsertInSModuleManager(thread, recordName, sharedModule);
     moduleManager->AddResolveImportedModule(recordName, sharedModule.GetTaggedValue());
 
     CString path = GetSnapshotPath();
@@ -1518,7 +1518,7 @@ HWTEST_F_L0(ModuleSnapshotTest, GetModuleSerializeArrayWithSharedModules)
     sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
     sharedModule->SetTypes(ModuleTypes::ECMA_MODULE);
     sharedModule->SetStatus(ModuleStatus::INSTANTIATED);
-    TryInsertInSModuleManager(thread, sharedRecordName, sharedModule);
+    InsertInSModuleManager(thread, sharedRecordName, sharedModule);
 
     JSHandle<TaggedArray> serializeArray = MockModuleSnapshot::MockGetModuleSerializeArray(thread);
     uint32_t normalSize = thread->GetModuleManager()->GetResolvedModulesSize();

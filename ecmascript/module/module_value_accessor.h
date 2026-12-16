@@ -20,6 +20,7 @@
 #include "ecmascript/stubs/runtime_stubs.h"
 
 namespace panda::ecmascript {
+
 class ModuleValueAccessor {
 public:
     static JSTaggedValue GetModuleValueInner(JSThread *thread, int32_t index);
@@ -107,7 +108,7 @@ protected:
 
     static bool TryGetEvaluatedImportedModuleValueByIndex(JSThread *thread,
         const CString *moduleRecord, int32_t index, JSTaggedValue &result);
-
+    static JSTaggedValue GetOrResolveSharedModule(JSThread* thread, JSHandle<SourceTextModule> &bindingModule);
     friend class DeprecatedModuleValueAccessor;
     friend class RuntimeStubs;
 };

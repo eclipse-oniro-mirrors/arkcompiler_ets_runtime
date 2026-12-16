@@ -136,7 +136,7 @@ std::shared_ptr<JSPandaFile> JSPandaFileManager::LoadJSPandaFile(JSThread *threa
 #ifdef ENABLE_HILOG
                 HILOG_COMM_ERROR("%{public}s", msg.c_str());
 #else
-                LOG_FULL(ERROR) << msg;
+            LOG_FULL(ERROR) << msg;
 #endif
                 THROW_REFERENCE_ERROR_AND_RETURN(thread, msg.c_str(), nullptr);
             }

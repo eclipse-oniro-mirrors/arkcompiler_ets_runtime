@@ -1,0 +1,4 @@
+sendable_module_var.ts;sendable_module_var;esm;sendable_module_var.ts;xxsendable_module_varxx
+cases.ts;cases;esm;cases.ts;xxcasesxx
+shared_target.ts;shared_target;esm;shared_target.ts;xxshared_targetxx;true
+normal_target.ts;normal_target;esm;normal_target.ts;xxnormal_targetxx

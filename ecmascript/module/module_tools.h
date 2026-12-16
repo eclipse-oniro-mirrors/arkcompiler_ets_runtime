@@ -16,6 +16,7 @@
 #ifndef ECMASCRIPT_MODULE_TOOLS_H
 #define ECMASCRIPT_MODULE_TOOLS_H
 
+#include "ecmascript/base/string_helper.h"
 #include "ecmascript/module/js_module_source_text.h"
 #include "ecmascript/module/module_logger.h"
 #include "ecmascript/module/module_message_helper.h"

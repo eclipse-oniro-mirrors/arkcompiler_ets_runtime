@@ -276,6 +276,7 @@ public:
     static bool IsCrossBundleHsp(const EcmaVM *vm, const CString &ohmurl);
     static CString GetBundleModuleName(const CString &baseFileName);
     static bool CheckCrossBundleHsp(EcmaVM *vm, const CString &filename);
+    static CString GetAbilityNameFromFileName(const CString &filename);
 
     inline static std::pair<CString, CString> ResolvePath(const char *path)
     {

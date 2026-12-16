@@ -225,6 +225,22 @@ void SharedHeap::PushToSendableModuleList(JSTaggedValue module)
     sendableModuleList_.emplace_back(module);
 }
 
+void SharedHeap::EraseFromSendableModuleList(JSTaggedValue module)
+{
+    ASSERT(module.IsHeapObject() && module.IsInSharedHeap());
+    // Value equality is sufficient: both the entry and the caller-supplied handle are
+    // updated on forwarding by a compacting SharedGC, so they hold the same address.
+    std::lock_guard<std::mutex> lock(sSendableModuleListMutex_);
+    auto iter = sendableModuleList_.begin();
+    while (iter != sendableModuleList_.end()) {
+        if (*iter == module) {
+            SwapBackAndPop(sendableModuleList_, iter);
+            return;
+        }
+        ++iter;
+    }
+}
+
 void SharedHeap::ProcessSendableModuleDelete(const WeakRootVisitor& visitor, DeadObjectHandler onDead)
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SharedHeap::ProcessSendableModuleDelete", "");

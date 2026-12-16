@@ -23,6 +23,7 @@
 
 #define private public
 #include "ecmascript/module/js_module_manager.h"
+#include "ecmascript/mem/visitor.h"
 #undef private
 
 #include <new>
@@ -363,6 +364,7 @@ HWTEST_F_L0(EcmaModuleTest, ModuleManagerNativeObjDestroyLocalAndSharedModules)
     sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
     sharedModule->SetEcmaSharedModuleFilenameString("native_destroy_shared_module.abc");
     sharedModule->SetEcmaModuleRecordNameString(sharedRecordName);
+    sharedModule->SetLazyImportArray(new bool[1] {false});
     ASSERT_TRUE(SourceTextModule::IsModuleInSharedHeap(sharedModule));
     moduleManager->AddResolveImportedModule(localRecordName, localModule.GetTaggedValue());
     moduleManager->AddResolveImportedModule(sharedRecordName, sharedModule.GetTaggedValue());
@@ -370,16 +372,24 @@ HWTEST_F_L0(EcmaModuleTest, ModuleManagerNativeObjDestroyLocalAndSharedModules)
     moduleManager->NativeObjDestroy();
 
     EXPECT_EQ(localModule->GetEcmaModuleFilename(), 0U);
-    EXPECT_EQ(sharedModule->GetEcmaModuleFilename(), 0U);
     EXPECT_EQ(localModule->GetEcmaModuleRecordNameString(), "");
-    EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), "");
+    // SHARED_MODULE may outlive the current EcmaVM instance: only the lazy import array is destroyed.
+    EXPECT_EQ(sharedModule->GetLazyImportStatusArray(), nullptr);
+    EXPECT_NE(sharedModule->GetEcmaModuleFilename(), 0U);
+    EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), sharedRecordName);
 #if ENABLE_MODULE_MEMORY_OPTIMIZATION
     EXPECT_EQ(moduleManager->GetModuleFilenameStorageSizeForTest(), localStorageSize);
+    EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), sharedStorageSize + 1);
+#endif
+    // Release the surviving fields explicitly to restore state for other tests.
+    sharedModule->DestroyEcmaSharedModuleFilenameString();
+    sharedModule->DestroyEcmaModuleRecordNameString();
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
     EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), sharedStorageSize);
 #endif
 }
 
-HWTEST_F_L0(EcmaModuleTest, SharedNativeObjDestroyReleasesModuleFilename)
+HWTEST_F_L0(EcmaModuleTest, SharedNativeObjDestroyKeepsModuleNativeFields)
 {
     SharedModuleManager *sharedModuleManager = SharedModuleManager::GetInstance();
     ObjectFactory *factory = instance->GetFactory();
@@ -392,15 +402,73 @@ HWTEST_F_L0(EcmaModuleTest, SharedNativeObjDestroyReleasesModuleFilename)
     sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
     sharedModule->SetEcmaSharedModuleFilenameString("shared_native_destroy_module.abc");
     sharedModule->SetEcmaModuleRecordNameString(recordName);
-    JSHandle<SourceTextModule> insertedModule =
-        sharedModuleManager->TransferFromLocalToSharedModuleMapAndGetInsertedSModule(thread, sharedModule);
-    ASSERT_EQ(insertedModule, sharedModule);
+    sharedModule->SetLazyImportArray(new bool[1] {false});
+    bool result =
+        sharedModuleManager->TransferFromLocalToSharedModuleMap(thread, sharedModule);
+    ASSERT_EQ(result, true);
 
     sharedModuleManager->SharedNativeObjDestroy();
 
-    EXPECT_EQ(sharedModule->GetEcmaModuleFilename(), 0U);
+    // Only the lazy import array is destroyed; filename and recordName stay valid until
+    // SharedModuleManager teardown releases the shared filename storage.
+    EXPECT_EQ(sharedModule->GetLazyImportStatusArray(), nullptr);
+    EXPECT_NE(sharedModule->GetEcmaModuleFilename(), 0U);
+    EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), recordName);
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), storageSize + 1);
+#endif
+    // Release the surviving fields explicitly to restore state for other tests.
+    sharedModule->DestroyEcmaSharedModuleFilenameString();
+    sharedModule->DestroyEcmaModuleRecordNameString();
 #if ENABLE_MODULE_MEMORY_OPTIMIZATION
     EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), storageSize);
+#endif
+}
+
+HWTEST_F_L0(EcmaModuleTest, NativeObjDestroyKeepsSharedModuleVisibleToOtherEcmaVMs)
+{
+    // Regression test: a SHARED_MODULE may sit in the local ModuleManager's
+    // resolvedModules_ (resolve window or snapshot deserialization) while other EcmaVM
+    // instances reach it through SharedModuleManager. Local teardown must not corrupt
+    // its native fields.
+    SharedModuleManager *sharedModuleManager = SharedModuleManager::GetInstance();
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ObjectFactory *factory = instance->GetFactory();
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    size_t sharedStorageSize = sharedModuleManager->GetModuleFilenameStorageSizeForTest();
+#endif
+    JSHandle<SourceTextModule> sharedModule = factory->NewSSourceTextModule();
+    CString recordName = "cross_vm_shared_module";
+
+    sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+    sharedModule->SetEcmaSharedModuleFilenameString("cross_vm_shared_module.abc");
+    sharedModule->SetEcmaModuleRecordNameString(recordName);
+    sharedModule->SetLazyImportArray(new bool[1] {false});
+    // Register in the shared manager: other EcmaVM instances resolve the module from here.
+    bool result =
+        sharedModuleManager->TransferFromLocalToSharedModuleMap(thread, sharedModule);
+    ASSERT_EQ(result, true);
+    // Simulate the resolve window: the module also sits in the local resolvedModules_.
+    moduleManager->AddResolveImportedModule(recordName, sharedModule.GetTaggedValue());
+
+    // The current EcmaVM instance tears down while the module stays reachable
+    // from the shared manager.
+    moduleManager->NativeObjDestroy();
+
+    // Another EcmaVM instance still resolves the module and reads intact native fields.
+    JSHandle<SourceTextModule> fromShared = sharedModuleManager->GetSModule(thread, recordName);
+    EXPECT_EQ(fromShared.GetTaggedValue(), sharedModule.GetTaggedValue());
+    EXPECT_EQ(fromShared->GetLazyImportStatusArray(), nullptr);
+    EXPECT_EQ(fromShared->GetEcmaModuleFilenameString(), "cross_vm_shared_module.abc");
+    EXPECT_EQ(fromShared->GetEcmaModuleRecordNameString(), recordName);
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), sharedStorageSize + 1);
+#endif
+    // Release the surviving fields explicitly to restore state for other tests.
+    sharedModule->DestroyEcmaSharedModuleFilenameString();
+    sharedModule->DestroyEcmaModuleRecordNameString();
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), sharedStorageSize);
 #endif
 }
 
@@ -588,6 +656,41 @@ JSHandle<SourceTextModule> CreateModuleWithRecordIndexBinding(JSThread *thread, 
     envRec->Set(thread, MODULE_VALUE_INDEX, JSHandle<JSTaggedValue>::Cast(binding));
     module->SetEnvironment(thread, envRec);
     return module;
+}
+
+struct ModuleManagerSwitcher {
+    ModuleManager *oldManager {nullptr};
+    ModuleManager *newManager {nullptr};
+    JSHandle<JSNativePointer> nativePointer;
+};
+
+ModuleManagerSwitcher SwitchToNewModuleManager(EcmaVM *vm, JSThread *thread)
+{
+    ModuleManagerSwitcher switcher;
+    switcher.oldManager = thread->GetModuleManager();
+    switcher.newManager = new ModuleManager(vm);
+    switcher.nativePointer = JSHandle<JSNativePointer>(vm->GetGlobalEnv()->GetModuleManagerNativePointer());
+    switcher.nativePointer->SetExternalPointer(switcher.newManager);
+    vm->AddModuleManager(switcher.newManager);
+    return switcher;
+}
+
+void SwitchBackModuleManager(JSThread *thread, const ModuleManagerSwitcher &switcher)
+{
+    switcher.nativePointer->SetExternalPointer(switcher.oldManager);
+}
+
+void ExecuteAndCheck(JSThread *thread, const CString &baseFileName, const CString &recordName)
+{
+    Expected<JSTaggedValue, bool> result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordName);
+    EXPECT_TRUE(result);
+}
+
+JSTaggedValue GetModuleExportValue(JSThread *thread, const CString &recordName)
+{
+    JSHandle<SourceTextModule> module = thread->GetModuleManager()->GetImportedModule(recordName);
+    JSHandle<JSTaggedValue> moduleRecord = JSHandle<JSTaggedValue>::Cast(module);
+    return ModuleValueAccessor::GetModuleValueInner(thread, MODULE_VALUE_INDEX, moduleRecord);
 }
 } // namespace
 /*
@@ -1487,7 +1590,7 @@ HWTEST_F_L0(EcmaModuleTest, ConcatFileNameWithMerge4)
     std::shared_ptr<JSPandaFile> pf = pfManager->NewJSPandaFile(pfPtr.release(), baseFilename);
     CUnorderedMap<std::string_view, JSPandaFile::JSRecordInfo*> &recordInfo =
         const_cast<CUnorderedMap<std::string_view, JSPandaFile::JSRecordInfo*>&>(pf->GetJSRecordInfo());
-    
+
     CString moduleRecordName = "node_modules/0/moduleTest4/index";
     CString moduleRequestName = "json/index";
     CString result = "node_modules/0/moduleTest4/node_modules/json/index";
@@ -1498,7 +1601,7 @@ HWTEST_F_L0(EcmaModuleTest, ConcatFileNameWithMerge4)
     CString entryPoint = ModulePathHelper::ConcatFileNameWithMerge(
         thread, pf.get(), baseFilename, moduleRecordName, moduleRequestName);
     EXPECT_EQ(result, entryPoint);
-    
+
     // delete info
     delete info;
     recordInfo.erase(std::string_view(moduleRecordName.c_str(), moduleRecordName.size()));
@@ -1682,7 +1785,7 @@ HWTEST_F_L0(EcmaModuleTest, ParseAbcPathAndOhmUrl_PreviewTestPage)
 {
     instance->SetBundleName("com.bundleName.test");
     instance->SetModuleName("entry");
-
+ 
     // inputFileName: .test/xxx/xxx.abc -> entryPoint: bundleName/moduleName/.test/xxx/xxx
     CString inputFileName = ".test/pages/index.abc";
     CString outFileName = "";
@@ -1691,7 +1794,7 @@ HWTEST_F_L0(EcmaModuleTest, ParseAbcPathAndOhmUrl_PreviewTestPage)
     ModulePathHelper::ParseAbcPathAndOhmUrl(instance, inputFileName, outFileName, entryPoint);
     EXPECT_EQ(entryPoint, res);
     EXPECT_EQ(outFileName, "");
-
+ 
     // direct branch check: '.test' prefix keeps moduleName and skips ets-path combination
     CString outEntryPoint = GetOutEntryPoint(instance, ".test/pages/index.abc");
     EXPECT_EQ(outEntryPoint, "com.bundleName.test/entry/.test/pages/index.abc");
@@ -2131,7 +2234,7 @@ HWTEST_F_L0(EcmaModuleTest, TranslateExpressionToNormalized4)
     CString result = ModulePathHelper::TranslateExpressionToNormalized(thread, nullptr, baseFileName, "",
         requestPath);
     EXPECT_EQ(result, "@normalized:Y&&&har&1.2.0");
-    
+
     baseFileName = "D:\\test\\entry\\.preview\\default\\intermediates\\assets\\default\\ets\\modules.abc";
     instance->SetModuleName("entry");
     result = ModulePathHelper::TranslateExpressionToNormalized(thread, nullptr, baseFileName, "",
@@ -2432,7 +2535,7 @@ HWTEST_F_L0(EcmaModuleTest, ConcatMergeFileNameToNormalized)
     entryPoint = ModulePathHelper::ConcatMergeFileNameToNormalized(thread, pf.get(), baseFilename, recordName,
         requestPath);
     EXPECT_EQ(result, entryPoint);
-    
+
     delete info;
     recordInfo.erase(std::string_view(recordName.c_str(), recordName.size()));
 }
@@ -3029,7 +3132,7 @@ HWTEST_F_L0(EcmaModuleTest, ModuleDeclarationEnvironmentSetup)
     module1->SetLocalExportEntries(thread, localExportEntries);
     module1->SetTypes(ModuleTypes::NATIVE_MODULE);
     module1->SetStatus(ModuleStatus::EVALUATED);
-    
+
     ModuleManager *moduleManager = thread->GetModuleManager();
     moduleManager->AddResolveImportedModule(recordName.c_str(), module.GetTaggedValue());
     moduleManager->AddResolveImportedModule(recordName1.c_str(), module1.GetTaggedValue());
@@ -3148,7 +3251,7 @@ HWTEST_F_L0(EcmaModuleTest, ExecuteNativeModule)
     module->SetLocalExportEntries(thread, localExportEntries);
     SourceTextModule::StoreModuleValue(thread, module, 0, val);
     module->SetTypes(ModuleTypes::NATIVE_MODULE);
-    
+
     ModuleManager *moduleManager = thread->GetModuleManager();
     module->SetStatus(ecmascript::ModuleStatus::INSTANTIATED);
     moduleManager->AddResolveImportedModule(
@@ -3174,7 +3277,7 @@ HWTEST_F_L0(EcmaModuleTest, ExecuteNativeModule2)
     module->SetLocalExportEntries(thread, localExportEntries);
     SourceTextModule::StoreModuleValue(thread, module, 0, val);
     module->SetTypes(ModuleTypes::NATIVE_MODULE);
-    
+
     ModuleManager *moduleManager = thread->GetModuleManager();
     JSHandle<JSTaggedValue> res = moduleManager->ExecuteNativeModule(thread, recordName);
     EXPECT_NE(res.GetTaggedValue(), JSTaggedValue::Undefined());
@@ -3478,7 +3581,7 @@ HWTEST_F_L0(EcmaModuleTest, ParseNormalizedOhmUrl)
     requestName = "@normalized:N&&&har/src/main/page/Test&1.0.0";
     CString res4 = ModulePathHelper::ParseNormalizedOhmUrl(thread, baseFileName, recordName, requestName);
     EXPECT_EQ(baseFileName, "");
-    
+
     baseFileName = "/data/storage/el1/bundle/entry/ets/modules.abc";
     requestName = "@normalized:N&&com.example.application&hsp/src/main/page/Test&1.0.0";
     expectRes = "com.example.application&hsp/src/main/page/Test&1.0.0";
@@ -5015,7 +5118,8 @@ HWTEST_F_L0(EcmaModuleTest, CloneEnvForSModule1)
     EXPECT_TRUE(elements->GetLength() == 1U);
 }
 
-HWTEST_F_L0(EcmaModuleTest, TransferFromLocalToSharedModuleMapAndGetInsertedSModule) {
+HWTEST_F(EcmaModuleTest, TransferFromLocalToSharedModuleMap, TestSize.Level0)
+{
     SharedModuleManager* manager1 = SharedModuleManager::GetInstance();
     ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
     JSHandle<SourceTextModule> module1 = objectFactory->NewSSourceTextModule();
@@ -5023,18 +5127,18 @@ HWTEST_F_L0(EcmaModuleTest, TransferFromLocalToSharedModuleMapAndGetInsertedSMod
     module1->SetEcmaModuleRecordNameString(recordName);
     module1->SetSharedType(SharedTypes::SHARED_MODULE);
     // success
-    JSHandle<SourceTextModule> res =
-        manager1->TransferFromLocalToSharedModuleMapAndGetInsertedSModule(thread, module1);
-    EXPECT_EQ(res, module1);
+    bool res = manager1->TransferFromLocalToSharedModuleMap(thread, module1);
+    EXPECT_EQ(res, true);
     // insert fail
     JSHandle<SourceTextModule> module2 = objectFactory->NewSSourceTextModule();
     module2->SetEcmaModuleRecordNameString(recordName);
     module2->SetSharedType(SharedTypes::SHARED_MODULE);
-    res = manager1->TransferFromLocalToSharedModuleMapAndGetInsertedSModule(thread, module2);
-    EXPECT_EQ(res, module1);
+    res = manager1->TransferFromLocalToSharedModuleMap(thread, module2);
+    EXPECT_EQ(res, false);
 }
 
-HWTEST_F_L0(EcmaModuleTest, FindModuleMutexWithLock) {
+HWTEST_F(EcmaModuleTest, FindModuleMutexWithLock, TestSize.Level0)
+{
     SharedModuleManager* manager1 = SharedModuleManager::GetInstance();
     ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
     JSHandle<SourceTextModule> module1 = objectFactory->NewSSourceTextModule();
@@ -5193,7 +5297,7 @@ HWTEST_F_L0(EcmaModuleTest, EvaluateForConcurrent)
     module->SetStatus(ModuleStatus::INSTANTIATED);
     int res = SourceTextModule::EvaluateForConcurrent(thread, module, method);
     EXPECT_EQ(res, SourceTextModule::UNDEFINED_INDEX);
-    
+
     module->SetStatus(ModuleStatus::EVALUATED);
     res = SourceTextModule::EvaluateForConcurrent(thread, module, method);
     EXPECT_EQ(res, SourceTextModule::UNDEFINED_INDEX);
@@ -5427,42 +5531,6 @@ HWTEST_F_L0(EcmaModuleTest, AddNormalSerializeModule)
     moduleManager->AddResolveImportedModule(recordName, module.GetTaggedValue());
     moduleManager->AddNormalSerializeModule(thread, serializerArray, 0);
     EXPECT_EQ(serializerArray->Get(thread, 0), module.GetTaggedValue());
-}
-
-HWTEST_F_L0(EcmaModuleTest, UpdateSharedModule)
-{
-    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
-    JSHandle<SourceTextModule> curmodule = objectFactory->NewSourceTextModule();
-    JSHandle<SourceTextModule> resolvedModule = objectFactory->NewSSourceTextModule();
-    resolvedModule->SetEcmaModuleRecordNameString("updateSharedModule");
-    resolvedModule->SetSharedType(SharedTypes::SHARED_MODULE);
-    JSHandle<TaggedArray> envRec = objectFactory->NewTaggedArray(1);
-    JSHandle<JSTaggedValue> resolvedBinding = JSHandle<JSTaggedValue>::Cast(
-        objectFactory->NewResolvedIndexBindingRecord(resolvedModule, 0));
-    envRec->Set(thread, 0, resolvedBinding);
-    curmodule->SetEnvironment(thread, envRec);
-    JSTaggedValue res = MockModuleValueAccessor::GetModuleValueFromIndexBinding<false>(
-        thread, curmodule, resolvedBinding.GetTaggedValue(), false);
-    EXPECT_TRUE(res.IsHole());
-
-    JSHandle<SourceTextModule> resolvedModule2 = objectFactory->NewSSourceTextModule();
-    CString recordName = "updateSharedModule";
-    resolvedModule2->SetEcmaModuleRecordNameString(recordName);
-    resolvedModule2->SetSharedType(SharedTypes::SHARED_MODULE);
-    JSHandle<LocalExportEntry> localExportEntry =
-        objectFactory->NewSLocalExportEntry(JSHandle<JSTaggedValue>::Cast(objectFactory->NewFromASCII("exportName")),
-                                      JSHandle<JSTaggedValue>::Cast(objectFactory->NewFromASCII("localName")), 1);
-    JSHandle<TaggedArray> localExportEntries = objectFactory->NewSTaggedArray(1);
-    localExportEntries->Set(thread, 0, localExportEntry);
-    resolvedModule2->SetLocalExportEntries(thread, localExportEntries);
-    JSHandle<JSTaggedValue> val(objectFactory->NewFromUtf8("exportVal"));
-
-    SharedModuleManager::GetInstance()->
-        TransferFromLocalToSharedModuleMapAndGetInsertedSModule(thread, resolvedModule2);
-    SourceTextModule::StoreModuleValue(thread, resolvedModule2, 0, val);
-    res = MockModuleValueAccessor::GetModuleValueFromIndexBinding<false>(
-        thread, curmodule, resolvedBinding.GetTaggedValue(), false);
-    EXPECT_EQ(res, val.GetTaggedValue());
 }
 
 HWTEST_F_L0(EcmaModuleTest, DeregisterModuleList)
@@ -5809,7 +5877,6 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated_ReExecuteShouldKeepUnde
     ASSERT_EQ(module_c2->GetStatus(), ModuleStatus::EVALUATED);
     EXPECT_EQ(undefinedValue, module_c2->GetImportEntries(thread));
 }
-
 
 HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated_AllModulesCleared_WhenNotDebugAndNoLogger)
 {
@@ -7028,7 +7095,6 @@ HWTEST_F_L0(EcmaModuleTest, GetBundleModuleName_EmptyPath)
     EXPECT_EQ(res, expectRes);
 }
 
-
 HWTEST_F_L0(EcmaModuleTest, ParseFileNameToVMAName)
 {
     const void *buffer = reinterpret_cast<void*>(0x1234);
@@ -7190,6 +7256,7 @@ HWTEST_F_L0(EcmaModuleTest, ModuleManager_NativeObjDestroy_SendableModules)
     testModule->SetSharedType(SharedTypes::SENDABLE_FUNCTION_MODULE);
     testModule->SetEcmaSharedModuleFilenameString("sendable_module.abc");
     testModule->SetEcmaModuleRecordNameString(recordName);
+    testModule->SetLazyImportArray(new bool[1] {false});
     
     // Add to sendable cache
     moduleManager->AddSendableModuleToCache(recordName, testModule.GetTaggedValue());
@@ -7198,15 +7265,19 @@ HWTEST_F_L0(EcmaModuleTest, ModuleManager_NativeObjDestroy_SendableModules)
     JSHandle<JSTaggedValue> cached = moduleManager->TryGetSendableModule(recordName);
     EXPECT_TRUE(cached->IsSourceTextModule());
     
-    // Test native object destroy (this will clear the cache)
+    // Test native object destroy
     moduleManager->NativeObjDestroy();
     
-    // Verify module is no longer in cache after destruction
     JSHandle<JSTaggedValue> afterDestroy = moduleManager->TryGetSendableModule(recordName);
     JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(afterDestroy);
-    EXPECT_EQ(module->GetEcmaModuleFilenameString(), "");
-    // recordName is released only when SharedGC reaps the module.
+    // Only the lazy import array is destroyed on this path.
+    EXPECT_EQ(module->GetLazyImportStatusArray(), nullptr);
+    // Filename and recordName are released only when SharedGC reaps the module.
+    EXPECT_EQ(module->GetEcmaModuleFilenameString(), "sendable_module.abc");
     EXPECT_EQ(module->GetEcmaModuleRecordNameString(), recordName);
+    // Release the surviving fields explicitly to restore state for other tests.
+    testModule->DestroyEcmaSharedModuleFilenameString();
+    testModule->DestroyEcmaModuleRecordNameString();
 }
 
 HWTEST_F_L0(EcmaModuleTest, AddSendableModuleToCache_DuplicateName)
@@ -7230,6 +7301,177 @@ HWTEST_F_L0(EcmaModuleTest, AddSendableModuleToCache_DuplicateName)
     JSHandle<JSTaggedValue> cached = moduleManager->TryGetSendableModule(recordName);
     EXPECT_TRUE(cached->IsSourceTextModule());
     EXPECT_EQ(cached.GetTaggedValue(), module1.GetTaggedValue());
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_CacheIntegration)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    CString recordName = "test_evaluated_shared_module";
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<SourceTextModule> sharedModule = objectFactory->NewSSourceTextModule();
+    sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+    sharedModule->SetEcmaModuleRecordNameString(recordName);
+    sharedModule->SetStatus(ModuleStatus::EVALUATED);
+
+    JSTaggedValue hit = JSTaggedValue::Undefined();
+    EXPECT_FALSE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    moduleManager->CacheEvaluatedSharedModule(recordName, sharedModule.GetTaggedValue());
+    EXPECT_TRUE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    EXPECT_EQ(hit, sharedModule.GetTaggedValue());
+
+    moduleManager->ClearEvaluatedSharedModulesForTest();
+    EXPECT_FALSE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_NotEvaluatedEntryIsEvicted)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    CString recordName = "test_shared_module_not_evaluated";
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<SourceTextModule> sharedModule = objectFactory->NewSSourceTextModule();
+    sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+    sharedModule->SetEcmaModuleRecordNameString(recordName);
+    sharedModule->SetStatus(ModuleStatus::INSTANTIATED);
+
+    // Simulate a faulty insert: non-evaluated entries must not survive a lookup.
+    moduleManager->CacheEvaluatedSharedModule(recordName, sharedModule.GetTaggedValue());
+    JSTaggedValue hit = JSTaggedValue::Undefined();
+    EXPECT_FALSE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    // Evicted: a later lookup still fails instead of hitting the stale entry.
+    EXPECT_FALSE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    moduleManager->ClearEvaluatedSharedModulesForTest();
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_MultipleRecordsIndependent)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    CString recordA = "test_evaluated_shared_multi_a";
+    CString recordB = "test_evaluated_shared_multi_b";
+    JSHandle<SourceTextModule> moduleA = objectFactory->NewSSourceTextModule();
+    moduleA->SetSharedType(SharedTypes::SHARED_MODULE);
+    moduleA->SetEcmaModuleRecordNameString(recordA);
+    moduleA->SetStatus(ModuleStatus::EVALUATED);
+    JSHandle<SourceTextModule> moduleB = objectFactory->NewSSourceTextModule();
+    moduleB->SetSharedType(SharedTypes::SHARED_MODULE);
+    moduleB->SetEcmaModuleRecordNameString(recordB);
+    moduleB->SetStatus(ModuleStatus::EVALUATED);
+
+    moduleManager->CacheEvaluatedSharedModule(recordA, moduleA.GetTaggedValue());
+    moduleManager->CacheEvaluatedSharedModule(recordB, moduleB.GetTaggedValue());
+
+    // Distinct bindings never cross-contaminate: identity is preserved per record.
+    JSTaggedValue hitA = JSTaggedValue::Undefined();
+    JSTaggedValue hitB = JSTaggedValue::Undefined();
+    EXPECT_TRUE(moduleManager->TryGetEvaluatedSharedModule(recordA, hitA));
+    EXPECT_TRUE(moduleManager->TryGetEvaluatedSharedModule(recordB, hitB));
+    EXPECT_EQ(hitA, moduleA.GetTaggedValue());
+    EXPECT_EQ(hitB, moduleB.GetTaggedValue());
+    EXPECT_NE(hitA, hitB);
+
+    moduleManager->ClearEvaluatedSharedModulesForTest();
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_CacheOverwritesDuplicateRecord)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    CString recordName = "test_evaluated_shared_overwrite";
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<SourceTextModule> first = objectFactory->NewSSourceTextModule();
+    first->SetSharedType(SharedTypes::SHARED_MODULE);
+    first->SetEcmaModuleRecordNameString(recordName);
+    first->SetStatus(ModuleStatus::EVALUATED);
+    JSHandle<SourceTextModule> second = objectFactory->NewSSourceTextModule();
+    second->SetSharedType(SharedTypes::SHARED_MODULE);
+    second->SetEcmaModuleRecordNameString(recordName);
+    second->SetStatus(ModuleStatus::EVALUATED);
+
+    // Re-inserting the same record must replace the stale entry (Emplace semantics),
+    // so a lookup never resurrects an outdated module instance.
+    moduleManager->CacheEvaluatedSharedModule(recordName, first.GetTaggedValue());
+    moduleManager->CacheEvaluatedSharedModule(recordName, second.GetTaggedValue());
+    JSTaggedValue hit = JSTaggedValue::Undefined();
+    EXPECT_TRUE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    EXPECT_EQ(hit, second.GetTaggedValue());
+
+    moduleManager->ClearEvaluatedSharedModulesForTest();
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_IterateVisitsCachedEntries)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    CString recordName = "test_evaluated_shared_iterate";
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<SourceTextModule> sharedModule = objectFactory->NewSSourceTextModule();
+    sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+    sharedModule->SetEcmaModuleRecordNameString(recordName);
+    sharedModule->SetStatus(ModuleStatus::EVALUATED);
+    moduleManager->CacheEvaluatedSharedModule(recordName, sharedModule.GetTaggedValue());
+
+    // The cache table must be part of the VM GC root set: a counting visitor has to
+    // observe the cached module through ModuleManager::Iterate, otherwise a moving
+    // GC would lose/stale the cached reference.
+    class MatchVisitor final : public RootVisitor {
+    public:
+        explicit MatchVisitor(JSTaggedValue target) : target_(target), matches_(0) {}
+        ~MatchVisitor() override = default;
+        void VisitRoot(Root type, ObjectSlot slot) override
+        {
+            if (JSTaggedValue(slot.GetTaggedType()) == target_) {
+                matches_++;
+            }
+        }
+        void VisitRangeRoot(Root type, ObjectSlot start, ObjectSlot end) override {}
+        void VisitBaseAndDerivedRoot(Root type, ObjectSlot base, ObjectSlot derived,
+                                     uintptr_t baseOldObject) override {}
+        int Matches() const
+        {
+            return matches_;
+        }
+    private:
+        JSTaggedValue target_;
+        int matches_;
+    };
+
+    MatchVisitor visitor(sharedModule.GetTaggedValue());
+    moduleManager->Iterate(visitor);
+    EXPECT_GE(visitor.Matches(), 1);
+
+    moduleManager->ClearEvaluatedSharedModulesForTest();
+    MatchVisitor afterClear(sharedModule.GetTaggedValue());
+    moduleManager->Iterate(afterClear);
+    EXPECT_EQ(afterClear.Matches(), 0);
+}
+
+HWTEST_F_L0(EcmaModuleTest, EvaluatedSharedModules_ClearResolvedModulesClearsCache)
+{
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    ASSERT_NE(moduleManager, nullptr);
+
+    CString recordName = "test_evaluated_shared_clear";
+    ObjectFactory *objectFactory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<SourceTextModule> sharedModule = objectFactory->NewSSourceTextModule();
+    sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+    sharedModule->SetEcmaModuleRecordNameString(recordName);
+    sharedModule->SetStatus(ModuleStatus::EVALUATED);
+    moduleManager->CacheEvaluatedSharedModule(recordName, sharedModule.GetTaggedValue());
+
+    // VM reset path (ClearResolvedModules) must drop evaluated-shared entries as well,
+    // so a reused VM never observes modules of the previous incarnation.
+    JSTaggedValue hit = JSTaggedValue::Undefined();
+    EXPECT_TRUE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
+    moduleManager->ClearResolvedModules();
+    EXPECT_FALSE(moduleManager->TryGetEvaluatedSharedModule(recordName, hit));
 }
 
 /**
@@ -8122,6 +8364,224 @@ HWTEST_F_L0(EcmaModuleTest, ModuleManager_TryGetImportedModuleTaggedValue)
     moduleManager->AddResolveImportedModule(TEST_TAGGED_MODULE_NAME, moduleRecord.GetTaggedValue());
     EXPECT_TRUE(moduleManager->TryGetImportedModuleTaggedValue(TEST_TAGGED_MODULE_NAME, outValue));
     EXPECT_EQ(outValue, module.GetTaggedValue());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_NormalPath)
+{
+    CString filename = "/data/storage/el1/bundle/entry/ets/entryability/EntryAbility.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "EntryAbility");
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_NestedDirPath)
+{
+    CString filename = "/data/storage/el1/bundle/entry/ets/entryability/MainAbility.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "MainAbility");
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_NoPrefix)
+{
+    CString filename = "entry/ets/pages/Index.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_SystemPath)
+{
+    CString filename = "/system/etc/abc/test.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_NoAbcSuffix)
+{
+    CString filename = "/data/storage/el1/bundle/entry/ets/EntryAbility.ts";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_EmptyString)
+{
+    CString filename = "";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_ShorterThanPrefix)
+{
+    CString filename = "test.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_ExactPrefix)
+{
+    CString filename = "/data/storage/el1/TestAbility.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "TestAbility");
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_MergeAbc)
+{
+    CString filename = "/data/storage/el1/bundle/entry/ets/modules.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "modules");
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_PrefixOnly)
+{
+    CString filename = "/data/storage/el1/";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_TRUE(result.empty());
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_NoSlashAfterPrefix)
+{
+    CString filename = "/data/storage/el1/EntryAbility.abc";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "EntryAbility");
+}
+
+HWTEST_F_L0(EcmaModuleTest, GetAbilityNameFromFileName_DotAbcInMiddle)
+{
+    CString filename = "/data/storage/el1/bundle/EntryAbility.abc.bak";
+    CString result = ModulePathHelper::GetAbilityNameFromFileName(filename);
+    EXPECT_EQ(result, "EntryAbility");
+}
+
+HWTEST_F_L0(EcmaModuleTest, NormalModuleReExecuteTest)
+{
+    CString baseFileName = MODULE_ABC_PATH "shared_test.abc";
+    CString recordName = "single_instance_test";
+    // normal module import first time
+    ExecuteAndCheck(thread, baseFileName, recordName);
+    EXPECT_EQ(GetModuleExportValue(thread, recordName), JSTaggedValue(1));
+    // normal module import second time
+    ExecuteAndCheck(thread, baseFileName, recordName);
+    EXPECT_EQ(GetModuleExportValue(thread, recordName), JSTaggedValue(2));
+}
+
+HWTEST_F_L0(EcmaModuleTest, SharedModule2)
+{
+    EcmaVM *vm = thread->GetEcmaVM();
+    CString baseFileName = MODULE_ABC_PATH "shared_test.abc";
+    CString recordName = "single_instance_test_shared";
+    CString recordName1 = "entry";
+
+    // sharedmodule in instantiated
+    auto jsPandaFile = JSPandaFileManager::GetInstance()->LoadJSPandaFile(
+        thread, baseFileName, recordName1, false, ExecuteTypes::STATIC);
+    JSHandle<JSTaggedValue> moduleRecord = ModuleResolver::HostResolveImportedModule(
+        thread, baseFileName, recordName1, jsPandaFile.get(), ExecuteTypes::STATIC);
+    SourceTextModule::Instantiate(thread, moduleRecord, ExecuteTypes::STATIC);
+    JSHandle<SourceTextModule> sharedModule1 =
+        thread->GetModuleManager()->GetImportedModule(recordName);
+    EXPECT_EQ(sharedModule1->GetStatus(), ModuleStatus::INSTANTIATED);
+
+    // switch moduleManager mock multi thread
+    SwitchToNewModuleManager(vm, thread);
+
+    // execute in new module manager
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule2 =
+        thread->GetModuleManager()->GetImportedModule(recordName);
+    EXPECT_EQ(sharedModule2->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_EQ(GetModuleExportValue(thread, recordName), JSTaggedValue(1));
+    JSHandle<JSTaggedValue> exportString(vm->GetFactory()->NewFromUtf8("module string"));
+    EXPECT_EQ(GetModuleExportValue(thread, recordName1), exportString.GetTaggedValue());
+}
+
+HWTEST_F_L0(EcmaModuleTest, SharedModule3)
+{
+    EcmaVM *vm = thread->GetEcmaVM();
+    CString baseFileName = MODULE_ABC_PATH "shared_test.abc";
+    CString recordName = "single_instance_test_shared";
+    CString recordName1 = "entry";
+
+    // sharedmodule in evaluated
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule1 =
+        thread->GetModuleManager()->GetImportedModule(recordName);
+    EXPECT_EQ(sharedModule1->GetStatus(), ModuleStatus::EVALUATED);
+    JSHandle<JSTaggedValue> exportString(vm->GetFactory()->NewFromUtf8("module string"));
+    EXPECT_EQ(GetModuleExportValue(thread, recordName1), exportString.GetTaggedValue());
+    EXPECT_EQ(GetModuleExportValue(thread, recordName), JSTaggedValue(1));
+
+    // switch moduleManager mock multi thread
+    SwitchToNewModuleManager(vm, thread);
+
+    // execute in new module manager (fails, shared module already evaluated)
+    JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordName1);
+    thread->ClearException();
+    // fix re-export, need execute string first.
+    ExecuteAndCheck(thread, baseFileName, "string");
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule2 =
+        thread->GetModuleManager()->GetImportedModule(recordName);
+    EXPECT_EQ(sharedModule1, sharedModule2);
+    EXPECT_EQ(sharedModule2->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_EQ(GetModuleExportValue(thread, recordName), JSTaggedValue(1));
+    EXPECT_EQ(GetModuleExportValue(thread, recordName1), exportString.GetTaggedValue());
+}
+
+HWTEST_F_L0(EcmaModuleTest, SharedModule4)
+{
+    EcmaVM *vm = thread->GetEcmaVM();
+    CString baseFileName = MODULE_ABC_PATH "shared_test.abc";
+    CString recordName = "shared_import_lazy_shared";
+    CString recordName1 = "lazy_shared";
+
+    ExecuteAndCheck(thread, baseFileName, recordName);
+    JSHandle<SourceTextModule> sharedModule1 =
+        thread->GetModuleManager()->GetImportedModule(recordName1);
+    EXPECT_EQ(sharedModule1->GetStatus(), ModuleStatus::INSTANTIATED);
+
+    // switch moduleManager mock multi thread
+    SwitchToNewModuleManager(vm, thread);
+
+    // execute in new module manager
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule2 =
+        thread->GetModuleManager()->GetImportedModule(recordName1);
+    EXPECT_EQ(sharedModule2->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_NE(sharedModule1, sharedModule2);
+}
+
+HWTEST_F_L0(EcmaModuleTest, SharedModule5)
+{
+    EcmaVM *vm = thread->GetEcmaVM();
+    CString baseFileName = MODULE_ABC_PATH "shared_test.abc";
+    CString recordName = "shared_import_lazy_shared";
+    CString recordName1 = "shared_lazy_entry";
+    CString recordName2 = "lazy_shared";
+
+    ExecuteAndCheck(thread, baseFileName, recordName);
+    JSHandle<SourceTextModule> sharedModule1 =
+        thread->GetModuleManager()->GetImportedModule(recordName2);
+    EXPECT_EQ(sharedModule1->GetStatus(), ModuleStatus::INSTANTIATED);
+    JSHandle<SourceTextModule> sharedModule4 =
+        thread->GetModuleManager()->GetImportedModule(recordName);
+    EXPECT_EQ(sharedModule4->GetStatus(), ModuleStatus::EVALUATED);
+
+    // switch moduleManager mock multi thread
+    auto switcher = SwitchToNewModuleManager(vm, thread);
+
+    // execute in new module manager
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule2 =
+        thread->GetModuleManager()->GetImportedModule(recordName2);
+    EXPECT_EQ(sharedModule2->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_NE(sharedModule1, sharedModule2);
+
+    // switch back and execute in old module manager
+    SwitchBackModuleManager(thread, switcher);
+    ExecuteAndCheck(thread, baseFileName, recordName1);
+    JSHandle<SourceTextModule> sharedModule3 =
+        thread->GetModuleManager()->GetImportedModule(recordName2);
+    EXPECT_EQ(sharedModule3->GetStatus(), ModuleStatus::EVALUATED);
+    EXPECT_NE(sharedModule1, sharedModule3);
+    EXPECT_EQ(sharedModule2, sharedModule3);
 }
 
 namespace {

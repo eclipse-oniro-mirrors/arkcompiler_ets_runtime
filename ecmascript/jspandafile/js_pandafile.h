@@ -635,7 +635,6 @@ private:
     CreateMode mode_ {CreateMode::RUNTIME};
     // This tag shows if main thread is waiting for the sub-threads to finish translate class tasks.
     std::shared_ptr<std::atomic<bool>> waitingFinish_ = std::make_shared<std::atomic<bool>>(false);
-
     friend class JSPandaFileSnapshot;
     friend class JSPandaFileRecordInfoSnapshot;
 

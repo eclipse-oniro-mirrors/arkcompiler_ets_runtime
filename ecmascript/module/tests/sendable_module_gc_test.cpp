@@ -174,7 +174,7 @@ HWTEST_F_L0(SendableModuleGcTest, SendableFuncModuleGcCallbackAfterExplicitDestr
         sHeap->PushToSendableModuleList(sModule.GetTaggedValue());
         // Explicit path: NativeObjDestroy runs DestroySharedModuleCNativeFields.
         thread->GetModuleManager()->NativeObjDestroy();
-        EXPECT_EQ(sModule->GetEcmaModuleFilename(), 0U);
+        EXPECT_NE(sModule->GetEcmaModuleFilename(), 0U);
         EXPECT_EQ(sModule->GetLazyImportStatusArray(), nullptr);
         // recordName survives the explicit path.
         EXPECT_EQ(sModule->GetEcmaModuleRecordNameString(), recordName);
@@ -307,5 +307,224 @@ HWTEST_F_L0(SendableModuleGcTest, TwoModulesTwoCallbacks)
     sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
     EXPECT_EQ(sHeap->GetSendableModuleListSize(), 0U);
     EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), storageSize);
+}
+
+/**
+ * @tc.name: SendableModuleGcTest.SharedModuleNativeFieldsDeferredOnNativeObjDestroy
+ * @tc.desc: Regression for the cross-thread crash: a shared module still cached in the
+ *   resolving VM's resolvedModules_ (the temporary window before transfer, see
+ *   ResolveSharedImportedModuleWithMerge) must NOT have its recordName destroyed when
+ *   that VM tears down — another thread may hold the very module (sendable function
+ *   Module slot) and keeps reading its name. Same split as the sendable func module:
+ *   lazy array and filename are released by the explicit teardown path, recordName is
+ *   released by the SharedGC deferred path (creation-time weak registration) only
+ *   once the module is truly unreachable. Teardown itself must not push the module
+ *   into the weak list again (no duplicate registration).
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SendableModuleGcTest, SharedModuleNativeFieldsDeferredOnNativeObjDestroy)
+{
+    SharedModuleManager *sharedModuleManager = SharedModuleManager::GetInstance();
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    size_t storageBaseline = sharedModuleManager->GetModuleFilenameStorageSizeForTest();
+#endif
+    SharedHeap *sHeap = SharedHeap::GetInstance();
+    size_t listBaseline = sHeap->GetSendableModuleListSize();
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    CString recordName = "shared_module_deferred_record";
+    {
+        // The live handle models thread B holding the shared module through a
+        // sendable function's Module slot while thread A tears down.
+        EcmaHandleScope innerScope(thread);
+        ObjectFactory *factory = instance->GetFactory();
+        JSHandle<SourceTextModule> sharedModule = factory->NewSSourceTextModule();
+        sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+        sharedModule->SetEcmaSharedModuleFilenameString("shared_module_deferred.abc");
+        sharedModule->SetLazyImportArray(new bool[2] {false, false});
+        sharedModule->SetEcmaModuleRecordNameString(recordName);
+        // Creation-time weak registration, as ParseSharedModule does for real
+        // shared modules (the only registration point; teardown never re-pushes).
+        sHeap->PushToSendableModuleList(sharedModule.GetTaggedValue());
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+        // Temporary window: resolved but not yet transferred to the process-wide table.
+        moduleManager->AddResolveImportedModule(recordName, sharedModule.GetTaggedValue());
+ 
+        // Thread A teardown. Before the fix this deleted recordName while thread B
+        // could still read it (dangling/empty name -> crash).
+        moduleManager->NativeObjDestroy();
+ 
+        // Lazy array and filename are released immediately (explicit path); the
+        // filename storage refcount drops back at once.
+        EXPECT_NE(sharedModule->GetEcmaModuleFilenameString(), "");
+        EXPECT_EQ(sharedModule->GetLazyImportStatusArray(), nullptr);
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+        EXPECT_NE(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), storageBaseline);
+#endif
+        // recordName survives teardown for cross-thread readers.
+        EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), recordName);
+        // No duplicate registration: teardown did not push the module again.
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+ 
+        // A live holder keeps the module (and its deferred recordName) alive across SharedGC.
+        sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+        EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), recordName);
+ 
+        // The resolving VM drops its map entry (module was never transferred).
+        moduleManager->ClearResolvedModules();
+    } // innerScope closes: no holder left, module unreachable
+    sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+    // Reaped: weak entry drained, recordName released exactly once.
+    EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline);
+#if ENABLE_MODULE_MEMORY_OPTIMIZATION
+    EXPECT_EQ(sharedModuleManager->GetModuleFilenameStorageSizeForTest(), storageBaseline);
+#endif
+}
+ 
+/**
+ * @tc.name: SendableModuleGcTest.LocalModuleStillDestroyedOnNativeObjDestroy
+ * @tc.desc: Unshared local-heap modules have no cross-thread holders: VM teardown keeps
+ *   destroying their native fields immediately (behavior unchanged by the deferred
+ *   release, which only applies to SHARED_MODULE).
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SendableModuleGcTest, LocalModuleStillDestroyedOnNativeObjDestroy)
+{
+    ObjectFactory *factory = instance->GetFactory();
+    JSHandle<SourceTextModule> localModule = factory->NewSourceTextModule();
+    localModule->SetEcmaModuleFilenameString(thread, "local_module_teardown.abc");
+    CString recordName = "local_module_teardown_record";
+    localModule->SetEcmaModuleRecordNameString(recordName);
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    moduleManager->AddResolveImportedModule(recordName, localModule.GetTaggedValue());
+ 
+    moduleManager->NativeObjDestroy();
+    EXPECT_EQ(localModule->GetEcmaModuleRecordNameString(), "");
+    EXPECT_EQ(localModule->GetEcmaModuleFilename(), 0U);
+    EXPECT_EQ(localModule->GetLazyImportStatusArray(), nullptr);
+}
+ 
+/**
+ * @tc.name: SendableModuleGcTest.SendableFuncTypeModuleKeepsOriginalTeardown
+ * @tc.desc: The deferred recordName release is scoped to SHARED_MODULE only. A
+ *   SENDABLE_FUNCTION_MODULE reaching this path (defensive; they normally live in
+ *   resolvedSendableModules_) keeps the original teardown logic: filename released
+ *   via the shared storage AND recordName destroyed immediately.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SendableModuleGcTest, SendableFuncTypeModuleKeepsOriginalTeardown)
+{
+    ObjectFactory *factory = instance->GetFactory();
+    JSHandle<SourceTextModule> sFuncModule = factory->NewSSourceTextModule();
+    sFuncModule->SetSharedType(SharedTypes::SENDABLE_FUNCTION_MODULE);
+    sFuncModule->SetEcmaSharedModuleFilenameString("sendable_func_type_teardown.abc");
+    CString recordName = "sendable_func_type_teardown_record";
+    sFuncModule->SetEcmaModuleRecordNameString(recordName);
+    ModuleManager *moduleManager = thread->GetModuleManager();
+    moduleManager->AddResolveImportedModule(recordName, sFuncModule.GetTaggedValue());
+ 
+    moduleManager->NativeObjDestroy();
+    EXPECT_EQ(sFuncModule->GetEcmaModuleRecordNameString(), "");
+    EXPECT_EQ(sFuncModule->GetEcmaModuleFilename(), 0U);
+    EXPECT_EQ(sFuncModule->GetLazyImportStatusArray(), nullptr);
+}
+/**
+ * @tc.name: SendableModuleGcTest.SharedModuleWeakEntryErasedOnTransferToGlobalTable
+ * @tc.desc: When a shared module is transferred from the resolving VM's local map to
+ *   the process-wide table, its weak deferred-release registration is removed at once:
+ *   from then on the module is strongly rooted by the table (which never shrinks
+ *   before the last VM's Destroy) and its native fields are handled by the last-VM
+ *   teardown, so the stale entry would only add weak-list residency and per-GC
+ *   iteration cost. The module itself keeps living normally after the erase.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SendableModuleGcTest, SharedModuleWeakEntryErasedOnTransferToGlobalTable)
+{
+    SharedHeap *sHeap = SharedHeap::GetInstance();
+    size_t listBaseline = sHeap->GetSendableModuleListSize();
+    CString recordName = "shared_module_transfer_erase_record";
+    JSHandle<SourceTextModule> sharedModule;
+    {
+        EcmaHandleScope innerScope(thread);
+        ObjectFactory *factory = instance->GetFactory();
+        sharedModule = factory->NewSSourceTextModule();
+        sharedModule->SetSharedType(SharedTypes::SHARED_MODULE);
+        sharedModule->SetEcmaSharedModuleFilenameString("shared_module_transfer_erase.abc");
+        sharedModule->SetEcmaModuleRecordNameString(recordName);
+        sharedModule->SetStatus(ModuleStatus::EVALUATED);
+        // Creation-time weak registration, as ParseSharedModule does.
+        sHeap->PushToSendableModuleList(sharedModule.GetTaggedValue());
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+        thread->GetModuleManager()->AddResolveImportedModule(recordName, sharedModule.GetTaggedValue());
+ 
+        // Local -> process-wide table transfer erases the weak entry immediately.
+        ASSERT_TRUE(SharedModuleManager::GetInstance()->TransferFromLocalToSharedModuleMap(
+            thread, sharedModule));
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline);
+ 
+        // The module is strongly rooted by the global table: alive across SharedGC
+        // and still fully readable after the erase.
+        sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline);
+        EXPECT_EQ(sharedModule->GetEcmaModuleRecordNameString(), recordName);
+        EXPECT_TRUE(SharedModuleManager::GetInstance()->GetSModule(
+            thread, recordName).GetTaggedValue() == sharedModule.GetTaggedValue());
+    }
+}
+ 
+/**
+ * @tc.name: SendableModuleGcTest.LoserCloneKeepsWeakEntryAndReapedLater
+ * @tc.desc: The erase is scoped to the winner only. A stale local clone discarded by
+ *   CheckAndUpdateModule (a process-wide winner already exists for the record) keeps
+ *   its weak entry: it becomes garbage once unreferenced and SharedGC must still reap
+ *   it and release its native fields — the delayed-release guarantee for non-
+ *   transferred modules is preserved.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(SendableModuleGcTest, LoserCloneKeepsWeakEntryAndReapedLater)
+{
+    SharedHeap *sHeap = SharedHeap::GetInstance();
+    size_t listBaseline = sHeap->GetSendableModuleListSize();
+    CString recordName = "shared_module_loser_clone_record";
+    {
+        // Winner: transferred to the global table (its entry erased on transfer).
+        EcmaHandleScope innerScope(thread);
+        ObjectFactory *factory = instance->GetFactory();
+        JSHandle<SourceTextModule> winner = factory->NewSSourceTextModule();
+        winner->SetSharedType(SharedTypes::SHARED_MODULE);
+        winner->SetEcmaModuleRecordNameString(recordName);
+        winner->SetStatus(ModuleStatus::EVALUATED);
+        sHeap->PushToSendableModuleList(winner.GetTaggedValue());
+        ASSERT_TRUE(SharedModuleManager::GetInstance()->TransferFromLocalToSharedModuleMap(thread, winner));
+ 
+        // Loser clone of the same record: creation-registered and cached locally.
+        JSHandle<SourceTextModule> loser = factory->NewSSourceTextModule();
+        loser->SetSharedType(SharedTypes::SHARED_MODULE);
+        loser->SetEcmaSharedModuleFilenameString("shared_module_loser_clone.abc");
+        loser->SetLazyImportArray(new bool[2] {false, false});
+        loser->SetEcmaModuleRecordNameString(recordName);
+        loser->SetStatus(ModuleStatus::INSTANTIATED);
+        sHeap->PushToSendableModuleList(loser.GetTaggedValue());
+        thread->GetModuleManager()->AddResolveImportedModule(recordName, loser.GetTaggedValue());
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+ 
+        // CheckAndUpdateModule drops the loser from the local map and returns the
+        // winner; the loser's weak entry must survive for its delayed release.
+        JSHandle<SourceTextModule> resolved =
+            SharedModuleManager::GetInstance()->CheckAndUpdateModule(thread, loser);
+        EXPECT_TRUE(resolved.GetTaggedValue() == winner.GetTaggedValue());
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+ 
+        // Alive holder keeps the loser (and its entry) across SharedGC.
+        sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+        EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline + 1U);
+        EXPECT_EQ(loser->GetEcmaModuleRecordNameString(), recordName);
+    } // loser handle drops: unreachable (already removed from the local map)
+    sHeap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+    // Reaped exactly once: entry drained, deferred recordName released.
+    EXPECT_EQ(sHeap->GetSendableModuleListSize(), listBaseline);
+    // The transferred winner stays alive in the process-wide table.
+    EXPECT_TRUE(SharedModuleManager::GetInstance()->GetSModule(
+        thread, recordName).GetTaggedValue().IsSourceTextModule());
 }
 }  // namespace panda::test

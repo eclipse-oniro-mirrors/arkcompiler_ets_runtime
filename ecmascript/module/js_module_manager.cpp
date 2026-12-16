@@ -229,10 +229,14 @@ void ModuleManager::Iterate(RootVisitor &v)
         [&v](GCRoot& root) { root.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
     resolvedSendableModules_.ForEachValue(
         [&v](GCRoot& root) { root.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
+    evaluatedSharedModules_.ForEachValue(
+        [&v](GCRoot& root) { root.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
 #else
     resolvedModules_.ForEach(
         [&v](auto iter) { iter->second.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
     resolvedSendableModules_.ForEach(
+        [&v](auto iter) { iter->second.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
+    evaluatedSharedModules_.ForEach(
         [&v](auto iter) { iter->second.VisitRoot([&v](ObjectSlot slot) { v.VisitRoot(Root::ROOT_VM, slot); }); });
 #endif
 }
@@ -450,6 +454,22 @@ JSHandle<JSTaggedValue> ModuleManager::TryGetSendableModule(const CString& refer
         return thread->GlobalConstants()->GetHandledUndefined();
     }
     return JSHandle<JSTaggedValue>(thread, entry.value());
+}
+
+// no handle created; lock-free (per-VM map, owning VM thread only)
+bool ModuleManager::TryGetEvaluatedSharedModule(const CString &recordName, JSTaggedValue &module)
+{
+    if (!evaluatedSharedModules_.FindValue(recordName, module)) {
+        return false;
+    }
+    ASSERT(module.IsSourceTextModule());
+    // Cached entries were observed as EVALUATED (terminal status) when inserted, so this read
+    // only guards against test-injected regressions and never races with a concurrent writer.
+    if (SourceTextModule::Cast(module.GetTaggedObject())->GetStatus() < ModuleStatus::EVALUATED) {
+        evaluatedSharedModules_.Erase(recordName);
+        return false;
+    }
+    return true;
 }
 
 void ModuleManager::RemoveModuleFromCacheToPending(const CString& recordName)

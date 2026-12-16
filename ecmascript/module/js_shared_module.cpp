@@ -156,6 +156,11 @@ JSHandle<JSTaggedValue> SharedModuleHelper::ParseSharedModule(JSThread *thread, 
     moduleRecord->SetStatus(ModuleStatus::UNINSTANTIATED);
     moduleRecord->SetTypes(ModuleTypes::ECMA_MODULE);
     moduleRecord->SetIsNewBcVersion(true);
+    // Weak registration for post-GC native field release. A shared module can outlive
+    // the VM that parsed it (process-wide table, caches of other VM instances and
+    // sendable functions), so its native fields must never be released by a per-VM teardown;
+    // they are freed only after SharedGC reaps the module itself.
+    SharedHeap::GetInstance()->PushToSendableModuleList(moduleRecord.GetTaggedValue());
     return JSHandle<JSTaggedValue>::Cast(moduleRecord);
 }
 

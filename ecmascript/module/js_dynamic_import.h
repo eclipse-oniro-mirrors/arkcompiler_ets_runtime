@@ -18,6 +18,7 @@
 
 #include "ecmascript/builtins/builtins_promise_job.h"
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
+#include "ecmascript/jspandafile/js_pandafile.h"
 #include "ecmascript/module/js_module_source_text.h"
 
 namespace panda::ecmascript {
@@ -27,6 +28,10 @@ public:
         ModuleTypes moduleType, JSHandle<JSPromiseReactionsFunction> resolve,
         JSHandle<JSPromiseReactionsFunction> reject, const JSPandaFile *jsPandaFile = nullptr,
         const CString &callerRecord = "", const CString &callerFile = "");
+
+    static JSTaggedValue ExecuteSharedModule(JSThread *thread, const CString &specifierString,
+        const JSPandaFile *jsPandaFile, const CString &entryPoint,
+        JSHandle<JSPromiseReactionsFunction> resolve, JSHandle<JSPromiseReactionsFunction> reject);
 };
 }  // namespace panda::ecmascript
 #endif  // ECMASCRIPT_MODULE_JS_DYNAMIC_IMPORT_H

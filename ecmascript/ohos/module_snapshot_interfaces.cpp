@@ -28,7 +28,8 @@ void ModuleSnapshotInterfaces::Serialize(const EcmaVM *vm, const CString &path)
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "ModuleSnapshotInterfaces::Serialize", "");
     if (ModulesSnapshotHelper::IsModuleSnapshotDisabled(path)) {
         LOG_ECMA(DEBUG) << "Serialize: Module Snapshot is not enabled";
-        auto dataFile = base::ConcatToCString(path, ModuleSnapshot::MODULE_SNAPSHOT_FILE_NAME);
+        CString abilityName = Runtime::GetInstance()->GetEntryAbilityName();
+        auto dataFile = base::ConcatToCString(path, abilityName, ModuleSnapshot::MODULE_SNAPSHOT_FILE_NAME);
         if (FileExist(dataFile.c_str())) {
             Unlink(dataFile.c_str());
         }

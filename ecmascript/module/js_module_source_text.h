@@ -386,25 +386,11 @@ public:
         SetEcmaModuleRecordName(ToUintPtr(ptr));
     }
 
-    inline void DestroyModuleCNativeFields(ModuleManager *moduleManager)
-    {
-        DestroyLazyImportArray();
-#if ENABLE_MODULE_MEMORY_OPTIMIZATION
-        if (GetSharedType() > SharedTypes::UNSENDABLE_MODULE) {
-            DestroyEcmaSharedModuleFilenameString();
-        } else {
-            DestroyEcmaModuleFilenameString(moduleManager);
-        }
-#else
-        DestroyEcmaModuleFilenameString(moduleManager);
-#endif
-        DestroyEcmaModuleRecordNameString();
-    }
+    void DestroyModuleCNativeFields(ModuleManager *moduleManager);
 
     inline void DestroySharedModuleCNativeFields()
     {
         DestroyLazyImportArray();
-        DestroyEcmaSharedModuleFilenameString();
     }
 
     static constexpr size_t SOURCE_TEXT_MODULE_OFFSET = ModuleRecord::SIZE;

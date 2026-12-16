@@ -293,6 +293,27 @@ void ModulesSnapshotHelper::HandleCorruptedFile(const CString& dir, const CStrin
     }
 }
 
+bool ModulesSnapshotHelper::HasFileWithSuffix(const CString& dir, const CString& suffix)
+{
+    if (!FileExist(dir.data())) {
+        return false;
+    }
+    bool found = false;
+    auto err = Iterdir(dir.c_str(), [&suffix, &found](const std::string_view& name, FileType fileType) {
+        if (found || fileType != FileType::REGULAR) {
+            return;
+        }
+        if (name.size() < suffix.size() || name.rfind(suffix) != (name.size() - suffix.size())) {
+            return;
+        }
+        found = true;
+    });
+    if (err) {
+        LOG_ECMA(ERROR) << "HasFileWithSuffix failed, error: " << err.message();
+    }
+    return found;
+}
+
 bool ModulesSnapshotHelper::SetReadOnly(const std::string_view &path, std::string *errorMsg)
 {
     std::error_code ec{};
@@ -541,6 +562,10 @@ bool ModulesSnapshotHelper::ReadDataFromFile(const std::unique_ptr<SerializeData
     MemMapScope memMapScope(fileMapMem);
     FileMemMapReader reader(fileMapMem, std::bind(RemoveFile, filePath), logTag);
     constexpr const uint32_t checksumSize = sizeof(uint32_t);
+    if (fileMapMem.GetSize() < checksumSize) {
+        LOG_ECMA(ERROR) << logTag << " file too small: " << filePath;
+        return false;
+    }
     const uint32_t contentSize = fileMapMem.GetSize() - checksumSize;
     uint32_t readCheckSum = 0;
     if (!reader.ReadFromOffset(&readCheckSum, checksumSize, contentSize, "checksum")) {

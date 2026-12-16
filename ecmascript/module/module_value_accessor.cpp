@@ -20,11 +20,11 @@
 #include "ecmascript/interpreter/slow_runtime_stub.h"
 #include "ecmascript/interpreter/frame_handler.h"
 #include "ecmascript/jspandafile/js_pandafile_executor.h"
-#include "ecmascript/module/js_shared_module_manager.h"
 #include "ecmascript/module/module_path_helper.h"
 #include "ecmascript/object_fast_operator-inl.h"
 #include "ecmascript/patch/quick_fix_manager.h"
 #include "ecmascript/require/js_cjs_module.h"
+#include "ecmascript/module/js_shared_module_manager.h"
 
 namespace panda::ecmascript {
 namespace {
@@ -395,20 +395,49 @@ JSTaggedValue ModuleValueAccessor::GetModuleValueFromIndexBinding(const GetModul
 {
     JSHandle<ResolvedIndexBinding> binding(info.thread, info.resolvedBinding);
     JSMutableHandle<SourceTextModule> resolvedModule(info.thread, binding->GetModule(info.thread));
+    if (SourceTextModule::IsSharedModule(resolvedModule)) {
+        JSTaggedValue cachedModule = JSTaggedValue::Undefined();
+        if (info.thread->GetModuleManager()->TryGetEvaluatedSharedModule(
+            resolvedModule->GetEcmaModuleRecordNameString(), cachedModule)) {
+            // Lock-free fast path: EVALUATED shared module already cached in this VM,
+            // skip the cross-thread resolve (per-VM lookup + potential lazy re-execute).
+            resolvedModule.Update(JSHandle<SourceTextModule>(info.thread, cachedModule));
+        } else {
+            JSTaggedValue sharedModule = GetOrResolveSharedModule(info.thread, resolvedModule);
+            RETURN_VALUE_IF_ABRUPT_COMPLETION(info.thread, JSTaggedValue::Exception());
+            resolvedModule.Update(sharedModule);
+        }
+    }
     if (info.isSendable && isLazy) { // bug need fix
         SourceTextModule::Evaluate(info.thread, resolvedModule);
     } else {
         EvaluateModuleIfNeeded<isLazy>(info.thread, resolvedModule);
     }
+    RETURN_VALUE_IF_ABRUPT_COMPLETION(info.thread, JSTaggedValue::Exception());
     if (!info.isSendable) {
         info.thread->GetEcmaVM()->GetQuickFixManager()->UpdateHotReloadModule(info.thread, resolvedModule);
     }
-    RETURN_VALUE_IF_ABRUPT_COMPLETION(info.thread, JSTaggedValue::Exception());
     if (SourceTextModule::IsSharedModule(resolvedModule)) {
-        JSHandle<SourceTextModule> sharedModule = SharedModuleManager::GetInstance()->GetSModule(
-            info.thread, resolvedModule->GetEcmaModuleRecordNameString());
-        if (sharedModule.GetTaggedValue().IsSourceTextModule()) {
-            resolvedModule.Update(sharedModule);
+        ModuleManager *moduleManager = info.thread->GetModuleManager();
+        JSTaggedValue cachedModule = JSTaggedValue::Undefined();
+        if (moduleManager->TryGetEvaluatedSharedModule(
+            resolvedModule->GetEcmaModuleRecordNameString(), cachedModule)) {
+            resolvedModule.Update(JSHandle<SourceTextModule>(info.thread, cachedModule));
+        } else {
+            JSHandle<SourceTextModule> sharedModule = SharedModuleManager::GetInstance()->GetSModule(
+                info.thread, resolvedModule->GetEcmaModuleRecordNameString());
+            if (!sharedModule.GetTaggedValue().IsSourceTextModule()) {
+                // Winner not transferred yet; keep the binding module.
+            } else if (sharedModule->GetStatus() < ModuleStatus::EVALUATED) {
+                resolvedModule.Update(sharedModule);
+            } else {
+                // The shared-table lookup ran under SharedModuleManager::mutex_, giving the same
+                // visibility guarantee as the unlocked export-slot reads below. Cache the module
+                // only once its terminal EVALUATED status has been observed here.
+                resolvedModule.Update(sharedModule);
+                moduleManager->CacheEvaluatedSharedModule(resolvedModule->GetEcmaModuleRecordNameString(),
+                                                          resolvedModule.GetTaggedValue());
+            }
         }
     }
     LogModuleLoadInfo(info.thread, info.module, resolvedModule, info.index, info.isSendable);
@@ -464,6 +493,14 @@ JSTaggedValue ModuleValueAccessor::GetModuleValueFromRecordIndexBinding(const Ge
     JSHandle<SourceTextModule> resolvedModule = GetResolvedModule<isLazy, ResolvedRecordIndexBinding>(
         info.thread, info.module, binding, requestModuleRecordName);
     RETURN_VALUE_IF_ABRUPT_COMPLETION(info.thread, JSTaggedValue::Exception());
+    if (info.isSendable && SourceTextModule::IsSharedModule(resolvedModule) &&
+        resolvedModule->GetStatus() >= ModuleStatus::EVALUATED) {
+        // Slow-path exit: the module has gone through evaluation (stateVisit.mutex critical
+        // section) here, so caching it lets later accesses of this VM hit the lock-free fast
+        // path in TryGetEvaluatedImportedModuleValueByIndex.
+        info.thread->GetModuleManager()->CacheEvaluatedSharedModule(
+            requestModuleRecordName, resolvedModule.GetTaggedValue());
+    }
     LogModuleLoadInfo(info.thread, info.module, resolvedModule, info.index, info.isSendable);
     return GetModuleValue(info.thread, resolvedModule, binding->GetIndex());
 }
@@ -602,6 +639,14 @@ JSHandle<SourceTextModule> ModuleValueAccessor::GetResolvedModule(JSThread* thre
             return resolvedModule;
         }
     }
+    // Lock-free short-circuit for EVALUATED shared modules. Without it every access falls into
+    // LazyExecuteModule, which re-runs Instantiate + Evaluate on the already evaluated module;
+    // Evaluate has no status short-circuit itself, so each miss would allocate a promise and
+    // re-acquire the shared-table lock plus the per-module evaluate lock.
+    JSTaggedValue evaluatedSharedModule = JSTaggedValue::Undefined();
+    if (moduleManager->TryGetEvaluatedSharedModule(requestModuleRecordName, evaluatedSharedModule)) {
+        return JSHandle<SourceTextModule>(thread, evaluatedSharedModule);
+    }
     CString fileName;
     if constexpr (std::is_same<BindingType, ResolvedRecordIndexBinding>::value) {
         fileName = binding->GetAbcFileNameString();
@@ -639,7 +684,12 @@ bool ModuleValueAccessor::TryGetEvaluatedImportedModuleValueByIndex(JSThread *th
     JSTaggedValue resolvedModule = JSTaggedValue::Undefined();
     (void)thread->GetModuleManager()->TryGetImportedModuleTaggedValue(*moduleRecord, resolvedModule);
     if (resolvedModule.IsUndefined()) {
-        return false;
+        // Shared modules are erased from resolvedModules_ right after being transferred to the
+        // process-wide shared table, which otherwise makes every later sendable module-var access
+        // fall into the locked slow path. Fall back to the lock-free per-VM evaluated-shared cache.
+        if (!thread->GetModuleManager()->TryGetEvaluatedSharedModule(*moduleRecord, resolvedModule)) {
+            return false;
+        }
     }
     ASSERT(resolvedModule.IsSourceTextModule());
     SourceTextModule *module = SourceTextModule::Cast(resolvedModule.GetTaggedObject());
@@ -767,5 +817,25 @@ void DeprecatedModuleValueAccessor::StoreModuleValueInternal(JSThread* thread, J
     JSHandle<JSTaggedValue> keyHandle(thread, key);
     JSHandle<JSTaggedValue> valueHandle(thread, value);
     SourceTextModule::StoreModuleValue(thread, curModule, keyHandle, valueHandle);
+}
+
+JSTaggedValue ModuleValueAccessor::GetOrResolveSharedModule(JSThread* thread,
+    JSHandle<SourceTextModule> &bindingModule)
+{
+    CString recordName = bindingModule->GetEcmaModuleRecordNameString();
+    ModuleManager* moduleManager = thread->GetModuleManager();
+    JSHandle<SourceTextModule> sharedModule = moduleManager->GetImportedModule(recordName);
+    if (sharedModule.GetTaggedValue().IsUndefined()) {
+        // sharedmodule resolved in other thread.
+        CString fileName = bindingModule->GetEcmaModuleFilenameString();
+        JSPandaFileExecutor::LazyExecuteModule(thread, recordName, fileName, true);
+        RETURN_VALUE_IF_ABRUPT_COMPLETION(thread, JSTaggedValue::Exception());
+        sharedModule = SharedModuleManager::GetInstance()->GetSModule(thread, recordName);
+        if (!sharedModule.GetTaggedValue().IsSourceTextModule()) {
+            CString msg = "Shared module not found after resolve: " + recordName;
+            THROW_REFERENCE_ERROR_AND_RETURN(thread, msg.c_str(), JSTaggedValue::Exception());
+        }
+    }
+    return sharedModule.GetTaggedValue();
 }
 } // namespace panda::ecmascript

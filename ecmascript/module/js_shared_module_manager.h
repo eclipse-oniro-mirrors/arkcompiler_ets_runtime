@@ -59,8 +59,10 @@ public:
 
     JSHandle<SourceTextModule> GetSModule(JSThread *thread, const CString &recordName);
 
-    JSHandle<SourceTextModule> PUBLIC_API TransferFromLocalToSharedModuleMapAndGetInsertedSModule(
+    bool PUBLIC_API TransferFromLocalToSharedModuleMap(
         JSThread *thread, const JSHandle<SourceTextModule> &module);
+
+    JSHandle<SourceTextModule> CheckAndUpdateModule(JSThread *thread, const JSHandle<SourceTextModule> &module);
 
     bool IsInstantiatedSModule(JSThread *thread, const JSHandle<SourceTextModule> &module);
 
@@ -104,10 +106,8 @@ private:
     bool SearchInSModuleManagerUnsafe(const CString &recordName);
 
     JSHandle<SourceTextModule> GetSModuleUnsafe(JSThread *thread, const CString &recordName);
-
     bool TryInsertInSModuleManager(JSThread *thread, const CString &recordName,
         const JSHandle<SourceTextModule> &moduleRecord);
-
     // Caller must hold mutex_.
     bool AddResolveImportedSModuleUnsafe(const CString &recordName, JSTaggedValue module)
     {

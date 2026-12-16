@@ -40,7 +40,6 @@ private:
     template<ForHybridApp isHybrid = ForHybridApp::Normal>
     static JSHandle<JSTaggedValue> LoadModuleNameSpaceWithModuleInfo(EcmaVM *vm, CString &requestPath,
                                                                      CString &modulePath, CString &abcFilePath);
-    
     static JSHandle<JSTaggedValue> LoadModuleNameSpaceWithPath(JSThread *thread, CString &abcFilePath,
                                                                const CString &requestPath, const CString &modulePath,
                                                                const JSPandaFile *pandaFile);

@@ -23,6 +23,7 @@
 #include "ecmascript/napi/jsnapi_helper.h"
 #include "ecmascript/tagged_dictionary.h"
 #include "ecmascript/module/module_manager_map.h"
+#include "ecmascript/platform/mutex.h"
 
 namespace panda::ecmascript {
 enum class ModuleExecuteMode {
@@ -36,6 +37,7 @@ public:
     {
         resolvedModules_.Clear();
         resolvedSendableModules_.Clear();
+        evaluatedSharedModules_.Clear();
         classLiteralConstPoolMap_.clear();
     }
 
@@ -68,6 +70,13 @@ public:
     JSHandle<JSTaggedValue> TryGetPendingRemovalModule(const CString &referencing);
     bool TryGetImportedModuleTaggedValue(const CString &referencing, JSTaggedValue &module);
     JSHandle<JSTaggedValue> TryGetSendableModule(const CString& referencing);
+
+    bool TryGetEvaluatedSharedModule(const CString &recordName, JSTaggedValue &module);
+    void CacheEvaluatedSharedModule(const CString &recordName, JSTaggedValue module)
+    {
+        evaluatedSharedModules_.Erase(recordName);
+        evaluatedSharedModules_.Emplace(recordName, module);
+    }
     void Iterate(RootVisitor &v);
     void ProcessPendingRemovalLocalModules(const WeakRootVisitor &visitor);
 
@@ -121,17 +130,20 @@ public:
         });
 #else
         resolvedModules_.ForEach([this](auto it) {
-            ASSERT(!it->first.empty());
+            CString key = it->first;
+            ASSERT(!key.empty());
             GCRoot &root = it->second;
             SourceTextModule::Cast(root.Read())->DestroyModuleCNativeFields(this);
         });
         resolvedSendableModules_.ForEach([](auto it) {
-            ASSERT(!it->first.empty());
+            CString key = it->first;
+            ASSERT(!key.empty());
             GCRoot &root = it->second;
             SourceTextModule::Cast(root.Read())->DestroySharedModuleCNativeFields();
         });
         pendingRemovalModules_.ForEach([this](auto it) {
-            ASSERT(!it->first.empty());
+            CString key = it->first;
+            ASSERT(!key.empty());
             GCRoot &root = it->second;
             SourceTextModule::Cast(root.Read())->DestroyModuleCNativeFields(this);
         });
@@ -170,11 +182,17 @@ public:
     {
         resolvedModules_.Clear();
         pendingRemovalModules_.Clear();
+        evaluatedSharedModules_.Clear();
     }
 
     void ClearSendableModulesForTest()
     {
         resolvedSendableModules_.Clear();
+    }
+
+    void ClearEvaluatedSharedModulesForTest()
+    {
+        evaluatedSharedModules_.Clear();
     }
 
     void SetClassLiteralConstPoolMap(const CString &recordName, JSHandle<ConstantPool> constpool, uint32_t literalId);
@@ -246,13 +264,16 @@ private:
 #if ENABLE_LATEST_OPTIMIZATION
     ModuleManagerMap<CString, CStringHash> resolvedModules_;
     ModuleManagerMap<CString, CStringHash> resolvedSendableModules_;
+    ModuleManagerMap<CString, CStringHash> evaluatedSharedModules_;
     ModuleManagerMap<CString, CStringHash> pendingRemovalModules_;
 #else
     ModuleManagerMap<CString> resolvedModules_;
     ModuleManagerMap<CString> resolvedSendableModules_;
+    ModuleManagerMap<CString> evaluatedSharedModules_;
     ModuleManagerMap<CString> pendingRemovalModules_;
 #endif
     std::atomic<ModuleExecuteMode> isExecuteBuffer_ {ModuleExecuteMode::ExecuteZipMode};
+
     std::string moduleImportData_ {"\nModuleImportStack:"};
     ModuleImportStackScope *moduleImportScopeTop_ {nullptr};
     // for module deregister. <recordName <unsharedConstPoolIndex, value index>>.
