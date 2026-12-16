@@ -1258,16 +1258,16 @@ JSTaggedValue BuiltinsTypedArray::Set(EcmaRuntimeCallInfo *argv)
             kValue.Update(ObjectFastOperator::FastGetPropertyByValue(
                 thread, JSHandle<JSTaggedValue>::Cast(src).GetTaggedValue(), kKey.GetTaggedValue()));
             RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
-            if (BuiltinsArrayBuffer::IsDetachedBuffer(thread, targetBuffer.GetTaggedValue())) {
-                THROW_TYPE_ERROR_AND_RETURN(thread, "The targetBuffer of This value is detached buffer.",
-                                            JSTaggedValue::Exception());
-            }
             if (UNLIKELY(isBigInt)) {
                 kNumberHandle.Update(JSTaggedValue::ToBigInt(thread, kValue));
             } else {
                 kNumberHandle.Update(JSTaggedValue::ToNumber(thread, kValue));
             }
             RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);
+            if (BuiltinsArrayBuffer::IsDetachedBuffer(thread, targetBuffer.GetTaggedValue())) {
+                THROW_TYPE_ERROR_AND_RETURN(thread, "The targetBuffer of This value is detached buffer.",
+                                            JSTaggedValue::Exception());
+            }
             BuiltinsArrayBuffer::SetValueInBuffer(thread, targetBuffer.GetTaggedValue(), targetByteIndex,
                                                   targetType, kNumberHandle, true);
             RETURN_EXCEPTION_IF_ABRUPT_COMPLETION(thread);

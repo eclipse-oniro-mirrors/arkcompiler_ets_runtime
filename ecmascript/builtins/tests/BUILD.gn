@@ -457,6 +457,28 @@ host_unittest_action("Builtins_Atomics_Test") {
   deps += hiviewdfx_deps
 }
 
+host_unittest_action("Builtins_TypedArray_Set_Detach_Test") {
+  module_out_path = module_output_path
+
+  sources = [
+    # test file
+    "builtins_typedarray_set_detach_test.cpp",
+  ]
+
+  configs = [ "../../../:ecma_test_config" ]
+
+  deps = [ "../../../:libark_jsruntime_test" ]
+
+  # hiviewdfx libraries
+  external_deps = hiviewdfx_ext_deps
+  external_deps += [
+    "icu:shared_icui18n",
+    "icu:shared_icuuc",
+    "runtime_core:libarkassembler_static",
+  ]
+  deps += hiviewdfx_deps
+}
+
 host_unittest_action("Builtins_Boolean_Test") {
   module_out_path = module_output_path
 
@@ -1195,6 +1217,7 @@ group("unittest") {
     ":Builtins_ArrayBuffer_Test",
     ":Builtins_Array_Test",
     ":Builtins_Atomics_Test",
+    ":Builtins_TypedArray_Set_Detach_Test",
     ":Builtins_BigInt_Test",
     ":Builtins_Boolean_Test",
     ":Builtins_Collator_Test",
@@ -1254,6 +1277,7 @@ group("host_unittest") {
     ":Builtins_ArrayBuffer_TestAction",
     ":Builtins_Array_TestAction",
     ":Builtins_Atomics_TestAction",
+    ":Builtins_TypedArray_Set_Detach_TestAction",
     ":Builtins_BigInt_TestAction",
     ":Builtins_Boolean_TestAction",
     ":Builtins_Collator_TestAction",
