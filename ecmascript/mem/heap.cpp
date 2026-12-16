@@ -2061,9 +2061,7 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         }
     }
     ASSERT("CollectGarbageImpl should not be called" && !g_isEnableCMCGC);
-#ifndef EXCLUDE_JIT
-    Jit::JitGCLockHolder lock(GetEcmaVM()->GetJSThread());
-#endif
+    ASSERT(!thread_->IsGlobalConcurrentMarking() && !thread_->IsGlobalConcurrentCopying());
     {
 #if ECMASCRIPT_ENABLE_THREAD_STATE_CHECK
         if (UNLIKELY(!thread_->IsInRunningStateOrProfiling())) { // LOCV_EXCL_BR_LINE
@@ -2314,30 +2312,37 @@ void Heap::CollectGarbage(TriggerGCType gcType, GCReason reason)
         common::BaseRuntime::RequestGC(cmcReason, async, common::GC_TYPE_FULL);
         return;
     }
-    if (thread_->IsGlobalConcurrentMarking()) {
-        // This check runs with the owner in RUNNING, so ReMark cannot pass it
-        // before WaitGCFinished suspends the owner. ReMark publishes the
-        // existing shared-GC completion after handing the heap to copy.
-        SharedHeap::GetInstance()->WaitGCFinished(thread_);
-        return;
-    }
-    if (thread_->IsGlobalConcurrentCopying()) {
-        // The copy window may allocate garbage this round cannot reclaim, so
-        // the local GC must still run after it. Only the copy window blocks
-        // this GC; a new round's marking window opening afterwards cannot
-        // initialize while this RUNNING local GC executes.
-        WaitGlobalCCCopyFinished();
-    } else if (thread_->IsConcurrentCopying()) {
-        WaitAndHandleCCFinished(false);
-    } else if (IsCCMark()) {
-        if (gcType != TriggerGCType::FULL_GC && !shouldThrowOOMError_) {
-            CollectGarbageFromCCMark(reason);
+    for (;;) {
+        if (thread_->IsGlobalConcurrentMarking()) {
+            // ReMark covers this request and publishes completion at the handoff to copy.
+            SharedHeap::GetInstance()->WaitGCFinished(thread_);
             return;
         }
-        CheckOngoingConcurrentMarking();
-        concurrentMarker_->Reset();
+        if (thread_->IsGlobalConcurrentCopying()) {
+            // Copy cannot reclaim new garbage. Recheck both phases after returning from NATIVE.
+            WaitGlobalCCCopyFinished();
+            continue;
+        }
+        if (thread_->IsConcurrentCopying()) {
+            WaitAndHandleCCFinished(false);
+        } else if (IsCCMark()) {
+            if (gcType != TriggerGCType::FULL_GC && !shouldThrowOOMError_) {
+                CollectGarbageFromCCMark(reason);
+                return;
+            }
+            CheckOngoingConcurrentMarking();
+            concurrentMarker_->Reset();
+        }
+#ifndef EXCLUDE_JIT
+        // A contended JIT lock can park the owner in NATIVE. Release it before retrying.
+        Jit::JitGCLockHolder lock(GetEcmaVM()->GetJSThread());
+        if (UNLIKELY(thread_->IsGlobalConcurrentMarking() || thread_->IsGlobalConcurrentCopying())) {
+            continue;
+        }
+#endif
+        CollectGarbageImpl(gcType, reason);
+        break;
     }
-    CollectGarbageImpl(gcType, reason);
     ProcessGCCallback();
     if (gcType != TriggerGCType::YOUNG_GC) {
         GetEcmaVM()->CheckHeapMemoryPressure(this);
