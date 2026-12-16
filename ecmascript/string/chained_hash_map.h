@@ -96,19 +96,19 @@ public:
         ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
                                                              : true,
                     "Violate CMC-GC assumption: should not be young object");
-        bitField_ = reinterpret_cast<uint64_t>(v) |
-                    (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT);
+        StoreWord(reinterpret_cast<uint64_t>(v) |
+                    (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT));
     }
 
     // Build an entry with an optional CMC concurrent-sweep to-space tag.
     ChainedHashMapEntry(BaseString* v, bool toSpaceTag, uint32_t hash = 0): overflow_(nullptr)
     {
         if (toSpaceTag) {
-            bitField_ = (TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(v) |
-                         (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT));
+            StoreWord((TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(v) |
+                         (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT)));
         } else {
-            bitField_ = reinterpret_cast<uint64_t>(v) |
-                        (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT);
+            StoreWord(reinterpret_cast<uint64_t>(v) |
+                        (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT));
         }
     }
 #else
@@ -118,16 +118,16 @@ public:
         ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
                                                              : true,
                     "Violate CMC-GC assumption: should not be young object");
-        bitField_ = reinterpret_cast<uint64_t>(v);
+        StoreWord(reinterpret_cast<uint64_t>(v));
     }
 
     // Build an entry with an optional CMC concurrent-sweep to-space tag.
     ChainedHashMapEntry(BaseString* v, bool toSpaceTag): overflow_(nullptr)
     {
         if (toSpaceTag) {
-            bitField_ = (TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(v));
+            StoreWord((TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(v)));
         } else {
-            bitField_ = reinterpret_cast<uint64_t>(v);
+            StoreWord(reinterpret_cast<uint64_t>(v));
         }
     }
 #endif
@@ -149,7 +149,7 @@ public:
     template<ChainedHashMapConfig::SlotBarrier SlotBarrier>
     BaseString* Value() const
     {
-        return ValueFromWord<SlotBarrier>(bitField_);
+        return ValueFromWord<SlotBarrier>(bitField_.load(std::memory_order_relaxed));
     }
 
     void SetValue(BaseString* v)
@@ -158,19 +158,19 @@ public:
         ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
                                                              : true,
                     "Violate CMC-GC assumption: should not be young object");
-#if ENABLE_CHAIN_HASH_OPTIMIZATION
-        // Preserve the packed partial hash: the string's mix hashcode does not
-        // change across GC pointer rewrites.
-        bitField_ = (bitField_ & PARTIAL_HASH_FIELD_MASK) | reinterpret_cast<uint64_t>(v);
-#else
-        bitField_ = reinterpret_cast<uint64_t>(v);
-#endif
+        // A bucket has a single weak-pass writer. Mutators only publish new entries.
+        StoreWord(WithValue(LoadWord(), v));
+    }
+
+    static uint64_t WithValue(uint64_t word, BaseString* value)
+    {
+        return (word & FORWARDING_EXTRA_MASK) | reinterpret_cast<uint64_t>(value);
     }
 
     // Clear the CMC concurrent-sweep to-space tag during sweep finalization.
     void ClearToSpaceTag()
     {
-        bitField_ = bitField_ & (~TO_SPACE_TAG_MASK);
+        bitField_.fetch_and(~TO_SPACE_TAG_MASK, std::memory_order_relaxed);
     }
 
     std::atomic<ChainedHashMapEntry*>& Overflow()
@@ -182,14 +182,14 @@ public:
     // Returns the cached top bits of the stored string's mix hashcode.
     uint32_t GetPartialHash() const
     {
-        return static_cast<uint32_t>((bitField_ >> PARTIAL_HASH_SHIFT) & ((1ULL << PARTIAL_HASH_BITS) - 1));
+        return static_cast<uint32_t>((LoadWord() >> PARTIAL_HASH_SHIFT) & ((1ULL << PARTIAL_HASH_BITS) - 1));
     }
 #endif
 
     // Query whether an entry was inserted during CMC concurrent sweeping.
     bool IsToSpaceObject() const
     {
-        return ToSpaceBit::Decode(bitField_);
+        return ToSpaceBit::Decode(bitField_.load(std::memory_order_relaxed));
     }
 
     static constexpr uint64_t FORWARDING_TAG = 1ULL;
@@ -205,7 +205,7 @@ public:
 
     bool TryGetForwarded(uintptr_t& out) const
     {
-        return TryGetForwarded(bitField_, out);
+        return TryGetForwarded(bitField_.load(std::memory_order_relaxed), out);
     }
 
     bool IsForwarding() const
@@ -216,10 +216,15 @@ public:
 
     void SetForwarding(uintptr_t newAddress)
     {
+        SetForwarding(newAddress, LoadWord());
+    }
+
+    void SetForwarding(uintptr_t newAddress, uint64_t sourceWord)
+    {
         ASSERT((newAddress & FORWARDING_TAG) == 0);
         ASSERT((static_cast<uint64_t>(newAddress) & FORWARDING_EXTRA_MASK) == 0);
-        bitField_ = static_cast<uint64_t>(newAddress) | FORWARDING_TAG |
-                    (bitField_ & FORWARDING_EXTRA_MASK);
+        const uint64_t hash = sourceWord & FORWARDING_EXTRA_MASK;
+        bitField_.store(static_cast<uint64_t>(newAddress) | FORWARDING_TAG | hash, std::memory_order_release);
     }
 
     uintptr_t GetForwardingAddress() const
@@ -230,28 +235,47 @@ public:
         return forwarded;
     }
 
-    uint64_t LoadWord() const
+    uint64_t LoadWord(std::memory_order order = std::memory_order_relaxed) const
     {
-        return bitField_;
+        return bitField_.load(order);
     }
 
     void StoreWord(uint64_t word)
     {
-        bitField_ = word;
+        bitField_.store(word, std::memory_order_relaxed);
     }
 
-    static ChainedHashMapEntry* ResolveForwarded(ChainedHashMapEntry* entry)
+    // Follows the forwarding when `word` — a relaxed snapshot of entry->bitField_
+    // taken by the caller — tags one. The address must come from an acquire re-read of
+    // the same field: that is the object SetForwarding release-stored, so the acquire
+    // pairs with it and orders the target entry's subsequent relaxed reads after the
+    // publication. Forwarding is a one-shot sticky publication, so a probe that saw
+    // the tag cannot regress to a pre-forwarding word on the re-read. The decode runs
+    // in ordinary code, never only inside the assertions.
+    static ChainedHashMapEntry* ResolveForwarded(ChainedHashMapEntry* entry, uint64_t word)
     {
         uintptr_t forwarded = 0;
-        if (entry != nullptr && entry->TryGetForwarded(forwarded)) {
+        if (TryGetForwarded(word, forwarded)) {
+            uint64_t fwdWord = entry->LoadWord(std::memory_order_acquire);
+            [[maybe_unused]] bool stillForwarded = TryGetForwarded(fwdWord, forwarded);
+            ASSERT(stillForwarded);
             entry = reinterpret_cast<ChainedHashMapEntry*>(forwarded);
             ASSERT(!entry->IsForwarding());
         }
         return entry;
     }
 
+    // Single-probe entry point for callers that have not read the entry yet: one relaxed
+    // load on the fast path, and the acquire re-read only when a forwarding is followed.
+    static ChainedHashMapEntry* ResolveForwarded(ChainedHashMapEntry* entry)
+    {
+        return entry == nullptr ? nullptr : ResolveForwarded(entry, entry->LoadWord());
+    }
+
 private:
-    uint64_t bitField_ {0};
+    // Atomic storage eliminates the data race between the concurrent weak-ref pass
+    // (GC workers write SetValue/SetForwarding) and mutator reads (LoadWord).
+    std::atomic<uint64_t> bitField_ {};
     std::atomic<ChainedHashMapEntry*> overflow_;
 };
 
@@ -298,10 +322,14 @@ public:
     }
 
     // Calls fn(bucketHead, bucketIndex) for every non-empty bucket in the given
-    // sweep partition. Bucket heads are loaded relaxed: sweep callers run either
-    // stop-the-world or under the deferred-reclamation protocol.
+    // sweep partition. Bucket heads are loaded with `order`: concurrent weak-ref
+    // callers pass acquire so a freshly inserted head's construction is visible
+    // (Insert() publishes it with a release store); stop-the-world callers keep
+    // the relaxed default — SuspendAll already orders them with every mutator
+    // write.
     template<typename Fn>
-    void ForEachBucketHeadInPartition(uint32_t partitionID, Fn&& fn);
+    void ForEachBucketHeadInPartition(uint32_t partitionID, Fn&& fn,
+                                      std::memory_order order = std::memory_order_relaxed);
 
     void Clear()
     {
@@ -363,53 +391,37 @@ public:
         return mu_;
     }
 
-    // STW chain finalize for one partition. Sweep rounds (healForwarding=false) unlink the dead
-    // nodes a lost insert race can leave behind; compact rounds (healForwarding=true)
-    // additionally relink the heads and overflow links that still point at forwarded slots, or
-    // the reclaim of the parked regions would dangle them.
+    // Closing STW only. A dead entry may retain partial hash bits.
+    static Entry* ResolveLiveEntry(Entry* entry, bool healForwarding)
+    {
+        while (entry != nullptr) {
+            if (healForwarding) {
+                entry = Entry::ResolveForwarded(entry);
+            }
+            if (entry->Value<ChainedHashMapConfig::NoSlotBarrier>() != nullptr) {
+                break;
+            }
+            entry = entry->Overflow().load(std::memory_order_relaxed);
+        }
+        return entry;
+    }
+
+    // Workers repair the interior of their snapshot. Concurrent inserts only prepend,
+    // so the remaining incoming edges belong to fresh entries and bucket heads.
     void CheckAndFreeHeadEntries(uint32_t partitionId, bool healForwarding)
     {
-        ForEachBucketHeadInPartition(partitionId, [this, healForwarding](ChainedHashMapEntry* bucketHead,
-                                                                        uint32_t index) {
-            ChainedHashMapEntry* head = bucketHead;
-            if (healForwarding) {
-                head = ChainedHashMapEntry::ResolveForwarded(bucketHead);
-            }
-            while (head != nullptr &&
-                   head->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
-                head->ClearToSpaceTag();
-                head = healForwarding
-                    ? ChainedHashMapEntry::ResolveForwarded(head->Overflow().load(std::memory_order_relaxed))
-                    : head->Overflow().load(std::memory_order_relaxed);
-            }
-            if (head != bucketHead) {
-                StoreBucket(index, head);
-            }
-            for (ChainedHashMapEntry* prev = head; prev != nullptr;) {
-                ChainedHashMapEntry* raw = prev->Overflow().load(std::memory_order_relaxed);
-                if (raw == nullptr) {
-                    break;
-                }
-                ChainedHashMapEntry* current = healForwarding
-                    ? ChainedHashMapEntry::ResolveForwarded(raw) : raw;
-                if (current != raw) {
-                    prev->Overflow().store(current, std::memory_order_relaxed);
-                }
-                if (current->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
-                    current->ClearToSpaceTag();
-                    prev->Overflow().store(current->Overflow().load(std::memory_order_relaxed),
-                                           std::memory_order_release);
-                } else {
-                    prev = current;
-                }
+        ForEachBucketHeadInPartition(partitionId, [this, healForwarding](Entry* head, uint32_t index) {
+            Entry* live = ResolveLiveEntry(head, healForwarding);
+            if (live != head) {
+                StoreBucket(index, live);
             }
         });
     }
 
-    // CMC GC only: can be removed after CMC GC is adapted.
+    // A worker may already have cleared the tag between publication and registration.
     void AddWaitClearToSpaceTagEntry(Entry* entry)
     {
-        if (!entry->IsToSpaceObject()) {
+        if (!IsUpdatingWeakRef()) {
             return;
         }
         std::lock_guard<std::mutex> lock(waitClearToSpaceTagEntriesLock_);
@@ -423,6 +435,18 @@ public:
         for (ChainedHashMapEntry* entry: waitClearToSpaceTagEntries_) {
             entry->ClearToSpaceTag();
         }
+        waitClearToSpaceTagEntries_.clear();
+    }
+
+    // STW-only view of the fresh entries recorded during the weak-ref window: the record is
+    // protected by the registration mutex during insertion and consumed under the closing suspend.
+    const std::vector<Entry*>& GetFreshEntries() const
+    {
+        return waitClearToSpaceTagEntries_;
+    }
+
+    void ClearFreshEntries()
+    {
         waitClearToSpaceTagEntries_.clear();
     }
 
@@ -633,9 +657,15 @@ public:
     bool WeakWalk(Entry* parent, uint32_t index, const WeakRootVisitor& visitor,
                   const MarkVisitor& markVisitor, Allocator&& toSlotAllocator);
 
+    // STW finalize for the entries the window recorded: one inserted after its bucket's
+    // partition was walked never reached CheckWeakRef. A tagged entry whose value sits in a
+    // region this round evacuates is judged here — healed to its forwarding copy or killed —
+    // before the tag clear can hide it from the reclaim. Clears every tag and the record.
+    void FinalizeFreshEntries(const WeakRootVisitor& visitor, bool healForwarding);
+
     template <typename Allocator>
     Entry* EvacuateOrKeep(Entry* prev, Entry* current, Entry* next, uint32_t index,
-                          Allocator&& toSlotAllocator);
+                          Allocator&& toSlotAllocator, uint64_t resolvedWord);
 
     // Iterator
     template<typename ReadBarrier>
@@ -697,8 +727,8 @@ private:
 
     bool Iter(Entry* node, std::function<bool(Entry*)>& iter);
 
-    template<ChainedHashMapConfig::SlotBarrier Barrier = SlotBarrier>
-    bool CheckWeakRef(const WeakRootVisitor& visitor, Entry* entry);
+    // Return true for dead entries. A live result carries the complete word for the destination.
+    static bool CheckWeakRef(const WeakRootVisitor& visitor, uint64_t word, uint64_t& resolvedWord);
 
     template<typename ReadBarrier>
     bool CheckValidity(ReadBarrier&& readBarrier, BaseString* value, bool& isValid);
@@ -711,9 +741,11 @@ private:
         }
         uintptr_t forwarded = 0;
         if (Entry::TryGetForwarded(word, forwarded)) {
-            entry = reinterpret_cast<Entry*>(forwarded);
+            // Pass the probed word: the shared follower's acquire re-read of the same
+            // field pairs with SetForwarding's release and decodes the address from the
+            // acquired word, so the target's relaxed reads below are ordered.
+            entry = Entry::ResolveForwarded(entry, word);
             word = entry->LoadWord();
-            ASSERT(!Entry::TryGetForwarded(word, forwarded));
         }
         if ((word & Entry::TO_SPACE_TAG_MASK) != 0) {
             return Entry::ValueFromWord<ChainedHashMapConfig::NoSlotBarrier>(word);

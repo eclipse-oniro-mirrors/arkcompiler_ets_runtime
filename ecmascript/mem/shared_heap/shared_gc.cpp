@@ -66,6 +66,11 @@ void SharedGC::Initialize()
     TRACE_GC(GCStats::Scope::ScopeId::Initialize, sHeap_->GetEcmaGCStats());
     if (!markingInProgress_) {
         sHeap_->Prepare(true);
+        // Same contract as SharedFullGC::Initialize: settle the slot sweep that the previous
+        // round's weak-ref finisher may have posted after Prepare's first sweeper wait, before
+        // the slot mark bits are cleared below. This runs inside the collector's SuspendAll, so
+        // no mutator can allocate while the swept free lists are rebuilt.
+        sHeap_->GetStringTableSweeper()->EnsureTaskFinished();
         sHeap_->GetAppSpawnSpace()->EnumerateRegions([](Region *current) {
             current->ClearMarkGCBitset();
             current->ClearCrossRegionRSet();

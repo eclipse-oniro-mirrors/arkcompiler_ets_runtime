@@ -71,6 +71,10 @@ void EcmaStringTableCleaner::JoinAndWaitUpdateWeakRefTask(const WeakRootVisitor 
         common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
     ProcessUpdateWeakRef(iter_, visitor, markVisitor, inlineThreadIndex, GetSlotGCPassMode());
     WaitUpdateWeakRefTask();
+    // The round's finisher owns the allocator tail return now — the wait
+    // itself no longer finalizes, so the merge or reclaim that follows never
+    // frees a region a cursor still points into.
+    FinalizeGCAllocators();
     iter_.reset();
     //sweep rounds end with the region sweep, exactly where the collectors used to trigger
     // it after this join; compact rounds skip it - the collector merges and reclaims the parked
@@ -86,6 +90,9 @@ void EcmaStringTableCleaner::WaitUpdateWeakRefTaskFinished()
 void EcmaStringTableCleaner::PostConcurrentUpdateWeakRefTask(const WeakRootVisitor &visitor,
                                                              const MarkVisitor &markVisitor)
 {
+    // The STW finish judges fresh entries the workers did not reach; post and finish run on
+    // the same thread and rounds are serialized, so the stored copy needs no lock.
+    concurrentRoundVisitor_ = visitor;
     StartUpdateWeakRefTask();
     // The visitor is already published: every collector opens the window under the pause at its
     // STW prepare before it posts these tasks, so NewEntry sees it from the first task.
@@ -104,6 +111,7 @@ void EcmaStringTableCleaner::PostConcurrentUpdateWeakRefTask(const WeakRootVisit
 void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTaskAndSuspend(JSThread *thread)
 {
     WaitConcurrentUpdateWeakRefTask();
+    FinalizeGCAllocators();
     SuspendAllAndFinishUpdatingWeakRef(thread);
     SignalUpdateWeakRefTaskFinish();
     iter_.reset();
@@ -112,6 +120,7 @@ void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTaskAndSuspend(JSThread 
 void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTaskAndSuspendByDaemonThread(DaemonThread *dThread)
 {
     WaitConcurrentUpdateWeakRefTask();
+    FinalizeGCAllocators();
     SuspendAllAndFinishUpdatingWeakRefByDaemonThread(dThread);
     SignalUpdateWeakRefTaskFinish();
     iter_.reset();
@@ -120,6 +129,7 @@ void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTaskAndSuspendByDaemonTh
 void EcmaStringTableCleaner::FinishConcurrentSweepInSTW([[maybe_unused]] DaemonThread *dThread)
 {
     WaitConcurrentUpdateWeakRefTask();
+    FinalizeGCAllocators();
     FinishUpdatingWeakRefInternal();
     // The entries are up to date, so the regions they live in can be swept now. This is the
     // second phase of the two-phase sweep: the first one ran concurrently above. Compact rounds
@@ -142,6 +152,8 @@ void EcmaStringTableCleaner::ProcessUpdateWeakRef(IteratorPtr &iter, const WeakR
     while ((index = GetNextIndexId(iter)) < ChainedHashMapConfig::SWEEP_PARTITION_COUNT) {
         stringTable_->UpdateWeakRef(visitor, markVisitor, index, gcAllocator, mode);
         if (ReduceCountAndCheckFinish(this)) {
+            // STW path: FINISHED here reports the partitions processed — the round's
+            // allocator tail and sweep request are still the joiner's to finalize.
             SignalUpdateWeakRefTaskFinish();
         }
     }
@@ -157,6 +169,9 @@ void EcmaStringTableCleaner::ProcessConcurrentUpdateWeakRef(IteratorPtr &iter, c
         // slot space sweep can reclaim them.
         stringTable_->ConcurrentUpdateWeakRef(visitor, markVisitor, index, gcAllocator, mode);
         if (ReduceCountAndCheckFinish(this)) {
+            // Concurrent path: PENDING reports the partitions processed; FINISHED is
+            // published by the round finishers after FinalizeGCAllocators and the
+            // suspend finish.
             SignalUpdateWeakRefTaskPending();
         }
     }
@@ -164,7 +179,12 @@ void EcmaStringTableCleaner::ProcessConcurrentUpdateWeakRef(IteratorPtr &iter, c
 
 void EcmaStringTableCleaner::StartUpdateWeakRefTask()
 {
-    // No need lock here, only the daemon thread will reset the state.
+    // The state write must take the mutex: a JS thread blocked in
+    // WaitUpdateWeakRefTask's condition variable reads it under the lock,
+    // and the previous "no need lock" comment's assumption (only the daemon
+    // resets the state) does not hold for the waiters that return early on
+    // a stale FINISHED value.
+    LockHolder holder(sweepWeakRefMutex_);
     sweepWeakRefFinished_ = SweepState::SWEEPING;
     PendingTaskCount_.store(ChainedHashMapConfig::SWEEP_PARTITION_COUNT, std::memory_order_relaxed);
 }
@@ -182,9 +202,6 @@ void EcmaStringTableCleaner::WaitUpdateWeakRefTask()
     while (sweepWeakRefFinished_ != SweepState::FINISHED) {
         sweepWeakRefCV_.Wait(&sweepWeakRefMutex_);
     }
-    // The pass is over: every per-thread bump allocator returns its unused tail, so the
-    // merge or reclaim that follows never frees a region a cursor still points into.
-    FinalizeGCAllocators();
 }
 
 void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTask()
@@ -193,9 +210,6 @@ void EcmaStringTableCleaner::WaitConcurrentUpdateWeakRefTask()
     while (sweepWeakRefFinished_ == SweepState::SWEEPING) {
         sweepWeakRefCV_.Wait(&sweepWeakRefMutex_);
     }
-    // Every concurrent task finished its last partition: return the bump tails before any
-    // merge, reclaim or the STW finish walks the table.
-    FinalizeGCAllocators();
 }
 
 void EcmaStringTableCleaner::SignalUpdateWeakRefTaskFinish()
@@ -238,11 +252,16 @@ void EcmaStringTableCleaner::FinishUpdatingWeakRefInternal()
     // lost insert race can leave behind; compact rounds additionally heal the links that still
     // point at forwarded slots, or the reclaim of the parked regions would dangle them.
     bool healForwarding = slotGCPassMode_ == SlotGCPassMode::Compact;
+    // Fresh entries inserted after their partition was walked bypass the worker pass; judge
+    // them before the chain finalize unlinks the killed ones and the tag clear loses the
+    // stale-value distinction the reclaim guard needs.
+    ChainedHashMapOperation<ChainedHashMapConfig::NeedSlotBarrier> freshOperation(chainedHashMap);
+    freshOperation.FinalizeFreshEntries(concurrentRoundVisitor_, healForwarding);
     for (uint32_t i = 0; i < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; i++) {
         chainedHashMap->CheckAndFreeHeadEntries(i, healForwarding);
     }
-    chainedHashMap->ClearToSpaceTagForFreshEntries();
     stringTable_->FinishUpdatingWeakRef();
+    concurrentRoundVisitor_ = nullptr;
 }
 
 void EcmaStringTableCleaner::RequestSweepIfSweepMode()
@@ -611,6 +630,9 @@ void EcmaStringTableImpl::ConcurrentUpdateWeakRef(const WeakRootVisitor &visitor
     auto *chainedHashMap = GetChainedHashMap();
     using ConcurrentSweepOperation = ChainedHashMapOperation<ChainedHashMapConfig::NeedSlotBarrier>;
     ConcurrentSweepOperation chainedHashMapOperation(chainedHashMap);
+    // Acquire pairs the heads with Insert()'s release publication: mutators intern while
+    // this pass runs, and a relaxed head could expose a fresh entry before its
+    // construction (a stale to-space tag or word from the recycled slot).
     if (mode == SlotGCPassMode::Compact) {
         // RelocateLive: the round parked the main chain, so the pass copies every live entry
         // out of the from-regions and leaves a forwarding word behind.
@@ -621,7 +643,7 @@ void EcmaStringTableImpl::ConcurrentUpdateWeakRef(const WeakRootVisitor &visitor
             [&](ChainedHashMapEntry* bucketHead, uint32_t index) {
                 chainedHashMapOperation.WeakWalk<ChainedHashMapConfig::RelocateLive>(
                     bucketHead, index, visitor, markVisitor, toSlotAllocator);
-            });
+            }, std::memory_order_acquire);
         return;
     }
     // MarkLive: nothing is parked, so the pass keeps every live entry in place and marks it.
@@ -629,7 +651,7 @@ void EcmaStringTableImpl::ConcurrentUpdateWeakRef(const WeakRootVisitor &visitor
         [&](ChainedHashMapEntry* bucketHead, uint32_t index) {
             chainedHashMapOperation.WeakWalk<ChainedHashMapConfig::MarkLive>(
                 bucketHead, index, visitor, markVisitor);
-        });
+        }, std::memory_order_acquire);
 }
 
 bool EcmaStringTableImpl::CheckStringTableValidity(JSThread *thread)

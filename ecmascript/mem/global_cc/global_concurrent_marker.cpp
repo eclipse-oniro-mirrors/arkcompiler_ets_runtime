@@ -241,6 +241,10 @@ void GlobalCCMarker::InitializeMarking()
     CHECK_DAEMON_THREAD();
     auto *workManager = globalCC_->GetWorkManager();
     sHeap_->Prepare(true);
+    // Same as SharedConcurrentMarker::InitializeMarking: settle the previous round's slot sweep
+    // before the slot mark bits are cleared below. Safety rests on this callback running inside
+    // FlipAllThreads' SuspendAll (mutators suspended), not on suspensionRequestMutex.
+    sHeap_->GetStringTableSweeper()->EnsureTaskFinished();
     // The previous round's slot mark bits must be gone: AtomicMark() is a no-op on a set bit, so
     // a stale bit would leave AliveObject() at zero and the sweep would reclaim live slots.
     sHeap_->GetStringTableSpace()->EnumerateRegions([](Region *current) {

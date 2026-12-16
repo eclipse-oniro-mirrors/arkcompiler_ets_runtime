@@ -1009,14 +1009,16 @@ void SharedHeap::ReclaimRegions(TriggerGCType gcType, bool gcThread)
         MemMapAllocator::GetInstance()->BeginHugePageSlotReleaseBatch();
     }
 #endif
-    if (gcType == TriggerGCType::SHARED_FULL_GC || gcType == TriggerGCType::SHARED_CC ||
-        gcType == TriggerGCType::GLOBAL_CC) {
-        sCompressSpace_->Reset();
-    }
     if (gcThread) {
         Runtime::GetInstance()->GetEcmaStringTable()->WaitUpdateWeakRefTaskFinished();
     } else {
         ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
+    }
+    // After SwapOldSpace the compress space owns the old source regions.
+    // Keep their forwarding words valid until weak processing has finished.
+    if (gcType == TriggerGCType::SHARED_FULL_GC || gcType == TriggerGCType::SHARED_CC ||
+        gcType == TriggerGCType::GLOBAL_CC) {
+        sCompressSpace_->Reset();
     }
     sHugeObjectSpace_->ReclaimHugeRegion();
     sOldSpace_->ReclaimCSets();

@@ -81,6 +81,9 @@ uintptr_t SlotFreeList::TryAllocate()
     if (LIKELY(top_ < end_)) {
         uintptr_t result = top_;
         top_ += slotSize_;
+        // Delivery unpoisons the carved slot: the caller placement-news into it. The first
+        // slot of a freshly fetched segment covers the segment header itself.
+        ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<void *>(result), slotSize_);
         return result;
     }
 
@@ -91,6 +94,7 @@ uintptr_t SlotFreeList::TryAllocate()
     FetchAndUpdateSegment(reinterpret_cast<SlotFreeSegment *>(nextTop_));
     uintptr_t result = top_;
     top_ += slotSize_;
+    ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<void *>(result), slotSize_);
     return result;
 }
 
@@ -101,6 +105,9 @@ bool SlotFreeList::HasNextSegment() const
 
 void SlotFreeList::FetchAndUpdateSegment(SlotFreeSegment *freeSegment)
 {
+    // The segment stays poisoned under ARK_ASAN_ON; the header reads below pair
+    // unpoison/poison, the same convention as Discard's walk.
+    freeSegment->AsanUnPoisonFreeSegment();
     size_t size = freeSegment->GetSize();
     ASSERT(size >= slotSize_);
     ASSERT(size % slotSize_ == 0);
@@ -110,9 +117,12 @@ void SlotFreeList::FetchAndUpdateSegment(SlotFreeSegment *freeSegment)
     ASSERT(top_ < end_);
 
     SlotFreeSegment *nextFreeSegment = freeSegment->GetNextFreeSegment();
+    freeSegment->AsanPoisonFreeSegment();
     nextTop_ = reinterpret_cast<uintptr_t>(nextFreeSegment);
     if (LIKELY(nextFreeSegment != nullptr)) {
+        nextFreeSegment->AsanUnPoisonFreeSegment();
         [[maybe_unused]] size_t nextSize = nextFreeSegment->GetSize();
+        nextFreeSegment->AsanPoisonFreeSegment();
         ASSERT(nextSize >= slotSize_);
         ASSERT(nextSize % slotSize_ == 0);
     }
@@ -128,6 +138,9 @@ std::pair<uintptr_t, size_t> SlotFreeList::TryAllocateBuffer(size_t bufferSize)
     size_t allocSize = std::min(bufferSize, usable);
     uintptr_t result = top_;
     top_ += allocSize;
+    // Delivery unpoisons the whole buffer: the bump allocator that owns it carves the
+    // slots, and its Finalize re-poisons the unused tail via FillFreeSegment.
+    ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<void *>(result), allocSize);
     return {result, allocSize};
 }
 }  // namespace panda::ecmascript

@@ -40,10 +40,10 @@ void StringTableSweeper::RequestSweep()
         if (sweeping_) {
             return;
         }
+        space_->PrepareSweeping();
         ++taskNum_;
         sweeping_ = true;
     }
-    space_->PrepareSweeping();
     common::Taskpool::GetCurrentTaskpool()->PostTask(std::make_unique<SweeperTask>(0, this));
 }
 
