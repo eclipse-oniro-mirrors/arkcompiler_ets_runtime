@@ -249,7 +249,9 @@ int32_t AotCompilerImpl::PrepareCompilationInputs(const AotCompilerArgs &args,
     if (hspRet != ERR_OK) {
         return hspRet;
     }
-    UpdateExternalPkgFdInfo(args, guard);
+    if (parserType == AotParserType::DYNAMIC_AOT) {
+        UpdateExternalPkgFdInfo(args, guard);
+    }
 
     int32_t anFd = -1;
     int32_t outputRet = PrepareOutputFiles(parserType,

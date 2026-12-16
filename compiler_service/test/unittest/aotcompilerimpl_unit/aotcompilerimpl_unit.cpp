@@ -310,6 +310,12 @@ public:
     }
 
 #ifdef CODE_SIGN_ENABLE
+    int32_t PrepareCompilationInputsMock(const AotCompilerArgs &args, AotParserType parserType,
+                                         CompilationCleanupGuard &guard)
+    {
+        return PrepareCompilationInputs(args, parserType, guard);
+    }
+
     int32_t PrepareOutputFilesMock(AotParserType parserType, uid_t bundleUid, gid_t bundleGid, int32_t &outFd)
     {
         return PrepareOutputFiles(parserType, bundleUid, bundleGid, outFd);
@@ -1736,6 +1742,44 @@ HWTEST_F(AotCompilerImplTest, AotCompilerImplTest_SgReportWiring_001, TestSize.L
     EXPECT_NE(ret, ERR_OK);
 }
 #endif
+
+/**
+* @tc.name: AotCompilerImplTest_HspStaticArgs_001
+* @tc.desc: static AOT with in-app HSP deps: the dynamic-only
+*           --compiler-external-pkg-info must not be injected into the
+*           static arg vector (ark_aot rejects unknown options)
+* @tc.type: Func
+*/
+HWTEST_F(AotCompilerImplTest, AotCompilerImplTest_HspStaticArgs_001, TestSize.Level0)
+{
+    AotCompilerArgs args = MakeTestArgs();
+    args.moduleArkTSMode = ArgsIdx::ARKTS_STATIC;
+    args.compileMode = ArgsIdx::FULL;
+    args.hapPath = args.anFileName;
+    HspModuleInfo hsp;
+    hsp.bundleName = "com.ohos.library";
+    hsp.moduleName = "library";
+    hsp.hapPath = args.anFileName;
+    hsp.moduleArkTSMode = ArgsIdx::ARKTS_STATIC;
+    args.hspModules.push_back(hsp);
+
+    AotCompilerImplMock aotImplMock;
+    auto argsHandler = std::make_unique<AOTArgsHandler>(args);
+    AOTArgsHandler *handlerPtr = argsHandler.get();
+    handlerPtr->SetIsEnableStaticCompiler(true);
+    handlerPtr->SetParser();
+    aotImplMock.SetAOTArgsHandler(std::move(argsHandler));
+    (void)handlerPtr->Handle(0);
+
+    CompilationCleanupGuard guard(handlerPtr->GetFileName());
+    ASSERT_EQ(aotImplMock.PrepareCompilationInputsMock(args, AotParserType::STATIC_AOT, guard), ERR_OK);
+
+    std::string prefix = std::string(Symbols::PREFIX) + ArgsIdx::COMPILER_EXTERNAL_PKG_INFO + Symbols::EQ;
+    for (const char *arg : handlerPtr->GetAotArgs()) {
+        EXPECT_TRUE(std::string(arg).rfind(prefix, 0) != 0)
+            << "static argv must not contain " << prefix << ", got: " << arg;
+    }
+}
 
 #endif // CODE_SIGN_ENABLE
 
