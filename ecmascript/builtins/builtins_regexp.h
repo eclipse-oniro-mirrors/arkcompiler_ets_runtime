@@ -481,6 +481,16 @@ public:
         return GetPrimitive(FIRST_CAPTURE_INDEX + index * 2 + 1); // 2 : double
     }
 
+    // Length in use: the header plus the capture pairs of the last match. The table itself never shrinks.
+    uint32_t GetUsedLength()
+    {
+        uint32_t captureCount = static_cast<uint32_t>(GetTotalCaptureCounts().GetInt());
+        // Capture 0 is read even when nothing matched, so its pair is always needed.
+        captureCount = std::max(captureCount, 1U);
+        uint32_t usedLength = FIRST_CAPTURE_INDEX + captureCount * 2; // 2 : double
+        return std::min(usedLength, GetLength());
+    }
+
     static JSHandle<RegExpGlobalResult> GrowCapturesCapacity(JSThread *thread,
         JSHandle<RegExpGlobalResult>result, uint32_t length);
 
