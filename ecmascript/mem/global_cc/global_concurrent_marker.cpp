@@ -188,7 +188,7 @@ void GlobalCCMarker::MarkUntilFixPoint()
         ProcessMarkStack(DAEMON_THREAD_INDEX);
         MarkJitCodeMaps();
 
-        while (holder->PopFreshWeakAggregate(&weakAggregate)) {
+        while (holder->PopPendingWeakAggregate(&weakAggregate)) {
             if (!HandleWeakAggregate(weakAggregate, visitor)) {
                 pendingWeakAggregates.emplace_back(weakAggregate);
             }

@@ -180,6 +180,7 @@ HWTEST_F_L0(NativePointerTest, CollectDeadCallbacksWithoutFromRegion)
     }
 
     size_t nativeBindingSizeBefore = heap->GetNativeBindingSize();
+    heap->WaitClearTaskFinished();
     heap->GetNativePointerSpace()->CollectDeadCallbacks();
     heap->GetNativePointerSpace()->ProcessDeadCallbacks();
     EXPECT_EQ(heap->GetNativeBindingSize(), nativeBindingSizeBefore);

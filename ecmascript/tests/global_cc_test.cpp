@@ -215,6 +215,44 @@ HWTEST_F_L0(GlobalCCTest, GlobalCCWeakAggregateClosureTest)
     EXPECT_EQ(TaggedArray::Cast(target.GetTaggedObject())->Get(thread, 0), JSTaggedValue(42));
 }
 
+HWTEST_F_L0(GlobalCCTest, GlobalCCPendingWeakAggregateClosureTest)
+{
+    JSMutableHandle<WeakLinkedHashMap> firstTable(thread, WeakLinkedHashMap::Create(thread));
+    JSMutableHandle<WeakLinkedHashMap> secondTable(thread, WeakLinkedHashMap::Create(thread));
+    JSMutableHandle<WeakLinkedHashMap> thirdTable(thread, WeakLinkedHashMap::Create(thread));
+    JSHandle<JSObject> liveKey = instance->GetFactory()->NewEmptyJSObject();
+    {
+        EcmaHandleScope temporaryScope(thread);
+        JSHandle<JSObject> firstKey = instance->GetFactory()->NewEmptyJSObject();
+        JSHandle<JSObject> secondKey = instance->GetFactory()->NewEmptyJSObject();
+        JSHandle<TaggedArray> target = instance->GetFactory()->NewTaggedArray(1);
+        target->Set(thread, 0, JSTaggedValue(42));
+
+        firstTable.Update(WeakLinkedHashMap::SetWeakRef(thread, firstTable,
+            JSHandle<JSTaggedValue>::Cast(liveKey), JSHandle<JSTaggedValue>::Cast(firstKey)));
+        secondTable.Update(WeakLinkedHashMap::SetWeakRef(thread, secondTable,
+            JSHandle<JSTaggedValue>::Cast(firstKey), JSHandle<JSTaggedValue>::Cast(secondKey)));
+        thirdTable.Update(WeakLinkedHashMap::SetWeakRef(thread, thirdTable,
+            JSHandle<JSTaggedValue>::Cast(secondKey), JSHandle<JSTaggedValue>::Cast(target)));
+    }
+
+    TriggerGlobalCC();
+
+    int firstEntry = firstTable->FindElement(thread, liveKey.GetTaggedValue());
+    ASSERT_NE(firstEntry, -1);
+    JSTaggedValue firstKey = firstTable->GetValue(thread, firstEntry);
+    ASSERT_TRUE(firstKey.IsECMAObject());
+    int secondEntry = secondTable->FindElement(thread, firstKey);
+    ASSERT_NE(secondEntry, -1);
+    JSTaggedValue secondKey = secondTable->GetValue(thread, secondEntry);
+    ASSERT_TRUE(secondKey.IsECMAObject());
+    int thirdEntry = thirdTable->FindElement(thread, secondKey);
+    ASSERT_NE(thirdEntry, -1);
+    JSTaggedValue target = thirdTable->GetValue(thread, thirdEntry);
+    ASSERT_TRUE(target.IsTaggedArray());
+    EXPECT_EQ(TaggedArray::Cast(target.GetTaggedObject())->Get(thread, 0), JSTaggedValue(42));
+}
+
 HWTEST_F_L0(GlobalCCTest, GlobalCCWeakClosureTest)
 {
     constexpr size_t arrayLen = 10;
