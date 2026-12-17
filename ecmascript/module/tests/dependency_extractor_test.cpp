@@ -1,4 +1,4 @@
-/*
+/**
  * Copyright (c) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -75,6 +75,7 @@ static constexpr const char *SAME_RECORD_NAME = "same";
 static constexpr const char *MODULE_BASE_ABC_NAME = "module_test_module_test_module_base.abc";
 static constexpr const char *CJS_ABC_NAME = "module_test_module_test_A.abc";
 static constexpr const char *IMPORTED_SPECIFIER = "./module_test_module_test_module.js";
+static constexpr const char *MISSING_RECORD_NAME = "module_test_missing_record.js";
 }  // namespace
 
 class DependencyExtractorTest : public testing::Test {
@@ -585,5 +586,25 @@ HWTEST_F_L0(DependencyExtractorTest, DependencyExtractor_BuildGraphFromLoadedPan
     ASSERT_FALSE(requests.empty());
     EXPECT_EQ(requests[0], IMPORTED_SPECIFIER);
     EXPECT_TRUE(cjsRequests.empty());
+}
+
+/**
+ * @tc.name: DependencyExtractor_UnknownRecordReturnsEmpty
+ * @tc.desc: Verify extracting requests for a record absent from a loaded panda file returns empty.
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(DependencyExtractorTest, DependencyExtractor_UnknownRecordReturnsEmpty)
+{
+    auto *manager = JSPandaFileManager::GetInstance();
+    CString moduleAbc = CString(MODULE_ABC_PATH) + MODULE_BASE_ABC_NAME;
+    auto modulePf = manager->OpenJSPandaFile(moduleAbc);
+    ASSERT_NE(modulePf, nullptr);
+    manager->AddJSPandaFile(modulePf);
+
+    std::vector<CString> requests =
+        DependencyExtractor::ExtractModuleRequests(modulePf.get(), MISSING_RECORD_NAME);
+    EXPECT_TRUE(requests.empty());
+
+    manager->RemoveJSPandaFile(modulePf.get());
 }
 }  // namespace panda::test
