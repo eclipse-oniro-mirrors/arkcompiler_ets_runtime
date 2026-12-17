@@ -379,6 +379,9 @@ void Circuit::DeleteGate(GateRef gate)
 {
     // constant in constant cache, dont delete it.
     if (GetOpCode(gate) != OpCode::CONSTANT) {
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        RemoveNoAliasGatePair(GetId(gate));
+#endif
         LoadGatePtr(gate)->DeleteGate();
         LoadGatePtr(gate)->SetMetaData(Nop());
     }

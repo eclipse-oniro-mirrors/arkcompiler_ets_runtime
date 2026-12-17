@@ -19,6 +19,9 @@
 #include <algorithm>
 #include <iostream>
 #include <map>
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+#include <unordered_set>
+#endif
 #include <unordered_map>
 #include <vector>
 
@@ -362,6 +365,152 @@ private:
     }
 #endif
 
+public:
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    void SetEnableFloatArrayAliasAnalysis(bool value)
+    {
+        enableFloatArrayAliasAnalysis_ = value;
+    }
+
+    std::vector<GateId> GetNoAliasGate(GateId gateId) const
+    {
+        std::vector<GateId> gateIds;
+        auto range = noAliasGatePairs_.equal_range(gateId);
+        for (auto it = range.first; it != range.second; ++it) {
+            gateIds.push_back(it->second);
+        }
+        std::sort(gateIds.begin(), gateIds.end());
+        return gateIds;
+    }
+
+    const std::unordered_multimap<GateId, GateId> &GetAllNoAliasGatePairs() const
+    {
+        return noAliasGatePairs_;
+    }
+
+    std::vector<GateId> GetAllNoAliasKeys() const
+    {
+        std::vector<GateId> gateIds;
+        gateIds.reserve(noAliasGatePairs_.size());
+        for (const auto &pair : noAliasGatePairs_) {
+            gateIds.push_back(pair.first);
+        }
+        std::sort(gateIds.begin(), gateIds.end());
+        return gateIds;
+    }
+
+    std::vector<GateId> GetAllNoAliasStoreKeys() const
+    {
+        std::vector<GateId> gateIds;
+        gateIds.reserve(noAliasStoreGateId_.size());
+        for (const auto &gateId : noAliasStoreGateId_) {
+            gateIds.push_back(gateId);
+        }
+        std::sort(gateIds.begin(), gateIds.end());
+        return gateIds;
+    }
+
+    void UpdateNoAliasGatePair(GateId oldGate, GateId newGate)
+    {
+        if (oldGate == newGate) {
+            return;
+        }
+
+        bool isStoreGate = noAliasStoreGateId_.erase(oldGate) > 0;
+        bool isLoadGate = noAliasLoadGateId_.erase(oldGate) > 0;
+        std::vector<GateId> partners;
+        auto range = noAliasGatePairs_.equal_range(oldGate);
+        for (auto it = range.first; it != range.second; ++it) {
+            if (it->second != oldGate) {
+                partners.push_back(it->second);
+            }
+        }
+
+        RemoveNoAliasGatePair(oldGate);
+        if (isStoreGate) {
+            noAliasStoreGateId_.insert(newGate);
+        }
+        if (isLoadGate) {
+            noAliasLoadGateId_.insert(newGate);
+        }
+        for (GateId partner : partners) {
+            if (newGate != partner) {
+                AddNoAliasPairInternal(newGate, partner);
+            }
+        }
+    }
+
+    void AddNoAliasGatePair(GateId gate1, GateId gate2)
+    {
+        if (!enableFloatArrayAliasAnalysis_ || gate1 == gate2) {
+            return;
+        }
+        if (AddNoAliasPairInternal(gate1, gate2)) {
+            noAliasStoreGateId_.insert(gate1);
+        }
+    }
+
+    void RemoveNoAliasGatePair(GateId gate1)
+    {
+        noAliasStoreGateId_.erase(gate1);
+        noAliasLoadGateId_.erase(gate1);
+        std::vector<GateId> partners;
+        auto range1 = noAliasGatePairs_.equal_range(gate1);
+        for (auto it = range1.first; it != range1.second; ++it) {
+            partners.push_back(it->second);
+        }
+        noAliasGatePairs_.erase(gate1);
+        for (GateId partner : partners) {
+            if (partner == gate1) {
+                continue;
+            }
+            auto range2 = noAliasGatePairs_.equal_range(partner);
+            for (auto it = range2.first; it != range2.second;) {
+                if (it->second == gate1) {
+                    it = noAliasGatePairs_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+    }
+
+    void AddNoAliasLoadGate(GateId gate)
+    {
+        if (!enableFloatArrayAliasAnalysis_) {
+            return;
+        }
+        noAliasLoadGateId_.insert(gate);
+    }
+
+    void CommitNoAliasLoadPairs()
+    {
+        for (GateId load : noAliasLoadGateId_) {
+            for (GateId store : noAliasStoreGateId_) {
+                AddNoAliasPairInternal(store, load);
+            }
+        }
+        noAliasLoadGateId_.clear();
+    }
+
+private:
+    bool AddNoAliasPairInternal(GateId gate1, GateId gate2)
+    {
+        if (gate1 == gate2) {
+            return false;
+        }
+        auto range = noAliasGatePairs_.equal_range(gate1);
+        for (auto it = range.first; it != range.second; ++it) {
+            if (it->second == gate2) {
+                return false;
+            }
+        }
+        noAliasGatePairs_.emplace(gate1, gate2);
+        noAliasGatePairs_.emplace(gate2, gate1);
+        return true;
+    }
+#endif
+
 private:
     void* space_ {nullptr};
     size_t circuitSize_ {0};
@@ -384,6 +533,15 @@ private:
     ChunkMap<GateRef, size_t> gateToDInfo_;
     DebugInfo* debugInfo_ {nullptr};
     std::unique_ptr<ArgumentAccessor> argAcc_;
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    // The first GateId is the id of STORE_MEMORY and it's lowerd gate.
+    // The second GateId is the id of LOAD_CONST_OFFSET and it's lowerd gate.
+    std::unordered_multimap<GateId, GateId> noAliasGatePairs_ {};
+    std::unordered_set<GateId> noAliasStoreGateId_ {};
+    // Gates that will eventually be lowered to a Load gate which will not alias with any store gate.
+    std::unordered_set<GateId> noAliasLoadGateId_ {};
+    bool enableFloatArrayAliasAnalysis_ {false};
+#endif
 #ifndef NDEBUG
     ChunkVector<GateRef> allGates_;
     std::string_view currentComment_ {};

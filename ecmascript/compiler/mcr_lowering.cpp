@@ -173,6 +173,9 @@ void MCRLowering::LowerLoadConstOffset(GateRef gate)
     GateRef offset = builder_.IntPtr(acc_.GetOffset(gate));
     VariableType type = VariableType(acc_.GetMachineType(gate), acc_.GetGateType(gate));
     GateRef result = builder_.Load(type, glue_, receiver, offset, acc_.GetMemoryAttribute(gate));
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(result));
+#endif
     acc_.ReplaceGate(gate, Circuit::NullGate(), builder_.GetDepend(), result);
 }
 
@@ -1036,6 +1039,10 @@ void MCRLowering::LowerStoreMemory(GateRef gate)
     GateRef index = acc_.GetValueIn(gate, 1);
     GateRef value = acc_.GetValueIn(gate, 2);
     builder_.Store(VariableType::VOID(), glue_, receiver, index, value);
+    GateRef newStoreGate = builder_.GetDepend();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(newStoreGate));
+#endif
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
 }
 

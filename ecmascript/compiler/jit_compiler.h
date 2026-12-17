@@ -71,6 +71,8 @@ struct JitCompilationOptions {
     bool isEnableLazyDeopt_;
     bool isLLDBMergeTsAbc_ {false};
     bool isLLDBDebug_ {false};
+    bool isEnableFloatArrayAliasAnalysis_;
+    bool isEnableBackendTargetInfo_;
 };
 
 class JitCompilerTask final {

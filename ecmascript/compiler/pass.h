@@ -100,6 +100,11 @@ public:
           allocator_(allocator), decoder_(decoder), passOptions_(passOptions),
           optBCRange_(optBCRange)
     {
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        if (passOptions_ != nullptr) {
+            circuit_->SetEnableFloatArrayAliasAnalysis(passOptions_->EnableFloatArrayAliasAnalysis());
+        }
+#endif
     }
 
     virtual ~PassData() = default;
@@ -466,6 +471,9 @@ public:
                                     passOptions->EnableLoweringBuiltin());
             visitor.AddPass(&lowering);
             visitor.VisitGraph();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+            data->GetCircuit()->CommitNoAliasLoadPairs();
+#endif
             visitor.PrintLog("TypedHCRLowering");
         }
 
@@ -665,7 +673,8 @@ public:
         bool enableArrayBoundsCheckElimination = passOptions->EnableArrayBoundsCheckElimination();
         CombinedPassVisitor visitor(data->GetCircuit(), enableLog, data->GetMethodName(), &chunk);
         NumberSpeculativeRunner(data->GetCircuit(), data->GetCompilerConfig(), enableLog,
-                                enableArrayBoundsCheckElimination, data->GetMethodName(), &chunk).Run();
+                                enableArrayBoundsCheckElimination,
+                                data->GetMethodName(), &chunk).Run();
         return true;
     }
 };

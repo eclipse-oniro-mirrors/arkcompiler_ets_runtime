@@ -97,6 +97,7 @@
     LLVMGetFirstFunction;
     LLVMGetInlineAsm;
     LLVMGetMDKindID;
+    LLVMGetMDKindIDInContext;
     LLVMGetNamedFunction;
     LLVMGetNextFunction;
     LLVMGetParam;
@@ -145,6 +146,7 @@
     LLVMRemoveModule;
     LLVMRunFunctionPassManager;
     LLVMRunPassManager;
+    LLVMRunPassesWithTargetInfo;
     LLVMSetFunctionCallConv;
     LLVMSetGC;
     LLVMSetInitializer;

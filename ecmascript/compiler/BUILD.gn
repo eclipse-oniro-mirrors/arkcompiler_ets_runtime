@@ -15,6 +15,7 @@ import("//arkcompiler/ets_runtime/js_runtime_config.gni")
 
 declare_args() {
   skip_gen_stub = false
+  enable_float_array_vectorization = false
 }
 
 _timeout_ = 14400
@@ -324,9 +325,15 @@ if (ets_runtime_enable_ark_steed) {
 
 config("libark_jsoptimizer_set_config") {
   # Setting up IS_RELEASE_VERSION if compiling as release version
+  cflags_c = []
+  cflags_cc = []
   if (build_variant == "user") {
-    cflags_c = [ "-DIS_RELEASE_VERSION" ]
-    cflags_cc = [ "-DIS_RELEASE_VERSION" ]
+    cflags_c += [ "-DIS_RELEASE_VERSION" ]
+    cflags_cc += [ "-DIS_RELEASE_VERSION" ]
+  }
+  if (enable_float_array_vectorization) {
+    cflags_c += [ "-DENABLE_FLOAT_ARRAY_VECTORIZATION" ]
+    cflags_cc += [ "-DENABLE_FLOAT_ARRAY_VECTORIZATION" ]
   }
   libs = []
   if (is_mingw) {
@@ -355,6 +362,9 @@ ohos_source_set("libark_jsoptimizer_set") {
   stack_protector_ret = false
   sources = libark_jsoptimizer_sources
   sources += libark_llvmcodegen_sources
+  if (enable_float_array_vectorization) {
+    sources += [ "induction_variable_range_analysis.cpp" ]
+  }
   if (enable_local_code_sign) {
     sources += [ "$js_root/ecmascript/platform/unix/ohos/code_sign.cpp" ]
   } else if (is_mingw) {
@@ -426,6 +436,9 @@ ohos_source_set("libark_jsoptimizer_set_with_maple") {
   sources = libark_jsoptimizer_sources + arksteed_jit_sources
   if (!ets_runtime_disable_llvm_backend || !is_ohos) {
     sources += libark_llvmcodegen_sources
+  }
+  if (enable_float_array_vectorization) {
+    sources += [ "induction_variable_range_analysis.cpp" ]
   }
   if (enable_local_code_sign) {
     sources += [ "$js_root/ecmascript/platform/unix/ohos/code_sign.cpp" ]

@@ -139,6 +139,7 @@ if (!ets_runtime_disable_llvm_backend) {
       "LLVMVerifyModule",
       "LLVMCreateDisasm",
       "LLVMCreateRewriteStatepointsForGCLegacyPass",
+      "LLVMRunPassesWithTargetInfo",
       "LLVMLinkAllBuiltinGCs",
 
       "LLVMInitializeAArch64Target",

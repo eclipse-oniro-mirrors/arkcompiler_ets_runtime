@@ -719,6 +719,9 @@ void PostSchedule::LoweringStoreNoBarrierAndPrepareScheduleGate(GateRef gate, st
     VariableType type = VariableType(acc_.GetMachineType(compValue), acc_.GetGateType(compValue));
     builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
     GateRef store = builder_.GetDepend();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(store));
+#endif
     {
         PrepareToScheduleNewGate(store, currentBBGates);
         PrepareToScheduleNewGate(addr, currentBBGates);
@@ -762,6 +765,9 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
 #if !defined(USE_CMC_GC)
     builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
     GateRef store = builder_.GetDepend();
+#endif
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(store));
 #endif
 #ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
     GateRef verifyStoreTarget = circuit_->GetConstantGateWithoutCache(MachineType::ARCH,
@@ -829,6 +835,9 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
                                          Circuit::NullGate(), comment.data());
     builder_.StoreWithoutBarrier(type, addr, value, acc_.GetMemoryAttribute(gate));
     GateRef store = builder_.GetDepend();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(store));
+#endif
     {
         PrepareToScheduleNewGate(store, currentBBGates);
         PrepareToScheduleNewGate(storeBarrier, currentBBGates);
@@ -872,6 +881,9 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
 #if defined(USE_CMC_GC)
     builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
     GateRef store = builder_.GetDepend();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(store));
+#endif
 #endif
 
     Label exit(&builder_);
@@ -960,6 +972,9 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
 #if !defined(USE_CMC_GC)
         builder_.StoreWithoutBarrier(type, addr, compValue, acc_.GetMemoryAttribute(gate));
         GateRef store = builder_.GetDepend();
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+        circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(store));
+#endif
 #endif
         GateRef merge = builder_.GetState();
         PrepareToScheduleNewGate(merge, endBBGates);
@@ -1158,6 +1173,9 @@ void PostSchedule::LoweringLoadWithBarrierAndPrepareScheduleGate(GateRef gate,
         PrepareToScheduleNewGate(merge, endBBGates);
         PrepareToScheduleNewGate(phi, endBBGates);
     }
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->RemoveNoAliasGatePair(acc_.GetId(gate));
+#endif
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), *result);
 }
 
@@ -1278,6 +1296,9 @@ void PostSchedule::LoweringLoadNoBarrierAndPrepareScheduleGate(GateRef gate, std
     {
         PrepareToScheduleNewGate(loadWithoutBarrier, currentBBGates);
     }
+#ifdef ENABLE_FLOAT_ARRAY_VECTORIZATION
+    circuit_->UpdateNoAliasGatePair(acc_.GetId(gate), acc_.GetId(loadWithoutBarrier));
+#endif
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), loadWithoutBarrier);
 }
 

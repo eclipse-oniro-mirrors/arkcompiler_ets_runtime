@@ -72,6 +72,8 @@ CompilationOptions::CompilationOptions(JSRuntimeOptions &runtimeOptions)
     isEnableOptBranchProfiling_ = runtimeOptions.IsEnableBranchProfiling();
     optBCRange_ = runtimeOptions.GetOptCodeRange();
     isEnableEscapeAnalysis_ = runtimeOptions.IsEnableEscapeAnalysis();
+    isEnableFloatArrayAliasAnalysis_ = runtimeOptions.IsEnableFloatArrayAliasAnalysis();
+    isEnableBackendTargetInfo_ = runtimeOptions.IsEnableBackendTargetInfo();
     isEnableInductionVariableAnalysis_ = runtimeOptions.IsEnableInductionVariableAnalysis();
     isEnableVerifierPass_ = !runtimeOptions.IsTargetCompilerMode();
     isEnableBaselinePgo_ = runtimeOptions.IsEnableBaselinePgo();
