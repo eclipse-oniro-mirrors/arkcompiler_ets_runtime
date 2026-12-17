@@ -27,6 +27,7 @@
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/mem/verification.h"
+#include "ecmascript/object_factory.h"
 
 using namespace panda::ecmascript;
 
@@ -418,6 +419,24 @@ HWTEST_F_L0(SharedHeapTest, NeedStopCollection9)
     EXPECT_EQ(sHeap->GetStartupStatus(), StartupStatus::JUST_FINISH_STARTUP);
     EXPECT_EQ(sHeap->GetSensitiveStatus(), AppSensitiveStatus::ENTER_HIGH_SENSITIVE);
     EXPECT_TRUE(sHeap->NeedStopCollection());
+}
+
+HWTEST_F_L0(SharedHeapTest, MoveOldSpaceToAppspawnResetsToFlag)
+{
+    auto sHeap = SharedHeap::GetInstance();
+    ObjectFactory *factory = instance->GetFactory();
+    // Keep a live shared-old-space object so the prefork compaction actually
+    // evacuates old-space regions into the AppSpawn space.
+    [[maybe_unused]] JSHandle<TaggedArray> arr = factory->NewSOldSpaceTaggedArray(64);
+    ASSERT_NE(arr.GetTaggedValue().GetTaggedObject(), nullptr);
+
+    sHeap->CompactHeapBeforeFork(thread);
+    size_t regionCount = 0;
+    sHeap->GetAppSpawnSpace()->EnumerateRegions([&](Region *region) {
+        regionCount++;
+        EXPECT_FALSE(region->IsToRegion());
+    });
+    EXPECT_GT(regionCount, 0U);
 }
 
 HWTEST_F_L0(SharedHeapTest, NeedStopCollection10)
