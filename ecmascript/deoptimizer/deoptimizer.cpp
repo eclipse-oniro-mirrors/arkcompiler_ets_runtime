@@ -19,6 +19,13 @@
 #include "ecmascript/interpreter/interpreter_assembly.h"
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/jit/tiering_manager.h"
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/ecma_macros.h"
+#include "ecmascript/js_object.h"
+#include "ecmascript/js_tagged_value.h"
+#include "ecmascript/log_wrapper.h"
+#include "ecmascript/tagged_array.h"
+#endif
 #include "ecmascript/js_tagged_value_internals.h"
 #include "ecmascript/stackmap/ark_stackmap_parser.h"
 #include "ecmascript/stubs/runtime_stubs-inl.h"
@@ -137,11 +144,106 @@ Deoptimizier::Deoptimizier(JSThread *thread, size_t depth, kungfu::DeoptType typ
     numCalleeRegs_ = static_cast<size_t>(callreg.GetCallRegNum());
     JSRuntimeOptions options = thread_->GetEcmaVM()->GetJSOptions();
     traceDeopt_ = options.GetTraceDeopt();
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    traceEscapeAnalysis_ = options.GetTraceEscapeAnalysis();
+#endif
 }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+void Deoptimizier::InitEmptyObject(int32_t curDepth, int32_t objStart, int32_t objCount)
+{
+    auto objVregId = objStart;
+    // create empty object at first
+    EcmaVM *ecmaVm = thread_->GetEcmaVM();
+    ObjectFactory *factory = ecmaVm->GetFactory();
+    for (int i = 0; i < objCount; ++ i) {
+        auto storeVregId = GetDeoptValue(curDepth, objVregId).GetInt();
+        objVregId ++;
+        auto fieldSize = GetDeoptValue(curDepth, objVregId).GetInt();
+        objVregId ++;
+        auto hclassVal = GetDeoptValue(curDepth, objVregId);
+        objVregId += fieldSize + 1;
+        auto hclass = JSHandle<JSHClass>(thread_,
+            JSHClass::Cast(hclassVal.GetTaggedObject()));
+        auto obj = factory->NewJSObject(hclass);
+        deoptVregs_.insert({{curDepth, static_cast<OffsetType>(storeVregId)}, JSHandle<JSTaggedValue>(obj)});
+        materializeObjectCount_ ++;
+    }
+}
+
+void Deoptimizier::FillDupObjects(int32_t curDepth, int32_t objStart, int32_t objCount)
+{
+    // fill dup objects, layout:
+    // |---------------------------------------------------|
+    // | storeVreg | fromVreg | storeVreg | fromVreg | ... |
+    // |---------------------------------------------------|
+    auto objDupStartIndex = static_cast<OffsetType>(SpecVregIndex::OBJ_DUP_START_INDEX);
+    if (HasDeoptValue(curDepth, objDupStartIndex)) {
+        auto objDupCountIndex = static_cast<OffsetType>(SpecVregIndex::OBJ_DUP_COUNT);
+        auto objDupStart = GetDeoptValue(curDepth, objDupStartIndex).GetInt();
+        auto objDupCount = GetDeoptValue(curDepth, objDupCountIndex).GetInt();
+        auto objVregId = objDupStart;
+        for (int i = 0; i < objDupCount; ++ i) {
+            auto storeVregId = GetDeoptValue(curDepth, objVregId).GetInt();
+            objVregId ++;
+            auto fromVregId = GetDeoptValue(curDepth, objVregId).GetInt();
+            objVregId ++;
+            auto jsobj = GetDeoptValue(curDepth, fromVregId);
+            deoptVregs_.insert({{curDepth, static_cast<OffsetType>(storeVregId)},
+                            JSHandle<JSTaggedValue>(thread_, jsobj)});
+        }
+    }
+}
+
+void Deoptimizier::FillObjFields(int32_t curDepth, int32_t objStart, int32_t objCount)
+{
+    // fill fields of objects
+    constexpr uint32_t fieldOffset = 8;
+    auto objVregId = objStart;
+    for (int i = 0; i < objCount; ++ i) {
+        auto storeVregId = GetDeoptValue(curDepth, objVregId).GetInt();
+        objVregId ++;
+        auto fieldSize = GetDeoptValue(curDepth, objVregId).GetInt();
+        objVregId += 2; // 2: fieldSize, hclass
+        auto obj = JSObject::Cast(GetDeoptValue(curDepth, storeVregId).GetTaggedObject());
+        for (int j = 0; j < fieldSize; ++ j, ++ objVregId) {
+            if (!HasDeoptValue(curDepth, objVregId)) {
+                continue;
+            }
+            auto deoptValue = GetDeoptValue(curDepth, objVregId);
+            SET_VALUE_WITH_BARRIER(thread_, obj, j * fieldOffset, deoptValue);
+        }
+    }
+}
+
+void Deoptimizier::MaterilizeObject(int32_t maxDepth)
+{
+    for (int32_t curDepth = 0; curDepth <= maxDepth; ++ curDepth) {
+        auto deoptIdVreg = static_cast<OffsetType>(SpecVregIndex::DEOPTID);
+        auto deoptId = GetDeoptValue(curDepth, deoptIdVreg).GetInt();
+
+        auto objStartIndex = static_cast<OffsetType>(SpecVregIndex::OBJ_START_INDEX);
+        if (!HasDeoptValue(curDepth, objStartIndex)) {
+            LOG_ECMA(DEBUG) << "no objStartIndex:" << objStartIndex;
+            continue;
+        }
+        auto objCountIndex = static_cast<OffsetType>(SpecVregIndex::OBJ_COUNT);
+        auto objStart = GetDeoptValue(curDepth, objStartIndex).GetInt();
+        auto objCount = GetDeoptValue(curDepth, objCountIndex).GetInt();
+        LOG_ECMA(DEBUG) << "curDepth:" << curDepth << " objCount:" << objCount;
+        InitEmptyObject(curDepth, objStart, objCount);
+        FillDupObjects(curDepth, objStart, objCount);
+        FillObjFields(curDepth, objStart, objCount);
+    }
+}
+#endif
 
 void Deoptimizier::CollectVregs(const std::vector<kungfu::ARKDeopt>& deoptBundle, size_t shift)
 {
     deoptVregs_.clear();
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    size_t maxDepth = 0;
+#endif
     for (size_t i = 0; i < deoptBundle.size(); i++) {
         ARKDeopt deopt = deoptBundle.at(i);
         JSTaggedType v;
@@ -205,6 +307,9 @@ void Deoptimizier::CollectVregs(const std::vector<kungfu::ARKDeopt>& deoptBundle
             v = JSTaggedType(static_cast<int64_t>(std::get<IntType>(deopt.value)));
         }
         size_t curDepth = DecodeDeoptDepth(id, shift);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        maxDepth = std::max(curDepth, maxDepth);
+#endif
         OffsetType vregId = static_cast<OffsetType>(DecodeVregIndex(id, shift));
         if (vregId != static_cast<OffsetType>(SpecVregIndex::PC_OFFSET_INDEX)) {
             deoptVregs_.insert({{curDepth, vregId}, JSHandle<JSTaggedValue>(thread_, JSTaggedValue(v))});
@@ -212,6 +317,9 @@ void Deoptimizier::CollectVregs(const std::vector<kungfu::ARKDeopt>& deoptBundle
             pc_.insert({curDepth, static_cast<size_t>(v)});
         }
     }
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    MaterilizeObject(maxDepth);
+#endif
 }
 
 void Deoptimizier::CollectMaterializedVregs(const std::vector<std::pair<VRegId, JSTaggedType>> &deoptValues,
@@ -681,6 +789,11 @@ void Deoptimizier::Dump(JSTaggedValue callTarget, kungfu::DeoptType type, size_t
         const uint8_t *pc = GetMethod(callTarget)->GetBytecodeArray() + pc_.at(depth);
         BytecodeInstruction inst(pc);
         LOG_COMPILER(INFO) << inst;
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        if (traceEscapeAnalysis_) {
+            LOG_TRACE(INFO) << "Materialize object count: " << materializeObjectCount_;
+        }
+#endif
     }
 }
 

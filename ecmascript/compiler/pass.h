@@ -39,8 +39,13 @@
 #include "ecmascript/compiler/compiler_log.h"
 #include "ecmascript/compiler/dead_code_elimination.h"
 #include "ecmascript/compiler/early_elimination.h"
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/compiler/object_materialization_escape_analysis.h"
+#include "ecmascript/compiler/object_materialization_escape_analysis_editor.h"
+#else
 #include "ecmascript/compiler/escape_analysis.h"
 #include "ecmascript/compiler/escape_analysis_editor.h"
+#endif
 #include "ecmascript/compiler/graph_editor.h"
 #include "ecmascript/compiler/graph_linearizer.h"
 #include "ecmascript/compiler/induction_variable_analysis.h"
@@ -309,6 +314,12 @@ public:
         Editvisitor.AddPass(&escapeAnalysisEditor);
         Editvisitor.VisitGraph();
         visitor.PrintLog("escape Analysis");
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        if (runtimeOption.GetTraceEscapeAnalysis()) {
+            LOG_TRACE(INFO) << "Create objValues: " << escapeAnalysisEditor.GetObjectValuesCount() <<
+                ", dupObjValues: " << escapeAnalysisEditor.GetDupObjectValuesCount();
+        }
+#endif
         return true;
     }
 };
@@ -873,9 +884,16 @@ public:
         Chunk chunk(data->GetNativeAreaAllocator());
         bool enableLog = data->GetLog()->EnableMethodCIRLog();
         CombinedPassVisitor visitor(data->GetCircuit(), enableLog, data->GetMethodName(), &chunk);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        ValueNumbering valueNumbering(data->GetCircuit(), &visitor, &chunk,
+                                      runtimeOption.IsEnableNewValueNumbering(),
+                                      runtimeOption.GetTraceValueNumbering(),
+                                      passOptions->EnableEscapeAnalysis());
+#else
         ValueNumbering valueNumbering(data->GetCircuit(), &visitor, &chunk,
                                       runtimeOption.IsEnableNewValueNumbering(),
                                       runtimeOption.GetTraceValueNumbering());
+#endif
         visitor.AddPass(&valueNumbering);
         visitor.VisitGraph();
         visitor.PrintLog("value numbering");

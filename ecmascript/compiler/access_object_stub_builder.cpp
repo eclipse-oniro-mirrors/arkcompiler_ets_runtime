@@ -16,6 +16,9 @@
 #include "ecmascript/compiler/ic_stub_builder.h"
 #include "ecmascript/compiler/interpreter_stub-inl.h"
 #include "ecmascript/compiler/profiler_operation.h"
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/compiler/rt_call_signature.h"
+#endif
 #include "ecmascript/compiler/share_gate_meta_data.h"
 
 namespace panda::ecmascript::kungfu {
@@ -260,6 +263,65 @@ GateRef AccessObjectStubBuilder::StoreObjByName(GateRef glue, GateRef receiver, 
     return ret;
 }
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+GateRef AccessObjectStubBuilder::StOwnICByName(GateRef glue, GateRef receiver, GateRef prop, const StringIdInfo &info,
+                                               GateRef value, GateRef profileTypeInfo, GateRef slotId,
+                                               ProfileOperation callback, bool isDefineField)
+{
+    auto env = GetEnvironment();
+    Label entry(env);
+    env->SubCfgEntry(&entry);
+    Label exit(env);
+    Label tryFastPath(env);
+    Label slowPath(env);
+    Label tryPreDump(env);
+
+    DEFVARIABLE(result, VariableType::JS_ANY(), Hole());
+    ICStubBuilder builder(this);
+    PropagateGlobalEnvTo(&builder);
+    builder.SetParameters(glue, receiver, profileTypeInfo, value, slotId, callback);
+    builder.StoreICByName(&result, &tryFastPath, &tryPreDump, &exit);
+    Bind(&tryFastPath);
+    {
+#if ECMASCRIPT_ENABLE_NOT_FOUND_IC_CHECK
+        GateRef propKey = ResolvePropKey(glue, prop, info, jsFunc_);
+#else
+        GateRef propKey = ResolvePropKey(glue, prop, info);
+#endif
+        // set defineSemntics true since we only call StOwnICByName in
+        // defineFieldByName and definePropertyByName
+        result = SetPropertyByName(glue, receiver, propKey, value, true, True(),
+                                   callback, false, true);
+        BRANCH(TaggedIsHole(*result), &slowPath, &exit);
+    }
+    Bind(&tryPreDump);
+    {
+        callback.TryPreDump();
+        Jump(&slowPath);
+    }
+    Bind(&slowPath);
+    {
+#if ECMASCRIPT_ENABLE_NOT_FOUND_IC_CHECK
+        GateRef propKey = ResolvePropKey(glue, prop, info, jsFunc_);
+#else
+        GateRef propKey = ResolvePropKey(glue, prop, info);
+#endif
+        if (isDefineField) {
+            result = CallRuntime(glue, RTSTUB_ID(DefineFieldICByName),
+                {profileTypeInfo, receiver, propKey, value, IntToTaggedInt(slotId)});
+        } else {
+            result = CallRuntime(glue, RTSTUB_ID(DefinePropertyICByName),
+                {profileTypeInfo, receiver, propKey, value, IntToTaggedInt(slotId)});
+        }
+        Jump(&exit);
+    }
+
+    Bind(&exit);
+    auto ret = *result;
+    env->SubCfgExit();
+    return ret;
+}
+#else
 GateRef AccessObjectStubBuilder::StOwnICByName(GateRef glue, GateRef receiver, GateRef prop, const StringIdInfo &info,
                                                GateRef value, GateRef profileTypeInfo, GateRef slotId,
                                                ProfileOperation callback)
@@ -284,7 +346,8 @@ GateRef AccessObjectStubBuilder::StOwnICByName(GateRef glue, GateRef receiver, G
 #else
         GateRef propKey = ResolvePropKey(glue, prop, info);
 #endif
-        result = SetPropertyByName(glue, receiver, propKey, value, true, True(), callback);
+        result = SetPropertyByName(glue, receiver, propKey, value, true, True(),
+                                   callback);
         BRANCH(TaggedIsHole(*result), &slowPath, &exit);
     }
     Bind(&tryPreDump);
@@ -309,6 +372,7 @@ GateRef AccessObjectStubBuilder::StOwnICByName(GateRef glue, GateRef receiver, G
     env->SubCfgExit();
     return ret;
 }
+#endif
 
 GateRef AccessObjectStubBuilder::StorePrivatePropertyByName(GateRef glue,
                                                             GateRef receiver,

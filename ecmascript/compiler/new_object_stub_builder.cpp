@@ -30,6 +30,11 @@
 #include "ecmascript/js_set.h"
 #include "ecmascript/js_map.h"
 #include "ecmascript/sendable_env.h"
+#ifdef ECMASCRIPT_SUPPORT_HEAPPROFILER
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/mem/space.h"
+#endif
+#endif
 #include "ecmascript/shared_objects/js_shared_map_iterator.h"
 #include "ecmascript/shared_objects/js_shared_set_iterator.h"
 
@@ -1856,6 +1861,12 @@ void NewObjectStubBuilder::AllocateInSOldPrologue([[maybe_unused]] Variable *res
     BRANCH_UNLIKELY(TaggedIsTrue(isStartHeapSampling), callRuntime, &next);
     Bind(&next);
 #endif
+#ifdef ECMASCRIPT_SUPPORT_HEAPPROFILER
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        CallRuntime(glue_, RTSTUB_ID(HeapAllocProfile), { Int64ToTaggedInt(size_),
+            Int64ToTaggedInt(Int64(MemSpaceType::SHARED_OLD_SPACE)) });
+#endif
+#endif
     Label isCMCGC(env);
     Label notCMCGC(env);
     BRANCH_UNLIKELY(
@@ -2080,6 +2091,12 @@ void NewObjectStubBuilder::AllocateInYoungPrologue([[maybe_unused]] Variable *re
     auto isStartHeapSampling = LoadPrimitive(VariableType::JS_ANY(), glue_, IntPtr(isStartHeapSamplingOffset));
     BRANCH_UNLIKELY(TaggedIsTrue(isStartHeapSampling), callRuntime, &next);
     Bind(&next);
+#endif
+#ifdef ECMASCRIPT_SUPPORT_HEAPPROFILER
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+        CallRuntime(glue_, RTSTUB_ID(HeapAllocProfile), { Int64ToTaggedInt(size_),
+            Int64ToTaggedInt(Int64(MemSpaceType::SEMI_SPACE)) });
+#endif
 #endif
     Label isCMCGC(env);
     Label notCMCGC(env);

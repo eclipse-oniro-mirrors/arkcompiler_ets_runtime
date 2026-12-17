@@ -44,8 +44,26 @@ enum class SpecVregIndex: int {
     ACTUAL_ARGC_INDEX = -8,
     DEOPT_CONTINUATION_KIND_INDEX = -9,
     BASE_CONSTRUCTOR_THIS_INDEX = -10,
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    OBJ_START_INDEX = -11,
+    OBJ_COUNT = -12,
+    OBJ_DUP_START_INDEX = -13,
+    OBJ_DUP_COUNT = -14,
+    DEOPTID = -15,
+    INLINED_ARGUMENTS_START_INDEX = -16,
+#else
     INLINED_ARGUMENTS_START_INDEX = -11,
+#endif
 };
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+static_assert(static_cast<int>(SpecVregIndex::OBJ_START_INDEX) <
+              static_cast<int>(SpecVregIndex::BASE_CONSTRUCTOR_THIS_INDEX),
+              "Object materialization and continuation slots must not overlap");
+static_assert(static_cast<int>(SpecVregIndex::INLINED_ARGUMENTS_START_INDEX) <
+              static_cast<int>(SpecVregIndex::DEOPTID),
+              "Inlined argument and object materialization slots must not overlap");
+#endif
 
 // Which special post-linking continuation a lazy-deopt site must apply. The
 // mechanism (publish kind + payload in the stack context, trampoline dispatches
@@ -251,6 +269,12 @@ private:
         return GetFrameArgv(static_cast<size_t>(index));
     }
     bool CollectVirtualRegisters(JSTaggedValue callTarget, Method *method, FrameWriter *frameWriter, size_t curDepth);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    void MaterilizeObject(int32_t maxDepth);
+    void InitEmptyObject(int32_t curDepth, int32_t objStart, int32_t objCount);
+    void FillDupObjects(int32_t curDepth, int32_t objStart, int32_t objCount);
+    void FillObjFields(int32_t curDepth, int32_t objStart, int32_t objCount);
+#endif
     bool HasDeoptValue(size_t curDepth, int32_t index) const
     {
         ASSERT(curDepth <= inlineDepth_);
@@ -288,6 +312,10 @@ private:
     uintptr_t continuationKind_ {0};
     uintptr_t continuationResumePc_ {0};
     JSTaggedType baseCtorThis_ {0};
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    size_t materializeObjectCount_ {0};
+    bool traceEscapeAnalysis_ {false};
+#endif
 };
 
 }  // namespace panda::ecmascript

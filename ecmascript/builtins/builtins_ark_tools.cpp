@@ -18,6 +18,11 @@
 #include "ecmascript/base/config.h"
 #include "ecmascript/builtins/builtins_regexp.h"
 #include "ecmascript/dependent_infos.h"
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#include "ecmascript/dfx/hprof/heap_profiler_interface.h"
+#include "ecmascript/dfx/stackinfo/js_stackgetter.h"
+#include "ecmascript/js_tagged_value.h"
+#endif
 #include "ecmascript/dfx/stackinfo/js_stackinfo.h"
 #include "ecmascript/dfx/vmstat/opt_code_profiler.h"
 #ifdef ENABLE_BRANCH_PROFILE
@@ -380,6 +385,88 @@ JSTaggedValue BuiltinsArkTools::RemoveAOTFlag(EcmaRuntimeCallInfo *info)
 
     return JSTaggedValue::Undefined();
 }
+
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+#ifdef ECMASCRIPT_SUPPORT_HEAPPROFILER
+JSTaggedValue BuiltinsArkTools::StartHeapTracker(EcmaRuntimeCallInfo *info)
+{
+    ASSERT(info);
+    JSThread *thread = info->GetThread();
+    RETURN_IF_DISALLOW_ARKTOOLS(thread);
+    [[maybe_unused]] EcmaHandleScope handleScope(thread);
+
+    EcmaVM *vm = thread->GetEcmaVM();
+    auto profiler = HeapProfilerInterface::GetInstance(vm);
+    auto res = profiler->StartHeapTracking(0, true, nullptr, false, false);
+    return res ? JSTaggedValue::True() : JSTaggedValue::False();
+}
+
+JSTaggedValue BuiltinsArkTools::StopHeapTracker(EcmaRuntimeCallInfo *info)
+{
+    ASSERT(info);
+    JSThread *thread = info->GetThread();
+    RETURN_IF_DISALLOW_ARKTOOLS(thread);
+    [[maybe_unused]] EcmaHandleScope handleScope(thread);
+
+    EcmaVM *vm = thread->GetEcmaVM();
+    auto profiler = HeapProfilerInterface::GetInstance(vm);
+    auto res = profiler->StopHeapTracking(nullptr, nullptr, false);
+    profiler->StopHeapSampling();
+    return res ? JSTaggedValue::True() : JSTaggedValue::False();
+}
+
+JSTaggedValue BuiltinsArkTools::GetHeapAllocationCount(EcmaRuntimeCallInfo *info)
+{
+    ASSERT(info);
+    JSThread *thread = info->GetThread();
+    RETURN_IF_DISALLOW_ARKTOOLS(thread);
+    [[maybe_unused]] EcmaHandleScope handleScope(thread);
+
+    EcmaVM *vm = thread->GetEcmaVM();
+    auto profiler = HeapProfilerInterface::GetInstance(vm);
+    vm->StartHeapTracking(); // a.k.a. WaitAllTasksFinished
+    size_t nodeCount = profiler->GetTotalHeapAllocationCount();
+    return JSTaggedValue(static_cast<uint32_t>(nodeCount));
+}
+
+JSTaggedValue BuiltinsArkTools::GetHeapAllocationSize(EcmaRuntimeCallInfo *info)
+{
+    ASSERT(info);
+    JSThread *thread = info->GetThread();
+    RETURN_IF_DISALLOW_ARKTOOLS(thread);
+    [[maybe_unused]] EcmaHandleScope handleScope(thread);
+
+    EcmaVM *vm = thread->GetEcmaVM();
+    auto profiler = HeapProfilerInterface::GetInstance(vm);
+    vm->StartHeapTracking(); // a.k.a. WaitAllTasksFinished
+    size_t nodeSize = profiler->GetTotalHeapAllocationSize();
+    return JSTaggedValue(static_cast<uint32_t>(nodeSize));
+}
+#endif
+#endif
+
+#if !defined(ENABLE_HEAP_ALLOCATION_PROFILE) || !ENABLE_HEAP_ALLOCATION_PROFILE \
+    || !defined(ECMASCRIPT_SUPPORT_HEAPPROFILER) || !ECMASCRIPT_SUPPORT_HEAPPROFILER
+JSTaggedValue BuiltinsArkTools::StartHeapTracker(EcmaRuntimeCallInfo *info)
+{
+    return JSTaggedValue::False();
+}
+
+JSTaggedValue BuiltinsArkTools::StopHeapTracker(EcmaRuntimeCallInfo *info)
+{
+    return JSTaggedValue::False();
+}
+
+JSTaggedValue BuiltinsArkTools::GetHeapAllocationCount(EcmaRuntimeCallInfo *info)
+{
+    return JSTaggedValue::Undefined();
+}
+
+JSTaggedValue BuiltinsArkTools::GetHeapAllocationSize(EcmaRuntimeCallInfo *info)
+{
+    return JSTaggedValue::Undefined();
+}
+#endif
 
 JSTaggedValue BuiltinsArkTools::CheckCircularImport(EcmaRuntimeCallInfo *info)
 {

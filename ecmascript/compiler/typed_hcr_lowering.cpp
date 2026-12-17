@@ -221,6 +221,11 @@ GateRef TypedHCRLowering::VisitGate(GateRef gate)
         case OpCode::TYPED_CREATE_OBJ_WITH_BUFFER:
             LowerTypedCreateObjWithBuffer(gate, glue);
             break;
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        case OpCode::GET_OBJ_HCLASS:
+            LowerGetObjHClass(gate, glue);
+            break;
+#endif
         case OpCode::STRING_FROM_SINGLE_CHAR_CODE:
             LowerStringFromSingleCharCode(gate, glue);
             break;
@@ -3272,6 +3277,34 @@ void TypedHCRLowering::StorePropertyOnHolder(GateRef holder, GateRef value, Prop
     }
 }
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+static GateRef GetOldObjectFronHClassGate(CompilationEnv *compilationEnv, CircuitBuilder &builder,
+                                          const GateAccessor &acc, GateRef glue, GateRef gate)
+{
+    if (compilationEnv->SupportHeapConstant()) {
+        auto *jitCompilationEnv = static_cast<JitCompilationEnv*>(compilationEnv);
+        const auto &gate2HeapConstantIndex = jitCompilationEnv->GetGate2HeapConstantIndex();
+        auto itr = gate2HeapConstantIndex.find(gate);
+        // object must be found in unshared constpool,
+        // which is ensured by TypedBytecodeLowering::LowerCreateObjectWithBuffer
+        ASSERT(itr != gate2HeapConstantIndex.end());
+        return builder.HeapConstant(itr->second);
+    }
+    GateRef frameState = acc.GetFrameState(gate);
+    GateRef index = acc.GetValueIn(gate, 0);
+    return builder.GetObjectByIndexFromConstPool(
+        glue, gate, frameState, builder.TruncInt64ToInt32(index), ConstPoolType::OBJECT_LITERAL);
+}
+
+void TypedHCRLowering::LowerGetObjHClass(GateRef gate, GateRef glue)
+{
+    Environment env(gate, circuit_, &builder_);
+    GateRef oldObj = GetOldObjectFronHClassGate(compilationEnv_, builder_, acc_, glue, gate);
+    GateRef hclass = builder_.LoadHClassByConstOffset(glue, oldObj);
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), hclass);
+}
+#endif
+
 static GateRef GetOldObject(CompilationEnv *compilationEnv, CircuitBuilder &builder,
     const GateAccessor &acc, GateRef glue, GateRef gate)
 {
@@ -3317,7 +3350,9 @@ void TypedHCRLowering::LowerTypedCreateObjWithBuffer(GateRef gate, GateRef glue)
         builder_.StoreConstOffset(VariableType::INT64(), newObj, JSObject::PROPERTIES_OFFSET, emptyArray);
         builder_.StoreConstOffset(VariableType::INT64(), newObj, JSObject::ELEMENTS_OFFSET, emptyArray);
         size_t fixedNumValueIn = 4; // objSize, index, hclass, lexEnv
+        LOG_COMPILER(DEBUG) << "now lower typed create obj, gate:" << acc_.GetId(gate);
         for (uint32_t i = 0; i < numValueIn - fixedNumValueIn; i += 2) { // 2 : value, offset
+            LOG_COMPILER(DEBUG) << "offset:" << acc_.GetConstantValue(acc_.GetValueIn(gate, i + fixedNumValueIn + 1));
             builder_.StoreConstOffset(VariableType::INT64(), newObj,
                 acc_.GetConstantValue(acc_.GetValueIn(gate, i + fixedNumValueIn + 1)),
                 acc_.GetValueIn(gate, i + fixedNumValueIn));

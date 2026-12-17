@@ -466,7 +466,10 @@ namespace panda::ecmascript {
     V(ContinueFlatMapBeforeCall)                               \
     V(ContinueFlatMapAfterCall)                                \
     V(ReportHiEvents)                                          \
-    V(CallNumTrace)
+    V(CallNumTrace)                                            \
+    V(DefineFieldICByName)                                     \
+    V(DefinePropertyICByName)                                  \
+    V(HeapAllocProfile)
 
 #if ECMASCRIPT_ENABLE_ARK_STEED
 #define ARKSTEED_RUNTIME_STUB_LIST(V)                          \
@@ -604,7 +607,6 @@ namespace panda::ecmascript {
     V(PrintMethodName)                                         \
     V(RuntimeBranchProfile)                                    \
     ARKSTEED_RUNTIME_STUB_LIST(V)
-
 #define RUNTIME_STUB_WITH_GC_LIST(V)               \
     RUNTIME_STUB_WITH_GC_WITH_GLOBALENV_LIST(V)    \
     RUNTIME_STUB_WITH_GC_WITHOUT_GLOBALENV_LIST(V)

@@ -1000,7 +1000,12 @@ void LiteCGIRBuilder::InitializeHandlers()
                           OpCode::LOOP_EXIT,
                           OpCode::START_ALLOCATE,
                           OpCode::FINISH_ALLOCATE,
-                          OpCode::FRAME_VALUES};
+                          OpCode::FRAME_VALUES,
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+                          OpCode::OBJECT_VALUES,
+                          OpCode::DUP_OBJECT_VALUES
+#endif
+                        };
 }
 
 void LiteCGIRBuilder::HandleReturnVoid([[maybe_unused]] GateRef gate)
@@ -3062,6 +3067,94 @@ void LiteCGIRBuilder::VisitDeoptCheck(GateRef gate)
     lmirBuilder_->AppendBB(curBB);
 }
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+void LiteCGIRBuilder::SaveDeoptVregInfo(std::unordered_map<int, maple::litecg::LiteCGValue> &deoptBundleInfo,
+                                        maple::litecg::BB &bb, int32_t index, size_t curDepth, size_t shift,
+                                        maple::litecg::Expr value)
+{
+    int32_t encodeIndex = Deoptimizier::EncodeDeoptVregIndex(index, curDepth, shift);
+    auto deoptInfo = ConstantFoldExpr(value, bb);
+    deoptBundleInfo.insert(std::pair<int, LiteCGValue>(encodeIndex, deoptInfo));
+}
+
+void LiteCGIRBuilder::SaveDupMaterilizedObject(BB &b, std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                               const std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                               std::unordered_map<int, maple::litecg::LiteCGValue> &values,
+                                               size_t &index, size_t curDepth, size_t shift)
+{
+    while (!dupQueue.empty()) {
+        auto [objValues, vregId] = dupQueue.front();
+        dupQueue.pop();
+        ASSERT(acc_.GetOpCode(objValues) == OpCode::DUP_OBJECT_VALUES ||
+               acc_.GetOpCode(objValues) == OpCode::OBJECT_VALUES);
+        auto vidGate = acc_.GetIn(objValues, 0);
+        auto vid = acc_.GetConstantValue(vidGate);
+        auto iter = materializedObjectVregIds.find(vid);
+        ASSERT(iter != materializedObjectVregIds.end());
+        auto targetObjVregId = iter->second;
+        // self vregId
+        SaveDeoptVregInfo(values, b, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                              lmirBuilder_->i32Type, static_cast<int64_t>(vregId)))));
+        // target obj vregId
+        SaveDeoptVregInfo(values, b, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                              lmirBuilder_->i32Type, static_cast<int64_t>(targetObjVregId)))));
+    }
+}
+
+size_t LiteCGIRBuilder::deoptId_ = 0;
+
+size_t LiteCGIRBuilder::SaveMaterilizedObject(BB &b, std::queue<std::pair<GateRef, int32_t>> &q,
+                                              std::queue<std::pair<GateRef, int32_t>> &dupQueue,
+                                              std::unordered_map<size_t, size_t> &materializedObjectVregIds,
+                                              std::unordered_map<int, maple::litecg::LiteCGValue> &values,
+                                              size_t &index, size_t curDepth, size_t shift)
+{
+    size_t objCount = 0;
+    while (!q.empty()) {
+        auto [objValues, vregId] = q.front();
+        q.pop();
+        auto vid = acc_.GetConstantValue(acc_.GetIn(objValues, 0));
+        LOG_COMPILER(DEBUG) << "now vid:" << vid;
+        if (acc_.GetOpCode(objValues) == OpCode::DUP_OBJECT_VALUES ||
+            materializedObjectVregIds.count(vid) > 0) {
+            dupQueue.emplace(objValues, vregId);
+            continue;
+        }
+        objCount ++;
+        size_t inCount = acc_.GetNumIns(objValues);
+        // vregId
+        SaveDeoptVregInfo(values, b, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                              lmirBuilder_->i32Type, static_cast<int64_t>(vregId)))));
+        // fieldSize
+        SaveDeoptVregInfo(values, b, index ++, curDepth, shift,
+                          ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                              lmirBuilder_->i32Type, static_cast<int64_t>(inCount - 2))))); // 2: vid and hclass
+        materializedObjectVregIds.emplace(vid, vregId);
+        // 0: vid, 1: hclass, 2: fields
+        for (size_t i = 1; i < inCount; ++ i, ++ index) {
+            auto objField = acc_.GetIn(objValues, i);
+            if (acc_.IsConstantTaggedValue(objField, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
+                continue;
+            }
+            auto fieldOpCode = acc_.GetOpCode(objField);
+            if (fieldOpCode == OpCode::OBJECT_VALUES) {
+                q.emplace(objField, index);
+                continue;
+            }
+            if (fieldOpCode == OpCode::DUP_OBJECT_VALUES) {
+                dupQueue.emplace(objField, index);
+                continue;
+            }
+            SaveDeoptVregInfo(values, b, index, curDepth, shift, objField);
+        }
+    }
+    return objCount;
+}
+#endif
+
 void LiteCGIRBuilder::GetDeoptBundleInfo(BB &bb, GateRef deoptFrameState,
                                          std::unordered_map<int, LiteCGValue> &deoptBundleInfo)
 {
@@ -3099,13 +3192,81 @@ void LiteCGIRBuilder::GetDeoptBundleInfo(BB &bb, GateRef deoptFrameState,
         GateRef thisObj = argAcc->GetFrameArgsIn(frameState, FrameArgIdx::THIS_OBJECT);
         GateRef actualArgc = argAcc->GetFrameArgsIn(frameState, FrameArgIdx::ACTUAL_ARGC);
         // vreg
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        std::queue<std::pair<GateRef, int32_t>> objValuesQueue;
+        std::queue<std::pair<GateRef, int32_t>> dupObjQueue;
+        std::unordered_map<size_t, size_t> materializedObjectVregIds;
+#endif
         for (size_t i = 0; i < envIndex; i++) {
             GateRef vregValue = acc_.GetValueIn(frameValues, i);
             if (acc_.IsConstantTaggedValue(vregValue, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
                 continue;
             }
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+            auto opcode = acc_.GetOpCode(vregValue);
+            if (opcode == OpCode::OBJECT_VALUES || opcode == OpCode::DUP_OBJECT_VALUES) {
+                objValuesQueue.emplace(vregValue, i);
+                continue;
+            }
+#endif
             SaveDeoptVregInfo(deoptBundleInfo, bb, i, curDepth, shift, vregValue);
         }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+        LOG_COMPILER(DEBUG) << "in GetDeoptBundleInfo, now deoptId:" << deoptId_;
+        int32_t deoptIdVreg = static_cast<int32_t>(SpecVregIndex::DEOPTID);
+        SaveDeoptVregInfo(deoptBundleInfo, bb, deoptIdVreg, curDepth, shift,
+                          ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                              lmirBuilder_->i32Type, static_cast<int64_t>(deoptId_ ++)))));
+
+        size_t nowIndex = envIndex;
+        size_t objCount = SaveMaterilizedObject(bb, objValuesQueue, dupObjQueue, materializedObjectVregIds,
+                                                deoptBundleInfo, nowIndex, curDepth, shift);
+        LOG_COMPILER(DEBUG) << "now objCount:" << objCount;
+        size_t dupStart = nowIndex;
+        size_t dupObjCount = dupObjQueue.size();
+        SaveDupMaterilizedObject(bb, dupObjQueue, materializedObjectVregIds, deoptBundleInfo, nowIndex, curDepth,
+                                 shift);
+
+        if (objCount) {
+            // field start vreg
+            int32_t objFieldStartIndex = static_cast<int32_t>(SpecVregIndex::OBJ_START_INDEX);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, objFieldStartIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                                  lmirBuilder_->i32Type, static_cast<int64_t>(envIndex)))));
+            // obj count
+            int32_t objCountIndex = static_cast<int32_t>(SpecVregIndex::OBJ_COUNT);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, objCountIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                                  lmirBuilder_->i32Type, static_cast<int64_t>(objCount)))));
+        }
+        if (dupObjCount) {
+            // dup obj start vreg
+            int32_t objDupStartIndex = static_cast<int32_t>(SpecVregIndex::OBJ_DUP_START_INDEX);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, objDupStartIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                                  lmirBuilder_->i32Type, static_cast<int64_t>(dupStart)))));
+            // obj count
+            int32_t objDupCountIndex = static_cast<int32_t>(SpecVregIndex::OBJ_DUP_COUNT);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, objDupCountIndex, curDepth, shift,
+                              ConvertInt32ToTaggedInt(lmirBuilder_->ConstVal(lmirBuilder_->CreateIntConst(
+                                  lmirBuilder_->i32Type, static_cast<int64_t>(dupObjCount)))));
+        }
+        // env
+        if (!acc_.IsConstantTaggedValue(env, JSTaggedValue::VALUE_OPTIMIZED_OUT) &&
+            acc_.GetOpCode(env) != OpCode::OBJECT_VALUES &&
+            acc_.GetOpCode(env) != OpCode::DUP_OBJECT_VALUES) {
+            int32_t specEnvVregIndex = static_cast<int32_t>(SpecVregIndex::ENV_INDEX);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, specEnvVregIndex, curDepth, shift, env);
+        }
+        // acc
+        if (!acc_.IsConstantTaggedValue(acc, JSTaggedValue::VALUE_OPTIMIZED_OUT) &&
+            acc_.GetOpCode(acc) != OpCode::OBJECT_VALUES &&
+            acc_.GetOpCode(acc) != OpCode::DUP_OBJECT_VALUES) {
+            int32_t specAccVregIndex = static_cast<int32_t>(SpecVregIndex::ACC_INDEX);
+            SaveDeoptVregInfo(deoptBundleInfo, bb, specAccVregIndex, curDepth, shift, acc);
+        }
+#else
         // env
         if (!acc_.IsConstantTaggedValue(env, JSTaggedValue::VALUE_OPTIMIZED_OUT)) {
             int32_t specEnvVregIndex = static_cast<int32_t>(SpecVregIndex::ENV_INDEX);
@@ -3116,6 +3277,7 @@ void LiteCGIRBuilder::GetDeoptBundleInfo(BB &bb, GateRef deoptFrameState,
             int32_t specAccVregIndex = static_cast<int32_t>(SpecVregIndex::ACC_INDEX);
             SaveDeoptVregInfo(deoptBundleInfo, bb, specAccVregIndex, curDepth, shift, acc);
         }
+#endif
         // pc offset
         int32_t specPcOffsetIndex = static_cast<int32_t>(SpecVregIndex::PC_OFFSET_INDEX);
         int32_t encodeIndex = Deoptimizier::EncodeDeoptVregIndex(specPcOffsetIndex, curDepth, shift);

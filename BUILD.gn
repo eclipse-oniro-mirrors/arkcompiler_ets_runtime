@@ -866,6 +866,14 @@ config("ark_jsruntime_feature_config") {
     defines += [ "ENABLE_BRANCH_PROFILE" ]
   }
 
+  if (enable_object_materialization) {
+    defines += [ "ENABLE_OBJECT_MATERIALIZATION" ]
+  }
+
+  if (enable_heap_allocation_profile) {
+    defines += [ "ENABLE_HEAP_ALLOCATION_PROFILE" ]
+  }
+
   if (ets_runtime_enable_ark_steed) {
     defines += [ "ECMASCRIPT_ENABLE_ARK_STEED_GN" ]
   }

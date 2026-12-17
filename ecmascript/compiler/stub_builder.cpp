@@ -832,7 +832,11 @@ GateRef StubBuilder::CreateDataProperty(GateRef glue, GateRef obj, GateRef propK
 
     DEFVARIABLE(result, VariableType::BOOL(), True());
     GateRef SCheckModelIsCHECK = Boolean(true);
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    auto flag = DefinePropertyByValue(glue, obj, propKey, value, SCheckModelIsCHECK);
+#else
     auto flag = DefinePropertyByValue(glue, obj, propKey, value, SCheckModelIsCHECK, ProfileOperation());
+#endif
     BRANCH(HasPendingException(glue), &hasPendingException, &next);
     Bind(&hasPendingException);
     {

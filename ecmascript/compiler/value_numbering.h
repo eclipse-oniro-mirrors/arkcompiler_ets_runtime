@@ -24,9 +24,16 @@
 namespace panda::ecmascript::kungfu {
 class ValueNumbering : public PassVisitor {
 public:
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    ValueNumbering(Circuit *circuit, RPOVisitor *visitor, Chunk* chunk, bool useNewGVN, bool enableLog,
+                   bool enableEscapeAnalysis = false): PassVisitor(circuit, chunk, visitor), entries_(nullptr),
+                                                       useNewGVN_(useNewGVN), enableLog_(enableLog),
+                                                       enableEscapeAnalysis_(enableEscapeAnalysis) {}
+#else
     ValueNumbering(Circuit *circuit, RPOVisitor *visitor, Chunk* chunk, bool useNewGVN, bool enableLog)
         : PassVisitor(circuit, chunk, visitor), entries_(nullptr), useNewGVN_(useNewGVN),
           enableLog_(enableLog) {}
+#endif
 
     ~ValueNumbering() = default;
 
@@ -56,6 +63,9 @@ private:
     bool useNewGVN_;
     int optimizedGateCount = 0;
     bool enableLog_ = false;
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    bool enableEscapeAnalysis_ = false;
+#endif
 };
 }  // panda::ecmascript::kungfu
 #endif  // ECMASCRIPT_COMPILER_VALUE_NUMBERING_H

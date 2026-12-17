@@ -427,28 +427,36 @@ void BaseHeap::SetHClassAndDoAllocateEvent(JSThread *thread, TaggedObject *objec
                                            [[maybe_unused]] size_t size, MemSpaceType type)
 {
     DISALLOW_GARBAGE_COLLECTION;
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    if (object != nullptr && hclass != nullptr) {
+        object->SetClass(thread, hclass);
+    }
+#else
     ASSERT(object != nullptr);
     object->SetClass(thread, hclass);
+#endif
 
 #if USE_STICKY_CMS_GC
-    switch (type) {
-        case MemSpaceType::READ_ONLY_SPACE:
-        case MemSpaceType::APPSPAWN_SPACE:
-        case MemSpaceType::NON_MOVABLE:
-            object->SetObjectState(ObjectState::OLD);
-            break;
-        case MemSpaceType::MACHINE_CODE_SPACE:
-        case MemSpaceType::SLOT_SPACE:
-        case MemSpaceType::HUGE_OBJECT_SPACE:
-        case MemSpaceType::OLD_SPACE:
-        case MemSpaceType::SEMI_SPACE:
-            object->SetObjectState(ObjectState::YOUNG);
-            break;
-        case MemSpaceType::SHARED_OLD_SPACE:
-        case MemSpaceType::SHARED_NON_MOVABLE:
-            break;
-        default:
-            break;
+    if (object != nullptr) {
+        switch (type) {
+            case MemSpaceType::READ_ONLY_SPACE:
+            case MemSpaceType::APPSPAWN_SPACE:
+            case MemSpaceType::NON_MOVABLE:
+                object->SetObjectState(ObjectState::OLD);
+                break;
+            case MemSpaceType::MACHINE_CODE_SPACE:
+            case MemSpaceType::SLOT_SPACE:
+            case MemSpaceType::HUGE_OBJECT_SPACE:
+            case MemSpaceType::OLD_SPACE:
+            case MemSpaceType::SEMI_SPACE:
+                object->SetObjectState(ObjectState::YOUNG);
+                break;
+            case MemSpaceType::SHARED_OLD_SPACE:
+            case MemSpaceType::SHARED_NON_MOVABLE:
+                break;
+            default:
+                break;
+        }
     }
 #endif
 
@@ -872,34 +880,40 @@ TaggedObject *Heap::AllocateHugeMachineCodeObject(size_t size, MachineCodeDesc *
     return object;
 }
 
+TaggedObject *Heap::AllocateMachineCodeObjectJitFortDisable(JSHandle<JSHClass> hclass, size_t size)
+{
+    TaggedObject *object;
+    // Jit Fort disabled
+    ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
+    if (UNLIKELY(g_isEnableCMCGC)) {
+        object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmoveOrHuge(
+            size, common::LanguageType::DYNAMIC));
+    } else {
+        object = (size > g_maxRegularHeapObjectSize) ?
+            reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size)) :
+            reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size));
+    }
+    CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, machineCodeSpace_,
+        "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
+            " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
+    object->SetClass(thread_, *hclass);
+    MachineCode::Cast(object)->SetLocalHeapAddress(0);
+#if USE_STICKY_CMS_GC
+    object->SetObjectState(ObjectState::YOUNG);
+#endif
+
+#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
+    OnAllocateEvent(GetEcmaVM(), object, size);
+#endif
+    return object;
+}
+
 TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t size, MachineCodeDesc *desc)
 {
     TaggedObject *object;
     size = AlignUp(size, static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT));
     if (!desc) {
-        // Jit Fort disabled
-        ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
-        if (UNLIKELY(g_isEnableCMCGC)) {
-            object = reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmoveOrHuge(
-                size, common::LanguageType::DYNAMIC));
-        } else {
-            object = (size > g_maxRegularHeapObjectSize) ?
-                reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size)) :
-                reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size));
-        }
-        CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, machineCodeSpace_,
-            "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
-                " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
-        object->SetClass(thread_, *hclass);
-        MachineCode::Cast(object)->SetLocalHeapAddress(0);
-#if USE_STICKY_CMS_GC
-        object->SetObjectState(ObjectState::YOUNG);
-#endif
-
-#if defined(ECMASCRIPT_SUPPORT_HEAPPROFILER)
-        OnAllocateEvent(GetEcmaVM(), object, size);
-#endif
-        return object;
+        return AllocateMachineCodeObjectJitFortDisable(hclass, size);
     }
 
     // Jit Fort enabled

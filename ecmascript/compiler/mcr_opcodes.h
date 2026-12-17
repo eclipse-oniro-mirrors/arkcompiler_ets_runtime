@@ -247,10 +247,18 @@ namespace panda::ecmascript::kungfu {
     MCR_GATE_META_DATA_LIST_WITH_VALUE(V)                     \
     MCR_GATE_META_DATA_LIST_WITH_GATE_TYPE(V)
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#define MCR_GATE_META_DATA_LIST_WITH_VALUE_IN(V)                                                 \
+    V(TypedCreateObjWithBuffer, TYPED_CREATE_OBJ_WITH_BUFFER, GateFlags::CHECKABLE, 1, 1, value) \
+    V(TypedCallCheck, TYPED_CALL_CHECK, GateFlags::CHECKABLE, 1, 1, value)                       \
+    V(FunctionPrototypeCall, FUNCTION_PROTOTYPE_CALL, GateFlags::NONE_FLAG, 1, 1, value)                           \
+    V(GetObjHClass, GET_OBJ_HCLASS, GateFlags::CHECKABLE, 1, 1, value)
+#else
 #define MCR_GATE_META_DATA_LIST_WITH_VALUE_IN(V)                                                 \
     V(TypedCreateObjWithBuffer, TYPED_CREATE_OBJ_WITH_BUFFER, GateFlags::CHECKABLE, 1, 1, value) \
     V(TypedCallCheck, TYPED_CALL_CHECK, GateFlags::CHECKABLE, 1, 1, value)                       \
     V(FunctionPrototypeCall, FUNCTION_PROTOTYPE_CALL, GateFlags::NONE_FLAG, 1, 1, value)
+#endif
 
 #define MCR_GATE_META_DATA_LIST_WITH_SIZE(V)                                       \
     MCR_GATE_META_DATA_LIST_WITH_VALUE_IN(V)

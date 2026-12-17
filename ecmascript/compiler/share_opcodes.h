@@ -67,9 +67,17 @@ namespace panda::ecmascript::kungfu {
     V(CheckTaggedObjectIsString, CHECK_OBJECT_IS_STRING, GateFlags::NONE_FLAG, 0, 1, 5)                         \
     V(IsJsCOWArrayIntrinsic, IS_JS_COW_ARRAY_INTRINSIC, GateFlags::NONE_FLAG, 0, 1, 6)                          \
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#define SHARE_GATE_META_DATA_LIST_WITH_VALUE_IN(V)                                       \
+    V(FrameValues, FRAME_VALUES, GateFlags::NONE_FLAG, 0, 0, value)                      \
+    V(ValueSelector, VALUE_SELECTOR, GateFlags::FIXED, 1, 0, value)                      \
+    V(ObjectValues, OBJECT_VALUES, GateFlags::NONE_FLAG, 0, 0, value)                    \
+    V(DupObjectValues, DUP_OBJECT_VALUES, GateFlags::NONE_FLAG, 0, 0, value)
+#else
 #define SHARE_GATE_META_DATA_LIST_WITH_VALUE_IN(V)                                       \
     V(FrameValues, FRAME_VALUES, GateFlags::NONE_FLAG, 0, 0, value)                      \
     V(ValueSelector, VALUE_SELECTOR, GateFlags::FIXED, 1, 0, value)
+#endif
 
 #define SHARE_GATE_META_DATA_LIST_WITH_SIZE(V)                                 \
     V(LoopBegin, LOOP_BEGIN, GateFlags::CONTROL, value, 0, 0)                  \

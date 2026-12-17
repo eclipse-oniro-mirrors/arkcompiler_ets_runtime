@@ -205,6 +205,7 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
         CallRuntime(glue, RTSTUB_ID(MethodExit), {});                                                           \
     }
 
+#ifndef ENABLE_OBJECT_MATERIALIZATION
 #define DEFINE_BY_NAME(newIc)                                                                                        \
     GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));                                                               \
     GateRef stringId = ReadInst16_1(pc);                                                                             \
@@ -301,6 +302,7 @@ void name##StubBuilder::GenerateCircuitImpl(GateRef glue, GateRef sp, GateRef pc
         Jump(&exit);                                                                                                 \
     }                                                                                                                \
     Bind(&exit)
+#endif
 
 template <bool needPrint>
 void InterpreterStubBuilder::DebugPrintInstruction()
@@ -6127,17 +6129,27 @@ DECLARE_ASM_HANDLER(HandleCallRuntimeNotifyConcurrentResultPrefNone)
 
 DECLARE_ASM_HANDLER(HandleDefineFieldByNameImm8Id16V8)
 {
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    DEFVARIABLE(result, VariableType::JS_ANY(), Hole());
+    DefineByName(glue, sp, pc, profileTypeInfo, constpool, acc, callback, result, false, true);
+#else
     auto env = GetEnvironment();
     DEFVARIABLE(result, VariableType::JS_ANY(), Hole());
     DEFINE_BY_NAME(Boolean(false));
+#endif
     CHECK_EXCEPTION_WITH_ACC(*result, INT_PTR(DEFINEFIELDBYNAME_IMM8_ID16_V8));
 }
 
 DECLARE_ASM_HANDLER(HandleDefinePropertyByNameImm8Id16V8)
 {
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    DEFVARIABLE(result, VariableType::JS_ANY(), Hole());
+    DefineByName(glue, sp, pc, profileTypeInfo, constpool, acc, callback, result, true, true);
+#else
     auto env = GetEnvironment();
     DEFVARIABLE(result, VariableType::JS_ANY(), Hole());
     DEFINE_BY_NAME(Boolean(true));
+#endif
     CHECK_EXCEPTION_WITH_ACC(*result, INT_PTR(DEFINEPROPERTYBYNAME_IMM8_ID16_V8));
 }
 

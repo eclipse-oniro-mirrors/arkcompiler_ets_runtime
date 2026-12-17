@@ -16,6 +16,11 @@
 #ifndef ECMASCRIPT_COMPILER_INTERPRETER_STUB_INL_H
 #define ECMASCRIPT_COMPILER_INTERPRETER_STUB_INL_H
 
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/compiler/access_object_stub_builder.h"
+#include "ecmascript/compiler/circuit_builder_helper.h"
+#include "ecmascript/compiler/profiler_operation.h"
+#endif
 #include "ecmascript/compiler/interpreter_stub.h"
 #include "ecmascript/compiler/new_object_stub_builder.h"
 #include "ecmascript/compiler/share_gate_meta_data.h"
@@ -559,6 +564,120 @@ GateRef InterpreterStubBuilder::GetCurrentFrame(GateRef glue)
 {
     return GetLastLeaveFrame(glue);
 }
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+void InterpreterStubBuilder::DefineByNameLoop(Environment *env, GateRef glue, GateRef propKey, Variable &holder,
+                                              Label *loopHead, Label *icPath, Label *loopExit, Label *loopEnd,
+                                              Label *whichPath)
+{
+    LoopBegin(loopHead);
+    {
+        GateRef hclass = LoadHClass(glue, *holder);
+        GateRef jsType = GetObjectType(hclass);
+        Label findProperty(env);
+        BRANCH(IsSpecialIndexedObj(jsType), icPath, &findProperty);
+        Bind(&findProperty);
+        Label isDicMode(env);
+        Label notDicMode(env);
+        BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
+        Bind(&isDicMode);
+        {
+            GateRef array = GetPropertiesArray(glue, *holder);
+            GateRef entry = FindEntryFromHashTable<NameDictionary>(glue, array, propKey);
+            BRANCH(Int32NotEqual(entry, Int32(-1)), icPath, loopExit);
+        }
+        Bind(&notDicMode);
+        {
+            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+            GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
+            GateRef entry = FindElementWithCache(glue, layOutInfo, hclass, propKey, propsNum);
+            BRANCH(Int32NotEqual(entry, Int32(-1)), icPath, loopExit);
+        }
+        Bind(loopExit);
+        {
+            holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
+            BRANCH(TaggedIsHeapObject(*holder), loopEnd, whichPath);
+        }
+        Bind(loopEnd);
+        LoopEndWithCheckSafePoint(loopHead, env, glue);
+    }
+}
+
+void InterpreterStubBuilder::DefineByNamePath(const DefineByNameContext &context,
+                                              const DefineByNameLabels &labels)
+{
+    Bind(labels.whichPath);
+    {
+        BRANCH(Boolean(context.newIc), labels.icPath, labels.slowPath);
+    }
+    Bind(labels.icPath);
+    {
+        /* IC do the same thing as stobjbyname */
+        AccessObjectStubBuilder builder(this, context.globalEnv);
+        *context.result = builder.StOwnICByName(context.glue, context.receiver, 0, context.info, context.acc,
+                                                context.profileTypeInfo, context.slotId, context.callback,
+                                                context.isDefineField);
+        Jump(labels.exit);
+    }
+    Bind(labels.slowPath);
+    {
+        SetCurrentGlobalEnv(context.globalEnv);
+        *context.result = DefineField(context.glue, context.receiver, context.propKey, context.acc);
+        Jump(labels.exit);
+    }
+}
+
+void InterpreterStubBuilder::DefineByName(GateRef glue, GateRef sp, GateRef pc, GateRef profileTypeInfo,
+                                          GateRef constpool, GateRef acc, ProfileOperation callback,
+                                          Variable &result, bool newIc, bool isDefineField)
+{
+    auto env = GetEnvironment();
+    Label subEntry(env);
+    env->SubCfgEntry(&subEntry);
+    GateRef slotId = ZExtInt8ToInt32(ReadInst8_0(pc));
+    GateRef stringId = ReadInst16_1(pc);
+    GateRef propKey = GetStringFromConstPool(glue, constpool, ZExtInt16ToInt32(stringId));
+    GateRef receiver = GetVregValue(glue, sp, ZExtInt8ToPtr(ReadInst8_3(pc)));
+    GateRef currentEnv = GetEnvFromFrame(glue, GetFrame(sp));
+    GateRef globalEnv = GetCurrentGlobalEnv(glue, currentEnv);
+    DEFVARIABLE(holder, VariableType::JS_ANY(), receiver);
+    Label icPath(env);
+    Label whichPath(env);
+    Label slowPath(env);
+    Label exit(env);
+    Label isEcmaObj(env);
+    /*hclass hit -> ic path*/
+    Label tryGetHclass(env);
+    Label firstValueHeapObject(env);
+    Label hclassNotHit(env);
+    BRANCH(IsEcmaObject(glue, receiver), &isEcmaObj, &slowPath);
+    Bind(&isEcmaObj);
+    BRANCH(TaggedIsUndefined(profileTypeInfo), &hclassNotHit, &tryGetHclass);
+    Bind(&tryGetHclass);
+    {
+        GateRef firstValue = GetICSlot(glue, profileTypeInfo, slotId);
+        BRANCH(TaggedIsHeapObject(firstValue), &firstValueHeapObject, &hclassNotHit);
+        Bind(&firstValueHeapObject);
+        GateRef hclass = LoadHClass(glue, *holder);
+        BRANCH(Equal(LoadObjectFromWeakRef(firstValue), hclass), &whichPath, &hclassNotHit);
+    }
+    Bind(&hclassNotHit);
+    /* found entry -> slow path*/
+    Label loopHead(env);
+    Label loopEnd(env);
+    Label loopExit(env);
+    Jump(&loopHead);
+    DefineByNameLoop(env, glue, propKey, holder, &loopHead, &icPath, &loopExit, &loopEnd, &whichPath);
+    StringIdInfo info(constpool, pc, StringIdInfo::Offset::BYTE_1, StringIdInfo::Length::BITS_16);
+    DefineByNameContext context {glue, receiver, acc, globalEnv, propKey, profileTypeInfo, slotId, info,
+                                 callback, &result, newIc, isDefineField};
+    DefineByNameLabels labels {&icPath, &whichPath, &slowPath, &exit};
+    DefineByNamePath(context, labels);
+    Bind(&exit);
+    auto ret = *result;
+    env->SubCfgExit();
+}
+#endif
 
 void InterpreterStubBuilder::UpdateProfileTypeInfoCellToFunction(GateRef glue, GateRef function,
                                                                  GateRef profileTypeInfo, GateRef slotId)

@@ -409,6 +409,16 @@ group("ark_aot_ts_test") {
     "retype_unreachable_test",
   ]
 
+  if (enable_object_materialization) {
+    test_list += [
+      "escape_analysis_object_test",
+      "escape_analysis_object_test2",
+      "escape_analysis_object_test3",
+      "escape_analysis_object_test4",
+      "escape_analysis_object_test5",
+    ]
+  }
+
   callable_test_list = [
     "callthisrangewithname",
   ]

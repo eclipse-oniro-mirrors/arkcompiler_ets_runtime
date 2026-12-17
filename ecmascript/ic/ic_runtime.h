@@ -71,14 +71,47 @@ class StoreICRuntime : public ICRuntime {
 public:
     using ICRuntime::ICRuntime;
     ~StoreICRuntime() = default;
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    JSTaggedValue StoreMiss(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                            JSHandle<JSTaggedValue> value, bool isOwn = false, bool isDefPropByName = false,
+                            bool defineSemantics = false);
+#else
     JSTaggedValue StoreMiss(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
                             JSHandle<JSTaggedValue> value, bool isOwn = false, bool isDefPropByName = false);
+#endif
+
     JSTaggedValue StoreTypedArrayValueMiss(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
                                            JSHandle<JSTaggedValue> value);
 private:
     inline JSTaggedValue CallPrivateSetter(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
                                            JSHandle<JSTaggedValue> value);
     JSTaggedValue HandleAccesor(ObjectOperator *op, const JSHandle<JSTaggedValue> &value);
+
+    JSTaggedValue StoreMissNotJSObject(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                                       JSHandle<JSTaggedValue> value);
+
+    JSTaggedValue StoreMissJSSharedArray(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                                         JSHandle<JSTaggedValue> value);
+
+    JSTaggedValue StoreMissICDisable(ObjectOperator *op, JSHandle<JSTaggedValue> value, bool success,
+                                     bool isAccessor);
+
+    JSTaggedValue StoreMissUpdateGlobalRecord(JSTaggedValue box, JSHandle<JSTaggedValue> key,
+                                              JSHandle<JSTaggedValue> value);
+
+    void StoreMissUpdateIC(ObjectOperator &op, JSHandle<JSTaggedValue> receiver,
+                           JSHandle<JSTaggedValue> key, JSHandle<JSTaggedValue> value,
+                           bool success);
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    bool TryStore(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> key,
+                  JSHandle<JSTaggedValue> value, ObjectOperator &op, bool isOwn,
+                  bool isDefPropByName, bool *isAccessor, bool defineSemantics);
+#else
+    bool TryStore(JSHandle<JSTaggedValue> receiver, JSHandle<JSTaggedValue> value,
+                  ObjectOperator &op, bool isOwn, bool isDefPropByName, bool *isAccessor);
+#endif
 };
 
 }  // namespace panda::ecmascript

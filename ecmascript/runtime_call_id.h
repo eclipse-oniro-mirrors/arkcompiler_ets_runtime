@@ -144,6 +144,8 @@ namespace panda::ecmascript {
     V(StoreOwnICByValue)             \
     V(StoreICByName)                 \
     V(StoreOwnICByName)              \
+    V(DefineFieldICByName)           \
+    V(DefinePropertyICByName)        \
     V(TryStoreICByValue)             \
     V(StoreICByValue)                \
     V(NotifyInlineCache)             \

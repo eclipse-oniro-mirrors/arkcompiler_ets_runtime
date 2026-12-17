@@ -18,6 +18,9 @@
 
 #include "ecmascript/base/config.h"
 #include "ecmascript/compiler/bc_call_signature.h"
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+#include "ecmascript/compiler/circuit_builder_helper.h"
+#endif
 #include "ecmascript/compiler/profiler_operation.h"
 #include "ecmascript/compiler/rt_call_signature.h"
 #include "ecmascript/compiler/stub_builder.h"
@@ -184,6 +187,40 @@ public:
 
     inline void UpdateProfileTypeInfoCellToFunction(GateRef glue, GateRef function,
                                                     GateRef profileTypeInfo, GateRef slotId);
+
+#ifdef ENABLE_OBJECT_MATERIALIZATION
+    struct DefineByNameContext {
+        GateRef glue;
+        GateRef receiver;
+        GateRef acc;
+        GateRef globalEnv;
+        GateRef propKey;
+        GateRef profileTypeInfo;
+        GateRef slotId;
+        StringIdInfo info;
+        ProfileOperation callback;
+        Variable *result;
+        bool newIc;
+        bool isDefineField;
+    };
+
+    struct DefineByNameLabels {
+        Label *icPath;
+        Label *whichPath;
+        Label *slowPath;
+        Label *exit;
+    };
+
+    inline void DefineByName(GateRef glue, GateRef sp, GateRef pc, GateRef profileTypeInfo, GateRef constpool,
+                             GateRef acc, ProfileOperation callback, Variable &result, bool newIc, bool isDefineField);
+
+    inline void DefineByNameLoop(Environment *env, GateRef glue, GateRef propKey, Variable &holder,
+                                 Label *loopHead, Label *icPath, Label *loopExit, Label *loopEnd,
+                                 Label *whichPath);
+
+    inline void DefineByNamePath(const DefineByNameContext &context, const DefineByNameLabels &labels);
+
+#endif
 
     inline void CheckException(GateRef glue, GateRef sp, GateRef pc, GateRef constpool,
 		               GateRef profileTypeInfo, GateRef acc, GateRef res, GateRef offset);

@@ -17,8 +17,10 @@
 #define ECMASCRIPT_BUILTINS_BUILTINS_ARK_TOOLS_H
 
 #include "ecmascript/base/builtins_base.h"
-#ifdef ENABLE_BRANCH_PROFILE
+#if defined(ENABLE_BRANCH_PROFILE) || defined(ENABLE_HEAP_ALLOCATION_PROFILE)
 #include "ecmascript/ecma_runtime_call_info.h"
+#endif
+#ifdef ENABLE_BRANCH_PROFILE
 #include "ecmascript/js_tagged_value.h"
 #endif
 #include "ecmascript/base/config.h"
@@ -92,7 +94,11 @@
     V("triggerLocalCCGC",               TriggerLocalCCGC,               0, INVALID)       \
     V("triggerSharedCC",                TriggerSharedCC,                0, INVALID)       \
     V("enableProcDumpInSharedOOM",      EnableProcDumpInSharedOOM,      1, INVALID)       \
-    V("GetBranchCount",                 GetBranchCount,                 0, INVALID)
+    V("GetBranchCount",                 GetBranchCount,                 0, INVALID)       \
+    V("startHeapTracker",               StartHeapTracker,               0, INVALID)       \
+    V("getHeapAllocationCount",         GetHeapAllocationCount,         0, INVALID)       \
+    V("stopHeapTracker",                StopHeapTracker,                0, INVALID)       \
+    V("getHeapAllocationSize",          GetHeapAllocationSize,          0, INVALID)
 
 // List of mock ArkTools extension builtins
 #define BUILTIN_ARK_TOOLS_FUNCTIONS_REGRESS(V)                                                                \
@@ -292,6 +298,15 @@ public:
 
     static bool CreateFile(std::string &fileName);
 #endif
+
+    static JSTaggedValue StartHeapTracker(EcmaRuntimeCallInfo *info);
+
+    static JSTaggedValue GetHeapAllocationCount(EcmaRuntimeCallInfo *info);
+
+    static JSTaggedValue StopHeapTracker(EcmaRuntimeCallInfo *info);
+
+    static JSTaggedValue GetHeapAllocationSize(EcmaRuntimeCallInfo *info);
+
     // ArkTools.isPrototype(object)
     static JSTaggedValue IsPrototype(EcmaRuntimeCallInfo *info);
 

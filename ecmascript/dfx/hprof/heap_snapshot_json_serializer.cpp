@@ -21,6 +21,11 @@ namespace panda::ecmascript {
 
 bool HeapSnapshotJSONSerializer::Serialize(HeapSnapshot *snapshot, Stream *stream)
 {
+#ifdef ENABLE_HEAP_ALLOCATION_PROFILE
+    if (stream == nullptr) {
+        return true;
+    }
+#endif
     // Serialize Node/Edge/String-Table
     LOG_ECMA(INFO) << "HeapSnapshotJSONSerializer::Serialize begin";
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "HeapSnapshotJSONSerializer::Serialize", "");
