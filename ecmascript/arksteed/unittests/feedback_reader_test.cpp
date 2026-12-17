@@ -64,6 +64,7 @@
 
 #include "common_components/taskpool/task.h"
 #include "common_components/taskpool/taskpool.h"
+#include "ecmascript/arksteed/arksteed_access_info_factory.h"
 #include "ecmascript/arksteed/arksteed_bytecode_analysis.h"
 #include "ecmascript/arksteed/arksteed_bytecode_preprocessor.h"
 #include "ecmascript/arksteed/arksteed_graph.h"
@@ -72,6 +73,7 @@
 #include "ecmascript/arksteed/unittests/graph_builder_test_access.h"
 #include "ecmascript/arksteed/arksteed_pgo_access_info.h"
 #include "ecmascript/arksteed/arksteed_processed_feedback.h"
+#include "ecmascript/arksteed/arksteed_vreg.h"
 #include "ecmascript/mem/native_area_allocator.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/compiler/bytecodes.h"
@@ -147,6 +149,10 @@ constexpr const char *kMutationScope =
 // the raw value it returns would be compared after protection has ended.
 constexpr const char *kResolveScope = "ArkSteedFeedbackReaderTest.ResolvesToProfileValue";
 constexpr const char *kPolyProfileScope = "ArkSteedFeedbackReaderTest.MatchesPolyProfileCases";
+constexpr const char *K_LD_THIS_BY_NAME_SCOPE =
+    "ArkSteedFeedbackReaderTest.LdThisByNameSiteBuildsTheNamedLoadAccessSet";
+constexpr const char *K_LD_THIS_BY_NAME_REFUSAL_SCOPE =
+    "ArkSteedFeedbackReaderTest.LdThisByNameGateRefusesSameSlotThisByValue";
 
 // Every value of `ArkSteedOperationHint`, in declaration order.
 constexpr ArkSteedOperationHint kOperationHints[] = {
@@ -176,6 +182,62 @@ uint32_t SiteSlot(const kungfu::BytecodeInfo &info)
         }
     }
     return static_cast<uint32_t>(kungfu::ICSlotId::INVALID_ID);
+}
+
+// Input layout of the synthetic access sites below: the by-name form decodes
+// to [slot, name], the this-by-value control to [slot] only.
+constexpr size_t NAMED_ACCESS_INPUT_COUNT = 2;
+constexpr size_t THIS_BY_VALUE_INPUT_COUNT = 1;
+constexpr size_t NAMED_ACCESS_NAME_INPUT = 1;
+constexpr size_t THIS_BY_VALUE_SLOT_INPUT = 0;
+
+// Decodes the LDTHISBYNAME form of a named-access site from the raw opcode
+// encoding: the op_imm_8_id_16 layout of the real LDOBJBYNAME site with the
+// LDTHISBYNAME_IMM8_ID16 opcode byte, keeping the site's slot and name
+// operands. The production decode path (`BytecodeInfo::InitBytecodeInfo`)
+// fills the synthesized site, so it carries [slot, name] and its own slotId.
+bool TryDecodeLdThisByNameSite(const kungfu::BytecodeInfo *site, uint32_t envVReg, kungfu::BytecodeInfo *decoded)
+{
+    if (site == nullptr || decoded == nullptr || site->inputs.size() != NAMED_ACCESS_INPUT_COUNT ||
+        !std::holds_alternative<kungfu::ConstDataId>(site->inputs[NAMED_ACCESS_NAME_INPUT])) {
+        return false;
+    }
+    const uint32_t slot = SiteSlot(*site);
+    const uint16_t stringId = std::get<kungfu::ConstDataId>(site->inputs[NAMED_ACCESS_NAME_INPUT]).GetId();
+    static kungfu::Bytecodes table;
+    const uint8_t raw[] = {
+        static_cast<uint8_t>(kungfu::EcmaOpcode::LDTHISBYNAME_IMM8_ID16),
+        static_cast<uint8_t>(slot),
+        static_cast<uint8_t>(stringId & 0xFFU),
+        static_cast<uint8_t>((stringId >> 8U) & 0xFFU),
+    };
+    decoded->SetMetaData(table.GetBytecodeMetaData(raw));
+    kungfu::BytecodeInfo::InitBytecodeInfo(*decoded, raw, 0, envVReg);
+    return slot != static_cast<uint32_t>(kungfu::ICSlotId::INVALID_ID) &&
+           decoded->GetOpcode() == kungfu::EcmaOpcode::LDTHISBYNAME_IMM8_ID16 &&
+           decoded->inputs.size() == NAMED_ACCESS_INPUT_COUNT &&
+           decoded->slotId.GetId() == static_cast<uint16_t>(slot);
+}
+
+// Decodes the this-by-value control of the same slot: the op_imm_8 encoding
+// carries the slot byte only, so the gate refusal of the control case is the
+// opcode and not the slot.
+bool TryDecodeLdThisByValueSite(const kungfu::BytecodeInfo *site, uint32_t envVReg, kungfu::BytecodeInfo *decoded)
+{
+    if (site == nullptr || decoded == nullptr) {
+        return false;
+    }
+    const uint32_t slot = SiteSlot(*site);
+    static kungfu::Bytecodes table;
+    const uint8_t raw[] = {
+        static_cast<uint8_t>(kungfu::EcmaOpcode::LDTHISBYVALUE_IMM8),
+        static_cast<uint8_t>(slot),
+    };
+    decoded->SetMetaData(table.GetBytecodeMetaData(raw));
+    kungfu::BytecodeInfo::InitBytecodeInfo(*decoded, raw, 0, envVReg);
+    return decoded->GetOpcode() == kungfu::EcmaOpcode::LDTHISBYVALUE_IMM8 &&
+           decoded->inputs.size() == THIS_BY_VALUE_INPUT_COUNT &&
+           std::get<kungfu::ICSlotId>(decoded->inputs[THIS_BY_VALUE_SLOT_INPUT]).GetId() == static_cast<uint16_t>(slot);
 }
 
 // Printable form of a profile slot value, so a mismatch between the state the fixture
@@ -1276,6 +1338,102 @@ TEST_F(ArkSteedFeedbackReaderTest, MutationControlsRejectShiftedExpectationsAndS
         EXPECT_EQ(substitutedFeedback.caseCount, 0U);
         EXPECT_FALSE(substitutedFeedback.name.HasHandle());
         EXPECT_TRUE(substitutedFeedback.base.IsInsufficient());
+    });
+}
+
+/*
+ * LDTHISBYNAME shares the LDOBJBYNAME feedback layout — the imm8 IC slot followed
+ * by the id16 const-data name (`ecmascript/compiler/bytecodes.cpp`), and the
+ * interpreter records the same named-access IC for it with `this` as the receiver
+ * (`interpreter-inl.cpp`) — so the named-load access-info gate accepts both
+ * opcode families. The fixture abc compiles `receiver.value` to LDOBJBYNAME (the
+ * current front end lowers `this.value` the same way), so the LDTHISBYNAME site
+ * is decoded from the raw opcode encoding with the slot and the name operand of
+ * the real site: the production gate must then build the same mono access set
+ * from the same profile the LDOBJBYNAME form builds.
+ */
+TEST_F(ArkSteedFeedbackReaderTest, LdThisByNameSiteBuildsTheNamedLoadAccessSet)
+{
+    const FixtureMethod &method = GetMethod(FixtureMethodKind::NAMED_MONO);
+    ASSERT_NE(method.methodLiteral, nullptr) << FailureDiagnostic();
+    ASSERT_FALSE(method.profile.IsEmpty()) << FailureDiagnostic();
+    ASSERT_NE(method.env, nullptr) << FailureDiagnostic();
+    ASSERT_NE(method.broker, nullptr) << FailureDiagnostic();
+    const kungfu::BytecodeInfo *site = method.FindBytecode(kungfu::EcmaOpcode::LDOBJBYNAME_IMM8_ID16);
+    if (site == nullptr) {
+        FAIL() << "the fixture method carries no named-access site: " << FailureDiagnostic();
+        return;
+    }
+    const uint32_t slot = SiteSlot(*site);
+    ASSERT_NE(slot, static_cast<uint32_t>(kungfu::ICSlotId::INVALID_ID));
+    ProfileTypeInfo *profile = ProfileOf(method);
+    ASSERT_LT(slot + 1, profile->GetICSlotLength());
+    const ProfileCasePair expected = CaptureMonoCasePair(HostThread(), profile, slot);
+    const VRegIDType envVReg = VRegOfLexicalEnv(method.methodLiteral->GetNumVregsWithCallField(),
+                                                method.methodLiteral->GetNumArgsForArkSteed());
+    kungfu::BytecodeInfo ldThisByName;
+    ASSERT_TRUE(TryDecodeLdThisByNameSite(site, envVReg, &ldThisByName))
+        << "the synthetic LDTHISBYNAME site did not decode";
+    RunOnJitThread([this, &method, site, slot, expected, &ldThisByName] {
+        NamedLoadAccessSet ldThisByNameAccess {};
+        NamedLoadAccessSet ldObjByNameAccess {};
+        {
+            ArkSteedHeapBrokerTestAccess::SerializingScope scope(method.broker, K_LD_THIS_BY_NAME_SCOPE);
+            ArkSteedAccessInfoFactory ldThisByNameFactory(CompilerThread(), &ldThisByName, method.env, method.broker);
+            ArkSteedAccessInfoFactory ldObjByNameFactory(CompilerThread(), site, method.env, method.broker);
+            EXPECT_TRUE(ldThisByNameFactory.TryBuildNamedLoadAccessInfo(0, &ldThisByNameAccess))
+                << "the factory refused the LDTHISBYNAME form of the named-access site";
+            EXPECT_TRUE(ldObjByNameFactory.TryBuildNamedLoadAccessInfo(0, &ldObjByNameAccess))
+                << "the factory refused the LDOBJBYNAME form of the named-access site";
+        }
+        EXPECT_EQ(ldThisByNameAccess.caseCount, 1U);
+        EXPECT_EQ(ldThisByNameAccess.slotId, slot);
+        EXPECT_FALSE(ldThisByNameAccess.isPoly);
+        EXPECT_EQ(ldThisByNameAccess.feedback.slotKind, AccessFeedbackSlotKind::NAMED_LOAD);
+        EXPECT_FALSE(ldThisByNameAccess.cases[0].IsInvalid());
+        EXPECT_EQ(ldThisByNameAccess.caseCount, ldObjByNameAccess.caseCount);
+        EXPECT_EQ(ldThisByNameAccess.slotId, ldObjByNameAccess.slotId);
+        EXPECT_EQ(ldThisByNameAccess.cases[0].kind, ldObjByNameAccess.cases[0].kind);
+        EXPECT_EQ(ldThisByNameAccess.cases[0].fieldOffset, ldObjByNameAccess.cases[0].fieldOffset);
+        EXPECT_EQ(ldThisByNameAccess.cases[0].fieldIndex, ldObjByNameAccess.cases[0].fieldIndex);
+        EXPECT_EQ(ldThisByNameAccess.cases[0].handlerInfo, ldObjByNameAccess.cases[0].handlerInfo);
+        EXPECT_TRUE(ldThisByNameAccess.cases[0].name.HasHandle());
+        EXPECT_TRUE(ResolvesToProfileValue(method.broker, ldThisByNameAccess.cases[0].expectedHClass,
+                                           expected.expectedHClass, "ldthisbyname expected HClass"));
+    });
+}
+
+/*
+ * Negative control of the LDTHISBYNAME acceptance: the gate refuses a
+ * this-by-value site that addresses the same IC slot, so the acceptance of
+ * the by-name form is the opcode and not the slot. The refused form publishes
+ * nothing: the gate zeroes the whole set.
+ */
+TEST_F(ArkSteedFeedbackReaderTest, LdThisByNameGateRefusesSameSlotThisByValue)
+{
+    const FixtureMethod &method = GetMethod(FixtureMethodKind::NAMED_MONO);
+    ASSERT_NE(method.methodLiteral, nullptr) << FailureDiagnostic();
+    ASSERT_NE(method.env, nullptr) << FailureDiagnostic();
+    ASSERT_NE(method.broker, nullptr) << FailureDiagnostic();
+    const kungfu::BytecodeInfo *site = method.FindBytecode(kungfu::EcmaOpcode::LDOBJBYNAME_IMM8_ID16);
+    ASSERT_NE(site, nullptr) << "the fixture method carries no named-access site: " << FailureDiagnostic();
+    const VRegIDType envVReg = VRegOfLexicalEnv(method.methodLiteral->GetNumVregsWithCallField(),
+                                                method.methodLiteral->GetNumArgsForArkSteed());
+    kungfu::BytecodeInfo ldThisByValue;
+    ASSERT_TRUE(TryDecodeLdThisByValueSite(site, envVReg, &ldThisByValue))
+        << "the synthetic this-by-value site did not decode";
+
+    RunOnJitThread([this, &method, &ldThisByValue] {
+        NamedLoadAccessSet ldThisByValueAccess {};
+        {
+            ArkSteedHeapBrokerTestAccess::SerializingScope scope(method.broker, K_LD_THIS_BY_NAME_REFUSAL_SCOPE);
+            ArkSteedAccessInfoFactory ldThisByValueFactory(CompilerThread(), &ldThisByValue, method.env, method.broker);
+            EXPECT_FALSE(ldThisByValueFactory.TryBuildNamedLoadAccessInfo(0, &ldThisByValueAccess))
+                << "the factory accepted a this-by-value site as a named load";
+        }
+        EXPECT_EQ(ldThisByValueAccess.caseCount, 0U);
+        EXPECT_EQ(ldThisByValueAccess.slotId, 0U);
+        EXPECT_TRUE(ldThisByValueAccess.cases[0].IsInvalid());
     });
 }
 
