@@ -137,7 +137,6 @@ Test coverage includes:
 - **gc_second_test.cpp**: Secondary GC tests
 - **gc_third_test.cpp**: Advanced GC tests
 - **gc_region_promotion_test.cpp**: Region promotion tests
-- **gc_shared_heap_oom_test.cpp**: Shared heap OOM tests
 - **gc_shared_partial_test.cpp**: Shared partial GC tests
 - **gc_verify_test.cpp**: Heap verification tests
 - **ecma_vm_heap_test.cpp**: VM-Heap integration tests

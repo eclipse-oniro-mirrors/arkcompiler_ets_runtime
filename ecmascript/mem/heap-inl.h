@@ -1628,7 +1628,7 @@ template<TriggerGCType gcType, MarkReason markReason>
 void SharedHeap::TriggerConcurrentMarking(JSThread *thread)
 {
     // If should throw OOM, skip this GC to make next allocation fail, and throw OOM.
-    if (shouldThrowOOMError_ || shouldForceThrowOOMError_) {
+    if (shouldThrowOOMError_) {
         return;
     }
     ASSERT(gcType == TriggerGCType::SHARED_GC || gcType == TriggerGCType::SHARED_PARTIAL_GC);
@@ -1646,7 +1646,7 @@ template<TriggerGCType gcType, GCReason gcReason>
 void SharedHeap::CollectGarbage(JSThread *thread)
 {
     // If should throw OOM, skip this GC to make next allocation fail, and throw OOM.
-    if (shouldThrowOOMError_ || shouldForceThrowOOMError_) {
+    if (shouldThrowOOMError_) {
         return;
     }
     if (UNLIKELY(g_isEnableCMCGC)) {
@@ -1709,7 +1709,7 @@ template<TriggerGCType gcType, GCReason gcReason>
 bool SharedHeap::CompressCollectGarbageNotWaiting(JSThread *thread, bool isForceGC)
 {
     // If should throw OOM, skip this GC to make next allocation fail, and throw OOM.
-    if (shouldThrowOOMError_ || shouldForceThrowOOMError_) {
+    if (shouldThrowOOMError_) {
         return false;
     }
     DaemonThread::PostTaskResult result;
@@ -1747,7 +1747,7 @@ template<TriggerGCType gcType, GCReason gcReason>
 void SharedHeap::PostGCTaskForTest(JSThread *thread)
 {
     // If should throw OOM, skip this GC to make next allocation fail, and throw OOM.
-    if (shouldThrowOOMError_ || shouldForceThrowOOMError_) {
+    if (shouldThrowOOMError_) {
         return;
     }
     ASSERT(gcType == TriggerGCType::SHARED_GC ||gcType == TriggerGCType::SHARED_PARTIAL_GC ||

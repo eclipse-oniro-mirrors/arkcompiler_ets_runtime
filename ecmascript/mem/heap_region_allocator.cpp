@@ -129,7 +129,8 @@ Region *HeapRegionAllocator::AllocateAlignedRegion(Space *space, size_t capacity
     void *mapMem = pool.GetMem();
     if (mapMem == nullptr) { // LOCV_EXCL_BR_LINE
         if (heap->InGC()) {
-            // Donot crash in GC
+            // A transient region failure during GC is retried without checking
+            // capacity, so the GC can finish and reclaim source regions.
 #if ENABLE_HUGE_PAGE_MEM
             pool = MemMapAllocator::GetInstance()->Allocate(tid, capacity, DEFAULT_REGION_SIZE,
                 ToSpaceTypeName(spaceType), isRegular, isCompress, isMachineCode,

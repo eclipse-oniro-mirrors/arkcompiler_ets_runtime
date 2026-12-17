@@ -2268,13 +2268,6 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
         oldSpace_->ResetMergeSize();
         shouldThrowOOMError_ = false;
     }
-    // Allocate region failed during GC, MUST throw OOM here
-    if (shouldForceThrowOOMError_) {
-        sweeper_->EnsureAllTaskFinished();
-        DumpHeapSnapshotBeforeOOM(false, "", 0, LOCAL_HEAP_STR);
-        StatisticHeapDetail();
-        ThrowOutOfMemoryError(thread_, DEFAULT_REGION_SIZE, " HeapRegionAllocator::AllocateAlignedRegion");
-    }
     // Update record heap object size after gc if in sensitive status
     if (GetSensitiveStatus() == AppSensitiveStatus::ENTER_HIGH_SENSITIVE) {
         SetRecordHeapObjectSizeBeforeSensitive(GetHeapObjectSize());

@@ -22,6 +22,8 @@
 #include "ecmascript/js_handle.h"
 #include "ecmascript/mem/clock_scope.h"
 #include "ecmascript/mem/concurrent_marker.h"
+#include "ecmascript/mem/heap_region_allocator.h"
+#include "ecmascript/mem/mem_map_allocator.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_sweeper.h"
 #include "ecmascript/mem/verification.h"
@@ -433,5 +435,37 @@ HWTEST_F_L0(SharedHeapTest, NeedStopCollection10)
     EXPECT_TRUE(oldSpace->GetHeapObjectSize() >= oldSpace->GetInitialCapacity());
     EXPECT_FALSE(sHeap->NeedStopCollection());
     oldSpace->SetInitialCapacity(originalInitialCapacity);
+}
+
+HWTEST_F_L0(SharedHeapTest, SharedGCRunsAfterTransientRegionAllocationFailure)
+{
+    auto sHeap = SharedHeap::GetInstance();
+    auto allocator = MemMapAllocator::GetInstance();
+
+    sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
+    sHeap->WaitGCFinished(thread);
+    size_t gcCountBefore = sHeap->GetEcmaGCStats()->GetGCCount();
+    size_t totalSizeBefore = allocator->GetTotalSize();
+    ASSERT_LE(totalSizeBefore, allocator->GetCapacity());
+    allocator->IncreaseMemMapTotalSize(allocator->GetCapacity() - totalSizeBefore);
+    sHeap->SetGCState(true);
+
+    Region *region = sHeap->GetHeapRegionAllocator()->AllocateAlignedRegion(
+        sHeap->GetOldSpace(), DEFAULT_REGION_SIZE, thread, sHeap);
+    ASSERT_NE(region, nullptr);
+    sHeap->GetHeapRegionAllocator()->FreeRegion(region, 0, true);
+
+    sHeap->SetGCState(false);
+    size_t totalSizeAfter = allocator->GetTotalSize();
+    if (totalSizeAfter > totalSizeBefore) {
+        allocator->DecreaseMemMapTotalSize(totalSizeAfter - totalSizeBefore);
+    } else {
+        allocator->IncreaseMemMapTotalSize(totalSizeBefore - totalSizeAfter);
+    }
+    EXPECT_EQ(allocator->GetTotalSize(), totalSizeBefore);
+
+    sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread);
+    sHeap->WaitGCFinished(thread);
+    EXPECT_GT(sHeap->GetEcmaGCStats()->GetGCCount(), gcCountBefore);
 }
 }  // namespace panda::test

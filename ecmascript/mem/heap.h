@@ -315,11 +315,6 @@ public:
         shouldThrowOOMError_ = shouldThrow;
     }
 
-    void ShouldForceThrowOOMError()
-    {
-        shouldForceThrowOOMError_ = true;
-    }
-
     void SetCanThrowOOMError(bool canThrow)
     {
         canThrowOOMError_ = canThrow;
@@ -509,9 +504,6 @@ protected:
     ConditionVariable waitClearTaskFinishedCV_;
     bool clearTaskFinished_ {true};
     bool shouldThrowOOMError_ {false};
-    // Diffs from `shouldThrowOOMError_`, this is set due to allocating region failed during GC, and thus make
-    // MemMapAllocator infinite to complete this GC. After GC, if this flag is set, we MUST throw OOM force.
-    bool shouldForceThrowOOMError_ {false};
     bool canThrowOOMError_ {true};
     bool oldGCRequested_ {false};
     // ONLY used for heap verification.
