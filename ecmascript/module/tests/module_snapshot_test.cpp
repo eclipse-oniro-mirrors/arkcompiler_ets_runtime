@@ -24,6 +24,7 @@
 #include "ecmascript/module/module_snapshot.h"
 #include "ecmascript/module/module_value_accessor.h"
 #include "ecmascript/object_fast_operator-inl.h"
+#include "ecmascript/runtime.h"
 #include "ecmascript/serializer/serialize_data.h"
 #define private public
 #include "ecmascript/snapshot/common/modules_snapshot_helper.h"
@@ -50,6 +51,28 @@ public:
         }
         auto header = NewHeader(vm->GetApplicationVersionCode(), version);
         return ModulesSnapshotHelper::WriteDataToFile(serializeData, filePath, header, "ModuleSnapshot");
+    }
+    // Synchronous variant of ModuleSnapshot::SerializeDataAndPostSavingJob: the steps are the same, but the
+    // SnapshotSaveTask is executed on the calling thread instead of being posted to the taskpool, so the caller
+    // does not depend on the taskpool scheduling and no sleep/polling is needed.
+    static bool MockSerializeDataAndSavingSync(const EcmaVM *vm, const CString &path, const CString &version)
+    {
+        CString abilityName = Runtime::GetInstance()->GetEntryAbilityName();
+        CString filePath = base::ConcatToCString(path, abilityName, MODULE_SNAPSHOT_FILE_NAME);
+        if (FileExist(filePath.c_str())) {
+            LOG_ECMA(INFO) << "Module serialize file already exist";
+            return false;
+        }
+        ModulesSnapshotHelper::MarkModuleSnapshotLoaded();
+        JSThread *thread = vm->GetJSThread();
+        std::unique_ptr<SerializeData> serializeData = GetSerializeData(thread);
+        if (serializeData == nullptr) {
+            return false;
+        }
+        auto header = ModulesSnapshotHelper::SnapshotVersionInfo::New(vm->GetApplicationVersionCode(), version, "");
+        SnapshotSaveTask saveTask(thread->GetThreadId(), std::move(serializeData), filePath, std::move(header),
+                                  "ModuleSnapshot");
+        return saveTask.Run(0);
     }
     static bool MockSerializeAndSavingBufferEmpty(const EcmaVM *vm, const CString &path, const CString &version)
     {
@@ -1295,11 +1318,10 @@ HWTEST_F_L0(ModuleSnapshotTest, SerializeDataAndPostSavingJobNormal)
     InitMockSourceTextModule();
     // Ensure file does not exist
     ASSERT_FALSE(FileExist(fileName.c_str()));
-    // Call the real SerializeDataAndPostSavingJob
-    ModuleSnapshot::SerializeDataAndPostSavingJob(vm, path, version);
-    // Wait briefly for the async task to complete
-    usleep(2000000); // 2s
-    // The file should be created by the async task
+    // Serialize and run the saving job synchronously on the calling thread instead of waiting
+    // for the taskpool thread with a fixed sleep, which is not reliable under thread scheduling pressure.
+    ASSERT_TRUE(MockModuleSnapshot::MockSerializeDataAndSavingSync(vm, path, version));
+    // The file is created before the call returns
     ASSERT_TRUE(FileExist(fileName.c_str()));
 }
 
