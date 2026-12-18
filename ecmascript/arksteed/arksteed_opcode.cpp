@@ -366,11 +366,6 @@ void CallNewObjRangeDerivedVertex::SetValueLocationConstraints()
     UseLazyDeoptFrameSlots(static_cast<LazyDeoptimizableMixin *>(this));
 }
 
-void LoadBuiltinObjectVertex::SetValueLocationConstraints()
-{
-    DefineAsRegister(this);
-}
-
 void BranchIfECMAObjectVertex::SetValueLocationConstraints()
 {
     UseRegister(Arg(0));
@@ -2029,11 +2024,6 @@ DUMP_EXTRA(CallSelf)
     out << "  actualArgc = " << vertex->GetActualArgc()
         << "  expectedParameterCount = " << vertex->GetExpectedParameterCount()
         << "  reservedCallSlotCount = " << vertex->GetReservedCallSlotCount();
-}
-
-DUMP_EXTRA(LoadBuiltinObject)
-{
-    out << "  builtinIndex = " << vertex->GetBuiltinIndex();
 }
 
 DUMP_EXTRA(DeoptIfReferenceNotEqual)

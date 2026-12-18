@@ -31,7 +31,6 @@
 #include "ecmascript/base/bit_helper.h"
 #include "ecmascript/base/config.h"
 #include "ecmascript/base/number_helper.h"
-#include "ecmascript/builtin_entries.h"
 #include "ecmascript/byte_array.h"
 #include "ecmascript/compiler/common_stub_csigns.h"
 #include "ecmascript/deoptimizer/deoptimizer.h"
@@ -39,7 +38,6 @@
 #include "ecmascript/global_env.h"
 #include "ecmascript/global_env_constants.h"
 #include "ecmascript/ic/ic_handler.h"
-#include "ecmascript/ic/property_box.h"
 #include "ecmascript/ic/proto_change_details.h"
 #include "ecmascript/js_array.h"
 #include "ecmascript/js_arraybuffer.h"
@@ -2643,23 +2641,6 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<InitializeUnmappedArgumentsVer
     // the node safe when the result reuses an input register.
     __ Move(result, rawAddress);
     RecordComment("InitializeUnmappedArgumentsObject");
-}
-
-template <>
-void ArkSteedCodeGenerator::VisitNonControlVertex<LoadBuiltinObjectVertex>(LoadBuiltinObjectVertex *load)
-{
-    auto result = GetResultRegister(load);
-    size_t offset = JSThread::GlueData::GetBuiltinEntriesOffset(false) +
-                    BuiltinIndex::GetInstance().GetBuiltinBoxOffset(load->GetBuiltinIndex());
-    ASSERT(offset <= static_cast<size_t>(std::numeric_limits<int32_t>::max()));
-    __ LoadField(result, ArkSteedAssembler::GLUE_ROOT_REGISTER, static_cast<int32_t>(offset));
-    // An uninitialized builtin cache has no PropertyBox. Preserve Hole so
-    // the existing BUILTINISHOLE1 guard can deopt before any dereference.
-    Label done;
-    __ Compare(result, static_cast<int32_t>(JSTaggedValue::VALUE_HOLE));
-    __ JumpIf(Condition::EQUAL, &done);
-    __ LoadField(result, result, static_cast<int32_t>(PropertyBox::VALUE_OFFSET));
-    __ Bind(&done);
 }
 
 template <>

@@ -320,8 +320,6 @@ class ArkSteedHeapBroker {
         return name->IsSafeForCompile();
     }
 
-    bool TryGetBuiltinIndexFromConstantPool(uint16_t cpIdx, size_t *index) const;
-
     bool TryGetMethodFromConstantPool(uint16_t cpIdx, ArkSteedObjectRef *method) const
     {
         ASSERT(method != nullptr);

@@ -44,7 +44,6 @@ static constexpr VertexId INVALID_VERTEX_ID = static_cast<VertexId>(-1);
     V(Call)                                     \
     V(CallNewObjRangeBase)                      \
     V(CallNewObjRangeDerived)                   \
-    V(LoadBuiltinObject)                        \
     V(CallKnownJSFunction)                      \
     V(CallKnownBuiltin)                         \
     V(CallSelf)                                 \

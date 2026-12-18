@@ -2339,23 +2339,6 @@ public:
     }
 };
 
-class LoadBuiltinObjectVertex : public FixedInputVertexMixin<ValueVertex, LoadBuiltinObjectVertex> {
-public:
-    static constexpr uint32_t NUM_INPUTS = 0;
-    static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::TAGGED;
-    static constexpr VertexPropertyFlag PROPERTIES =
-        VertexPropertyFlag::CAN_READ | VertexPropertyFlag::IS_NOT_IDEMPOTENT;
-    explicit LoadBuiltinObjectVertex(size_t builtinIndex) : FixedInputVertexMixin(), builtinIndex_(builtinIndex) {}
-    size_t GetBuiltinIndex() const
-    {
-        return builtinIndex_;
-    }
-    void SetValueLocationConstraints();
-
-private:
-    size_t builtinIndex_;
-};
-
 class CallVertex : public JSCallVertexBase<CallVertex> {
 public:
     explicit CallVertex(uint32_t actualArgc) : JSCallVertexBase(actualArgc) {}
