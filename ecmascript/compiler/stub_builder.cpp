@@ -11637,27 +11637,39 @@ GateRef StubBuilder::ToLength(GateRef glue, GateRef target)
     Bind(&noPendingException);
     {
         GateRef num = GetDoubleOfTNumber(number);
-        Label targetLessThanZero(env);
-        Label targetGreaterThanZero(env);
-        Label targetLessThanSafeNumber(env);
-        Label targetGreaterThanSafeNumber(env);
-        BRANCH(DoubleLessThan(num, Double(0.0)), &targetLessThanZero, &targetGreaterThanZero);
-        Bind(&targetLessThanZero);
+        Label targetIsNan(env);
+        Label targetNotNan(env);
+        BRANCH(DoubleIsNAN(num), &targetIsNan, &targetNotNan);
+        Bind(&targetIsNan);
         {
             res = DoubleToTaggedDoublePtr(Double(0.0));
             Jump(&exit);
         }
-        Bind(&targetGreaterThanZero);
-        BRANCH(DoubleGreaterThan(num, Double(SAFE_NUMBER)), &targetGreaterThanSafeNumber, &targetLessThanSafeNumber);
-        Bind(&targetGreaterThanSafeNumber);
+        Bind(&targetNotNan);
         {
-            res = DoubleToTaggedDoublePtr(Double(SAFE_NUMBER));
-            Jump(&exit);
-        }
-        Bind(&targetLessThanSafeNumber);
-        {
-            res = number;
-            Jump(&exit);
+            Label targetLessThanZero(env);
+            Label targetGreaterThanZero(env);
+            Label targetLessThanSafeNumber(env);
+            Label targetGreaterThanSafeNumber(env);
+            BRANCH(DoubleLessThan(num, Double(0.0)), &targetLessThanZero, &targetGreaterThanZero);
+            Bind(&targetLessThanZero);
+            {
+                res = DoubleToTaggedDoublePtr(Double(0.0));
+                Jump(&exit);
+            }
+            Bind(&targetGreaterThanZero);
+            BRANCH(DoubleGreaterThan(num, Double(SAFE_NUMBER)), &targetGreaterThanSafeNumber,
+                &targetLessThanSafeNumber);
+            Bind(&targetGreaterThanSafeNumber);
+            {
+                res = DoubleToTaggedDoublePtr(Double(SAFE_NUMBER));
+                Jump(&exit);
+            }
+            Bind(&targetLessThanSafeNumber);
+            {
+                res = number;
+                Jump(&exit);
+            }
         }
     }
     Bind(&exit);
