@@ -1,0 +1,6 @@
+throw: compiled before = true
+call: compiled before = true
+compiled callee: compiled before = true, true
+throw: result = 142, compiled after = true
+call: result = 142, compiled after = true
+compiled callee: result = 142, compiled after = true, true

@@ -76,24 +76,6 @@ namespace panda::ecmascript {
         (object) = reinterpret_cast<TaggedObject *>((space)->Allocate(thread, size));                       \
     }
 
-#define CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR_FORT(object, size, space, desc, message)                   \
-    if (UNLIKELY((object) == nullptr)) {                                                                    \
-        EcmaVM *vm = GetEcmaVM();                                                                           \
-        size_t oomOvershootSize = vm->GetEcmaParamConfiguration().GetOutOfMemoryOvershootSize();            \
-        (space)->IncreaseOutOfMemoryOvershootSize(oomOvershootSize);                                        \
-        SetMachineCodeOutOfMemoryError(GetJSThread(), size, message);                                       \
-        (object) = reinterpret_cast<TaggedObject *>((space)->Allocate(size, desc));                         \
-    }
-
-#define CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, space, message)                              \
-    if (UNLIKELY((object) == nullptr)) {                                                                    \
-        EcmaVM *vm = GetEcmaVM();                                                                           \
-        size_t oomOvershootSize = vm->GetEcmaParamConfiguration().GetOutOfMemoryOvershootSize();            \
-        (space)->IncreaseOutOfMemoryOvershootSize(oomOvershootSize);                                        \
-        SetMachineCodeOutOfMemoryError(GetJSThread(), size, message);                                       \
-        (object) = reinterpret_cast<TaggedObject *>((space)->Allocate(size));                               \
-    }
-
 template<class Callback>
 void SharedHeap::EnumerateOldSpaceRegions(const Callback &cb) const
 {
@@ -838,9 +820,10 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
                                               MachineCodeDesc *desc)
 {
     constexpr size_t objectAlignment = static_cast<size_t>(MemAlignment::MEM_ALIGN_OBJECT);
-    if (payloadSize < MachineCode::GetCalleeRegTableSize(codeType) ||
-        payloadSize > std::numeric_limits<uint32_t>::max() ||
-        payloadSize > std::numeric_limits<size_t>::max() - MachineCode::SIZE - (objectAlignment - 1U)) {
+    constexpr size_t payloadSizeLimit =
+        std::numeric_limits<uint32_t>::max() - MachineCode::SIZE - (objectAlignment - 1U);
+
+    if (UNLIKELY(payloadSize < MachineCode::GetCalleeRegTableSize(codeType) || payloadSize > payloadSizeLimit)) {
         LOG_JIT(ERROR) << "Invalid MachineCode payload size: " << payloadSize;
         return nullptr;
     }
@@ -849,28 +832,28 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
     if (!desc) {
         // Jit Fort disabled
         ASSERT(!GetEcmaVM()->GetJSOptions().GetEnableJitFort());
-        if (UNLIKELY(g_isEnableCMCGC)) {
-            object = (size > g_maxRegularHeapObjectSize) ?
-                reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInHuge(
-                    size, common::LanguageType::DYNAMIC)) :
-                reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
-                    size, common::LanguageType::DYNAMIC));
-        } else {
-            object = (size > g_maxRegularHeapObjectSize) ?
-                reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size)) :
-                reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size));
+        object = (size > g_maxRegularHeapObjectSize) ?
+            reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size)) :
+            reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size));
+
+        if (UNLIKELY(object == nullptr)) {
+            EcmaVM *vm = GetEcmaVM();
+            size_t oomOvershootSize = vm->GetEcmaParamConfiguration().GetOutOfMemoryOvershootSize();
+            machineCodeSpace_->IncreaseOutOfMemoryOvershootSize(oomOvershootSize);
+            SetMachineCodeOutOfMemoryError(GetJSThread(), size);
+            // A huge machine code object never fits in the regular machine code space.
+            if (size <= g_maxRegularHeapObjectSize) {
+                object = reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size));
+            }
         }
-        CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR(object, size, machineCodeSpace_,
-            "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
-                " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
         if (object == nullptr) {
             return nullptr;
         }
-#if ECMASCRIPT_ENABLE_ARK_STEED
-        static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
-#endif
         object->SetClass(thread_, *hclass);
-        auto *code = MachineCode::Cast(object);
+        MachineCode *code = MachineCode::Cast(object);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        code->SetEmbeddedCodeRefs(nullptr);
+#endif
         code->SetPayLoadSizeInBytes(static_cast<uint32_t>(payloadSize));
         code->ClearBitField();
         code->SetIsArkSteedCode(codeType == MachineCodeType::ARKSTEED_CODE);
@@ -898,27 +881,28 @@ TaggedObject *Heap::AllocateMachineCodeObject(JSHandle<JSHClass> hclass, size_t 
             desc->instructionsAddr = mem;
         }
     }
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        object = (desc->isHugeObj) ?
-            reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc)) :
-            reinterpret_cast<TaggedObject *>(common::HeapAllocator::AllocateInNonmove(
-                size, common::LanguageType::DYNAMIC));
-    } else {
-        object = (desc->isHugeObj) ? reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc))
-                                   : reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size, desc, true));
+    object = (desc->isHugeObj) ?
+        reinterpret_cast<TaggedObject *>(AllocateHugeMachineCodeObject(size, desc)) :
+        reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size, desc, true));
+
+    if (UNLIKELY(object == nullptr)) {
+        EcmaVM *vm = GetEcmaVM();
+        size_t oomOvershootSize = vm->GetEcmaParamConfiguration().GetOutOfMemoryOvershootSize();
+        machineCodeSpace_->IncreaseOutOfMemoryOvershootSize(oomOvershootSize);
+        SetMachineCodeOutOfMemoryError(GetJSThread(), size);
+        // A huge machine code object never fits in the regular machine code space.
+        if (!desc->isHugeObj) {
+            object = reinterpret_cast<TaggedObject *>(machineCodeSpace_->Allocate(size, desc));
+        }
     }
-    CHECK_MACHINE_CODE_OBJ_AND_SET_OOM_ERROR_FORT(
-        object, size, machineCodeSpace_, desc,
-        "Heap::AllocateMachineCodeObject, local heap oom, used size: " + std::to_string(GetHeapObjectSize()) +
-            " bytes, committed size: " + std::to_string(GetCommittedSize()) + " bytes");
     if (object == nullptr) {
         return nullptr;
     }
-#if ECMASCRIPT_ENABLE_ARK_STEED
-    static_cast<MachineCode *>(object)->SetEmbeddedCodeRefs(nullptr);
-#endif
     object->SetClass(thread_, *hclass);
-    auto *code = MachineCode::Cast(object);
+    MachineCode *code = MachineCode::Cast(object);
+#if ECMASCRIPT_ENABLE_ARK_STEED
+    code->SetEmbeddedCodeRefs(nullptr);
+#endif
     code->SetPayLoadSizeInBytes(static_cast<uint32_t>(payloadSize));
     code->ClearBitField();
     code->SetIsArkSteedCode(codeType == MachineCodeType::ARKSTEED_CODE);

@@ -628,8 +628,6 @@ private:
     aarch64::Condition ToPhysicalCondition(Condition condition) const;
     void EmitAddSubImmediate(ArkSteedRegister dst, ArkSteedRegister src, uint64_t immediate,
                              AddSubImmediateOp operation);
-    static bool FitsScaledImmediateOffset(int64_t byteOffset, int64_t scale);
-    static bool FitsScaledImmediateOffset(const aarch64::MemoryOperand &operand, bool is64Bit);
     aarch64::MemoryOperand MaterializeAddress(const aarch64::MemoryOperand &operand);
     void LoadRegisterWithOperand(const aarch64::Register &dst, const aarch64::MemoryOperand &src);
     void StoreRegisterWithOperand(const aarch64::Register &src, const aarch64::MemoryOperand &dst);

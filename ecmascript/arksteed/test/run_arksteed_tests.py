@@ -22,7 +22,7 @@ sources with es2abc, runs them under ark_js_vm with the compiler log
 unconditionally enabled, and verifies:
 
   * stdout (with log lines filtered out) matches expected_output.txt;
-  * the `//!` annotations (COMPILE_MODE, PARAMS, the IR constraints HAS,
+  * the `//!` annotations (COMPILE_MODE, PARAMS, ES2ABC_FLAGS, the IR constraints HAS,
     HAS_NOT, COUNT, COUNT_GE, COUNT_LE, etc., BYTECODE_COUNT, and
     CODEGEN_COUNT) hold on the CFG dumps, abc disassembly, or generated-code
     comments. `STACK_LIMIT <bytes>` optionally bounds the VM/QEMU subprocess
@@ -150,6 +150,11 @@ COMPILE_MODE_FLAGS = {
     "script": [],
     "commonjs": ["--commonjs"],
 }
+# es2abc options the runner fixes itself (mode, merge and output placement);
+# `//! ES2ABC_FLAGS` may not name any of them.
+RUNNER_MANAGED_ES2ABC_OPTIONS = frozenset(
+    ["--module", "--commonjs", "--merge-abc", "--output"]
+)
 
 CRASH_SIGNALS = {6: "SIGABRT", 11: "SIGSEGV"}
 CRASH_RETURN_CODES = set(range(128, 128 + 32))
@@ -1120,6 +1125,9 @@ class TestCase:
     siblings: List[Path] = field(default_factory=list)
     compile_mode: str = "module"
     params: List[str] = field(default_factory=list)
+    # Extra es2abc options from `//! ES2ABC_FLAGS` (e.g. `--opt-level 0`), appended
+    # after the runner-managed mode flags for every source of the case.
+    es2abc_flags: List[str] = field(default_factory=list)
     constraints: Dict[str, List[Constraint]] = field(default_factory=dict)
     bytecode_constraints: Dict[str, List[BytecodeCountConstraint]] = field(
         default_factory=dict
@@ -1398,6 +1406,7 @@ def _parse_annotation_lines(
 
     compile_mode: Optional[str] = None
     params: Optional[List[str]] = None
+    es2abc_flags: Optional[List[str]] = None
     current_method: Optional[str] = None
     stack_limit_bytes: Optional[int] = None
 
@@ -1459,6 +1468,27 @@ def _parse_annotation_lines(
                         # would silently break the invariant or the parity.
                         err(f"'{name}' is a {CASE_CLASS_CORPUS} class default "
                             "(class-managed) and cannot be set via PARAMS")
+        elif keyword == "ES2ABC_FLAGS":
+            if es2abc_flags is not None:
+                err("ES2ABC_FLAGS may appear at most once")
+            elif len(tokens) < 2:
+                err("ES2ABC_FLAGS expects at least one es2abc option")
+            else:
+                es2abc_flags = tokens[1:]
+                # The mode flags and the output location are runner-managed:
+                # overriding either would change what the case compiles into.
+                # A token without the `--` prefix is the value of the option
+                # before it (e.g. the `0` of `--opt-level 0`).
+                for index, flag in enumerate(es2abc_flags):
+                    if flag.startswith("--"):
+                        # `--output=path` names the same option as `--output path`.
+                        option = flag.split("=", 1)[0]
+                        if option in RUNNER_MANAGED_ES2ABC_OPTIONS:
+                            err(f"'{option}' is runner-managed and cannot be set via ES2ABC_FLAGS")
+                    elif (index == 0 or not es2abc_flags[index - 1].startswith("--") or
+                          "=" in es2abc_flags[index - 1]):
+                        err(f"'{flag}' is not an es2abc option "
+                            "(expected '--option [value] ...')")
         elif keyword == "METHOD":
             if len(tokens) != 2:
                 err("METHOD expects exactly one function name")
@@ -1527,6 +1557,7 @@ def _parse_annotation_lines(
             err(f"unknown annotation keyword '{keyword}'")
     case.compile_mode = compile_mode if compile_mode is not None else "module"
     case.params = params if params is not None else []
+    case.es2abc_flags = es2abc_flags if es2abc_flags is not None else []
     case.stack_limit_bytes = stack_limit_bytes
 
 
@@ -1535,7 +1566,8 @@ def _parse_annotation_lines(
 # ---------------------------------------------------------------------------
 
 
-def compile_file_info(file_info: Path, abc_path: Path, cfg: BuildConfig) -> Tuple[bool, str]:
+def compile_file_info(file_info: Path, abc_path: Path, cfg: BuildConfig,
+                      es2abc_flags: List[str]) -> Tuple[bool, str]:
     """Compile a module described by fileInfo.txt."""
     cmd = [
         str(cfg.es2abc),
@@ -1545,6 +1577,7 @@ def compile_file_info(file_info: Path, abc_path: Path, cfg: BuildConfig) -> Tupl
         "--output",
         str(abc_path),
     ]
+    cmd.extend(es2abc_flags)
     try:
         result = subprocess.run(
             cmd, cwd=file_info.parent, capture_output=True, text=True,
@@ -1565,7 +1598,7 @@ def compile_case(case: TestCase, abc_path: Path, cfg: BuildConfig) -> Tuple[bool
 
     file_info = case.source.parent / "fileInfo.txt"
     if file_info.is_file():
-        return compile_file_info(file_info, abc_path, cfg)
+        return compile_file_info(file_info, abc_path, cfg, case.es2abc_flags)
 
     # Single-file cases use --merge-abc (self-imports resolve into the one
     # merged record). Multi-file cases compile every source as its own module
@@ -1588,6 +1621,7 @@ def compile_case(case: TestCase, abc_path: Path, cfg: BuildConfig) -> Tuple[bool
             cmd.append("--merge-abc")
         cmd += ["--output", str(output)]
         cmd.extend(mode_flags)
+        cmd.extend(case.es2abc_flags)
         try:
             result = subprocess.run(
                 cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",

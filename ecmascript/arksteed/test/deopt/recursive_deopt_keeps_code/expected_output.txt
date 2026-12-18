@@ -1,0 +1,3 @@
+compiled before: true
+deopt call: 6
+sum: 6
