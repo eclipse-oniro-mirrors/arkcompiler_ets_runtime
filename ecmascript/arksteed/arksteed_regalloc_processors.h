@@ -102,44 +102,6 @@ public:
 };
 
 // =============================================================================
-// MaxCallDepthProcessor
-// Computes the maximum number of stack arguments passed to calls
-// =============================================================================
-
-class MaxCallDepthProcessor {
-public:
-    void PreProcessGraph(Graph *graph) {}
-    void PreProcessBlock(BB *block) {}
-    void PostProcessBlock(BB *block) {}
-    void PostProcessGraph(Graph *graph)
-    {
-        graph->SetMaxCallStackArgs(maxCallStackArgs_);
-    }
-    void PostPhiProcessing() {}
-
-    template <typename T>
-    void ProcessVertex(T *vertex, const ArkSteedState &state)
-    {
-        constexpr bool isCall = IsCall(T::PROPERTIES);
-        constexpr bool isDeferredCall = IsDeferredCall(T::PROPERTIES);
-        if constexpr (isCall || isDeferredCall) {
-            uint32_t vertexStackArgs = vertex->GetInputCount();
-            if constexpr (isDeferredCall) {
-                // Pessimistically assume that we'll push all registers in deferred calls.
-                vertexStackArgs += ALLOCATABLE_GENERAL_REGISTER_COUNT + ALLOCATABLE_DOUBLE_REGISTER_COUNT;
-            }
-            maxCallStackArgs_ = std::max<uint32_t>(maxCallStackArgs_, vertexStackArgs);
-        }
-    }
-
-private:
-    int maxCallStackArgs_ {0};
-    static constexpr int ALLOCATABLE_GENERAL_REGISTER_COUNT =
-        32;                                                       // 32: number of allocatable general-purpose registers
-    static constexpr int ALLOCATABLE_DOUBLE_REGISTER_COUNT = 32;  // 32: number of allocatable double (FP) registers
-};
-
-// =============================================================================
 // LivenessProcessor
 // Tracks live ranges and next-use information for register allocation
 // Handles loop-external vertex lifetime extension

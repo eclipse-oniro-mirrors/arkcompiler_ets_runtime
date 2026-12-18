@@ -223,13 +223,11 @@ std::string SnapshotControlText(Graph *graph)
 std::string SnapshotGraphScalarsText(Graph *graph)
 {
     std::ostringstream out;
-    out << "maxBlockId=" << graph->MaxBlockId() << " blocks=" << graph->NumBlocks() <<
-        " recursive=" << (graph->HasRecursiveCalls() ? 1 : 0) <<
-        " unreachable=" << (graph->MayHaveUnreachableBlocks() ? 1 : 0) <<
-        " maxCallStackArgs=" << graph->GetMaxCallStackArgs() <<
-        " taggedSlots=" << graph->GetTaggedStackSlots() <<
-        " untaggedSlots=" << graph->GetUntaggedStackSlots() <<
-        " reuseSlots=" << (graph->GetReuseStackSlots() ? 1 : 0);
+    out << "maxBlockId=" << graph->MaxBlockId() << " blocks=" << graph->NumBlocks()
+        << " recursive=" << (graph->HasRecursiveCalls() ? 1 : 0)
+        << " unreachable=" << (graph->MayHaveUnreachableBlocks() ? 1 : 0)
+        << " taggedSlots=" << graph->GetTaggedStackSlots() << " untaggedSlots=" << graph->GetUntaggedStackSlots()
+        << " reuseSlots=" << (graph->GetReuseStackSlots() ? 1 : 0);
     return out.str();
 }
 
@@ -407,8 +405,6 @@ void ArkSteedDceTestBase::RunPreRegallocConsumers(Graph *graph)
     infoAllocator.Run(graph);
     GraphProcessor<ValueLocationConstraintProcessor> constraintProcessor;
     constraintProcessor.Run(graph);
-    GraphProcessor<MaxCallDepthProcessor> callDepthProcessor;
-    callDepthProcessor.Run(graph);
     GraphProcessor<LivenessProcessor> livenessProcessor;
     livenessProcessor.Run(graph);
 }
