@@ -1171,20 +1171,28 @@ HWTEST_F_L0(IdleGCTriggerTest, CheckIdleYoungGCTest003)
         return;
     }
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
-    SharedHeap *sheap = SharedHeap::GetInstance();
-    IdleGCTrigger *trigger = new IdleGCTrigger(heap, sheap, thread);
-    
-    {
-        [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
-        for (int i = 0; i < 100; i++) {
-            [[maybe_unused]] JSHandle<TaggedArray> array = thread->GetEcmaVM()->GetFactory()->NewTaggedArray(
-                10 * 1024, JSTaggedValue::Hole(), MemSpaceType::SEMI_SPACE);
+    IdleGCTrigger trigger(heap, SharedHeap::GetInstance(), thread);
+    EXPECT_FALSE(trigger.CheckIdleYoungGC(false));
+
+    // A fixed allocation count can cross a GC and reset the allocation counter.
+    // Fill the current semi-space past the short-idle threshold before checking it.
+    [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread);
+    constexpr size_t arrayLength = 10 * 1024;
+    constexpr size_t maxArrays = 512;
+    for (size_t i = 0; i < maxArrays; i++) {
+        auto *space = heap->GetNewSpace();
+        size_t capacity = space->GetInitialCapacity() + space->GetOvershootSize();
+        if (space->GetAllocatedSizeSinceGC(space->GetTop()) > IDLE_MIN_EXPECT_RECLAIM_SIZE &&
+            space->GetObjectSize() >= capacity * IDLE_SPACE_SIZE_LIMIT_RATE) {
+            break;
         }
+        thread->GetEcmaVM()->GetFactory()->NewTaggedArray(arrayLength, JSTaggedValue::Hole(), MemSpaceType::SEMI_SPACE);
     }
-    
-    bool result = trigger->CheckIdleYoungGC(false);
-    EXPECT_TRUE(result);
-    delete trigger;
+    auto *space = heap->GetNewSpace();
+    ASSERT_GT(space->GetAllocatedSizeSinceGC(space->GetTop()), IDLE_MIN_EXPECT_RECLAIM_SIZE);
+    ASSERT_GE(space->GetObjectSize(), (space->GetInitialCapacity() + space->GetOvershootSize()) *
+                                          IDLE_SPACE_SIZE_LIMIT_RATE);
+    EXPECT_TRUE(trigger.CheckIdleYoungGC(false));
 }
 
 HWTEST_F_L0(IdleGCTriggerTest, CheckIdleYoungGCTest004)

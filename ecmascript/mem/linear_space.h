@@ -19,6 +19,8 @@
 #include "ecmascript/mem/space-inl.h"
 
 namespace panda::ecmascript {
+class YoungToSpace;
+
 class LinearSpace : public MonoSpace, public SweepableSpace {
 public:
     LinearSpace(Heap *heap, MemSpaceType type, size_t initialCapacity, size_t maximumCapacity);
@@ -154,6 +156,7 @@ public:
     void AddOverShootSize(size_t size);
     bool AdjustCapacity(size_t allocatedSizeSinceGC, JSThread *thread);
     void SetWaterLine(bool cmsGC);
+    void SetWaterLineAfterConcurrentYoungGC();
 
     uintptr_t GetWaterLine() const
     {
@@ -168,6 +171,7 @@ public:
     size_t GetAllocatedSizeSinceGC(uintptr_t top = 0) const;
 
     bool SwapRegion(Region *region, SemiSpace *fromSpace);
+    void MergeYoungToSpace(YoungToSpace *toSpace);
 
 private:
     static constexpr int GROWING_FACTOR = 2;

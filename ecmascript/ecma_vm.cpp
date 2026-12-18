@@ -57,6 +57,7 @@
 #include "ecmascript/jspandafile/abc_buffer_cache.h"
 #include "ecmascript/linked_hash_table.h"
 #include "ecmascript/mem/global_cc/global_mark_work_manager.h"
+#include "ecmascript/mem/concurrent_young_gc.h"
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/mem_map_allocator.h"
 #include "ecmascript/mem/shared_heap/shared_concurrent_marker.h"
@@ -619,7 +620,16 @@ EcmaVM::~EcmaVM()
 #if ENABLE_LOCALCC_OPTIMIZATION
     heap_->WaitAndHandleCCFinished(true);
     heap_->WaitLocalCCNativePointerCallbacks();
-#endif  // ENABLE_LOCALCC_OPTIMIZATION
+#elif ENABLE_CONCURRENT_COPY
+    if (thread_->IsConcurrentYoungGC()) {
+        heap_->WaitAndHandleCCFinished(true);
+    }
+#endif
+#if ENABLE_CONCURRENT_COPY
+    if (auto *youngGC = heap_->GetConcurrentYoungGC()) {
+        youngGC->HandleDeferredCallback();
+    }
+#endif
     initialized_ = false;
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
     if (profiler_ != nullptr) {

@@ -538,6 +538,36 @@ void OldSpace::MergeToSpace(ToSpace *toSpace)
     allocator_->IncreaseAllocatedSize(totalAllocatedSize);
 }
 
+void OldSpace::MergeYoungPromotionToSpace(ToSpace *toSpace)
+{
+    size_t oldCommittedSize = committedSize_;
+    size_t totalAllocatedSize = 0;
+    toSpace->EnumerateRegions([&](Region *region) {
+        toSpace->RemoveRegion(region);
+        region->ResetRegionTypeFlag();
+        region->ResetSwept();
+        region->MergeOldToNewRSetForCS();
+        region->MergeLocalToShareRSetForCS();
+        AddRegion(region);
+        IncreaseLiveObjectSize(region->AliveObject());
+        totalAllocatedSize += region->AliveObject();
+    });
+    size_t hugeSpaceCommitSize = localHeap_->GetHugeObjectSpace()->GetCommittedSize();
+    if (committedSize_ + hugeSpaceCommitSize > GetOverShootMaximumCapacity()) {
+        LOG_ECMA_MEM(ERROR) << "MergeYoungPromotionToSpace::Committed size " << committedSize_
+                            << " of old space is too big. ";
+        if (localHeap_->CanThrowOOMError()) {
+            localHeap_->ShouldThrowOOMError(true);
+        }
+        IncreaseMergeSize(committedSize_ - oldCommittedSize);
+        size_t committedOverSizeLimit = committedSize_ + hugeSpaceCommitSize - GetOverShootMaximumCapacity();
+        IncreaseCommittedOverSizeLimit(committedOverSizeLimit);
+        IncreaseOutOfMemoryOvershootSize(committedOverSizeLimit);
+    }
+    ASSERT(toSpace->GetRegionList().IsEmpty());
+    allocator_->IncreaseAllocatedSize(totalAllocatedSize);
+}
+
 void OldSpace::SelectCSet()
 {
     GCStats *gcStats = localHeap_->GetEcmaVM()->GetEcmaGCStats();
@@ -705,7 +735,10 @@ void OldSpace::SweepNewToOldRegions()
 }
 
 ToSpace::ToSpace(Heap *heap, size_t initialCapacity, size_t maximumCapacity)
-    : SparseSpace(heap, MemSpaceType::OLD_SPACE, initialCapacity, maximumCapacity) {}
+    : ToSpace(heap, MemSpaceType::OLD_SPACE, initialCapacity, maximumCapacity) {}
+
+ToSpace::ToSpace(Heap *heap, MemSpaceType type, size_t initialCapacity, size_t maximumCapacity)
+    : SparseSpace(heap, type, initialCapacity, maximumCapacity) {}
 
 uintptr_t ToSpace::Allocate(size_t size, bool allowGC)
 {
@@ -713,21 +746,39 @@ uintptr_t ToSpace::Allocate(size_t size, bool allowGC)
     return 0;
 }
 
-Region* ToSpace::ForceExpandSync()
+Region *ToSpace::ExpandSync(bool prepareOldToNew, bool allowFailure)
 {
     LockHolder holder(mutex_);
     if (CommittedSizeExceed()) {
+        if (allowFailure) {
+            return nullptr;
+        }
         localHeap_->ShouldThrowOOMError(true);
     }
     JSThread *thread = localHeap_->GetJSThread();
     Region *region = heapRegionAllocator_->AllocateAlignedRegion(this, DEFAULT_REGION_SIZE, thread, localHeap_);
     ASSERT(thread->IsConcurrentCopying());
     region->SetRegionTypeFlag(RegionTypeFlag::TO);
-    // Forbidden batch rset update during concurrent copying.
+    // Mutator writes use the active RSet while GC updates the frozen RSet.
     region->CreateLocalToShareRememberedSet();
     region->SwapLocalToShareRSetForCS();
+    if (prepareOldToNew) {
+        ASSERT(region->InOldSpace());
+        region->CreateOldToNewRememberedSet();
+        region->SwapOldToNewRSetForCS();
+    }
     AddRegion(region);
     return region;
+}
+
+Region *ToSpace::ForceExpandSync(bool prepareOldToNew)
+{
+    return ExpandSync(prepareOldToNew, false);
+}
+
+Region *ToSpace::TryExpandSync(bool prepareOldToNew)
+{
+    return ExpandSync(prepareOldToNew, true);
 }
 
 LocalSpace::LocalSpace(Heap *heap, size_t initialCapacity, size_t maximumCapacity)

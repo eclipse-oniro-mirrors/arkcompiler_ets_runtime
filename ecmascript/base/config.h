@@ -20,10 +20,16 @@
 #include "base/common.h"
 #include <cstdint>
 
-// Set to 0 to use the LocalCC implementation without the reference-processing
-// and module-root scanning optimizations. May be overridden with -D at build time.
-// The runtime and users of its internal headers must use the same value because
-// this switch changes internal class layouts.
+// Configure these options independently. The runtime and users of its
+// internal headers must agree on their values because they affect class layouts.
+#ifndef ENABLE_CONCURRENT_COPY
+#define ENABLE_CONCURRENT_COPY 0
+#endif
+
+#ifndef ENABLE_AUTO_LOCALCC
+#define ENABLE_AUTO_LOCALCC 0
+#endif
+
 #ifndef ENABLE_LOCALCC_OPTIMIZATION
 #define ENABLE_LOCALCC_OPTIMIZATION 0
 #endif

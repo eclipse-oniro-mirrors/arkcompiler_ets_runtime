@@ -688,6 +688,18 @@ config("ark_jsruntime_gc_config") {
     print("########## ets_runtime disable cmc-gc ##############")
   }
 
+  if (enable_concurrent_copy) {
+    defines += [ "ENABLE_CONCURRENT_COPY=1" ]
+  }
+
+  if (enable_auto_localcc) {
+    defines += [ "ENABLE_AUTO_LOCALCC=1" ]
+  }
+
+  if (enable_localcc_optimization) {
+    defines += [ "ENABLE_LOCALCC_OPTIMIZATION=1" ]
+  }
+
   if (enable_cms_gc) {
     defines += [ "USE_CMS_GC=1" ]
   } else {
@@ -1299,6 +1311,7 @@ ecma_source = [
   "ecmascript/mem/dyn_chunk.cpp",
   "ecmascript/mem/full_gc.cpp",
   "ecmascript/mem/concurrent_marker.cpp",
+  "ecmascript/mem/concurrent_young_gc.cpp",
   "ecmascript/mem/concurrent_sweeper.cpp",
   "ecmascript/mem/free_object_list.cpp",
   "ecmascript/mem/free_object_set.cpp",
@@ -1320,6 +1333,7 @@ ecma_source = [
   "ecmascript/mem/parallel_evacuator.cpp",
   "ecmascript/mem/parallel_marker.cpp",
   "ecmascript/mem/partial_gc.cpp",
+  "ecmascript/mem/young_gc_evacuator.cpp",
   "ecmascript/mem/regexp_cached_chunk.cpp",
   "ecmascript/mem/shared_heap/shared_cc.cpp",
   "ecmascript/mem/shared_heap/shared_concurrent_marker.cpp",

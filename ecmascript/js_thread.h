@@ -74,6 +74,7 @@ class GlobalEnvConstants;
 enum class ElementsKind : uint8_t;
 enum class NodeKind : uint8_t;
 class CCEvacuator;
+class YoungGCEvacuator;
 class SharedCCEvacuator;
 
 class MachineCode;
@@ -106,6 +107,7 @@ enum class ReadBarrierOwner : uint8_t {
     LOCAL_CC = 1U,
     SHARED_PARTIAL_GC = 1U << 1U,
     SHARED_CC = 1U << 2U,
+    YOUNG_GC = 1U << 3U,
 };
 
 enum class GCKind : uint8_t {
@@ -794,6 +796,22 @@ public:
         }
     }
 
+    bool IsConcurrentYoungGC() const
+    {
+#if ENABLE_CONCURRENT_COPY
+        return concurrentYoungGC_.load(std::memory_order_acquire);
+#else
+        return false;
+#endif
+    }
+
+#if ENABLE_CONCURRENT_COPY
+    void SetConcurrentYoungGC(bool active)
+    {
+        concurrentYoungGC_.store(active, std::memory_order_release);
+    }
+#endif
+
     SharedMarkStatus GetSharedMarkStatus() const
     {
         return SharedMarkStatusBits::Decode(glueData_.sharedGCStateBitField_);
@@ -1477,6 +1495,18 @@ public:
     {
         sharedCCEvacuator_ = evacuator;
     }
+
+#if ENABLE_CONCURRENT_COPY
+    YoungGCEvacuator *GetYoungGCEvacuator() const
+    {
+        return youngEvacuator_;
+    }
+
+    void InstallYoungGCEvacuator(YoungGCEvacuator *evacuator)
+    {
+        youngEvacuator_ = evacuator;
+    }
+#endif
 
     struct GlueData : public base::AlignedStruct<JSTaggedValue::TaggedTypeSize(),
                                                  BCStubEntries,
@@ -2574,6 +2604,10 @@ private:
     void *env_ {nullptr};
     Area *regExpCacheArea_ {nullptr};
     CCEvacuator *localEvacuator_ {nullptr};
+#if ENABLE_CONCURRENT_COPY
+    YoungGCEvacuator *youngEvacuator_ {nullptr};
+    std::atomic<bool> concurrentYoungGC_ {false};
+#endif
     SharedCCEvacuator *sharedCCEvacuator_ {nullptr};
     static thread_local ThreadId currentThreadId_;
     // MM: handles, global-handles, and aot-stubs.

@@ -60,6 +60,9 @@ public:
     bool CheckLowAllocationUsageState() const;
 
     void RecordAfterConcurrentMark(MarkType markType, const ConcurrentMarker *marker);
+#if ENABLE_CONCURRENT_COPY
+    void RecordConcurrentYoungCycle(size_t sourceSize, size_t allocatedSize, double duration);
+#endif
 
     double CalculateMarkCompactSpeedPerMS();
     double GetCurrentOldSpaceAllocationThroughputPerMS(double timeMs = THROUGHPUT_TIME_FRAME_MS) const;
@@ -68,6 +71,10 @@ public:
     double GetSlotAndHugeSpaceAllocationThroughputPerMS() const;
     double GetNewSpaceConcurrentMarkSpeedPerMS() const;
     double GetFullSpaceConcurrentMarkSpeedPerMS() const;
+#if ENABLE_CONCURRENT_COPY
+    double GetConcurrentYoungAllocationThroughputPerMS() const;
+    double GetPredictedConcurrentYoungDuration(size_t sourceSize) const;
+#endif
 
     double GetAllocTimeMs() const
     {
@@ -207,6 +214,12 @@ private:
     base::GCRingBuffer<BytesAndDuration, LENGTH> recordedSemiConcurrentMarks_;
     base::GCRingBuffer<double, LENGTH> recordedSurvivalRates_;
 
+#if ENABLE_CONCURRENT_COPY
+    base::GCRingBuffer<BytesAndDuration, LENGTH> recordedConcurrentYoungEvacuations_;
+    base::GCRingBuffer<BytesAndDuration, LENGTH> recordedConcurrentYoungAllocations_;
+    base::GCRingBuffer<double, LENGTH> recordedConcurrentYoungDurations_;
+    static constexpr double CONCURRENT_YOUNG_PREDICTION_FACTOR = 1.25;
+#endif
     static constexpr double THROUGHPUT_TIME_FRAME_MS = 5000;
     static constexpr int MILLISECOND_PER_SECOND = 1000;
 };

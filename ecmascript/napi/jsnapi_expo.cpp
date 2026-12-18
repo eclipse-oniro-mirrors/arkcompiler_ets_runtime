@@ -5392,9 +5392,10 @@ void JSNApi::IgnoreFinalizeCallback(EcmaVM *ecmaVm)
 {
     CROSS_THREAD_CHECK(ecmaVm);
     ecmascript::ThreadManagedScope scope(thread);
-    if (ecmascript::g_isEnableCMCGC) {
-        thread->IgnoreFinalizeCallback();
-    }
+    // NAPI tears down native references after this notification. Concurrent
+    // Young/Local CC may still have finalizers queued until VM destruction,
+    // so ignoring callbacks must not depend on which collector is enabled.
+    thread->IgnoreFinalizeCallback();
 }
 
 void JSNApi::RegisterUncatchableErrorHandler(EcmaVM *ecmaVm, const UncatchableErrorHandler &handler)

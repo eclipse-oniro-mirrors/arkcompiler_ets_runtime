@@ -36,6 +36,8 @@ public:
     NO_MOVE_SEMANTIC(PartialGC);
 
     void RunPhases() override;
+    void FinishMarking();
+    void FinishConcurrentYoungGC();
 
     Heap *GetHeap() const
     {

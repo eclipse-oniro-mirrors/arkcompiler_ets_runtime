@@ -1598,6 +1598,8 @@ HWTEST_F_L0(LocalCCTest, ModuleSpaceIterateObjectsTest)
         }
     }
     heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::OTHER);
+    // The slot walker distinguishes dead modules by the free slots published by sweeping.
+    heap_->GetSweeper()->EnsureTaskFinished(MemSpaceType::MODULE_SPACE);
 
     size_t directCount = 0;
     moduleSpace->IterateOverObjects([&directCount](TaggedObject *object) {

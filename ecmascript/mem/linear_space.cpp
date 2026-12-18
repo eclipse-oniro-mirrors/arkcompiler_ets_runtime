@@ -19,6 +19,7 @@
 #include "ecmascript/mem/allocator-inl.h"
 #include "ecmascript/mem/heap-inl.h"
 #include "ecmascript/mem/mem_controller.h"
+#include "ecmascript/mem/sparse_space.h"
 
 namespace panda::ecmascript {
 LinearSpace::LinearSpace(Heap *heap, MemSpaceType type, size_t initialCapacity, size_t maximumCapacity)
@@ -146,6 +147,11 @@ uintptr_t LinearSpace::Allocate(size_t size, bool isPromoted)
 
 bool LinearSpace::Expand(bool isPromoted)
 {
+    // Concurrent evacuation reserves the rest of the young space for survivors.
+    // Even in a sensitive period, finish this cycle before consuming that reserve.
+    if (committedSize_ >= initialCapacity_ && this == localHeap_->GetNewSpace() && thread_->IsConcurrentYoungGC()) {
+        return false;
+    }
     if (committedSize_ >= initialCapacity_ + overShootSize_ + outOfMemoryOvershootSize_ &&
         (isPromoted || !localHeap_->NeedStopCollection())) {
         return false;
@@ -516,6 +522,24 @@ bool SemiSpace::SwapRegion(Region *region, SemiSpace *fromSpace)
     return true;
 }
 
+void SemiSpace::MergeYoungToSpace(YoungToSpace *toSpace)
+{
+    Region *allocatorRegion = GetCurrentAllocatorRegion();
+    toSpace->EnumerateRegions([this, toSpace](Region *region) {
+        toSpace->RemoveRegion(region);
+        region->ResetRegionTypeFlag();
+        region->ClearGCFlag(RegionGCFlags::HAS_AGE_MARK);
+        region->SetGCFlag(RegionGCFlags::BELOW_AGE_MARK);
+        region->MergeLocalToShareRSetForCS();
+        regionList_.AddNodeToFront(region);
+        IncreaseCommitted(region->GetCapacity());
+        IncreaseObjectSize(region->GetSize());
+        survivalObjectSize_ += region->AliveObject();
+    });
+    ASSERT(toSpace->GetRegionList().IsEmpty());
+    ASSERT(allocatorRegion == nullptr || GetCurrentAllocatorRegion() == allocatorRegion);
+}
+
 void SemiSpace::SetWaterLine(bool cmsGC)
 {
     waterLine_ = 0;
@@ -539,6 +563,26 @@ void SemiSpace::SetWaterLine(bool cmsGC)
     } else {
         LOG_GC(INFO) << "SetWaterLine: No region survival in current gc, current region available size: "
                      << allocator_.Available();
+    }
+}
+
+void SemiSpace::SetWaterLineAfterConcurrentYoungGC()
+{
+    Region *last = GetCurrentAllocatorRegion();
+    size_t allocatedDuringConcurrentGC = GetAllocatedSizeSinceGC(last == nullptr ? 0 : allocator_.GetTop());
+    survivalObjectSize_ += allocatedDuringConcurrentGC;
+    allocateAfterLastGC_ = 0;
+    waterLine_ = 0;
+    EnumerateRegions([last](Region *current) {
+        current->ClearGCFlag(RegionGCFlags::BELOW_AGE_MARK);
+        current->ClearGCFlag(RegionGCFlags::HAS_AGE_MARK);
+        if (current != last) {
+            current->SetGCFlag(RegionGCFlags::BELOW_AGE_MARK);
+        }
+    });
+    if (last != nullptr) {
+        last->SetGCFlag(RegionGCFlags::HAS_AGE_MARK);
+        waterLine_ = allocator_.GetTop();
     }
 }
 

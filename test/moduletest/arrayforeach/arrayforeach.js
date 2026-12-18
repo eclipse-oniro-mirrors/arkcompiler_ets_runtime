@@ -109,3 +109,25 @@ print(callCnt3)
         }
     })
 }
+
+// Evacuation may start in a callback while the caller's builtin frame is
+// still active. Its subsequent element loads must use the read barrier.
+let youngGCGarbage;
+for (let round = 0; round < 5; round++) {
+    ArkTools.gc();
+    const values = [];
+    for (let i = 0; i < 600; i++) {
+        values.push({ index: i, child: { value: i + 1 } });
+        // Keep the source regions sparse enough to require object copying.
+        youngGCGarbage = new Array(64).fill(i);
+    }
+    values.forEach((value, index) => {
+        if (index === 0) {
+            ArkTools.gc(1);
+        }
+        if (value.index !== index || value.child.value !== index + 1) {
+            throw new Error('Invalid element after concurrent young GC: ' + index);
+        }
+    });
+}
+print('arrayforeach concurrent young GC success');

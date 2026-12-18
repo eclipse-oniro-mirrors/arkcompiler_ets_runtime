@@ -565,6 +565,21 @@ inline void Region::InsertOldToNewRSet(uintptr_t addr)
     set->Insert(ToUintPtr(this), addr);
 }
 
+template <ReferenceType refType>
+inline void Region::InsertSweepingOldToNewRSetForCC(uintptr_t addr)
+{
+    ASSERT(InRange(addr));
+    auto set = [this]() {
+        if constexpr (ReferenceIsCompressed<refType>) {
+            return compressedSweepingOldToNewRSet_;
+        } else {
+            return sweepingOldToNewRSet_;
+        }
+    }();
+    ASSERT(set);
+    set->Insert(ToUintPtr(this), addr);
+}
+
 template <typename Visitor>
 inline void Region::IterateAllOldToNewBits(Visitor &&visitor)
 {

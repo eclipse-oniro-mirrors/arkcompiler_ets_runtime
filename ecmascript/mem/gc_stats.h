@@ -111,6 +111,10 @@ public:
     virtual void PrintGCMemoryStatistic();
     bool CheckIfLongTimePause();
     virtual void PrintGCStatistic();
+    void ClearConcurrentYoungGCScopes()
+    {
+        InitializeRecordList();
+    }
     void RefreshLongGCNativeStatsAfterConcurrentGC();
     virtual bool EnableGCTracer() const
     {

@@ -33,6 +33,7 @@
 
 namespace panda {
 namespace ecmascript {
+class ConcurrentYoungGC;
 class JSThread;
 
 enum RegionSpaceFlag {
@@ -403,6 +404,8 @@ public:
     // Old to new remembered set
     template <ReferenceType refType>
     void InsertOldToNewRSet(uintptr_t addr);
+    template <ReferenceType refType>
+    void InsertSweepingOldToNewRSetForCC(uintptr_t addr);
 
     template <typename Visitor>
     void IterateAllOldToNewBits(Visitor &&visitor);
@@ -841,6 +844,11 @@ public:
         // const pool do not support copy, so do not need support for batch barrier
     }
 
+    bool HasSweepingOldToNewRSet() const
+    {
+        return sweepingOldToNewRSet_ != nullptr || compressedSweepingOldToNewRSet_ != nullptr;
+    }
+
     void SwapLocalToShareRSetForCS()
     {
         sweepingLocalToShareRSet_ = packedData_.localToShareSet_;
@@ -1046,6 +1054,7 @@ protected:
     friend class SnapshotProcessor;
     friend class RuntimeStubs;
     friend class ToSpace;
+    friend class ConcurrentYoungGC;
     friend class SlotSpace;
     friend class SpecializedSlotSpace;
 };

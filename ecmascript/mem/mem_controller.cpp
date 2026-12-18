@@ -281,6 +281,20 @@ void MemController::RecordAfterConcurrentMark(MarkType markType, const Concurren
     }
 }
 
+#if ENABLE_CONCURRENT_COPY
+void MemController::RecordConcurrentYoungCycle(size_t sourceSize, size_t allocatedSize, double duration)
+{
+    if (duration <= 0) {
+        return;
+    }
+    if (sourceSize > 0) {
+        recordedConcurrentYoungEvacuations_.Push(MakeBytesAndDuration(sourceSize, duration));
+    }
+    recordedConcurrentYoungAllocations_.Push(MakeBytesAndDuration(allocatedSize, duration));
+    recordedConcurrentYoungDurations_.Push(duration);
+}
+#endif
+
 double MemController::CalculateMarkCompactSpeedPerMS()
 {
     markCompactSpeedCache_ = CalculateAverageSpeed(recordedMarkCompacts_);
@@ -350,6 +364,28 @@ double MemController::GetFullSpaceConcurrentMarkSpeedPerMS() const
 {
     return CalculateAverageSpeed(recordedConcurrentMarks_);
 }
+
+#if ENABLE_CONCURRENT_COPY
+double MemController::GetConcurrentYoungAllocationThroughputPerMS() const
+{
+    return CalculateAverageSpeed(recordedConcurrentYoungAllocations_);
+}
+
+double MemController::GetPredictedConcurrentYoungDuration(size_t sourceSize) const
+{
+    if (recordedConcurrentYoungDurations_.Count() == 0) {
+        return 0;
+    }
+    double predictedDuration = 0;
+    double evacuationSpeed = CalculateAverageSpeed(recordedConcurrentYoungEvacuations_);
+    if (evacuationSpeed > 0) {
+        predictedDuration = static_cast<double>(sourceSize) / evacuationSpeed;
+    }
+    double recentMaxDuration = recordedConcurrentYoungDurations_.Sum(
+        [](double current, double sample) { return std::max(current, sample); }, 0.0);
+    return std::max(predictedDuration, recentMaxDuration) * CONCURRENT_YOUNG_PREDICTION_FACTOR;
+}
+#endif
 
 double MemController::GetSlotAndHugeSpaceAllocationThroughputPerMS() const
 {

@@ -969,6 +969,10 @@ bool GCStats::IsLongGC(GCReason gcReason, bool gcIsSensitive, bool gcIsInBackgro
 
 void GCStats::RecordGCSpeed()
 {
+    // The initial pause has no final survivor counts or evacuation durations.
+    if (heap_->GetJSThread()->IsConcurrentYoungGC()) {
+        return;
+    }
     double survivalRate = GetAvgSurvivalRate();
     size_t clearNativeSpeed = GetRecordData(RecordData::START_NATIVE_POINTER_NUM) /
                               scopeDuration_[Scope::ScopeId::ClearNativeObject];

@@ -60,6 +60,18 @@ public:
         *reinterpret_cast<T *>(slotAddress_) = value;
     }
 
+    bool AtomicUpdate(T oldValue, T newValue)
+    {
+        return std::atomic_compare_exchange_strong_explicit(
+            reinterpret_cast<volatile std::atomic<T> *>(slotAddress_),
+            &oldValue, newValue, std::memory_order_release, std::memory_order_relaxed);
+    }
+
+    T AtomicGetRawValue() const
+    {
+        return reinterpret_cast<volatile std::atomic<T> *>(slotAddress_)->load(std::memory_order_acquire);
+    }
+
     void CASUpdate(TaggedObject *oldObject, TaggedObject *toRef)
     {
         auto convertValue = [](TaggedObject *object) {

@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "ecmascript/mem/gc_pause_scope.h"
 #include "ecmascript/mem/concurrent_marker.h"
 
 #include "common_components/taskpool/taskpool.h"
@@ -88,6 +89,8 @@ void ConcurrentMarker::MarkRoots()
 
 void ConcurrentMarker::Mark()
 {
+    GCPauseScope pause(thread_, heap_->IsCCMark() ? TriggerGCType::LOCAL_CC :
+        (heap_->IsYoungMark() ? TriggerGCType::YOUNG_GC : TriggerGCType::OLD_GC), GCPauseScope::Phase::START);
     GCStats *gcStats = heap_->GetEcmaVM()->GetEcmaGCStats();
     RecursionScope recurScope(this);
     TRACE_GC(GCStats::Scope::ScopeId::ConcurrentMark, gcStats);
@@ -128,6 +131,8 @@ void ConcurrentMarker::Finish()
 
 void ConcurrentMarker::ReMark()
 {
+    GCPauseScope pause(thread_, heap_->IsCCMark() ? TriggerGCType::LOCAL_CC :
+        (heap_->IsYoungMark() ? TriggerGCType::YOUNG_GC : TriggerGCType::OLD_GC), GCPauseScope::Phase::REMARK);
     TRACE_GC(GCStats::Scope::ScopeId::ReMark, heap_->GetEcmaVM()->GetEcmaGCStats());
     LOG_GC(DEBUG) << "ConcurrentMarker: Remarking Begin";
     MEM_ALLOCATE_AND_GC_TRACE(vm_, ReMarking);
@@ -158,6 +163,8 @@ void ConcurrentMarker::HandleMarkingFinished(GCReason gcReason)  // js-thread wa
 
 void ConcurrentMarker::WaitMarkingFinished()  // call in EcmaVm thread, wait for mark finished
 {
+    GCPauseScope pause(thread_, heap_->IsCCMark() ? TriggerGCType::LOCAL_CC :
+        (heap_->IsYoungMark() ? TriggerGCType::YOUNG_GC : TriggerGCType::OLD_GC), GCPauseScope::Phase::WAIT);
     LockHolder lock(waitMarkingFinishedMutex_);
     while (!markingFinished_) {
         waitMarkingFinishedCV_.Wait(&waitMarkingFinishedMutex_);
