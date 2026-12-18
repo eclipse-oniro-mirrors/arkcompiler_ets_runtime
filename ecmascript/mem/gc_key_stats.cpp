@@ -240,8 +240,8 @@ void GCKeyStats::InitializeRecordList()
 | The Judgment criteria of Long GC
 |  IsInBackground  |  IsSensitive or Idle |  GCTime |
 | -----------------| ---------------------|---------|
-|       false      |    Sensitive & !Idle |    33   |
-|       false      |  !Sensitive & !Idle  |    33   |
+|       false      |    Sensitive & !Idle |   100   |
+|       false      |  !Sensitive & !Idle  |   100   |
 |       false      |         Idle         |   N/A   |
 |       true       |          *           |   N/A   |
 */
@@ -256,9 +256,16 @@ void GCKeyStats::ProcessLongGCEvent()
         longGCStats->Reset();
         return;
     }
-    if (ShouldReportLongGC(longGCStats->GetGCIsSensitive(), longGCStats->GetGCTotalTime())) {
-        SendLongGCHiSysEvent(*longGCStats, false);
-        longGCStats->Reset();
+    if (!ShouldReportLongGC(longGCStats->GetGCIsSensitive(), longGCStats->GetGCTotalTime())) {
+        return;
     }
+    longGCWindowCount_++;
+    if (CheckLongGCSendInterval()) {
+        longGCStats->SetLongGCCountSinceLastReport(longGCWindowCount_);
+        SendLongGCHiSysEvent(*longGCStats, false);
+        longGCWindowCount_ = 0;
+        lastLongGCSendTimestamp_ = Clock::now();
+    }
+    longGCStats->Reset();
 }
 } // namespace panda::ecmascript

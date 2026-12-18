@@ -59,6 +59,7 @@ public:
         afterGCHugeMemCommitted_ = 0;
         afterGCNativeBindingSize_ = 0;
         afterGCNativeLimit_ = 0;
+        longGCCountSinceLastReport_ = 0;
         cpuLoad_ = 0.0;
     }
     static int SizeToIntKB(size_t size)
@@ -418,6 +419,15 @@ public:
         cpuLoad_ = cpuLoad;
     }
 
+    size_t GetLongGCCountSinceLastReport() const
+    {
+        return longGCCountSinceLastReport_;
+    }
+    void SetLongGCCountSinceLastReport(size_t longGCCountSinceLastReport)
+    {
+        longGCCountSinceLastReport_ = longGCCountSinceLastReport;
+    }
+
 private:
     size_t gcType_ {0};
     size_t gcReason_ {0};
@@ -457,6 +467,7 @@ private:
     size_t afterGCHugeMemCommitted_ {0};
     size_t afterGCNativeBindingSize_ {0};
     size_t afterGCNativeLimit_ {0};
+    size_t longGCCountSinceLastReport_ {0};
     double cpuLoad_ {0.0};
 };
 }  // namespace panda::ecmascript

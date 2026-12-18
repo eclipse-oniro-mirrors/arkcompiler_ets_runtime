@@ -44,7 +44,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCSensitiveTest001)
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
     gcStats->SetGCReason(GCReason::OTHER);
-    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, true, false, 34.0f));
+    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, true, false,
+        static_cast<float>(GCKeyStats::GC_SENSITIVE_LONG_TIME) + 1.0f));
     delete gcStats;
 }
 
@@ -52,7 +53,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCSensitiveTest002)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_FALSE(gcStats->IsLongGC(GCReason::OTHER, true, false, 32.0f));
+    EXPECT_FALSE(gcStats->IsLongGC(GCReason::OTHER, true, false,
+        static_cast<float>(GCKeyStats::GC_SENSITIVE_LONG_TIME) - 1.0f));
     delete gcStats;
 }
 
@@ -60,7 +62,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveIdleFgTest001)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_TRUE(gcStats->IsLongGC(GCReason::IDLE, false, false, 201.0f));
+    EXPECT_TRUE(gcStats->IsLongGC(GCReason::IDLE, false, false,
+        static_cast<float>(GCKeyStats::GC_IDLE_LONG_TIME) + 1.0f));
     delete gcStats;
 }
 
@@ -68,7 +71,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveIdleFgTest002)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_FALSE(gcStats->IsLongGC(GCReason::IDLE, false, false, 199.0f));
+    EXPECT_FALSE(gcStats->IsLongGC(GCReason::IDLE, false, false,
+        static_cast<float>(GCKeyStats::GC_IDLE_LONG_TIME) - 1.0f));
     delete gcStats;
 }
 
@@ -76,7 +80,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveIdleBgTest001)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_TRUE(gcStats->IsLongGC(GCReason::IDLE_NATIVE, false, true, 501.0f));
+    EXPECT_TRUE(gcStats->IsLongGC(GCReason::IDLE_NATIVE, false, true,
+        static_cast<float>(GCKeyStats::GC_BACKGROUD_IDLE_LONG_TIME) + 1.0f));
     delete gcStats;
 }
 
@@ -84,7 +89,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveIdleBgTest002)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_FALSE(gcStats->IsLongGC(GCReason::IDLE_NATIVE, false, true, 499.0f));
+    EXPECT_FALSE(gcStats->IsLongGC(GCReason::IDLE_NATIVE, false, true,
+        static_cast<float>(GCKeyStats::GC_BACKGROUD_IDLE_LONG_TIME) - 1.0f));
     delete gcStats;
 }
 
@@ -92,7 +98,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveOtherFgTest001)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, false, false, 34.0f));
+    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, false, false,
+        static_cast<float>(GCKeyStats::GC_NOT_SENSITIVE_LONG_TIME) + 1.0f));
     delete gcStats;
 }
 
@@ -100,7 +107,8 @@ HWTEST_F_L0(GCLongThresholdTest, IsLongGCNotSensitiveOtherBgTest001)
 {
     auto heap = const_cast<Heap *>(thread->GetEcmaVM()->GetHeap());
     GCStats *gcStats = new GCStats(heap);
-    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, false, true, 201.0f));
+    EXPECT_TRUE(gcStats->IsLongGC(GCReason::OTHER, false, true,
+        static_cast<float>(GCKeyStats::GC_BACKGROUD_LONG_TIME) + 1.0f));
     delete gcStats;
 }
 

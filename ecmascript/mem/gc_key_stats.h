@@ -55,18 +55,18 @@ enum class RecordKeyDuration : uint8_t {
 class GCKeyStats {
 static constexpr size_t KEY_PAUSE_TIME = 20; // ms
 static constexpr int NEED_SEND_TIMES = 200;
-static constexpr int MIN_SEND_INTERVAL = 60; // seconds
 public:
     explicit GCKeyStats(const Heap *heap) : heap_(heap) {}
     GCKeyStats(const Heap *heap, GCStats *gcStats) : heap_(heap),
         gcStats_(gcStats) {}
     ~GCKeyStats() = default;
 
-    static constexpr int GC_SENSITIVE_LONG_TIME = 33;
-    static constexpr int GC_NOT_SENSITIVE_LONG_TIME = 33;
+    static constexpr int GC_SENSITIVE_LONG_TIME = 100;
+    static constexpr int GC_NOT_SENSITIVE_LONG_TIME = 100;
     static constexpr int GC_IDLE_LONG_TIME = 200;
     static constexpr int GC_BACKGROUD_LONG_TIME = 200;
     static constexpr int GC_BACKGROUD_IDLE_LONG_TIME = 500;
+    static constexpr int MIN_SEND_INTERVAL = 60; // seconds
     void AddGCStatsToKey();
     bool CheckIfMainThread() const;
     bool CheckIfKeyPauseTime() const;
@@ -94,6 +94,13 @@ public:
             return gcTotalTime > GC_SENSITIVE_LONG_TIME;
         }
         return gcTotalTime > GC_NOT_SENSITIVE_LONG_TIME;
+    }
+
+    static bool IsLongGCSendIntervalElapsed(Clock::time_point lastSend, Clock::time_point now)
+    {
+        return lastSend == Clock::time_point::min() ||
+            std::chrono::duration_cast<std::chrono::seconds>(now - lastSend).count() >=
+            MIN_SEND_INTERVAL;
     }
 
     void IncGCCount()
@@ -129,14 +136,17 @@ private:
     void SendLongGCEvent();
     bool CheckLastSendTimeIfSend() const
     {
-        return lastSendTimestamp_ == Clock::time_point::min() ||
-            std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - lastSendTimestamp_).count() >=
-            MIN_SEND_INTERVAL;
+        return IsLongGCSendIntervalElapsed(lastSendTimestamp_, Clock::now());
     }
 
     bool CheckCountIfSend() const
     {
         return recordCount_ >= NEED_SEND_TIMES;
+    }
+
+    bool CheckLongGCSendInterval() const
+    {
+        return IsLongGCSendIntervalElapsed(lastLongGCSendTimestamp_, Clock::now());
     }
 
     int GetRecordDataStatsIndex(RecordKeyData dataIdx) const
@@ -159,7 +169,9 @@ private:
 
     int gcCount_{0};
     int recordCount_{0};
+    int longGCWindowCount_{0};
     Clock::time_point lastSendTimestamp_;
+    Clock::time_point lastLongGCSendTimestamp_{Clock::time_point::min()};
     float recordDurationStats_[(uint8_t)RecordKeyDuration::NUM_OF_KEY_DURATION]{0.0f};
     int recordDataStats_[(uint8_t)RecordKeyData::NUM_OF_KEY_DATA]{0};
 };
