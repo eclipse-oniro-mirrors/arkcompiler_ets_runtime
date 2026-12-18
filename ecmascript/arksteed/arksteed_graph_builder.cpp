@@ -2131,7 +2131,7 @@ struct GraphBuilder::BytecodeVisitor {
                 break;
             case kungfu::EcmaOpcode::LDTHISBYNAME_IMM8_ID16:
             case kungfu::EcmaOpcode::LDTHISBYNAME_IMM16_ID16:
-                LowerLdThisByName(bcInfo);
+                LowerLdThisByName(bcInfo, bcIndex);
                 break;
             case kungfu::EcmaOpcode::STTHISBYNAME_IMM8_ID16:
             case kungfu::EcmaOpcode::STTHISBYNAME_IMM16_ID16:
@@ -3213,10 +3213,14 @@ struct GraphBuilder::BytecodeVisitor {
         CommonStubCallWithICAndLazyDeopt(bcInfo, {receiver, key, value, GlobalEnv()}, CommonStubID::SetPropertyByValue);
     }
 
-    void LowerLdThisByName(const BytecodeInfo *bcInfo)
+    void LowerLdThisByName(const BytecodeInfo *bcInfo, uint32_t bcIndex)
     {
         ValueVertex *receiver = LoadParam(THIS_OBJECT_PARAM_INDEX);
-        ValueVertex *id = self->graph_->GetIntPtrConstant(GetConstDataId<intptr_t>(bcInfo, 1));
+        uint16_t constDataId = GetConstDataId(bcInfo, 1);
+        if (TryBuildLoadNamedProperty(bcInfo, bcIndex, receiver, constDataId)) {
+            return;
+        }
+        ValueVertex *id = self->graph_->GetIntPtrConstant(static_cast<intptr_t>(constDataId));
         CommonStubCallToAccWithICAndLazyDeopt(bcInfo, {receiver, id, GlobalEnv()}, CommonStubID::GetPropertyByName);
     }
 

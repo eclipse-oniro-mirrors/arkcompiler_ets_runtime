@@ -42,7 +42,10 @@ using ParsedLoadHandler = ArkSteedHeapBroker::LoadHandlerData;
 
 bool IsNamedLoadBytecode(kungfu::EcmaOpcode opcode)
 {
-    return opcode == kungfu::EcmaOpcode::LDOBJBYNAME_IMM8_ID16 || opcode == kungfu::EcmaOpcode::LDOBJBYNAME_IMM16_ID16;
+    return opcode == kungfu::EcmaOpcode::LDOBJBYNAME_IMM8_ID16 ||
+           opcode == kungfu::EcmaOpcode::LDOBJBYNAME_IMM16_ID16 ||
+           opcode == kungfu::EcmaOpcode::LDTHISBYNAME_IMM8_ID16 ||
+           opcode == kungfu::EcmaOpcode::LDTHISBYNAME_IMM16_ID16;
 }
 
 bool IsValueLoadBytecode(kungfu::EcmaOpcode opcode)
