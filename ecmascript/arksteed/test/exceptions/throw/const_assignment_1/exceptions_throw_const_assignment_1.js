@@ -16,6 +16,13 @@
 // Test: throw.constassignment throw path.
 // Reassigning a const variable → throws TypeError.
 
+//! METHOD test
+//! BYTECODE_COUNT throw.constassignment * 1
+//! COUNT Throw 1
+//! CODEGEN_COUNT *RTStub_ThrowConstAssignmentWithoutLazyDeopt* 1
+//! COMPILE_COUNT_GE *test* 1
+//! EXEC_COUNT_GE *test* 1
+
 let caught = 0;
 
 function test() {

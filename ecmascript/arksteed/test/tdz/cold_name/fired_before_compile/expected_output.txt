@@ -1,2 +1,3 @@
 ReferenceError
+early is not initialized
 9

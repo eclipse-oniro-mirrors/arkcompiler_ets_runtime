@@ -1,0 +1,7 @@
+warmA: TypeError
+warmB: TypeError
+warmObject: done
+number: TypeError
+string: TypeError
+bigint: TypeError
+object: done

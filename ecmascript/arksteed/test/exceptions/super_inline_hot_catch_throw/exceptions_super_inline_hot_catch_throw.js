@@ -23,6 +23,10 @@
 //! METHOD      CatchInCtor
 //! HAS_NOT     CallRuntime      ThrowIfSuperNotCorrectCall     # inlined: no stub call remains
 //! COUNT_GE    BranchIfReferenceEqual  4                      # >= 2 inline cmp per check site
+//! CODEGEN_COUNT *RTStub_ThrowIfSuperNotCorrectCallWithoutLazyDeopt* 8
+//! COMPILE_COUNT_GE *CatchInCtor* 1
+//! EXEC_COUNT *CatchInCtor* 1
+//! DEOPT_COUNT *Deoptimize* 0
 
 class Base {
     constructor(x) {

@@ -15,6 +15,14 @@
 
 //! PARAMS --compiler-jit-hotness-threshold=60000 --compiler-enable-jit-lazy-deopt=false
 
+//! METHOD leaf
+//! BYTECODE_COUNT throw 1
+//! COUNT Throw 1
+//! CODEGEN_COUNT *RTStub_ThrowWithoutLazyDeopt* 1
+//! COMPILE_COUNT_GE *leaf* 1
+//! EXEC_COUNT_GE *leaf* 1
+//! DEOPT_COUNT *Deoptimize* 0
+
 declare function print(value: number): void;
 declare class ArkTools {
   static arkSteedCompileSync<T extends Function>(func: T): T;
@@ -60,6 +68,10 @@ function withStack(
 function invokeWithStack(): number {
   return withStack(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1.5, 2.5, tagged);
 }
+
+shouldThrow = true;
+invokeWithStack();
+shouldThrow = false;
 
 const REP = 60000;
 for (let i = 0; i < REP; i++) {

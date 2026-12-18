@@ -16,6 +16,13 @@
 // Test: throw.patternnoncoercible both paths in the same compiled function.
 // Conditionally destructure with null (throw) or object (no-throw).
 
+//! METHOD test
+//! BYTECODE_COUNT throw.patternnoncoercible 1
+//! COUNT Throw 1
+//! CODEGEN_COUNT *RTStub_ThrowPatternNonCoercibleWithoutLazyDeopt* 1
+//! COMPILE_COUNT_GE *test* 1
+//! EXEC_COUNT_GE *test* 8
+
 let okCnt = 0;
 let throwCnt = 0;
 
