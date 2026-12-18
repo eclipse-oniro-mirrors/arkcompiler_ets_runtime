@@ -28,13 +28,14 @@
 
 namespace panda::ecmascript {
 template<typename Fn>
-void ChainedHashMap::ForEachBucketHeadInPartition(uint32_t partitionID, Fn&& fn)
+void ChainedHashMap::ForEachBucketHeadInPartition(uint32_t partitionID, Fn&& fn,
+                                                  std::memory_order order)
 {
     DCHECK_CC(partitionID < ChainedHashMapConfig::SWEEP_PARTITION_COUNT);
     uint32_t begin = partitionID << sweepPartitionToMapShift_;
     uint32_t end = (partitionID + 1) << sweepPartitionToMapShift_;
     for (uint32_t index = begin; index < end; ++index) {
-        ChainedHashMapEntry* bucketHead = buckets_[index].load(std::memory_order_relaxed);
+        ChainedHashMapEntry* bucketHead = buckets_[index].load(order);
         if (bucketHead == nullptr) {
             continue;
         }
@@ -442,25 +443,63 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::StoreOrLoad(JSThread* thread, 
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
-template <ChainedHashMapConfig::SlotBarrier Barrier>
-bool ChainedHashMapOperation<SlotBarrier>::CheckWeakRef(const WeakRootVisitor& visitor, Entry* entry)
+bool ChainedHashMapOperation<SlotBarrier>::CheckWeakRef(const WeakRootVisitor& visitor, uint64_t word,
+                                                        uint64_t& resolvedWord)
 {
-    // Fresh entries inserted during concurrent sweep are to-space tagged and must not be swept.
-    if (entry->IsToSpaceObject()) {
-        return false;
-    }
-    panda::ecmascript::TaggedObject* object = reinterpret_cast<panda::ecmascript::TaggedObject*>(
-        entry->Value<ChainedHashMapConfig::NoSlotBarrier>());
-    auto fwd = visitor(object);
-    if (fwd == nullptr) {
-        if constexpr (SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier) {
-            entry->SetValue(nullptr);
+    resolvedWord = word;
+    auto* object = reinterpret_cast<TaggedObject*>(
+        Entry::ValueFromWord<ChainedHashMapConfig::NoSlotBarrier>(word));
+    // Fresh entries inserted during the concurrent window are to-space tagged and must not
+    // be judged: their values were allocated after this round's marking and would read as
+    // dead. One case is still judged — a value that sits in a region this round evacuates.
+    // A legitimate current reference is never such an address (the read barrier forwards
+    // on load), so it is an implanted stale address, and the visitor heals it to the
+    // forwarding copy or kills it before the reclaim can dangle it.
+    if ((word & Entry::TO_SPACE_TAG_MASK) != 0) {
+        Region* valueRegion = Region::ObjectAddressToRange(object);
+        if (valueRegion != nullptr && !valueRegion->IsFromRegion() && !valueRegion->InSCollectSet()) {
+            return false;
         }
+    }
+    auto* fwd = visitor(object);
+    if (fwd == nullptr) {
+        resolvedWord = Entry::WithValue(word, nullptr);
         return true;
-    } else if (fwd != object) {
-        entry->SetValue(reinterpret_cast<BaseString*>(fwd));
+    }
+    if (fwd != object) {
+        resolvedWord = Entry::WithValue(word, reinterpret_cast<BaseString*>(fwd));
     }
     return false;
+}
+
+template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
+void ChainedHashMapOperation<SlotBarrier>::FinalizeFreshEntries(const WeakRootVisitor& visitor, bool healForwarding)
+{
+    // The tag gate is required, not an optimization: an entry the worker pass already healed
+    // carries a to-region value whose mark bit can read as unset, so judging it again could
+    // kill a live entry; its tag was cleared by the worker. A skipped normal fresh value keeps
+    // its tag and the CheckWeakRef guard skips it again.
+    for (Entry* entry : chainedHashMap_->GetFreshEntries()) {
+        const uint64_t word = entry->LoadWord();
+        if ((word & Entry::TO_SPACE_TAG_MASK) != 0) {
+            uint64_t resolvedWord;
+            CheckWeakRef(visitor, word, resolvedWord);
+            entry->StoreWord(resolvedWord & ~Entry::TO_SPACE_TAG_MASK);
+        }
+    }
+    // Registration order can differ from publication order. Complete all value
+    // decisions first, then skip each dead run from its surviving predecessor.
+    for (Entry* entry : chainedHashMap_->GetFreshEntries()) {
+        if (entry->Value<ChainedHashMapConfig::NoSlotBarrier>() == nullptr) {
+            continue;
+        }
+        Entry* next = entry->Overflow().load(std::memory_order_relaxed);
+        Entry* live = ChainedHashMap::ResolveLiveEntry(next, healForwarding);
+        if (live != next) {
+            entry->Overflow().store(live, std::memory_order_relaxed);
+        }
+    }
+    chainedHashMap_->ClearFreshEntries();
 }
 
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
@@ -506,18 +545,16 @@ bool ChainedHashMapOperation<SlotBarrier>::WeakWalk(Entry* parent, uint32_t inde
 template <ChainedHashMapConfig::SlotBarrier SlotBarrier>
 template <typename Allocator>
 ChainedHashMapEntry* ChainedHashMapOperation<SlotBarrier>::EvacuateOrKeep(
-    Entry* prev, Entry* current, Entry* next, uint32_t index, Allocator&& toSlotAllocator)
+    Entry* prev, Entry* current, Entry* next, uint32_t index, Allocator&& toSlotAllocator, uint64_t resolvedWord)
 {
     ASSERT(Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(current))->IsFromRegion());
-    ASSERT(!current->IsToSpaceObject());
-    ASSERT(!current->IsForwarding());
+    ASSERT((resolvedWord & (Entry::TO_SPACE_TAG_MASK | Entry::FORWARDING_TAG)) == 0);
     Entry* slot = reinterpret_cast<Entry*>(toSlotAllocator());
     ASSERT(slot != nullptr);
-    Entry* newCur = new (slot) Entry(current->LoadWord(), next);
-    if constexpr (SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier) {
-        std::atomic_thread_fence(std::memory_order_release);
-    }
-    current->SetForwarding(reinterpret_cast<uintptr_t>(newCur));
+    Entry* newCur = new (slot) Entry(resolvedWord & ~Entry::TO_SPACE_TAG_MASK, next);
+    // SetForwarding's release store publishes the copy: the acquire re-read in
+    // ResolveForwarded pairs with it, so no standalone fence is needed here.
+    current->SetForwarding(reinterpret_cast<uintptr_t>(newCur), resolvedWord);
     if (prev != nullptr) {
         prev->Overflow().store(newCur,
             SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
@@ -541,7 +578,13 @@ bool ChainedHashMapOperation<SlotBarrier>::WeakWalk(Entry* parent, uint32_t inde
         Entry* next = current->Overflow().load(
             SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
                 ? std::memory_order_acquire : std::memory_order_relaxed);
-        if (CheckWeakRef(visitor, current)) {
+        const uint64_t word = current->LoadWord();
+        uint64_t resolvedWord;
+        if (CheckWeakRef(visitor, word, resolvedWord)) {
+            if constexpr (SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier) {
+                // A dead head can remain reachable until the closing pause.
+                current->StoreWord(resolvedWord);
+            }
             if (prev != nullptr) {
                 prev->Overflow().store(next,
                     SlotBarrier == ChainedHashMapConfig::NeedSlotBarrier
@@ -551,17 +594,22 @@ bool ChainedHashMapOperation<SlotBarrier>::WeakWalk(Entry* parent, uint32_t inde
             } else {
                 prev = current;
             }
-        } else if constexpr (Policy == ChainedHashMapConfig::RelocateLive) {
-            Region *region = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(current));
-            if (!region->IsFromRegion()) {
+        } else {
+            bool relocate = false;
+            if constexpr (Policy == ChainedHashMapConfig::RelocateLive) {
+                relocate = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject*>(current))->IsFromRegion();
+            }
+            // Tagged readers bypass the object barrier. Heal those slots immediately.
+            // Ordinary readers can follow the object's forwarding until the copy is published.
+            if (word != resolvedWord && (!relocate || (word & Entry::TO_SPACE_TAG_MASK) != 0)) {
+                current->StoreWord(resolvedWord);
+            }
+            if (relocate) {
+                prev = EvacuateOrKeep(prev, current, next, index, toSlotAllocator, resolvedWord);
+            } else {
                 markVisitor(reinterpret_cast<uintptr_t>(current));
                 prev = current;
-            } else {
-                prev = EvacuateOrKeep(prev, current, next, index, toSlotAllocator);
             }
-        } else {
-            markVisitor(reinterpret_cast<uintptr_t>(current));
-            prev = current;
         }
         current = next;
     }

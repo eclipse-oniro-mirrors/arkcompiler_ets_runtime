@@ -138,7 +138,11 @@ SlotFreeListMetaInfo CMSRegionChainManager::SweepRegionImpl(Region *region)
         totalUsableSize += freeSize;
         SlotFreeSegment *currentFreeSegment = SlotFreeSegment::Cast(freeStart);
         if (LIKELY(prevFreeSegment != nullptr)) {
+            // FillFreeSegment poisoned the whole range including this header; pair
+            // unpoison/poison around the chain write, the Discard convention.
+            currentFreeSegment->AsanUnPoisonFreeSegment();
             currentFreeSegment->SetNextFreeSegment(prevFreeSegment);
+            currentFreeSegment->AsanPoisonFreeSegment();
         }
         prevFreeSegment = currentFreeSegment;
     };

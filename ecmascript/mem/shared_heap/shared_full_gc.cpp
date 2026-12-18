@@ -55,6 +55,12 @@ void SharedFullGC::Initialize()
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SharedFullGC::Initialize", "");
     TRACE_GC(GCStats::Scope::ScopeId::Initialize, sHeap_->GetEcmaGCStats());
     sHeap_->Prepare(true);
+    // Prepare(true) only guarantees the weak-ref task finished. On the concurrent finisher path
+    // it can post the slot sweep after Prepare's first sweeper wait, so join and drain it here.
+    // This must stay inside the collector's SuspendAll and before Reset(true) / the slot mark
+    // clear below: the sweep decides liveness from those marks, so running it after the clear
+    // would free live entries.
+    sHeap_->GetStringTableSweeper()->EnsureTaskFinished();
     if (UNLIKELY(sHeap_->CheckOngoingConcurrentMarking())) {
         // Concurrent shared mark should always trigger shared gc without moving.
         sHeap_->GetConcurrentMarker()->Reset(true);

@@ -177,6 +177,18 @@ private:
         SlotGCPassMode mode_;
     };
 
+    // sweepWeakRefFinished_'s publication protocol — two paths, do not conflate:
+    // - STW rounds: the worker that processes the last partition publishes FINISHED
+    //   (ProcessUpdateWeakRef). At that point only the partitions are done: the allocator
+    //   tail return and the sweep request still belong to the joiner
+    //   (JoinAndWaitUpdateWeakRefTask), so on this path FINISHED must not be read as
+    //   whole-round finalization.
+    // - Concurrent rounds: workers publish PENDING when the partitions complete
+    //   (ProcessConcurrentUpdateWeakRef); FINISHED is published only by the round
+    //   finishers, after FinalizeGCAllocators and the suspend finish. There it means
+    //   the weak-ref pass itself is finalized — not that the slot sweep workers have
+    //   exited or that any region is reclaimed: the SharedCC/GlobalCC compact paths
+    //   still merge the to-regions after the cleaner returns.
     enum class SweepState {
         SWEEPING,
         PENDING,
@@ -193,6 +205,10 @@ private:
     std::array<StringTableGCAllocator,
                common::MAX_TASKPOOL_THREAD_NUM + GC_ALLOCATOR_RESERVED_SLOTS> gcAllocators_ {};
     SlotGCPassMode slotGCPassMode_ {SlotGCPassMode::Sweep};
+    // The round's weak visitor, captured at post time for the STW finish: fresh entries
+    // inserted after their partition was walked are judged there, not by the worker pass.
+    // Post and finish run on the same thread and rounds are serialized, so no lock is needed.
+    WeakRootVisitor concurrentRoundVisitor_ {};
 };
 
 class EcmaStringTableImpl final {

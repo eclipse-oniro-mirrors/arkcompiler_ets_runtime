@@ -224,6 +224,11 @@ void SharedConcurrentMarker::InitializeMarking()
     CHECK_DAEMON_THREAD();
     // TODO: support shared runtime state
     sHeap_->Prepare(true);
+    // SharedPartialGC reuses this concurrent mark and skips SharedGC::Initialize's Prepare, so
+    // the previous round's slot sweep has to be settled here, before the slot mark bits are
+    // cleared below. The drain is safe because this callback runs inside FlipAllThreads'
+    // SuspendAll (not because of suspensionRequestMutex); do not move it out of the callback.
+    sHeap_->GetStringTableSweeper()->EnsureTaskFinished();
     isConcurrentMarking_ = true;
     dThread_->SetSharedMarkStatus(SharedMarkStatus::CONCURRENT_MARKING_OR_FINISHED);
 

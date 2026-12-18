@@ -1659,10 +1659,11 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_FindResolvesForwardedEntryT
     uintptr_t newSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
         StringTableSpace::ENTRY_SLOT_SIZE>(thread);
     ASSERT_NE(newSlot, 0U);
-    auto *newEntry = reinterpret_cast<ChainedHashMapEntry *>(newSlot);
-    newEntry->StoreWord(savedWord);
-    newEntry->Overflow().store(entry->Overflow().load(std::memory_order_relaxed),
-                              std::memory_order_relaxed);
+    // Allocation is not construction: placement-new the stand-in copy through the same
+    // (copiedWord, copiedNext) constructor the production EvacuateOrKeep uses — both
+    // members are atomics and must not be stored into before construction.
+    new (reinterpret_cast<void *>(newSlot)) ChainedHashMapEntry(
+        savedWord, entry->Overflow().load(std::memory_order_relaxed));
     entry->SetForwarding(newSlot);
     ASSERT_TRUE(entry->IsForwarding());
 
@@ -1718,23 +1719,31 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_CheckAndFreeHealsForwardedO
     uintptr_t movedSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
         StringTableSpace::ENTRY_SLOT_SIZE>(thread);
     ASSERT_NE(movedSlot, 0U);
-    auto *moved = reinterpret_cast<ChainedHashMapEntry *>(movedSlot);
-    moved->StoreWord(savedWord);
-    moved->Overflow().store(savedNext, std::memory_order_relaxed);
+    auto *moved = new (reinterpret_cast<void *>(movedSlot)) ChainedHashMapEntry(savedWord, savedNext);
     entry->SetForwarding(movedSlot);
 
     uintptr_t freshSlot = SharedHeap::GetInstance()->AllocateInStringTableSpace<
         StringTableSpace::ENTRY_SLOT_SIZE>(thread);
     ASSERT_NE(freshSlot, 0U);
-    auto *fresh = reinterpret_cast<ChainedHashMapEntry *>(freshSlot);
-    fresh->StoreWord(savedWord);
-    fresh->Overflow().store(entry, std::memory_order_relaxed);
+    // Two dead nodes precede the forwarded slot. Register in a different order
+    // from publication and model tags already cleared by the worker.
+    const uint64_t deadWord = ChainedHashMapEntry::WithValue(savedWord, nullptr);
+    ChainedHashMapEntry firstDead(deadWord, entry);
+    ChainedHashMapEntry secondDead(deadWord, &firstDead);
+    auto *fresh = new (reinterpret_cast<void *>(freshSlot)) ChainedHashMapEntry(savedWord, &secondDead);
+    map->StartUpdatingWeakRef(GetSharedStringTableMarkVisitor(), false);
     map->StoreBucket(bucketIndex, fresh);
+    map->AddWaitClearToSpaceTagEntry(fresh);
+    map->AddWaitClearToSpaceTagEntry(&firstDead);
+    map->AddWaitClearToSpaceTagEntry(&secondDead);
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.FinalizeFreshEntries([](TaggedObject *value) { return value; }, true);
 
     for (uint32_t partition = 0; partition < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; ++partition) {
         map->CheckAndFreeHeadEntries(partition, true);
     }
 
+    map->FinishUpdatingWeakRef();
     EXPECT_EQ(fresh->Overflow().load(std::memory_order_relaxed), moved) <<
         "the dangling link into the parked region was not healed";
     ChainedHashMapEntry *afterHeal = fresh->Overflow().load(std::memory_order_relaxed);
@@ -1745,6 +1754,351 @@ HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_CheckAndFreeHealsForwardedO
     map->StoreBucket(bucketIndex, savedHead);
     entry->StoreWord(savedWord);
     entry->Overflow().store(savedNext, std::memory_order_relaxed);
+}
+
+/**
+ * @tc.name: StringTable_WeakPassHealsImplantedFromRegionValueTest
+ * @tc.desc: A fresh entry interned inside the window is to-space tagged and skipped by
+ *           the pass, but when its value sits in a region this round evacuates the value
+ *           is an implanted stale address (a current reference can never be one: the
+ *           read barrier forwards on load) and the pass must heal it to the forwarding
+ *           copy instead of letting it dangle past the reclaim.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_WeakPassHealsImplantedFromRegionValueTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+
+    // The stale address the mutator hands over: a string whose region this round evacuates.
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "implant_from_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    JSHandle<EcmaString> target(thread, CreateAndInternUtf8String(stringTable, "implant_relocated"));
+    BaseString *relocated = target->ToBaseString();  // stands in for the evacuated copy
+    uint32_t victimBucket = 0;
+    ASSERT_NE(FindEntryByValue(*map, victimValue, victimBucket), nullptr);
+    Region *victimRegion = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(victimValue));
+    ASSERT_NE(victimRegion, nullptr);
+    RegionTypeFlag savedFlag = victimRegion->GetRegionTypeFlag();
+    victimRegion->SetRegionTypeFlag(RegionTypeFlag::FROM);
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    JSHandle<EcmaString> fresh(thread, CreateAndInternUtf8String(stringTable, "implant_from_fresh"));
+    uint32_t freshBucket = 0;
+    ChainedHashMapEntry *freshEntry = FindEntryByValue(*map, fresh->ToBaseString(), freshBucket);
+    ASSERT_NE(freshEntry, nullptr);
+    ASSERT_NE(freshBucket, victimBucket) << "hash collision between the two stand-ins";
+    ASSERT_TRUE(freshEntry->IsToSpaceObject()) << "a window intern must carry the to-space tag";
+    const uint64_t savedWord = freshEntry->LoadWord() & ~ChainedHashMapEntry::TO_SPACE_TAG_MASK;
+    // StoreWord, not SetValue: the implant must keep the to-space tag, or the pass takes the
+    // old-entry path and never exercises the implanted-value judgment under test.
+    freshEntry->StoreWord(ChainedHashMapEntry::TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(victimValue));
+    ASSERT_TRUE(freshEntry->IsToSpaceObject()) << "implant must preserve the to-space tag";
+
+    auto heal = [victimValue, relocated](TaggedObject *header) -> TaggedObject * {
+        return header == reinterpret_cast<TaggedObject *>(victimValue)
+            ? reinterpret_cast<TaggedObject *>(relocated) : header;
+    };
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.WeakWalk<ChainedHashMapConfig::MarkLive>(map->GetBucket(freshBucket).load(std::memory_order_acquire),
+                                                freshBucket, heal, markVisitor);
+    EXPECT_EQ(freshEntry->Value<ChainedHashMapConfig::NoSlotBarrier>(), relocated) <<
+        "the implanted from-region value was not healed to the forwarding copy";
+    EXPECT_FALSE(freshEntry->IsToSpaceObject()) << "the settled entry must leave the tagged state";
+
+    // The heal rewrote a hand-made implant: restore the entry before the window ends.
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        freshEntry->StoreWord(savedWord);
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    victimRegion->SetRegionTypeFlag(savedFlag);
+}
+
+/**
+ * @tc.name: StringTable_WeakPassKillsImplantedFromRegionValueTest
+ * @tc.desc: An implanted from-region value whose string did not survive the round is
+ *           killed by the pass — the entry becomes a normal dead node, and the STW
+ *           head heal unlinks it — instead of surviving the reclaim as a dangling
+ *           value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_WeakPassKillsImplantedFromRegionValueTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "implant_dead_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    uint32_t victimBucket = 0;
+    ASSERT_NE(FindEntryByValue(*map, victimValue, victimBucket), nullptr);
+    Region *victimRegion = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(victimValue));
+    ASSERT_NE(victimRegion, nullptr);
+    RegionTypeFlag savedFlag = victimRegion->GetRegionTypeFlag();
+    victimRegion->SetRegionTypeFlag(RegionTypeFlag::FROM);
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    JSHandle<EcmaString> fresh(thread, CreateAndInternUtf8String(stringTable, "implant_dead_fresh"));
+    uint32_t freshBucket = 0;
+    ChainedHashMapEntry *freshEntry = FindEntryByValue(*map, fresh->ToBaseString(), freshBucket);
+    ASSERT_NE(freshEntry, nullptr);
+    ASSERT_NE(freshBucket, victimBucket) << "hash collision between the two stand-ins";
+    ASSERT_TRUE(freshEntry->IsToSpaceObject());
+    freshEntry->StoreWord(ChainedHashMapEntry::TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(victimValue));
+    ASSERT_TRUE(freshEntry->IsToSpaceObject()) << "implant must preserve the to-space tag";
+
+    auto kill = [victimValue](TaggedObject *header) -> TaggedObject * {
+        return header == reinterpret_cast<TaggedObject *>(victimValue) ? nullptr : header;
+    };
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.WeakWalk<ChainedHashMapConfig::MarkLive>(map->GetBucket(freshBucket).load(std::memory_order_acquire),
+                                                freshBucket, kill, markVisitor);
+    EXPECT_EQ(freshEntry->Value<ChainedHashMapConfig::NoSlotBarrier>(), nullptr) <<
+        "the implanted value was killed";
+    // The concurrent pass never unlinks a dead head — that is the STW heal's job.
+    EXPECT_EQ(map->GetBucket(freshBucket).load(std::memory_order_acquire), freshEntry);
+    for (uint32_t partition = 0; partition < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; ++partition) {
+        map->CheckAndFreeHeadEntries(partition, false);
+    }
+    EXPECT_NE(map->GetBucket(freshBucket).load(std::memory_order_acquire), freshEntry) <<
+        "the STW head heal unlinked the killed entry";
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    victimRegion->SetRegionTypeFlag(savedFlag);
+}
+
+/**
+ * @tc.name: StringTable_WeakPassSkipsFreshEntryOutsideEvacuationTest
+ * @tc.desc: The implanted-value judgment is targeted: a fresh entry whose value lives
+ *           outside the regions this round evacuates stays skipped — its value was
+ *           allocated after the marking and would read as dead — and keeps its tag for
+ *           the finish to clear. This is the boundary that protects every normal
+ *           window intern.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_WeakPassSkipsFreshEntryOutsideEvacuationTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    JSHandle<EcmaString> fresh(thread, CreateAndInternUtf8String(stringTable, "skip_control_fresh"));
+    BaseString *freshValue = fresh->ToBaseString();
+    uint32_t freshBucket = 0;
+    ChainedHashMapEntry *freshEntry = FindEntryByValue(*map, freshValue, freshBucket);
+    ASSERT_NE(freshEntry, nullptr);
+    ASSERT_TRUE(freshEntry->IsToSpaceObject());
+
+    auto killAll = [](TaggedObject *) -> TaggedObject * { return nullptr; };
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.WeakWalk<ChainedHashMapConfig::MarkLive>(map->GetBucket(freshBucket).load(std::memory_order_acquire),
+                                                freshBucket, killAll, markVisitor);
+    EXPECT_EQ(freshEntry->Value<ChainedHashMapConfig::NoSlotBarrier>(), freshValue) <<
+        "a fresh entry outside the evacuation regions must stay skipped";
+    EXPECT_TRUE(freshEntry->IsToSpaceObject()) << "and keep its tag for the finish to clear";
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+}
+
+/**
+ * @tc.name: StringTable_FreshEntryInsertedAfterWalkIsHealedTest
+ * @tc.desc: An entry interned after its bucket's partition was already scanned never reaches
+ *           the worker pass, so the STW finish has to judge it from the window's own record
+ *           and heal a stale from-region value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_FreshEntryInsertedAfterWalkIsHealedTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "late_heal_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    JSHandle<EcmaString> target(thread, CreateAndInternUtf8String(stringTable, "late_heal_relocated"));
+    BaseString *relocated = target->ToBaseString();
+    uint32_t victimBucket = 0;
+    ASSERT_NE(FindEntryByValue(*map, victimValue, victimBucket), nullptr);
+    Region *victimRegion = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(victimValue));
+    ASSERT_NE(victimRegion, nullptr);
+    RegionTypeFlag savedFlag = victimRegion->GetRegionTypeFlag();
+    victimRegion->SetRegionTypeFlag(RegionTypeFlag::FROM);
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    auto heal = [victimValue, relocated](TaggedObject *header) -> TaggedObject * {
+        return header == reinterpret_cast<TaggedObject *>(victimValue)
+            ? reinterpret_cast<TaggedObject *>(relocated) : header;
+    };
+
+    // Inserted after its bucket's scan: only the STW finish can judge it.
+    JSHandle<EcmaString> late(thread, CreateAndInternUtf8String(stringTable, "late_heal_unwalked"));
+    uint32_t lateBucket = 0;
+    ChainedHashMapEntry *lateEntry = FindEntryByValue(*map, late->ToBaseString(), lateBucket);
+    ASSERT_NE(lateEntry, nullptr);
+    ASSERT_NE(lateBucket, victimBucket);
+    const uint64_t savedWord = lateEntry->LoadWord() & ~ChainedHashMapEntry::TO_SPACE_TAG_MASK;
+    ASSERT_TRUE(lateEntry->IsToSpaceObject());
+    lateEntry->StoreWord(ChainedHashMapEntry::TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(victimValue));
+    ASSERT_TRUE(lateEntry->IsToSpaceObject()) << "implant must preserve the to-space tag";
+
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.FinalizeFreshEntries(heal, false);
+    EXPECT_EQ(lateEntry->Value<ChainedHashMapConfig::NoSlotBarrier>(), relocated) <<
+        "the fresh entry inserted after its bucket's scan was not healed";
+    EXPECT_FALSE(lateEntry->IsToSpaceObject());
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        lateEntry->StoreWord(savedWord);
+        stringTable->FinishUpdatingWeakRef();
+    }
+    victimRegion->SetRegionTypeFlag(savedFlag);
+}
+
+HWTEST_F_L0(EcmaStringTableSweepingTest, EntryPreservesPartialHashAcrossGC)
+{
+    using Entry = ChainedHashMapEntry;
+    Entry entry(Entry::FORWARDING_EXTRA_MASK | Entry::TO_SPACE_TAG_MASK, nullptr);
+    entry.SetValue(nullptr);
+    EXPECT_EQ(entry.LoadWord(), Entry::FORWARDING_EXTRA_MASK);
+    Entry moved(entry.LoadWord(), nullptr);
+    entry.SetForwarding(reinterpret_cast<uintptr_t>(&moved));
+    EXPECT_EQ(entry.LoadWord() & Entry::FORWARDING_EXTRA_MASK, Entry::FORWARDING_EXTRA_MASK);
+    EXPECT_EQ(Entry::ResolveForwarded(&entry), &moved);
+}
+
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_LateSweepBeforeFullGC)
+{
+    auto *heap = SharedHeap::GetInstance();
+    auto *table = thread->GetEcmaVM()->GetEcmaStringTable();
+    DisableAllocationTriggeredGC();
+    JSHandle<EcmaString> kept(thread, CreateAndInternUtf8String(table, "late_slot_sweep"));
+    auto *sweeper = heap->GetStringTableSweeper();
+    {
+        RuntimeLockHolder locker(thread, heap->GetSuspensionRequestMutex());
+        sweeper->EnsureTaskFinished();
+        MarkAllStringTableEntries(GetSharedStringTableMarkVisitor());
+        // Model a finisher posting after the first wait, with completed lists still pending.
+        sweeper->RequestSweep();
+        sweeper->WaitAllTaskFinished();
+    }
+    heap->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+    EXPECT_FALSE(sweeper->IsSweeping());
+    EXPECT_EQ(CreateAndInternUtf8String(table, "late_slot_sweep"), EcmaString::Cast(kept.GetTaggedValue()));
+}
+
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_ResolvedWordPreservesHash)
+{
+    using Entry = ChainedHashMapEntry;
+    auto *table = thread->GetEcmaVM()->GetEcmaStringTable();
+    JSHandle<EcmaString> value(thread, CreateAndInternUtf8String(table, "resolved_word"));
+    auto *target = value->ToBaseString();
+    const uint64_t oldWord = Entry::FORWARDING_EXTRA_MASK | Entry::TO_SPACE_TAG_MASK;
+    const uint64_t resolved = Entry::WithValue(oldWord, target);
+    EXPECT_EQ(resolved, Entry::FORWARDING_EXTRA_MASK | reinterpret_cast<uint64_t>(target));
+    Entry moved(resolved, nullptr);
+    EXPECT_EQ(moved.Value<ChainedHashMapConfig::NoSlotBarrier>(), target);
+    EXPECT_EQ(Entry::WithValue(oldWord, nullptr), Entry::FORWARDING_EXTRA_MASK);
+}
+
+/**
+ * @tc.name: StringTable_FreshEntryInsertedAfterWalkIsKilledTest
+ * @tc.desc: The STW finish kills a stale from-region value carried by a fresh entry inserted
+ *           after its bucket's scan, and the same pause unlinks the head it deadened.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(EcmaStringTableSweepingTest, StringTable_FreshEntryInsertedAfterWalkIsKilledTest)
+{
+    EcmaStringTable *stringTable = thread->GetEcmaVM()->GetEcmaStringTable();
+    ASSERT_NE(stringTable, nullptr);
+    ChainedHashMap *map = stringTable->GetChainedHashMap();
+    ASSERT_NE(map, nullptr);
+    DisableAllocationTriggeredGC();
+    const MarkVisitor &markVisitor = GetSharedStringTableMarkVisitor();
+
+    JSHandle<EcmaString> victim(thread, CreateAndInternUtf8String(stringTable, "late_kill_victim"));
+    BaseString *victimValue = victim->ToBaseString();
+    uint32_t victimBucket = 0;
+    ASSERT_NE(FindEntryByValue(*map, victimValue, victimBucket), nullptr);
+    Region *victimRegion = Region::ObjectAddressToRange(reinterpret_cast<TaggedObject *>(victimValue));
+    ASSERT_NE(victimRegion, nullptr);
+    RegionTypeFlag savedFlag = victimRegion->GetRegionTypeFlag();
+    victimRegion->SetRegionTypeFlag(RegionTypeFlag::FROM);
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        stringTable->StartUpdatingWeakRef(markVisitor);
+    }
+    JSHandle<EcmaString> late(thread, CreateAndInternUtf8String(stringTable, "late_kill_unwalked"));
+    uint32_t lateBucket = 0;
+    ChainedHashMapEntry *lateEntry = FindEntryByValue(*map, late->ToBaseString(), lateBucket);
+    ASSERT_NE(lateEntry, nullptr);
+    ASSERT_NE(lateBucket, victimBucket);
+    ASSERT_TRUE(lateEntry->IsToSpaceObject());
+    lateEntry->StoreWord(ChainedHashMapEntry::TO_SPACE_TAG_MASK | reinterpret_cast<uint64_t>(victimValue));
+    ASSERT_TRUE(lateEntry->IsToSpaceObject()) << "implant must preserve the to-space tag";
+    ASSERT_EQ(map->GetBucket(lateBucket).load(std::memory_order_acquire), lateEntry);
+
+    auto kill = [victimValue](TaggedObject *header) -> TaggedObject * {
+        return header == reinterpret_cast<TaggedObject *>(victimValue) ? nullptr : header;
+    };
+    ChainedHashMapOperationConcurrentSweepType op(map);
+    op.FinalizeFreshEntries(kill, false);
+    EXPECT_EQ(lateEntry->Value<ChainedHashMapConfig::NoSlotBarrier>(), nullptr) <<
+        "the STW finish left the stale from-region value alive";
+    for (uint32_t partition = 0; partition < ChainedHashMapConfig::SWEEP_PARTITION_COUNT; ++partition) {
+        map->CheckAndFreeHeadEntries(partition, false);
+    }
+    EXPECT_NE(map->GetBucket(lateBucket).load(std::memory_order_acquire), lateEntry) <<
+        "the STW head unlink kept the killed entry";
+
+    {
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        map->ClearToSpaceTagForFreshEntries();
+        stringTable->FinishUpdatingWeakRef();
+    }
+    victimRegion->SetRegionTypeFlag(savedFlag);
 }
 
 }  // namespace panda::test

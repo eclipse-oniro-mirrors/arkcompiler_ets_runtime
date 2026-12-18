@@ -97,6 +97,10 @@ public:
     // weak pass: parks the whole main chain; the fused weak pass then relocates every live
     // entry out of the parked regions (region-driven: only FROM-flagged regions move) while
     // mutators, when running at all, can only expand into fresh regions.
+    // Caller contract: the previous round's async clear task and slot sweep must already be
+    // waited and drained when this is entered — SharedHeap::Prepare(true) provides both on
+    // every production entry. PrepareCompact's assertions only check that settled state; the
+    // guarantee itself comes from the upstream preparation flow.
     void PrepareForCompaction();
 
     // Carves a contiguous to-slot buffer for one compaction pass thread: tries the current

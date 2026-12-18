@@ -188,9 +188,11 @@ void SharedPartialGC::Sweep()
     }
     stringTableCleaner->SetSlotGCPassMode(
         slotGCCompact ? SlotGCPassMode::Compact : SlotGCPassMode::Sweep);
+    // STW tasks borrow the visitor. Queued tasks can start after the last partition finishes.
+    static const WeakRootVisitor stringTableWeakRef = UpdateWeakRootVisitor;
     if (!concurrentProcessStringTable_) {
         LOG_GC(DEBUG) << "process string table stw";
-        stringTableCleaner->PostUpdateWeakRefTask(UpdateWeakRootVisitor,
+        stringTableCleaner->PostUpdateWeakRefTask(stringTableWeakRef,
                                                   GetSharedStringTableMarkVisitor());
     }
     Runtime::GetInstance()->ProcessSharedDelete(UpdateWeakRootVisitor);
@@ -198,7 +200,7 @@ void SharedPartialGC::Sweep()
         // The join runs the pass and triggers the region sweep for sweep rounds; the
         // compact round instead merges the to-regions here, at the collector's own STW finish
         //, before the reclaim frees the parked from-regions.
-        stringTableCleaner->JoinAndWaitUpdateWeakRefTask(UpdateWeakRootVisitor,
+        stringTableCleaner->JoinAndWaitUpdateWeakRefTask(stringTableWeakRef,
                                                          GetSharedStringTableMarkVisitor());
         if (slotGCCompact) {
             ASSERT(!Runtime::GetInstance()->GetEcmaStringTable()->IsUpdatingWeakRef());
