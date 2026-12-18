@@ -16,6 +16,8 @@
 #ifndef ECMASCRIPT_ARKSTEED_UNITTESTS_GRAPH_BUILDER_TEST_ACCESS_H
 #define ECMASCRIPT_ARKSTEED_UNITTESTS_GRAPH_BUILDER_TEST_ACCESS_H
 
+#include <optional>
+
 #include "ecmascript/arksteed/arksteed_graph_builder.h"
 
 namespace panda::ecmascript::arksteed {
@@ -25,6 +27,8 @@ public:
     static bool TryBuildInlineInstanceofWithConstants(GraphBuilder *builder, const BytecodeInfo *bcInfo,
                                                       JSTaggedValue object, JSTaggedValue target,
                                                       JSHClass *staleLhsHClass);
+    static std::optional<BuiltinCallEntryKind> TrySelectBuiltinConstructEntryKind(
+        kungfu::BuiltinsStubCSigns::ID builtinId, uint32_t actualArgc);
 
 private:
     static GraphBuilder::BytecodeVisitor MakeInstanceofTestVisitor(GraphBuilder *builder, SharedBCFrameState frameState,

@@ -98,6 +98,14 @@ bool CanOptimizeBuiltinConstructor(BuiltinId id)
            id == BuiltinId::ErrorConstructor;
 }
 
+BuiltinCallEntryKind GetBuiltinConstructEntryKind(BuiltinId id, uint32_t actualArgc)
+{
+    bool usesFastStubWithArgv = CallKnownBuiltinVertex::SupportsFastStubWithArgv(id) &&
+                                actualArgc <= CallKnownBuiltinVertex::MAX_FAST_STUB_WITH_ARGV_ARGS;
+    return usesFastStubWithArgv ? BuiltinCallEntryKind::FAST_STUB_WITH_ARGV
+                                : BuiltinCallEntryKind::NATIVE_CPP;
+}
+
 kungfu::DeoptType GetBuiltinConstructorDeoptType(uint32_t globalEnvFieldIndex)
 {
     switch (globalEnvFieldIndex) {
@@ -220,7 +228,7 @@ public:
 
     BuiltinCallEntryKind GetEntryKind() const
     {
-        return BuiltinCallEntryKind::NATIVE_CPP;
+        return GetBuiltinConstructEntryKind(builtinId_, actualArgc_);
     }
 
 private:
@@ -13568,6 +13576,17 @@ bool ArkSteedGraphBuilderTestAccess::TryBuildInlineInstanceofWithConstants(Graph
     }
     visitor.frameState.SetAcc(targetVertex);
     return visitor.TryBuildInlineInstanceof(bcInfo, objectVertex, targetVertex);
+}
+
+std::optional<BuiltinCallEntryKind> ArkSteedGraphBuilderTestAccess::TrySelectBuiltinConstructEntryKind(
+    kungfu::BuiltinsStubCSigns::ID builtinId, uint32_t actualArgc)
+{
+    if (!CanOptimizeBuiltinConstructor(builtinId)) {
+        return std::nullopt;
+    }
+    size_t globalEnvField = kungfu::BuiltinsStubCSigns::GetGlobalEnvIndex(builtinId);
+    BuiltinConstructPlan plan(actualArgc, builtinId, static_cast<uint32_t>(globalEnvField));
+    return plan.GetEntryKind();
 }
 
 }  // namespace panda::ecmascript::arksteed

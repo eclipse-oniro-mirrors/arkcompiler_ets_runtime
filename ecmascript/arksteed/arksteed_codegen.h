@@ -196,6 +196,8 @@ private:
     template <typename ConstructorVertexT>
     void EmitNewObjRangeConstructorBodyCall(ConstructorVertexT *call);
     int PrepareKnownBuiltinStubArguments(CallKnownBuiltinVertex *call);
+    int PrepareKnownBuiltinStubWithArgvArguments(CallKnownBuiltinVertex *call);
+    void ClearKnownBuiltinArgvSlots(CallKnownBuiltinVertex *call);
     int PrepareKnownBuiltinNativeArguments(CallKnownBuiltinVertex *call);
 
     void EmitInitializeHClassWithBarrier(const DeferredRegisterSnapshot &snapshot,

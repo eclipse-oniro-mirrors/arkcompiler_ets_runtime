@@ -65,6 +65,7 @@ enum class BinaryOpKind : uint8_t {
 
 enum class BuiltinCallEntryKind : uint8_t {
     FAST_STUB,
+    FAST_STUB_WITH_ARGV,
     NATIVE_CPP,
 };
 
@@ -2391,7 +2392,41 @@ public:
         RECEIVER_INDEX = 2,
         FIRST_ARG_INDEX = 3,
     };
+    static constexpr uint32_t MAX_FAST_STUB_WITH_ARGV_ARGS = 8U;
     static constexpr ValueRepresentation VALUE_TYPE = ValueRepresentation::TAGGED;
+
+    static bool SupportsFastStubWithArgv(kungfu::BuiltinsStubCSigns::ID id)
+    {
+        using ID = kungfu::BuiltinsStubCSigns::ID;
+        if (!kungfu::BuiltinsStubCSigns::IsFastBuiltin(id)) {
+            return false;
+        }
+        // Conservatively allow only the 18 non-Shared constructor stubs; keep Shared* (Sendable)
+        // constructors on their existing NATIVE_CPP path.
+        switch (id) {
+            case ID::BooleanConstructor:
+            case ID::NumberConstructor:
+            case ID::ProxyConstructor:
+            case ID::DateConstructor:
+            case ID::ArrayConstructor:
+            case ID::SetConstructor:
+            case ID::MapConstructor:
+            case ID::Int8ArrayConstructor:
+            case ID::Uint8ArrayConstructor:
+            case ID::Uint8ClampedArrayConstructor:
+            case ID::Int16ArrayConstructor:
+            case ID::Uint16ArrayConstructor:
+            case ID::Int32ArrayConstructor:
+            case ID::Uint32ArrayConstructor:
+            case ID::Float32ArrayConstructor:
+            case ID::Float64ArrayConstructor:
+            case ID::BigInt64ArrayConstructor:
+            case ID::BigUint64ArrayConstructor:
+                return true;
+            default:
+                return false;
+        }
+    }
     static constexpr VertexPropertyFlag PROPERTIES =
         VertexPropertyFlag::IS_CALL |
         VertexPropertyFlag::CAN_READ |
@@ -2426,6 +2461,11 @@ public:
         return entryKind_ == BuiltinCallEntryKind::FAST_STUB;
     }
 
+    bool UsesFastStubWithArgv() const
+    {
+        return entryKind_ == BuiltinCallEntryKind::FAST_STUB_WITH_ARGV;
+    }
+
     uint32_t GetReservedCallSlotCount() const;
 
     size_t GetArgCount() const
@@ -2444,14 +2484,21 @@ public:
             return false;
         }
         if (!(builtinId_ > kungfu::BuiltinsStubCSigns::ID::NONE) ||
-            !(builtinId_ < kungfu::BuiltinsStubCSigns::ID::NUM_OF_BUILTINS_ID)) {
+            !(builtinId_ < kungfu::BuiltinsStubCSigns::ID::NUM_OF_BUILTINS_ID) ||
+            builtinId_ == kungfu::BuiltinsStubCSigns::ID::NUM_OF_BUILTINS_STUBS) {
             return false;
         }
-        if (entryKind_ != BuiltinCallEntryKind::FAST_STUB &&
-            entryKind_ != BuiltinCallEntryKind::NATIVE_CPP) {
-            return false;
+        if (UsesFastStub()) {
+            static_assert(static_cast<uint32_t>(kungfu::BuiltinsStubCSigns::ID::BUILTINS_CONSTRUCTOR_STUB_FIRST) <
+                          static_cast<uint32_t>(kungfu::BuiltinsStubCSigns::ID::NUM_OF_BUILTINS_STUBS));
+            return builtinId_ < kungfu::BuiltinsStubCSigns::ID::BUILTINS_CONSTRUCTOR_STUB_FIRST &&
+                   actualArgc_ <= 3U;
         }
-        return !UsesFastStub() || actualArgc_ <= 3U;
+        if (UsesFastStubWithArgv()) {
+            return SupportsFastStubWithArgv(builtinId_) &&
+                   actualArgc_ <= MAX_FAST_STUB_WITH_ARGV_ARGS;
+        }
+        return entryKind_ == BuiltinCallEntryKind::NATIVE_CPP;
     }
 
     void VerifyInputs() const

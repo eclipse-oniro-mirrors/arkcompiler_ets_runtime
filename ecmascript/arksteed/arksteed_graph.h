@@ -276,6 +276,22 @@ public:
         return taggedStackSlots_;
     }
 
+    void SetBuiltinArgvStackSlots(uint32_t baseSlot, uint32_t slotCount)
+    {
+        builtinArgvBaseSlot_ = baseSlot;
+        builtinArgvSlotCount_ = slotCount;
+    }
+
+    uint32_t GetBuiltinArgvBaseSlot() const
+    {
+        return builtinArgvBaseSlot_;
+    }
+
+    uint32_t GetBuiltinArgvSlotCount() const
+    {
+        return builtinArgvSlotCount_;
+    }
+
     void SetUntaggedStackSlots(uint32_t slots)
     {
         untaggedStackSlots_ = slots;
@@ -324,6 +340,8 @@ private:
     ChunkMap<uint64_t, TaggedConstantVertex *> taggedConstants_;
     ChunkMap<uint32_t, HeapConstantVertex *> heapConstants_;
     uint32_t taggedStackSlots_ = 0;
+    uint32_t builtinArgvBaseSlot_ = 0;
+    uint32_t builtinArgvSlotCount_ = 0;
     uint32_t untaggedStackSlots_ = 0;
     uint32_t maxBlockId_;
     bool hasRecursiveCalls_;
