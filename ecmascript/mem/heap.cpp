@@ -1305,6 +1305,7 @@ void SharedHeap::MoveOldSpaceToAppspawn()
 #endif
     sOldSpace_->EnumerateRegions([&](Region *region) {
         region->SetRegionSpaceFlag(RegionSpaceFlag::IN_SHARED_APPSPAWN_SPACE);
+        region->ResetRegionTypeFlag();
         // Region in SharedHeap do not need PageTag threadId.
         PageTag(region, region->GetCapacity(), PageTagType::HEAP, region->GetSpaceTypeName());
         sOldSpace_->RemoveRegion(region);
