@@ -141,7 +141,7 @@ private:
     void ProcessDeadBasicBlock(uint32_t rpoIndex);
     void ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex);
     void ProcessCatchBlockHead(SharedBCFrameState frameState, uint32_t rpoIndex);
-    void FinishDeadLoopBackEdge(BB *owner, uint32_t rpoIndex);
+    BB *FinishDeadLoopBackEdge(BB *header);
     BB *VisitBytecodesOfBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex,
                                    CompileInfoFacts **outFacts);
 

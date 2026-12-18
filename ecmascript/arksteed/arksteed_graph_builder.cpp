@@ -1050,27 +1050,21 @@ void GraphBuilder::ProcessDeadBasicBlock(uint32_t rpoIndex)
     if (!bcBlock->IsEndOfLoop()) {
         return;
     }
-    uint32_t headerRpoIndex = bcBlock->jumpBlock->rpoIndex;
-    if (BlockAt(headerRpoIndex) == nullptr) {
-        return;
-    }
-    // For the rare case where the loop-back block is dead (due to pattern like if (true) break),
-    // a dummy basic block is created, which simply jumps the loop header.
-    // Uses JumpLoopVertex so that LivenessProcessor can pop the loop from loopUsedVertices_.
-    BlockAt(rpoIndex) = BB::New(chunk_);
-    FinishDeadLoopBackEdge(BlockAt(rpoIndex), rpoIndex);
-    ExitBlockAt(rpoIndex) = BlockAt(rpoIndex);
+    BB *latch = FinishDeadLoopBackEdge(BlockAt(bcBlock->jumpBlock->rpoIndex));
+    BlockAt(rpoIndex) = latch;
+    ExitBlockAt(rpoIndex) = latch;
 }
 
-void GraphBuilder::FinishDeadLoopBackEdge(BB *owner, uint32_t rpoIndex)
+BB *GraphBuilder::FinishDeadLoopBackEdge(BB *header)
 {
-    const BasicBlockInfo *bcBlock = preproc_->GetBasicBlockByRPO(rpoIndex);
-    ASSERT(bcBlock->IsEndOfLoop());
-    uint32_t headerRpoIndex = bcBlock->jumpBlock->rpoIndex;
-    ASSERT(BlockAt(headerRpoIndex) != nullptr);
-    FinishBlockWithJumpLoop(owner, BlockAt(headerRpoIndex));
-
-    for (PhiVertex *phi : BlockAt(headerRpoIndex)->GetPhis()) {
+    // A peeled copy still has a bytecode loop header, but its IR entry is an ordinary block.
+    if (header == nullptr || !header->IsLoopHeader()) {
+        return nullptr;
+    }
+    // A real loop needs a structural backedge to complete its phis and close the loop in liveness.
+    BB *latch = BB::New(chunk_);
+    FinishBlockWithJumpLoop(latch, header);
+    for (PhiVertex *phi : header->GetPhis()) {
         ASSERT(phi->GetInputCount() == 2);  // 2 : Two jumpPredecessors: one is entry, the other is loop-back
         phi->SetInput(1, undefinedValue_);
         // The synthetic backedge is unreachable, but its input must still
@@ -1078,6 +1072,7 @@ void GraphBuilder::FinishDeadLoopBackEdge(BB *owner, uint32_t rpoIndex)
         phi->SetType(UnionNodeType(phi->GetPostLoopType(), NodeType::UNDEFINED));
         phi->SetIsUnmergedLoopPhi(false);
     }
+    return latch;
 }
 
 void GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex)
@@ -1140,12 +1135,9 @@ void GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpo
     }
     if (bcBlock->IsEndOfLoop()) {
         if (control->IsTerminalControlVertex()) {
-            // Keep the structural backedge needed by loop phis and liveness after the real path
-            // terminates — except when peeling replaces it: an optimistic loop without a real
-            // backedge becomes a peeled iteration, and an acyclic peeled copy has no backedge.
-            if (!(control->Is<DeoptVertex>() &&
-                  (isAcyclicLoopCopy || loopPeelingStage_ == LoopPeelingStage::OPTIMISTIC_LOOP))) {
-                FinishDeadLoopBackEdge(BB::New(chunk_), rpoIndex);
+            // An optimistic loop ending in deopt is converted to a peeled iteration.
+            if (!(control->Is<DeoptVertex>() && loopPeelingStage_ == LoopPeelingStage::OPTIMISTIC_LOOP)) {
+                FinishDeadLoopBackEdge(BlockAt(bcBlock->jumpBlock->rpoIndex));
             }
         } else if (control->Is<JumpLoopVertex>()) {
             WriteBackFrameStateToLoopHeader(frameState, rpoIndex);
