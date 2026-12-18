@@ -264,11 +264,6 @@ void AssemblerAarch64::Ldr(const Register &rt, const MemoryOperand &operand, Sca
     if (operand.IsImmediateOffset()) {
         uint64_t imm = GetImmOfLdr(operand, scale, regX);
         bool isSigned = operand.GetAddrMode() != AddrMode::OFFSET;
-        // 0xFFFU: The unsigned-offset form encodes a 12-bit immediate.
-        if (UNLIKELY(!isSigned && imm > 0xFFFU)) {
-            LOG_ECMA(FATAL) << "LDR immediate offset out of range: " << imm;
-            UNREACHABLE();
-        }
         // 30: 30bit indicate the size of LDR Reg, and Ldrb and Ldrh do not need it
         uint32_t instructionCode = ((regX && (scale == Scale::Q)) << 30) | op | LoadAndStoreImm(imm, isSigned) |
                                     Rn(operand.GetRegBase().GetId()) | Rt(rt.GetId());
@@ -426,11 +421,6 @@ void AssemblerAarch64::Str(const Register &rt, const MemoryOperand &operand)
             default:
                 LOG_ECMA(FATAL) << "this branch is unreachable";
                 UNREACHABLE();
-        }
-        // 0xFFFU: The unsigned-offset form encodes a 12-bit immediate.
-        if (UNLIKELY(!isSigned && imm > 0xFFFU)) {
-            LOG_ECMA(FATAL) << "STR immediate offset out of range: " << imm;
-            UNREACHABLE();
         }
         // 30: 30bit indicate the size of LDR Reg
         uint32_t instructionCode = (regX << 30) | op | LoadAndStoreImm(imm, isSigned) |

@@ -1,3 +1,0 @@
-compiled: true
-after gc: 56
-deopt: 50s1, compiled after: false

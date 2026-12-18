@@ -396,36 +396,6 @@ HWTEST_F_L0(EmbeddedCodeRefGCTest, FullGCDependencyChain)
     CheckDependencyChain(TriggerGCType::FULL_GC);
 }
 
-// A full collection promotes the surviving young target of an owner into old space. The entry
-// has to leave the young range together with its target: an entry left behind is visited and
-// patched again by the next young collection, whose marking would then set a mark bit on an
-// old-space object.
-HWTEST_F_L0(EmbeddedCodeRefGCTest, FullGCReclassifiesPromotedYoungTarget)
-{
-    auto *factory = instance->GetFactory();
-    JSHandle<MachineCode> owner;
-    ASSERT_TRUE(NewOwner(owner));
-    auto target = factory->NewTaggedArray(2);
-    target->Set(thread, 0, JSTaggedValue(leafValue));
-    ASSERT_TRUE(Install(owner, target.GetTaggedValue()));
-    {
-        auto *entries = owner.GetObject<MachineCode>()->GetEmbeddedCodeRefs();
-        ASSERT_NE(entries, nullptr);
-        EXPECT_EQ(entries->youngEnd, 1U);
-        EXPECT_EQ(entries->localEnd, 1U);
-    }
-    ASSERT_NO_FATAL_FAILURE(CollectDependencyChainGarbage(TriggerGCType::FULL_GC, false));
-    {
-        auto *entries = owner.GetObject<MachineCode>()->GetEmbeddedCodeRefs();
-        ASSERT_NE(entries, nullptr);
-        auto *region = Region::ObjectAddressToRange(target.GetTaggedValue().GetRawHeapObject());
-        EXPECT_FALSE(region->InYoungSpace());
-        EXPECT_EQ(entries->entries[0].target, target.GetTaggedValue().GetRawData());
-        EXPECT_EQ(entries->youngEnd, 0U);
-        EXPECT_EQ(entries->localEnd, 1U);
-    }
-}
-
 HWTEST_F_L0(EmbeddedCodeRefGCTest, LocalCCDependencyChain)
 {
     CheckDependencyChain(TriggerGCType::LOCAL_CC);

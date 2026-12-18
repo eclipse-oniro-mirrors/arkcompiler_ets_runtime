@@ -7577,10 +7577,9 @@ struct GraphBuilder::BytecodeVisitor {
     }
 
     // D+E (dependency + exception) lazy deopt.
-    void BuildLazyDeoptInputsForDE(uint32_t bcIndex, LazyDeoptFrameState *deoptFrameState)
+    // Lazy-deopt takes live-out - {ACC} which is equivalent to live-in - {ACC} with Ark bytecode.
+    void BuildLazyDeoptInputsForDE(uint32_t bcIndex, LazyDeoptFrameState *deoptFrameState, bool includeAcc)
     {
-        const BytecodeInfo *bcInfo = self->preproc_->GetBytecode(bcIndex);
-
         kungfu::BitSet liveSet(self->chunk_, self->analysis_->GetNumVRegs());
         liveSet.CopyFrom(self->analysis_->GetLiveInOfBytecode(bcIndex));
         if (blockInfo->catchBlock != nullptr) {
@@ -7588,7 +7587,7 @@ struct GraphBuilder::BytecodeVisitor {
         }
         AppendLazyCommonDeoptInputs(bcIndex, deoptFrameState);
         AppendDeoptInput(deoptFrameState, static_cast<int32_t>(SpecVregIndex::ENV_INDEX), frameState.GetLexicalEnv());
-        if (!bcInfo->AccOut()) {
+        if (includeAcc) {
             AppendDeoptInput(deoptFrameState, static_cast<int32_t>(SpecVregIndex::ACC_INDEX), frameState.GetAcc());
         }
         AppendLiveLocalsAndParams(deoptFrameState, 0, [&liveSet](VRegIDType index) { return liveSet.TestBit(index); });
@@ -7851,8 +7850,9 @@ struct GraphBuilder::BytecodeVisitor {
         if (!deoptMixin->HasLazyDeoptFrameState()) {
             auto *deoptFrameState = self->chunk_->New<LazyDeoptFrameState>(self->chunk_);
             if (needsE && needsD) {
-                // D+E uses one live-in payload.
-                BuildLazyDeoptInputsForDE(bcIndex, deoptFrameState);
+                // D+E uses one live-in payload. We assume only ACC may be modified by the bytecode,
+                // so live-in and live-out are equivalent with ACC excluded.
+                BuildLazyDeoptInputsForDE(bcIndex, deoptFrameState, false);
             } else if (needsE) {
                 // E-only resumes at the catch handler entry, so only the handler live-ins are required.
                 BuildLazyDeoptInputsForEOnly(bcIndex, deoptFrameState);
@@ -7862,7 +7862,7 @@ struct GraphBuilder::BytecodeVisitor {
             }
             deoptMixin->SetLazyDeoptFrameState(deoptFrameState, self->preproc_->GetBytecodeOffset(bcIndex));
         }
-        if (needsE && throwableMixin && !throwableMixin->HasExceptionLazyDeopt()) {
+        if (needsE && !throwableMixin->HasExceptionLazyDeopt()) {
             ASSERT(!throwableMixin->HasCatchBlock());
             throwableMixin->MarkExceptionLazyDeopt();
         }

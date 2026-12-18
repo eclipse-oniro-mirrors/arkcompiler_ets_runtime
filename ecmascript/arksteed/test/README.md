@@ -52,8 +52,6 @@ Annotations start with `//!`. In-line comments to annotations (starting with `#`
     * The runner disables inline by default to preserve the IR and behavior expected by existing tests. Inline-specific cases explicitly enable it with `--compiler-arksteed-enable-inline=true`.
     * `--enable-force-gc=true` only forces collection in a debug VM; a release test must create enough natural allocation pressure instead, or request the collection explicitly with `ArkTools.forceFullGC()` / `ArkTools.hintGC(<degree>)`, which are available in both modes.
     * The options driving the checks (`--log-level`, `--log-components`, all `--compiler-arksteed-print-*` options, `--compiler-arksteed-enable-code-comment`, `--compiler-trace-deopt`, `--compiler-enable-lazy-deopt-trace`, `--stub-file`, `--icu-data-path`) are core to the runner and cannot be overridden.
-* `ES2ABC_FLAGS <flags>`: Extra `es2abc` options appended for every source of the case (except `--merge-abc` and `--output`). Shall appear at most once per case.
-    * Example: `//! ES2ABC_FLAGS --opt-level 0` (which compiles the unoptimized bytecode).
 * `METHOD <function>`: Scopes the following IR, bytecode and codegen constraints to `function`, until the next `METHOD`.
 * `BYTECODE_COUNT <mnemonic> [<operand-pattern>] <n>`: Requires exactly `n` matching instructions in the current method. The optional shell-style operand pattern is matched against the complete, whitespace-normalized operand string.
     * Example: `//! BYTECODE_COUNT createemptyarray 0x11a 1`.

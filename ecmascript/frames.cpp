@@ -120,17 +120,17 @@ JSTaggedValue FrameIterator::GetFunction() const
 
 void FrameIterator::PrintText(uint32_t *jitTextBegin, uint32_t jitTextSize, std::string message)
 {
-    LOG_JIT(INFO) << "TextBegin: " << std::hex << reinterpret_cast<uintptr_t>(jitTextBegin)
-                  << ", TextSize: " << jitTextSize << ", " << message;
+    LOG_FULL(INFO) << "TextBegin: " << std::hex << reinterpret_cast<uintptr_t>(jitTextBegin)
+                   << ", TextSize: " << jitTextSize << ", " << message;
     std::ostringstream oss;
     for (size_t point = 0; point < jitTextSize; ++point) {
         oss << std::hex << jitTextBegin[point] << " ";
         if (point % PRINT_STEP == 0 && point != 0) {
-            LOG_JIT(INFO) << oss.str();
+            LOG_FULL(INFO) << oss.str();
             oss.str("");
         }
     }
-    LOG_JIT(INFO) << oss.str();
+    LOG_FULL(INFO) << oss.str();
 }
 
 static MachineCode *TryGetMachineCodeFromFunction(const FrameIterator &it, uintptr_t retAddr)

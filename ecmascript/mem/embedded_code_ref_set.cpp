@@ -370,11 +370,7 @@ bool EmbeddedCodeRefSet::UpdateYoungTargets()
 
 bool EmbeddedCodeRefSet::UpdateMarkedLocalTargets()
 {
-    if (!UpdateTargets(TargetDomain::LOCAL, true)) {
-        return false;
-    }
-    CompactYoungEntries();
-    return true;
+    return UpdateTargets(TargetDomain::LOCAL, true);
 }
 
 bool EmbeddedCodeRefSet::UpdateSharedTargets()

@@ -403,14 +403,8 @@ bool Deoptimizier::CollectSteedDeoptContextFromRuntime(FrameIterator &it, SteedF
     calleeRegAddr_ = nullptr;
 
     JSTaggedValue jsFunction = frame->GetFunction();
-    isRecursiveCall_ = false;
-    if (frame->GetPrevFrameFp() != nullptr) {
-        // `it` still points at the frame being deoptimized.
-        // Only the frames strictly above it decide whether this is a recursive call.
-        FrameIterator outerIt = it;
-        outerIt.Advance<GCVisitedFlag::IGNORED>();
-        isRecursiveCall_ = IsRecursiveCall(outerIt, jsFunction);
-    }
+    isRecursiveCall_ =
+        frame->GetPrevFrameFp() == nullptr ? false : IsRecursiveCall(it, jsFunction);
     return true;
 }
 
@@ -419,33 +413,33 @@ bool Deoptimizier::CollectSteedDeoptContextFromRuntime(FrameIterator &it, SteedF
 void Deoptimizier::DumpMachineCode(JSTaggedValue jsFunction, uintptr_t *prevReturnAddrAddress)
 {
     if (!jsFunction.IsJSFunction()) {
-        LOG_JIT(INFO) << "not js function object. addr: "
-                      << std::hex << reinterpret_cast<JSTaggedType>(jsFunction.GetRawData());
+        LOG_FULL(INFO) << "not js function object. addr: "
+                       << std::hex << reinterpret_cast<JSTaggedType>(jsFunction.GetRawData());
         return;
     }
     JSTaggedValue machineCodeObj = JSFunction::Cast(jsFunction.GetTaggedObject())->GetMachineCode(thread_);
     if (!machineCodeObj.IsMachineCodeObject()) {
-        LOG_JIT(INFO) << "not machine code object. addr: "
-                      << std::hex << reinterpret_cast<JSTaggedType>(machineCodeObj.GetRawData());
+        LOG_FULL(INFO) << "not machine code object. addr: "
+                       << std::hex << reinterpret_cast<JSTaggedType>(machineCodeObj.GetRawData());
         return;
     }
     MachineCode* machineCode = MachineCode::Cast(machineCodeObj.GetTaggedObject());
     if (machineCode == nullptr) {
-        LOG_JIT(INFO) << "machine code is nullptr.";
+        LOG_FULL(INFO) << "machine code is nullptr.";
         return;
     }
     Method *method = Method::Cast(JSFunction::Cast(jsFunction.GetTaggedObject())->GetMethod(thread_).GetTaggedObject());
     if (method == nullptr) {
-        LOG_JIT(INFO) << "method is nullptr.";
+        LOG_FULL(INFO) << "method is nullptr.";
         return;
     }
-    LOG_JIT(INFO) << "method name: " << CString(method->GetMethodName(thread_))
-                  << "machine code addr: " << std::hex << machineCode
-                  << "text addr: " << machineCode->GetInstructionsAddr()
-                  << ", text size: " << machineCode->GetInstructionsSize();
+    LOG_FULL(INFO) << "method name: " << CString(method->GetMethodName(thread_))
+                   << "machine code addr: " << std::hex << machineCode
+                   << "text addr: " << machineCode->GetInstructionsAddr()
+                   << ", text size: " << machineCode->GetInstructionsSize();
     // print out the binary before and after the return addr, compare it with the binary in the machine code,
     // and confirm the relationship between the current JS function and the executing JIT text segment.
-    if (UNLIKELY(prevReturnAddrAddress == nullptr)) {
+    if (prevReturnAddrAddress == nullptr) {
         return;
     }
     uintptr_t prevReturnAddr = *prevReturnAddrAddress;
@@ -537,8 +531,7 @@ bool Deoptimizier::IsRecursiveCall(FrameIterator& it, JSTaggedValue& jsFunction)
             case FrameType::OPTIMIZED_JS_FAST_CALL_FUNCTION_FRAME:
             case FrameType::OPTIMIZED_JS_FUNCTION_FRAME:
             case FrameType::FASTJIT_FUNCTION_FRAME:
-            case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME:
-            case FrameType::STEED_FUNCTION_FRAME: {
+            case FrameType::FASTJIT_FAST_CALL_FUNCTION_FRAME: {
                 if (it.GetFunction() == jsFunction) {
                     DumpMachineCode(jsFunction, nullptr);
                     return true;
@@ -938,26 +931,12 @@ void Deoptimizier::ReplaceReturnAddrWithLazyDeoptTrampline(JSThread *thread,
     FrameIterator::DecodeAsLazyDeoptFrameType(prevFrameTypeAddress);
 }
 
-// Whether the JS frame `it` is executing inside a try block that has a catch handler at its
-// current bytecode offset, i.e. whether the frame will handle the pending exception itself.
-static bool FrameHandlesException(const JSThread *thread, const FrameIterator &it)
-{
-    Method *method = it.CheckAndGetMethod();
-    if (UNLIKELY(method == nullptr)) {
-        return false;
-    }
-    if (method->IsNativeWithCallField()) {
-        return false;
-    }
-    uint32_t catchBlockPC = method->FindCatchBlock(thread, it.GetBytecodeOffset());
-    return catchBlockPC != INVALID_INDEX;
-}
-
 // static
 bool Deoptimizier::PrepareForExceptionLazyDeopt(JSThread *thread, JSTaggedType *startFrame)
 {
 #if ECMASCRIPT_ENABLE_ARK_STEED && !defined(EXCLUDE_JIT)
-    if (UNLIKELY(!Jit::GetInstance()->IsInitialized())) {
+    auto *jit = Jit::GetInstance();
+    if (!jit->IsInitialized() || jit->GetJitBackend() != JitBackend::ARKSTEED) {
         return false;
     }
     JSTaggedType *current = startFrame;
@@ -979,10 +958,6 @@ bool Deoptimizier::PrepareForExceptionLazyDeopt(JSThread *thread, JSTaggedType *
 
     for (; !it.Done(); doAdvance()) {
         if (!it.IsSteedFunctionFrame()) {
-            // An interpreted frame that handles the exception itself stops the propagation.
-            if (it.IsInterpretedFrame(it.GetFrameType()) && FrameHandlesException(thread, it)) {
-                return false;
-            }
             continue;
         }
         auto machineCodeSlot = ObjectSlot(ToUintPtr(it.GetMachineCodeSlot()));
@@ -998,14 +973,9 @@ bool Deoptimizier::PrepareForExceptionLazyDeopt(JSThread *thread, JSTaggedType *
             &safepointTableSize);
         arksteed::ArkSteedSafepointTable table(safepointTableData, safepointTableSize);
         uint32_t returnPcOffset = static_cast<uint32_t>(it.GetOptimizedReturnAddr());
-        ASSERT(table.IsValid());
 
-        using ExceptionHandlerKind = arksteed::ExceptionHandlerKind;
-        ExceptionHandlerKind handlerKind = table.GetExceptionHandlerKind(returnPcOffset);
-        if (handlerKind != ExceptionHandlerKind::LAZY_DEOPT) {
-            if (prevReturnAddrAddress != nullptr && FrameHandlesException(thread, it)) {
-                return false;  // Handles the exception itself and no outer frame will be deoptimized for it.
-            }
+        constexpr auto LAZY_DEOPT = arksteed::ExceptionHandlerKind::LAZY_DEOPT;
+        if (!table.IsValid() || table.GetExceptionHandlerKind(returnPcOffset) != LAZY_DEOPT) {
             continue;
         }
         ASSERT(prevReturnAddrAddress != nullptr);

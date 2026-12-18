@@ -307,26 +307,6 @@ if (ets_runtime_enable_ark_steed) {
     ]
   }
 
-  # Field accesses of the arm64 assembler with offsets beyond the 12-bit immediate field.
-  host_unittest_action("ArkSteedArm64FieldOffsetTest") {
-    module_out_path = module_output_path
-
-    sources = [
-      # test file
-      "arm64_field_offset_test.cpp",
-    ]
-
-    deps = [
-      "$js_root:libark_jsruntime_test_set",
-      "$js_root/ecmascript/compiler:libark_jsoptimizer_set_with_maple",
-      "$js_root/ecmascript/compiler/codegen/maple/maple_be:libcg",
-    ]
-    external_deps = [
-      "runtime_core:libarkfile_static",
-      "zlib:libz",
-    ]
-  }
-
   # Compile-info facts / NodeInfo (matrix row G2.5) calls translation units from
   # arksteed_jit_sources (arksteed_compile_info_facts.cpp), so it uses the full
   # optimizer source set pattern. The domain also creates a VM-light fixture
@@ -507,7 +487,6 @@ group("arksteed_host_unittest") {
       ":ArkSteedDceTestAction",
       ":ArkSteedDeoptAbiTestAction",
       ":ArkSteedWriteBarrierEmitterTestAction",
-      ":ArkSteedArm64FieldOffsetTestAction",
       ":ArkSteedCompileInfoFactsTestAction",
       ":ArkSteedInitializationIntervalVerifierTestAction",
       ":ArkSteedObjectLiteralTemplateTestAction",

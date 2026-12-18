@@ -37,7 +37,6 @@ struct ThreadTaskInfo {
     bool skipInstallTask_ { false };
 
     std::atomic<uint32_t> jitTaskCnt_ {0};
-    ConditionVariable installJitTasksCv_;
     ConditionVariable jitTaskCntCv_;
 };
 
@@ -266,7 +265,6 @@ private:
 #if ECMASCRIPT_ENABLE_ARK_STEED
     static bool IsArkSteedBytecodeSupported(EcmaVM *vm, JSHandle<JSFunction> &jsFunction);
     bool WaitForInFlightArkSteedTask(EcmaVM *vm, JSHandle<JSFunction> &jsFunction);
-    void WaitForInstallRequest(JSThread *hostThread);
     void SubmitArkSteedCompileTask(EcmaVM *vm, JSHandle<JSFunction> &jsFunction, CompilerTier tier,
                                    int32_t osrOffset, JitCompileMode mode, TimeScope &timeScope);
 #endif

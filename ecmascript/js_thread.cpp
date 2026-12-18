@@ -1291,12 +1291,14 @@ bool JSThread::CheckSafepoint()
     if UNLIKELY(VMNeedSuspension()) {
         vmThreadControl_->SuspendVM();
     }
-#ifndef EXCLUDE_JIT
     if (HasInstallMachineCode()) {
+#ifndef EXCLUDE_JIT
         Jit::JitGCLockHolder lock(this);
         vm_->GetJit()->InstallTasks(this);
-    }
 #endif
+        SetInstallMachineCode(false);
+    }
+
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
     if UNLIKELY(needProfiling_.load() && !isProfiling_) {
         DFXJSNApi::StartCpuProfilerForFile(vm_, profileName_, CpuProfiler::INTERVAL_OF_INNER_START);

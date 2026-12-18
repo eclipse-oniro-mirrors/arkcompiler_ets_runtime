@@ -36,15 +36,13 @@ inline bool IsNegativeImmediateOffset(const aarch64::MemoryOperand &operand)
            operand.GetImmediate().Value() < 0;
 }
 
-// Whether a byte offset fits the 12-bit unsigned immediate of a load/store scaled by `scale` bytes.
-inline bool FitsScaledImmediateOffset(int64_t byteOffset, int64_t scale)
+inline bool ArkSteedAssembler::FitsScaledImmediateOffset(int64_t byteOffset, int64_t scale)
 {
     // 4095: maximum unsigned 12-bit load/store immediate.
     return byteOffset >= 0 && byteOffset % scale == 0 && byteOffset / scale <= 4095;
 }
 
-// Whether the operand fits the scaled immediate of a 32-bit (`is64Bit` false) or 64-bit load/store.
-inline bool FitsScaledImmediateOffset(const aarch64::MemoryOperand &operand, bool is64Bit)
+inline bool ArkSteedAssembler::FitsScaledImmediateOffset(const aarch64::MemoryOperand &operand, bool is64Bit)
 {
     return operand.IsImmediateOffset() && operand.GetAddrMode() == aarch64::AddrMode::OFFSET &&
            FitsScaledImmediateOffset(operand.GetImmediate().Value(), is64Bit ? sizeof(int64_t) : sizeof(int32_t));
@@ -73,10 +71,8 @@ inline aarch64::MemoryOperand ArkSteedAssembler::MaterializeAddress(const aarch6
     ASSERT(operand.IsImmediateOffset());
     ASSERT(operand.GetAddrMode() == aarch64::AddrMode::OFFSET);
 
-    aarch64::Register base = operand.GetRegBase();
-    ASSERT(base.GetId() != kScratchRegister.GetId() && base.GetId() != kScratchRegister2.GetId());
-
     int64_t imm = operand.GetImmediate().Value();
+    aarch64::Register base = operand.GetRegBase();
     if (imm == 0) {
         return aarch64::MemoryOperand(base, 0, aarch64::AddrMode::OFFSET);
     }

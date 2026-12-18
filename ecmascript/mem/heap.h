@@ -416,7 +416,7 @@ public:
     void WaitClearTaskFinished();
     void ThrowOutOfMemoryError(JSThread *thread, size_t size, std::string functionName,
         bool NonMovableObjNearOOM = false);
-    void SetMachineCodeOutOfMemoryError(JSThread *thread, size_t size);
+    void SetMachineCodeOutOfMemoryError(JSThread *thread, size_t size, std::string functionName);
 
 #ifndef NDEBUG
     bool TriggerCollectionOnNewObjectEnabled() const

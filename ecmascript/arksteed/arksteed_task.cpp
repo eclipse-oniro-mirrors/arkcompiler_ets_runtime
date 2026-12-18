@@ -41,9 +41,7 @@
 namespace panda::ecmascript::arksteed {
 namespace {
 
-void FillDeoptLiteralTable(JSThread *thread,
-                           JSHandle<MachineCode> &machineCodeObj,
-                           const std::vector<JSHandle<JSTaggedValue>> &literals)
+void FillDeoptLiteralTable(JSHandle<MachineCode> &machineCodeObj, const std::vector<JSHandle<JSTaggedValue>> &literals)
 {
     if (literals.empty()) {
         return;
@@ -52,16 +50,20 @@ void FillDeoptLiteralTable(JSThread *thread,
     CHECK(literals.size() <= std::numeric_limits<size_t>::max() / sizeof(uint64_t));
     CHECK(literals.size() * sizeof(uint64_t) <= machineCodeObj->GetHeapConstantTableSize());
 
-    void *machineCode = machineCodeObj.GetTaggedValue().GetRawHeapObject();
-    void *literalTable = machineCodeObj->GetHeapConstantTableAddress();
-    size_t tableOffset = ToUintPtr(literalTable) - ToUintPtr(machineCode);
-
+    auto *literalTable = reinterpret_cast<uint64_t *>(machineCodeObj->GetHeapConstantTableAddress());
+    Region *machineCodeRegion = Region::ObjectAddressToRange(machineCodeObj.GetTaggedValue().GetRawHeapObject());
     for (size_t i = 0; i < literals.size(); ++i) {
         JSTaggedValue literal = literals[i].GetTaggedValue();
         CHECK(literal.IsHeapObject() && !literal.IsWeakForHeapObject());
+        literalTable[i] = literal.GetRawData();
 
-        size_t offset = tableOffset + i * JSTaggedValue::TaggedTypeSize();
-        Barriers::SetObject<true>(thread, machineCode, offset, literal.GetRawData());
+        Region *literalRegion = Region::ObjectAddressToRange(literal.GetRawHeapObject());
+        uintptr_t slotAddress = reinterpret_cast<uintptr_t>(&literalTable[i]);
+        if (literalRegion->InYoungSpace()) {
+            machineCodeRegion->InsertOldToNewRSet<ReferenceType::NORMAL>(slotAddress);
+        } else if (literalRegion->InSharedHeap()) {
+            machineCodeRegion->InsertLocalToShareRSet<ReferenceType::NORMAL>(slotAddress);
+        }
     }
 }
 
@@ -219,12 +221,7 @@ void ArkSteedTask::InstallCode()
     } else {
         machineCodeObj = hostThread->GetEcmaVM()->GetFactory()->NewMachineCodeObject(size, codeDesc, methodHandle);
     }
-    if (UNLIKELY(machineCodeObj.GetAddress() == ToUintPtr(nullptr))) {
-        // Machine code allocation failed (local heap OOM). Drop the JIT OOM error and stop JIT-ing this VM.
-        if (hostThread->HasPendingException()) {
-            hostThread->SetMachineCodeLowMemory(true);
-            hostThread->ClearExceptionAndExtraErrorMessage();
-        }
+    if (machineCodeObj.GetAddress() == ToUintPtr(nullptr)) {
         return;
     }
 #ifndef NDEBUG
@@ -244,7 +241,7 @@ void ArkSteedTask::InstallCode()
 
     Heap *heap = hostThread->GetEcmaVM()->GetHeap();
     MachineCode *machineCode = machineCodeObj.GetObject<MachineCode>();
-    FillDeoptLiteralTable(hostThread, machineCodeObj, deoptLiteralHandles_);
+    FillDeoptLiteralTable(machineCodeObj, deoptLiteralHandles_);
     auto abortEmbeddedRefInstall = [&]() {
         if (Jit::GetInstance()->IsEnableJitFort()) {
             auto *jitFort = heap->GetOrCreateJitFort();
