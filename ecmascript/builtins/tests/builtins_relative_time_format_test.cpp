@@ -13,6 +13,10 @@
  * limitations under the License.
  */
 
+#include <array>
+#include <utility>
+#include <vector>
+
 #include "ecmascript/builtins/builtins_relative_time_format.h"
 
 #include "ecmascript/global_env.h"
@@ -235,5 +239,191 @@ HWTEST_F_L0(BuiltinsRelativeTimeFormatTest, ResolvedOptions)
     JSHandle<JSTaggedValue> numberingSystemValue(factory->NewFromASCII("latn"));
     EXPECT_EQ(JSTaggedValue::SameValue(thread,
         JSObject::GetProperty(thread, resultObj, numberingSystemKey).GetValue(), numberingSystemValue), true);
+}
+
+namespace {
+using RTFBuiltin = JSTaggedValue (*)(EcmaRuntimeCallInfo *);
+
+JSTaggedValue CallRTFFunction(JSThread *thread, RTFBuiltin fn, JSTaggedValue thisValue,
+                              const std::vector<JSTaggedValue> &args)
+{
+    auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(),
+        static_cast<uint32_t>((args.size() + 2) * 2));
+    info->SetFunction(JSTaggedValue::Undefined());
+    info->SetThis(thisValue);
+    for (size_t i = 0; i < args.size(); i++) {
+        info->SetCallArg(static_cast<uint32_t>(i), args[i]);
+    }
+    auto *prev = TestHelper::SetupFrame(thread, info);
+    JSTaggedValue result = fn(info);
+    TestHelper::TearDownFrame(thread, prev);
+    return result;
+}
+
+void ExpectRTFException(JSThread *thread, JSTaggedValue result)
+{
+    EXPECT_TRUE(result.IsException());
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearException();
+}
+
+JSTaggedValue CreateRTFFromOptions(JSThread *thread, JSHandle<JSTaggedValue> &locale,
+                                   const JSHandle<JSObject> &options)
+{
+    JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
+    JSHandle<JSFunction> newTarget(env->GetRelativeTimeFormatFunction());
+    auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, newTarget.GetTaggedValue(), 8);
+    info->SetFunction(newTarget.GetTaggedValue());
+    info->SetThis(JSTaggedValue::Undefined());
+    info->SetCallArg(0, locale.GetTaggedValue());
+    info->SetCallArg(1, options.GetTaggedValue());
+    auto *prev = TestHelper::SetupFrame(thread, info);
+    JSTaggedValue result = BuiltinsRelativeTimeFormat::RelativeTimeFormatConstructor(info);
+    TestHelper::TearDownFrame(thread, prev);
+    return result;
+}
+
+JSHandle<JSObject> CreateRTFOptionsObject(JSThread *thread)
+{
+    auto *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
+    JSHandle<JSFunction> objectFunc(env->GetObjectFunction());
+    return factory->NewJSObjectByConstructor(objectFunc, JSHandle<JSTaggedValue>::Cast(objectFunc));
+}
+}  // namespace
+
+HWTEST_F_L0(BuiltinsRelativeTimeFormatTest, ConstructorErrorBranches)
+{
+    JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
+    JSHandle<JSFunction> newTarget(env->GetRelativeTimeFormatFunction());
+    auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 6);
+    info->SetFunction(newTarget.GetTaggedValue());
+    info->SetThis(JSTaggedValue::Undefined());
+    auto *prev = TestHelper::SetupFrame(thread, info);
+    JSTaggedValue result = BuiltinsRelativeTimeFormat::RelativeTimeFormatConstructor(info);
+    TestHelper::TearDownFrame(thread, prev);
+    ExpectRTFException(thread, result);
+
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<TaggedArray> invalidLocalesArray(factory->NewTaggedArray(1));
+    invalidLocalesArray->Set(thread, 0, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> invalidLocales(JSArray::CreateArrayFromList(thread, invalidLocalesArray));
+    JSHandle<JSTaggedValue> locale(factory->NewFromASCII("en"));
+    JSHandle<JSObject> options = CreateRTFOptionsObject(thread);
+    JSObject::SetProperty(thread, options, thread->GlobalConstants()->GetHandledNumericString(),
+        JSHandle<JSTaggedValue>(factory->NewFromASCII("bad")));
+    result = CreateRTFFromOptions(thread, invalidLocales, options);
+    ExpectRTFException(thread, result);
+
+    JSHandle<JSObject> numericOptions = CreateRTFOptionsObject(thread);
+    JSObject::SetProperty(thread, numericOptions, thread->GlobalConstants()->GetHandledNumericString(),
+        JSHandle<JSTaggedValue>(factory->NewFromASCII("bad")));
+    result = CreateRTFFromOptions(thread, locale, numericOptions);
+    ExpectRTFException(thread, result);
+
+    JSHandle<JSObject> styleOptions = CreateRTFOptionsObject(thread);
+    JSObject::SetProperty(thread, styleOptions, thread->GlobalConstants()->GetHandledStyleString(),
+        JSHandle<JSTaggedValue>(factory->NewFromASCII("bad")));
+    result = CreateRTFFromOptions(thread, locale, styleOptions);
+    ExpectRTFException(thread, result);
+}
+
+HWTEST_F_L0(BuiltinsRelativeTimeFormatTest, SupportedLocalesOfBranches)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> locale(factory->NewFromASCII("en"));
+    JSTaggedValue result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::SupportedLocalesOf,
+        JSTaggedValue::Undefined(), {locale.GetTaggedValue()});
+    EXPECT_TRUE(result.IsJSArray());
+    EXPECT_FALSE(thread->HasPendingException());
+
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::SupportedLocalesOf,
+        JSTaggedValue::Undefined(), {JSTaggedValue::Undefined()});
+    EXPECT_TRUE(result.IsJSArray());
+
+    JSHandle<JSObject> options = CreateRTFOptionsObject(thread);
+    JSObject::SetProperty(thread, options, thread->GlobalConstants()->GetHandledLocaleMatcherString(),
+        JSHandle<JSTaggedValue>(factory->NewFromASCII("lookup")));
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::SupportedLocalesOf,
+        JSTaggedValue::Undefined(), {locale.GetTaggedValue(), options.GetTaggedValue()});
+    EXPECT_TRUE(result.IsJSArray());
+
+    JSHandle<TaggedArray> invalidLocalesArray(factory->NewTaggedArray(1));
+    invalidLocalesArray->Set(thread, 0, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> invalidLocales(JSArray::CreateArrayFromList(thread, invalidLocalesArray));
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::SupportedLocalesOf,
+        JSTaggedValue::Undefined(), {invalidLocales.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+
+    JSHandle<JSObject> badOptions = CreateRTFOptionsObject(thread);
+    JSObject::SetProperty(thread, badOptions, thread->GlobalConstants()->GetHandledLocaleMatcherString(),
+        JSHandle<JSTaggedValue>(factory->NewFromASCII("bad")));
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::SupportedLocalesOf,
+        JSTaggedValue::Undefined(), {locale.GetTaggedValue(), badOptions.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+}
+
+HWTEST_F_L0(BuiltinsRelativeTimeFormatTest, FormatAndResolvedOptionsErrorBranches)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> locale(factory->NewFromASCII("en"));
+    JSHandle<JSTaggedValue> numericValue(factory->NewFromASCII("auto"));
+    JSHandle<JSTaggedValue> jsPluralRules(thread,
+        JSRelativeTimeFormatCreateWithLocaleTest(thread, locale, numericValue));
+    JSHandle<JSTaggedValue> unitValue(factory->NewFromASCII("day"));
+    JSHandle<JSTaggedValue> numberValue(thread, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> symbol(thread, thread->GlobalConstants()->GetIteratorSymbol());
+
+    JSTaggedValue result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::Format,
+        JSTaggedValue::Undefined(), {numberValue.GetTaggedValue(), unitValue.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::FormatToParts,
+        JSTaggedValue::Undefined(), {numberValue.GetTaggedValue(), unitValue.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::ResolvedOptions,
+        JSTaggedValue::Undefined(), {});
+    ExpectRTFException(thread, result);
+
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::Format,
+        jsPluralRules.GetTaggedValue(), {symbol.GetTaggedValue(), unitValue.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::Format,
+        jsPluralRules.GetTaggedValue(), {numberValue.GetTaggedValue(), symbol.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::FormatToParts,
+        jsPluralRules.GetTaggedValue(), {symbol.GetTaggedValue(), unitValue.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+    result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::FormatToParts,
+        jsPluralRules.GetTaggedValue(), {numberValue.GetTaggedValue(), symbol.GetTaggedValue()});
+    ExpectRTFException(thread, result);
+}
+
+HWTEST_F_L0(BuiltinsRelativeTimeFormatTest, ResolvedOptionsStyleAndNumericBranches)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> locale(factory->NewFromASCII("en"));
+    const std::array<std::pair<const char *, const char *>, 2> cases = {{
+        {"short", "always"}, {"narrow", "auto"}}};
+    for (const auto &item : cases) {
+        JSHandle<JSObject> options = CreateRTFOptionsObject(thread);
+        JSObject::SetProperty(thread, options, thread->GlobalConstants()->GetHandledStyleString(),
+            JSHandle<JSTaggedValue>(factory->NewFromASCII(item.first)));
+        JSObject::SetProperty(thread, options, thread->GlobalConstants()->GetHandledNumericString(),
+            JSHandle<JSTaggedValue>(factory->NewFromASCII(item.second)));
+        JSTaggedValue rtf = CreateRTFFromOptions(thread, locale, options);
+        ASSERT_TRUE(rtf.IsJSRelativeTimeFormat());
+        JSTaggedValue result = CallRTFFunction(thread, BuiltinsRelativeTimeFormat::ResolvedOptions,
+            rtf, {});
+        ASSERT_TRUE(result.IsECMAObject());
+        JSHandle<JSTaggedValue> resultObj(thread, result);
+        JSHandle<JSTaggedValue> styleKey = thread->GlobalConstants()->GetHandledStyleString();
+        JSHandle<JSTaggedValue> expectedStyle(factory->NewFromASCII(item.first));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread,
+            JSObject::GetProperty(thread, resultObj, styleKey).GetValue(), expectedStyle));
+        JSHandle<JSTaggedValue> numericKey = thread->GlobalConstants()->GetHandledNumericString();
+        JSHandle<JSTaggedValue> expectedNumeric(factory->NewFromASCII(item.second));
+        EXPECT_TRUE(JSTaggedValue::SameValue(thread,
+            JSObject::GetProperty(thread, resultObj, numericKey).GetValue(), expectedNumeric));
+    }
 }
 } // namespace panda::test

@@ -1836,4 +1836,74 @@ HWTEST_F_L0(BuiltinsAtomicsTest, CollectionsAtomicsRejectsPromotionCallbacks)
     VerifyRejectedPromotionArgument(thread, Collections::Add, AtomicArgument::THIRD);
     VerifyRejectedPromotionArgument(thread, Collections::CompareExchange, AtomicArgument::FOURTH);
 }
+
+HWTEST_F_L0(BuiltinsAtomicsTest, IsLockFreeDefaultAndConvertedSizes)
+{
+    for (int32_t size : {0, 3, 16, 100}) {
+        JSTaggedValue result = CallAtomicBuiltin(thread, BuiltinsAtomics::IsLockFree, {JSTaggedValue(size)});
+        EXPECT_EQ(result, JSTaggedValue::False());
+    }
+    JSTaggedValue result = CallAtomicBuiltin(thread, BuiltinsAtomics::IsLockFree, {JSTaggedValue(8.9)});
+    EXPECT_EQ(result, JSTaggedValue::True());
+    result = CallAtomicBuiltin(thread, BuiltinsAtomics::IsLockFree, {JSTaggedValue::Undefined()});
+    EXPECT_EQ(result, JSTaggedValue::False());
+    EXPECT_FALSE(thread->HasPendingException());
+}
+
+HWTEST_F_L0(BuiltinsAtomicsTest, SignalSkipsMismatchedBufferNodes)
+{
+    auto array = AtomicsTestHelper::CreateArray(thread, DataViewType::INT32, false);
+    auto sharedBuffer = thread->GetEcmaVM()->GetFactory()->NewJSSharedArrayBuffer(8);
+    JSHandle<JSTypedArray>::Cast(array)->SetViewedArrayBufferOrByteArray(thread, sharedBuffer.GetTaggedValue());
+    JSTaggedValue buffer = JSHandle<JSTypedArray>::Cast(array)->GetViewedArrayBufferOrByteArray(thread);
+    void *data = BuiltinsArrayBuffer::GetDataPointFromBuffer(thread, buffer);
+    std::array<WaiterListNode, 2> nodes;
+    auto *waiters = Singleton<WaiterList>::GetInstance();
+    auto *mutex = Singleton<Mutex>::GetInstance();
+    {
+        MutexGuard guard(mutex);
+        for (auto &node : nodes) {
+            node.date_ = data;
+            node.index_ = 0;
+            node.waitPointer_ = static_cast<int8_t *>(data);
+            node.waiting_ = true;
+        }
+        nodes[0].date_ = static_cast<uint8_t *>(data) + sizeof(int32_t);
+        waiters->AddNode(&nodes[0]);
+        waiters->AddNode(&nodes[1]);
+    }
+    EXPECT_EQ(CallAtomicBuiltin(thread, BuiltinsAtomics::Notify,
+        {array.GetTaggedValue(), JSTaggedValue(0), JSTaggedValue(1)}), JSTaggedValue(1));
+    EXPECT_TRUE(nodes[0].waiting_);
+    EXPECT_FALSE(nodes[1].waiting_);
+    {
+        MutexGuard guard(mutex);
+        for (auto &node : nodes) {
+            waiters->DeleteNode(&node);
+        }
+        EXPECT_EQ(waiters->locationListMap_.find(static_cast<int8_t *>(data)), waiters->locationListMap_.end());
+    }
+}
+
+HWTEST_F_L0(BuiltinsAtomicsTest, BigIntWaitTimeoutBranches)
+{
+    auto array = AtomicsTestHelper::CreateArray(thread, DataViewType::BIGINT64, false);
+    auto *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSArrayBuffer> buffer = factory->NewJSSharedArrayBuffer(2 * sizeof(int64_t));
+    JSHandle<JSTypedArray>::Cast(array)->SetViewedArrayBufferOrByteArray(thread, buffer.GetTaggedValue());
+    JSHandle<JSTaggedValue> one(BigInt::Int64ToBigInt(thread, 1));
+    const std::array<JSTaggedValue, 4> timeouts = {JSTaggedValue::Undefined(),
+        JSTaggedValue(base::NAN_VALUE), JSTaggedValue(base::POSITIVE_INFINITY),
+        JSTaggedValue(-base::POSITIVE_INFINITY)};
+    for (JSTaggedValue timeout : timeouts) {
+        EXPECT_EQ(CallAtomicBuiltin(thread, BuiltinsAtomics::Wait,
+            {array.GetTaggedValue(), JSTaggedValue(0), one.GetTaggedValue(), timeout}),
+            thread->GlobalConstants()->GetNotEqualString());
+        EXPECT_FALSE(thread->HasPendingException());
+    }
+    EXPECT_TRUE(CallAtomicBuiltin(thread, BuiltinsAtomics::Wait,
+        {array.GetTaggedValue(), JSTaggedValue(0), one.GetTaggedValue(),
+        thread->GlobalConstants()->GetIteratorSymbol()}).IsException());
+    EXPECT_EXCEPTION();
+}
 }  // namespace panda::test
