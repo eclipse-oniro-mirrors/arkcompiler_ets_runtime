@@ -15,6 +15,8 @@
 
 #include "ecmascript/arksteed/arksteed_heap_broker.h"
 
+#include <algorithm>
+
 #include "ecmascript/arksteed/arksteed_feedback_reader.h"
 #include "ecmascript/accessor_data.h"
 #include "ecmascript/builtins/builtins_typedarray.h"
@@ -724,6 +726,53 @@ bool ArkSteedHeapBroker::DependOnStableHClass(const ArkSteedHClassRef &ref) cons
         auto *dependencies = env_->GetDependencies();
         return dependencies != nullptr && dependencies->DependOnStableHClass(JSHClass::Cast(value.GetTaggedObject()));
     });
+}
+
+bool ArkSteedHeapBroker::DependOnStableStringPrototypeChain(const ArkSteedObjectRef &holderRef, JSHClass *holderHClass,
+                                                            const ArkSteedNameRef &name) const
+{
+    if (env_ == nullptr || !env_->GetJSOptions().IsEnableJitLazyDeopt()) {
+        return false;
+    }
+    NoGCScope scope(this);
+    auto *dependencies = env_->GetDependencies();
+    JSTaggedValue holder;
+    if (dependencies == nullptr || !TryResolveRef(holderRef, &holder)) {
+        return false;
+    }
+
+    auto stringPrototype = env_->GetGlobalEnv()->GetStringPrototypeWithBarrier().GetTaggedValue();
+    auto current = stringPrototype;
+    std::vector<JSHClass *> intermediates;
+    while (current.IsHeapObject()) {
+        auto *hclass = current.GetTaggedObject()->GetClass();
+        if ((current != stringPrototype && hclass->GetObjectType() != JSType::JS_OBJECT) ||
+            !hclass->IsPrototype() || hclass->IsJSShared()) {
+            return false;
+        }
+        if (current == holder) {
+            if (hclass != holderHClass || !dependencies->DependOnStableHClass(hclass)) {
+                return false;
+            }
+            return std::all_of(intermediates.begin(), intermediates.end(), [dependencies](JSHClass *intermediate) {
+                return dependencies->DependOnStableHClass(intermediate);
+            });
+        }
+
+        JSTaggedValue key;
+        if (!kungfu::LazyDeoptAllDependencies::CheckStableHClass(hclass) || !TryResolveRef(name, &key) ||
+            !hclass->GetLayout(compilerThread_).IsTaggedArray() ||
+            JSHClass::FindPropertyEntry(compilerThread_, hclass, key) >= 0) {
+            return false;
+        }
+        auto next = hclass->GetPrototype(compilerThread_);
+        if (!next.IsHeapObject()) {
+            break;
+        }
+        intermediates.push_back(hclass);
+        current = next.ConvertHeapObjectToJSTaggedValue();
+    }
+    return false;
 }
 
 bool ArkSteedHeapBroker::DependOnStableProtoChain(const ArkSteedHClassRef &receiver,

@@ -416,6 +416,8 @@ class ArkSteedHeapBroker {
 
     bool CheckStableHClass(const ArkSteedHClassRef &ref) const;
     bool DependOnStableHClass(const ArkSteedHClassRef &ref) const;
+    bool DependOnStableStringPrototypeChain(const ArkSteedObjectRef &holderRef, JSHClass *holderHClass,
+                                            const ArkSteedNameRef &name) const;
     bool DependOnStableProtoChain(const ArkSteedHClassRef &receiver, const ArkSteedHClassRef *holder = nullptr) const;
     bool DependOnNotPrototype(const ArkSteedHClassRef &receiver) const;
     bool DependOnArrayDetector() const;

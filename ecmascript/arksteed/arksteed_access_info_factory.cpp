@@ -274,6 +274,24 @@ bool TrySetStoreFieldLocationFromHClass(const ArkSteedHeapBroker *broker, const 
     return true;
 }
 
+bool TryMakeStringLoadAccessInfo(const ParsedLoadHandler &parsed, PropertyAccessInfo *info)
+{
+    if (HandlerBase::IsStringLength(parsed.handlerInfo)) {
+        info->kind = AccessKind::STRING_LENGTH;
+        return true;
+    }
+    if (!HandlerBase::IsString(parsed.handlerInfo) || !parsed.holder.IsSafeForCompile() ||
+        !parsed.holderHClass.IsSafeForCompile()) {
+        return false;
+    }
+    info->kind = AccessKind::DATA_FIELD;
+    info->holderIsReceiver = false;
+    info->holder = parsed.holder;
+    info->holderHClass = parsed.holderHClass;
+    SetFieldLocation(parsed.handlerInfo, info);
+    return true;
+}
+
 void FillNamedAccessInfo(const NamedAccessCaseFeedback &caseFeedback, uint64_t handlerInfo,
                          ArkSteedProtoCellRef protoCell, bool hasProtoCell, PropertyAccessInfo *info)
 {
@@ -386,6 +404,10 @@ bool ArkSteedAccessInfoFactory::TryMakeNamedLoadAccessInfo(const NamedAccessCase
     ParsedLoadHandler parsed;
     if (!broker_->TryReadLoadHandler(caseFeedback.handler, &parsed)) {
         return false;
+    }
+    info->expectedHClass = caseFeedback.expectedHClass;
+    if (info->IsStringReceiver()) {
+        return TryMakeStringLoadAccessInfo(parsed, info);
     }
     if (parsed.holderIsReceiver && HandlerBase::IsAccessor(parsed.handlerInfo)) {
         if (broker_->IsJSArrayLengthAccessor(caseFeedback.expectedHClass, name)) {
