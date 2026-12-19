@@ -177,13 +177,20 @@ NumberTaggingKind PhiRepresentationSelector::GetTaggingKind(PhiVertex *phi) cons
     return NumberTaggingKind::NUMBER;
 }
 
-void PhiRepresentationSelector::ComputeDeoptUses()
+ArkSteedCompileStatusCode PhiRepresentationSelector::ComputeDeoptUses()
 {
+    ArkSteedCompileStatusCode status = ArkSteedCompileStatusCode::OK;
     // Deopt inputs are not ordinary graph edges. Preserve their original
     // numeric values after unwrapping conversions and following Phi inputs.
     std::vector<ValueVertex *> worklist;
     ValueSet visited;
     auto enqueue = [&](ValueVertex *value) {
+        if (value == nullptr) {
+            // NULL past the building phase means an unknown hole shape: distrust
+            // the whole compilation rather than emit a possibly wrong deopt frame.
+            status = ArkSteedCompileStatusCode::DEOPT_NULL_VALUE;
+            return;
+        }
         if (CanTraceDeoptUse(value->GetOpcode()) && visited.insert(value).second) {
             worklist.push_back(value);
         }
@@ -230,6 +237,7 @@ void PhiRepresentationSelector::ComputeDeoptUses()
             record(value.value);
         }
     });
+    return status;
 }
 
 JumpVertex *PhiRepresentationSelector::GetEntryJump(PhiVertex *phi, uint32_t inputIndex) const
@@ -529,13 +537,16 @@ ValueVertex *PhiRepresentationSelector::GetFloat64Input(PhiVertex *phi, uint32_t
     return GetOrCreateSpeculativeFloat64(phi, inputIndex, value);
 }
 
-void PhiRepresentationSelector::Run()
+ArkSteedCompileStatusCode PhiRepresentationSelector::Run()
 {
     if (!graph_->IsPhiUntaggingEnabled()) {
-        return;
+        return ArkSteedCompileStatusCode::OK;
     }
     snapshots_.resize(graph_->MaxBlockId(), nullptr);
-    ComputeDeoptUses();
+    auto status = ComputeDeoptUses();
+    if (status != ArkSteedCompileStatusCode::OK) {
+        return status;
+    }
     for (BB *block : *graph_) {
         currentBlock_ = block;
         PreparePhiTaggings(block);
@@ -546,6 +557,7 @@ void PhiRepresentationSelector::Run()
     ApplyUnconditionalDeopts();
     CompactExceptionInputs();
     UnwrapIdentitiesAndDeoptFrames();
+    return ArkSteedCompileStatusCode::OK;
 }
 
 const UseRepresentationSet &PhiRepresentationSelector::GetRelevantUses(PhiVertex *phi) const

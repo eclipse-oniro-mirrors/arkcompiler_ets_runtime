@@ -29,7 +29,7 @@ BytecodeAnalysis::BytecodeAnalysis(const BytecodePreprocessor *parent)
       killSet_(parent->GetChunk())
 {}
 
-bool BytecodeAnalysis::Run()
+ArkSteedCompileStatusCode BytecodeAnalysis::Run()
 {
     uint32_t numBlocks = parent_->GetNumLiveBasicBlocks();
     for (auto *dest : {&blockLiveIn_, &blockLiveOut_, &ueSet_, &killSet_}) {
@@ -45,7 +45,7 @@ bool BytecodeAnalysis::Run()
     ExpandKillSet();
     FinalizeWithFixedParamsAndEnv();
     InitializeBytecodeLiveness();
-    return true;
+    return ArkSteedCompileStatusCode::OK;
 }
 
 void BytecodeAnalysis::AddUpwardExposedUses(const BytecodeInfo *info, const kungfu::BitSet &killed, kungfu::BitSet &ue)

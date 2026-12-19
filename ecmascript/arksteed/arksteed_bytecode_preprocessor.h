@@ -19,6 +19,7 @@
 #include "ecmascript/arksteed/arksteed_compilation_unit.h"
 #include <algorithm>
 
+#include "ecmascript/arksteed/arksteed_bailout.h"
 #include "ecmascript/arksteed/arksteed_vreg.h"
 #include "ecmascript/mem/chunk_containers.h"
 
@@ -137,7 +138,8 @@ public:
 
     BytecodePreprocessor(ArkSteedCompilationUnit *unit, Chunk *chunk);
 
-    bool Run();
+    // Status of Run(). Anything but OK makes the caller abandon the compile.
+    ArkSteedCompileStatusCode Run();
 
     uint32_t GetNumBytecodes() const
     {
@@ -235,7 +237,8 @@ private:
     void CanonicalizeLoopsDFS();
     void SplitCriticalEdges();
     void SetBasicBlockPointers();
-    void LoopAnalysis();
+    // Returns false when a loop body has a predecessor outside the loop.
+    bool LoopAnalysis();
     void MakeRPO();
     void ClearDeadPredecessors();
     void BuildLoopInfos();

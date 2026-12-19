@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "ecmascript/arksteed/arksteed_assembler.h"
+#include "ecmascript/arksteed/arksteed_bailout.h"
 #include "ecmascript/arksteed/arksteed_pipeline_statistics.h"
 #include "ecmascript/arksteed/arksteed_compilation_unit.h"
 #include "ecmascript/arksteed/arksteed_deopt_helper.h"
@@ -209,7 +210,10 @@ bool ArkSteedCompilerTask::BuildGraph(JSThread *compilerThread)
     BytecodePreprocessor preproc(topLevelUnit_, chunk_.get());
     {
         ArkSteedPipelineStatistics stats(pipelineStatistics_, "BytecodePreprocessor");
-        if (!preproc.Run()) {
+        auto preprocessStatus = preproc.Run();
+        if (preprocessStatus != ArkSteedCompileStatusCode::OK) {
+            // Forward the status so the host thread disables further tier-up.
+            arkSteedTask_->SetCompileBailoutReason(preprocessStatus);
             LOG_COMPILER(WARN) << "JIT compilation halts due to bytecode preprocessing error.";
             return false;
         }
@@ -218,7 +222,9 @@ bool ArkSteedCompilerTask::BuildGraph(JSThread *compilerThread)
     BytecodeAnalysis analysis(&preproc);
     {
         ArkSteedPipelineStatistics stats(pipelineStatistics_, "BytecodeAnalysis");
-        if (!analysis.Run()) {
+        auto analysisStatus = analysis.Run();
+        if (analysisStatus != ArkSteedCompileStatusCode::OK) {
+            arkSteedTask_->SetCompileBailoutReason(analysisStatus);
             LOG_COMPILER(WARN) << "JIT compilation halts due to bytecode analysis error.";
             return false;
         }
@@ -229,7 +235,9 @@ bool ArkSteedCompilerTask::BuildGraph(JSThread *compilerThread)
         ArkSteedPipelineStatistics stats(pipelineStatistics_, "GraphBuilder");
         bool isOSR = arkSteedTask_->IsOsrTask();
         GraphBuilder graphBuilder(compilerThread, graph_, &preproc, &analysis, isOSR);
-        if (!graphBuilder.Run()) {
+        auto graphStatus = graphBuilder.Run();
+        if (graphStatus != ArkSteedCompileStatusCode::OK) {
+            arkSteedTask_->SetCompileBailoutReason(graphStatus);
             LOG_COMPILER(WARN) << "JIT compilation halts due to graph building error.";
             return false;
         }
@@ -278,7 +286,13 @@ bool ArkSteedCompilerTask::Compile()
 
     if (graph_->IsPhiUntaggingEnabled()) {
         ArkSteedPipelineStatistics stats(pipelineStatistics_, "PhiRepresentationSelector");
-        PhiRepresentationSelector(graph_).Run();
+        auto phiStatus = PhiRepresentationSelector(graph_).Run();
+        if (phiStatus != ArkSteedCompileStatusCode::OK) {
+            // A NULL no known detector covered: do not emit a possibly wrong deopt frame.
+            arkSteedTask_->SetCompileBailoutReason(phiStatus);
+            LOG_COMPILER(WARN) << "JIT compilation halts due to graph convention violation (bail-out).";
+            return false;
+        }
     }
 
     {

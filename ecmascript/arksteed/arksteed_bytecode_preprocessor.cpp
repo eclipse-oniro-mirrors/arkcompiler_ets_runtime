@@ -215,21 +215,24 @@ BytecodePreprocessor::BytecodePreprocessor(ArkSteedCompilationUnit *unit, Chunk 
       numJumpPredecessors_(chunk)
 {}
 
-bool BytecodePreprocessor::Run()
+ArkSteedCompileStatusCode BytecodePreprocessor::Run()
 {
     if (!CollectBytecodeInfo()) {
-        return false;
+        return ArkSteedCompileStatusCode::FAILED;
     }
     CollectTryCatchBlockInfo();
     BuildBasicBlocks();
     CanonicalizeLoopsDFS();
     SplitCriticalEdges();
     SetBasicBlockPointers();
-    LoopAnalysis();
+    if (!LoopAnalysis()) {
+        // Flattened bytecode jumped into a loop body: refuse to compile it.
+        return ArkSteedCompileStatusCode::LOOP_STRUCTURE_VIOLATION;
+    }
     MakeRPO();
     ClearDeadPredecessors();
     BuildLoopInfos();
-    return true;
+    return ArkSteedCompileStatusCode::OK;
 }
 
 void BytecodePreprocessor::BuildLoopInfos()
@@ -926,14 +929,62 @@ void BytecodePreprocessor::SetBasicBlockPointers()
 //       Const-cast is needed during preprocessing to initialize the fields.
 #define BLOCK_PTR_CONST_CAST(ptr) const_cast<BasicBlockInfo *>(ptr)
 
-void BytecodePreprocessor::LoopAnalysis()
+bool BytecodePreprocessor::LoopAnalysis()
 {
+    // Loop members are collected by walking predecessors backwards from the back
+    // edge, stopping only at the header or at blocks already assigned to a loop.
+    // A flattened dispatch edge into the body would let the walk escape the loop
+    // and tag the entry block as a member (block finished twice, regalloc aborts).
+    // Bound the walk by forward reachability from the header.
+    ChunkVector<uint8_t> reachableFromHeader(basicBlocks_.size(), 0, GetChunk());
+    auto blockIndexOf = [this](const BasicBlockInfo *block) {
+        return static_cast<size_t>(block - basicBlocks_.data());
+    };
+    // Recomputed per loop header; dead blocks are never reachable from it.
+    auto computeReachableFromHeader = [&](BasicBlockInfo *header) {
+        std::fill(reachableFromHeader.begin(), reachableFromHeader.end(), 0);
+        auto forward = [&](auto &forward, BasicBlockInfo *cur) -> void {
+            if (reachableFromHeader[blockIndexOf(cur)] != 0) {
+                return;
+            }
+            reachableFromHeader[blockIndexOf(cur)] = 1;
+            if (!cur->IsSynthetic()) {
+                // Every enclosing try block can dispatch an exception into its
+                // catch handler; BasicBlockInfo::catchBlock only records one of
+                // them when try blocks are nested (try/finally lowering).
+                for (const auto &tryBlock : tryBlocks_) {
+                    if (!tryBlock.ContainsBytecode(cur->startBcIndex)) {
+                        continue;
+                    }
+                    uint32_t catchBlockIndex = bcBlockIndices_[tryBlock.catchBcIndex] - 1;
+                    forward(forward, &basicBlocks_[catchBlockIndex]);
+                }
+            }
+            if (cur->fallthroughBlock != nullptr) {
+                forward(forward, BLOCK_PTR_CONST_CAST(cur->fallthroughBlock));
+            }
+            if (cur->jumpBlock != nullptr) {
+                forward(forward, BLOCK_PTR_CONST_CAST(cur->jumpBlock));
+            }
+            if (cur->catchBlock != nullptr) {
+                forward(forward, BLOCK_PTR_CONST_CAST(cur->catchBlock));
+            }
+        };
+        forward(forward, header);
+    };
+    bool loopStructureViolation = false;
     auto dfs = [&](auto &dfs, BasicBlockInfo *cur, BasicBlockInfo *header) -> void {
         if (cur == header) {
             return;
         }
         cur->loopHeaderBlock = header;
         auto visitPredecessor = [&](const BasicBlockInfo *pred) {
+            if (reachableFromHeader[blockIndexOf(pred)] == 0) {
+                // Outside the loop (only flattening produces such an edge):
+                // flag the bail-out and keep the walk inside the loop.
+                loopStructureViolation = true;
+                return;
+            }
             if (pred->loopHeaderBlock == nullptr) {
                 dfs(dfs, BLOCK_PTR_CONST_CAST(pred), header);
                 return;
@@ -959,8 +1010,10 @@ void BytecodePreprocessor::LoopAnalysis()
         BasicBlockInfo *curLoopHeader = &basicBlocks_[headerIndex];
         ASSERT(curLoopHeader->loopHeaderBlock == nullptr);
         ASSERT(curLoopHeader->loopBackBlock != nullptr);
+        computeReachableFromHeader(curLoopHeader);
         dfs(dfs, BLOCK_PTR_CONST_CAST(curLoopHeader->loopBackBlock), curLoopHeader);
     }
+    return !loopStructureViolation;
 }
 
 void BytecodePreprocessor::MakeRPO()

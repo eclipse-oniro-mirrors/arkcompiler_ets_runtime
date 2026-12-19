@@ -204,6 +204,14 @@ if (ets_runtime_enable_ark_steed) {
     deps = [ "$js_root:libark_jsruntime_test" ]
   }
 
+  # The bail-out reason names are part of the host-facing log contract.
+  host_unittest_action("ArkSteedBailoutReasonTest") {
+    module_out_path = module_output_path
+    sources = [ "bailout_reason_test.cpp" ]
+    configs = [ "$js_root:ecma_test_config" ]
+    deps = [ "$js_root:libark_jsruntime_test" ]
+  }
+
   # Constant folding (matrix row G4.1u) calls translation units from
   # arksteed_jit_sources, so it uses the full optimizer source set pattern.
   host_unittest_action("ArkSteedConstantFoldingTest") {
@@ -496,6 +504,7 @@ group("arksteed_host_unittest") {
   if (ets_runtime_enable_ark_steed) {
     deps += [
       ":ArkSteedPipelineStatisticsTestAction",
+      ":ArkSteedBailoutReasonTestAction",
       ":ArkSteedRegisterAllocatorTestAction",
       ":ArkSteedPhiRepresentationSelectorTestAction",
       ":ArkSteedPositionTableTestAction",

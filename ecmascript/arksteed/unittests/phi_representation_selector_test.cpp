@@ -1639,6 +1639,26 @@ TEST_F(ArkSteedPhiRepresentationSelectorTest, RepeatedDeoptSourcesPreserveOrigin
     EXPECT_EQ(call->GetDeoptFrameValue(0), call->GetDeoptFrameValue(frameValueCount - 1));
 }
 
+TEST_F(ArkSteedPhiRepresentationSelectorTest, NullPhiInputFailsDeoptUseScan)
+{
+    // A NULL phi input is the frame-state hole the graph builder reports; the
+    // selector must forward that fact instead of recording a deopt use of NULL.
+    auto *entry = Block();
+    auto *merge = Diamond(entry);
+    auto *phi = Phi(merge, nullptr, Tagged(2));
+    merge->GetControlVertex()->SetInput(0, phi);
+    EXPECT_EQ(PhiRepresentationSelector(&graph_).Run(), ArkSteedCompileStatusCode::DEOPT_NULL_VALUE);
+}
+
+TEST_F(ArkSteedPhiRepresentationSelectorTest, NonNullPhiInputKeepsDeoptUseScanIntact)
+{
+    auto *entry = Block();
+    auto *merge = Diamond(entry);
+    auto *phi = Phi(merge, Tagged(1), Tagged(2));
+    merge->GetControlVertex()->SetInput(0, phi);
+    EXPECT_EQ(PhiRepresentationSelector(&graph_).Run(), ArkSteedCompileStatusCode::OK);
+}
+
 TEST_F(ArkSteedPhiRepresentationSelectorTest, DeadPhiCycleIsRemovedButDeoptValuesSurvive)
 {
     auto [entry, header, body, exit] = Loop();
