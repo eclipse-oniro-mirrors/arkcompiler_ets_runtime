@@ -14,12 +14,15 @@
  */
 
 #include <thread>
+#include <limits>
 #include <vector>
 
 #include "ecmascript/mem/concurrent_marker.h"
 #include "ecmascript/mem/jit_fort.h"
 #include "ecmascript/mem/machine_code.h"
 #include "ecmascript/jit/jit.h"
+#include "ecmascript/log_wrapper.h"
+#include "ecmascript/deoptimizer/deoptimizer.h"
 
 #include "ecmascript/global_env.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
@@ -49,6 +52,129 @@ public:
         heap->GetSweeper()->EnableConcurrentSweep(EnableConcurrentSweepType::ENABLE);
     }
 };
+
+// Keeps the tests below independent of the JitFort state other tests leave behind.
+class JitFortStateGuard {
+public:
+    explicit JitFortStateGuard(bool enable)
+    {
+        saved_ = Jit::GetInstance()->IsEnableJitFort();
+        Jit::GetInstance()->SetEnableJitFort(enable);
+    }
+    ~JitFortStateGuard()
+    {
+        Jit::GetInstance()->SetEnableJitFort(saved_);
+    }
+private:
+    bool saved_ = false;
+};
+
+// Enables one log component at a level for a test's duration and restores warn level afterwards.
+class LogLevelGuard {
+public:
+    LogLevelGuard(Level level, Component component)
+    {
+        common::Log::Initialize({level, static_cast<ComponentMark>(component)});
+    }
+    ~LogLevelGuard()
+    {
+        common::Log::Initialize({Level::WARN, static_cast<ComponentMark>(Component::JIT)});
+    }
+};
+
+/**
+ * @tc.name: AllocateRejectsInvalidPayloadSize
+ * @tc.desc: A payload larger than the size fields of a machine code object can describe is
+ *   rejected before any allocation happens.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(MachineCodeTest, AllocateRejectsInvalidPayloadSize)
+{
+    JitFortStateGuard jitFort(false);
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    MachineCodeDesc desc;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
+    // Larger than the 32-bit size fields of a machine code object can describe.
+    EXPECT_EQ(factory->NewMachineCodeObject(std::numeric_limits<uint32_t>::max(), desc), nullptr);
+}
+
+/**
+ * @tc.name: AllocateHugePayload
+ * @tc.desc: A payload above the regular object size is allocated and keeps its size, with the code
+ *   inside the machine code space and, for JitFort, in a huge JitFort allocation.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(MachineCodeTest, AllocateHugePayload)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    MachineCodeDesc desc;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
+    const size_t payloadSize = g_maxRegularHeapObjectSize + 4096;  // 4096: one page above the regular limit
+    {
+        JitFortStateGuard jitFort(false);
+        TaggedObject *object = factory->NewMachineCodeObject(payloadSize, desc);
+        ASSERT_NE(object, nullptr);
+        EXPECT_EQ(MachineCode::Cast(object)->GetPayLoadSizeInBytes(), payloadSize);
+    }
+    {
+        JitFortStateGuard jitFort(true);
+        std::vector<uint8_t> text(payloadSize);  // instructions copied into JitFort by the allocation
+        desc.isHugeObj = true;
+        desc.instructionsSize = payloadSize;
+        desc.codeSizeAlign = payloadSize;
+        desc.instructionsAddr = reinterpret_cast<uintptr_t>(text.data());
+        TaggedObject *object = factory->NewMachineCodeObject(MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize, desc);
+        ASSERT_NE(object, nullptr);
+        MachineCode *code = MachineCode::Cast(object);
+        EXPECT_EQ(code->GetPayLoadSizeInBytes(), MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize);
+        // The allocation hands back the JitFort text address through the descriptor: it lies
+        // outside the machine code object.
+        const uintptr_t objectBegin = reinterpret_cast<uintptr_t>(object);
+        const uintptr_t textAddr = desc.instructionsAddr;
+        EXPECT_NE(textAddr, 0U);
+        EXPECT_TRUE(textAddr < objectBegin || textAddr >= objectBegin + MachineCode::SIZE + payloadSize);
+    }
+}
+
+/**
+ * @tc.name: DumpMachineCodeDiagnostics
+ * @tc.desc: The machine code dump used when deoptimization meets an unexpected frame reports what it
+ *   can and returns early for values without usable machine code.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(MachineCodeTest, DumpMachineCodeDiagnostics)
+{
+    JitFortStateGuard jitFort(false);
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
+    Deoptimizier deoptimizer(thread, 0, kungfu::DeoptType::NONE);
+    // The dump is diagnostics: enable its log component so the output code itself runs.
+    LogLevelGuard logGuard(Level::INFO, Component::JIT);
+
+    // Not a function, and a function that has no machine code yet.
+    deoptimizer.DumpMachineCode(JSTaggedValue(0), nullptr);
+    deoptimizer.DumpMachineCode(func.GetTaggedValue(), nullptr);
+
+    // Machine code whose text ends right before the return address.
+    constexpr uint32_t instructionSize = 16;  // words; the dump reads twice as many bytes as text bytes
+    std::vector<uint32_t> text(instructionSize * 4, 0xD503201F);  // arm64 NOP filler, sized for the dump
+    MachineCodeDesc desc;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
+    TaggedObject *object = factory->NewMachineCodeObject(MachineCode::CALLEE_REG_TABLE_SIZE + 256, desc);
+    ASSERT_NE(object, nullptr);
+    MachineCode *code = MachineCode::Cast(object);
+    code->SetInstructionsSize(instructionSize);
+    code->SetFuncAddr(reinterpret_cast<uintptr_t>(text.data()));
+    code->SetInstructionsAddr(reinterpret_cast<uintptr_t>(text.data()));
+    func->SetMachineCode(thread, JSTaggedValue(object));
+    uintptr_t returnAddress = reinterpret_cast<uintptr_t>(text.data()) + instructionSize;
+    deoptimizer.DumpMachineCode(func.GetTaggedValue(), &returnAddress);
+    deoptimizer.DumpMachineCode(func.GetTaggedValue(), nullptr);
+    func->ClearMachineCode(thread);
+}
 
 HWTEST_F_L0(MachineCodeTest, SetText001)
 {
