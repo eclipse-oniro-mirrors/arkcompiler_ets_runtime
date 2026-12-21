@@ -419,20 +419,6 @@ void Jit::RequestInstallCode(std::shared_ptr<JitTask> jitTask)
     info.installJitTasksCv_.SignalAll();
 }
 
-void Jit::WaitForInstallRequest(JSThread *hostThread)
-{
-    constexpr uint64_t INSTALL_REQUEST_WAIT_MS = 1;
-    ThreadNativeScope native(hostThread);
-    LockHolder holder(threadTaskInfoLock_);
-    auto it = threadTaskInfo_.find(hostThread);
-    if (it == threadTaskInfo_.end()) {
-        return;
-    }
-    ThreadTaskInfo &info = it->second;
-    if (info.installJitTasks_.empty() && !hostThread->HasInstallMachineCode()) {
-        info.installJitTasksCv_.TimedWait(&threadTaskInfoLock_, INSTALL_REQUEST_WAIT_MS);
-    }
-}
 
 uint32_t Jit::GetRunningTaskCnt(EcmaVM *vm)
 {
@@ -612,6 +598,21 @@ bool Jit::IsArkSteedBytecodeSupported(EcmaVM *vm, JSHandle<JSFunction> &jsFuncti
         pc += BytecodeInstruction::Size(opcode);
     }
     return true;
+}
+
+void Jit::WaitForInstallRequest(JSThread *hostThread)
+{
+    constexpr uint64_t INSTALL_REQUEST_WAIT_MS = 1;
+    ThreadNativeScope native(hostThread);
+    LockHolder holder(threadTaskInfoLock_);
+    auto it = threadTaskInfo_.find(hostThread);
+    if (it == threadTaskInfo_.end()) {
+        return;
+    }
+    ThreadTaskInfo &info = it->second;
+    if (info.installJitTasks_.empty() && !hostThread->HasInstallMachineCode()) {
+        info.installJitTasksCv_.TimedWait(&threadTaskInfoLock_, INSTALL_REQUEST_WAIT_MS);
+    }
 }
 
 bool Jit::WaitForInFlightArkSteedTask(EcmaVM *vm, JSHandle<JSFunction> &jsFunction)
