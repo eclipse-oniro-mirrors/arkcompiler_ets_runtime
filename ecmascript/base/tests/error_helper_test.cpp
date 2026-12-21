@@ -13,6 +13,9 @@
  * limitations under the License.
  */
 
+#include <array>
+#include <utility>
+
 #include "ecmascript/base/error_helper.h"
 #include "ecmascript/base/log_manager.h"
 #include "ecmascript/global_env.h"
@@ -470,5 +473,252 @@ HWTEST_F_L0(ErrorHelperTest, ComputeRateLimitKey_Consistency)
     std::string keyStr3 = previewerTag + name1 + ": " + msg2;
     uint64_t hash3 = LogManager::ComputeHashKey(keyStr3);
     EXPECT_NE(hash1, hash3);
+}
+
+/**
+ * @tc.name: ErrorCommonToString_003
+ * @tc.desc: Test ErrorCommonToString with non-object this, empty name/message and both present
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(ErrorHelperTest, ErrorCommonToString_003)
+{
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> nameKey = thread->GlobalConstants()->GetHandledNameString();
+    JSHandle<JSTaggedValue> msgKey = thread->GlobalConstants()->GetHandledMessageString();
+    JSHandle<JSTaggedValue> emptyStr = thread->GlobalConstants()->GetHandledEmptyString();
+
+    // Non-object this should throw TypeError and return exception.
+    EcmaRuntimeCallInfo* argv = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 4);
+    argv->SetFunction(JSTaggedValue::Undefined());
+    argv->SetThis(JSTaggedValue(123));
+    auto prev = TestHelper::SetupFrame(thread, argv);
+    JSTaggedValue invalidResult = ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR);
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_TRUE(invalidResult.IsException());
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearExceptionAndExtraErrorMessage();
+
+    JSHandle<JSTaggedValue> errorFunc = env->GetErrorFunction();
+    JSHandle<JSObject> errorObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(errorFunc), errorFunc);
+    JSHandle<JSTaggedValue> name(factory->NewFromASCII("CustomName"));
+    JSHandle<JSTaggedValue> msg(factory->NewFromASCII("only message"));
+
+    // Empty name returns message directly.
+    JSObject::SetProperty(thread, errorObj, nameKey, emptyStr);
+    JSObject::SetProperty(thread, errorObj, msgKey, msg);
+    argv->SetThis(JSTaggedValue(*errorObj));
+    prev = TestHelper::SetupFrame(thread, argv);
+    JSHandle<JSTaggedValue> res1(thread, ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(res1)).ToCString(thread).c_str(), "only message");
+
+    // Empty message returns name directly.
+    JSObject::SetProperty(thread, errorObj, nameKey, name);
+    JSObject::SetProperty(thread, errorObj, msgKey, emptyStr);
+    argv->SetThis(JSTaggedValue(*errorObj));
+    prev = TestHelper::SetupFrame(thread, argv);
+    JSHandle<JSTaggedValue> res2(thread, ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(res2)).ToCString(thread).c_str(), "CustomName");
+
+    // Both present returns "name: msg".
+    JSObject::SetProperty(thread, errorObj, msgKey, msg);
+    argv->SetThis(JSTaggedValue(*errorObj));
+    prev = TestHelper::SetupFrame(thread, argv);
+    JSHandle<JSTaggedValue> res3(thread, ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(res3)).ToCString(thread).c_str(),
+                 "CustomName: only message");
+}
+
+/**
+ * @tc.name: ErrorCommonToString_004
+ * @tc.desc: Test ErrorCommonToString converting non-string name/message values
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(ErrorHelperTest, ErrorCommonToString_004)
+{
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> nameKey = thread->GlobalConstants()->GetHandledNameString();
+    JSHandle<JSTaggedValue> msgKey = thread->GlobalConstants()->GetHandledMessageString();
+    JSHandle<JSTaggedValue> errorFunc = env->GetErrorFunction();
+    JSHandle<JSObject> errorObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(errorFunc), errorFunc);
+
+    EcmaRuntimeCallInfo* argv = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 4);
+    argv->SetFunction(JSTaggedValue::Undefined());
+
+    // Numeric name and undefined message returns "42".
+    JSObject::SetProperty(thread, errorObj, nameKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(42)));
+    JSObject::SetProperty(thread, errorObj, msgKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    argv->SetThis(JSTaggedValue(*errorObj));
+    auto prev = TestHelper::SetupFrame(thread, argv);
+    JSHandle<JSTaggedValue> res1(thread, ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(res1)).ToCString(thread).c_str(), "42");
+
+    // Default name from errorType with numeric message returns "TypeError: 7".
+    JSObject::SetProperty(thread, errorObj, nameKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Undefined()));
+    JSObject::SetProperty(thread, errorObj, msgKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(7)));
+    argv->SetThis(JSTaggedValue(*errorObj));
+    prev = TestHelper::SetupFrame(thread, argv);
+    JSHandle<JSTaggedValue> res2(thread, ErrorHelper::ErrorCommonToString(argv, ErrorType::TYPE_ERROR));
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(res2)).ToCString(thread).c_str(), "TypeError: 7");
+}
+
+/**
+ * @tc.name: ErrorCommonConstructor_005
+ * @tc.desc: Test ErrorCommonConstructor with omitted message, non-string message and options without cause
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(ErrorHelperTest, ErrorCommonConstructor_005)
+{
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> msgKey = thread->GlobalConstants()->GetHandledMessageString();
+    JSHandle<JSTaggedValue> causeKey = thread->GlobalConstants()->GetHandledCauseString();
+    JSHandle<JSTaggedValue> stackKey = thread->GlobalConstants()->GetHandledStackString();
+    JSHandle<JSTaggedValue> errorFunc = env->GetErrorFunction();
+
+    // No message and no options: should still build stack properties.
+    EcmaRuntimeCallInfo *argv1 = TestHelper::CreateEcmaRuntimeCallInfo(thread, errorFunc.GetTaggedValue(), 4);
+    argv1->SetFunction(errorFunc.GetTaggedValue());
+    argv1->SetThis(errorFunc.GetTaggedValue());
+    auto prev1 = TestHelper::SetupFrame(thread, argv1);
+    JSHandle<JSTaggedValue> result1(thread, ErrorHelper::ErrorCommonConstructor(argv1, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev1);
+    ASSERT_TRUE(result1->IsECMAObject());
+    JSHandle<JSTaggedValue> stackValue(JSObject::GetProperty(thread, result1, stackKey).GetValue());
+    EXPECT_TRUE(stackValue->IsString());
+
+    // Numeric message and primitive options (ignored).
+    EcmaRuntimeCallInfo *argv2 = TestHelper::CreateEcmaRuntimeCallInfo(thread, errorFunc.GetTaggedValue(), 8);
+    argv2->SetFunction(errorFunc.GetTaggedValue());
+    argv2->SetThis(errorFunc.GetTaggedValue());
+    argv2->SetCallArg(0, JSTaggedValue(42));
+    argv2->SetCallArg(1, JSTaggedValue(99));
+    auto prev2 = TestHelper::SetupFrame(thread, argv2);
+    JSHandle<JSTaggedValue> result2(thread, ErrorHelper::ErrorCommonConstructor(argv2, ErrorType::TYPE_ERROR));
+    TestHelper::TearDownFrame(thread, prev2);
+    ASSERT_TRUE(result2->IsECMAObject());
+    JSHandle<JSTaggedValue> msgValue2(JSObject::GetProperty(thread, result2, msgKey).GetValue());
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(msgValue2)).ToCString(thread).c_str(), "42");
+
+    // Options object without "cause" property should not add cause.
+    JSHandle<JSTaggedValue> objFunc = env->GetObjectFunction();
+    JSHandle<JSObject> optionsObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFunc), objFunc);
+    JSHandle<JSTaggedValue> otherKey(factory->NewFromASCII("other"));
+    JSObject::SetProperty(thread, optionsObj, otherKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(1)));
+    EcmaRuntimeCallInfo *argv3 = TestHelper::CreateEcmaRuntimeCallInfo(thread, errorFunc.GetTaggedValue(), 8);
+    argv3->SetFunction(errorFunc.GetTaggedValue());
+    argv3->SetThis(errorFunc.GetTaggedValue());
+    argv3->SetCallArg(0, JSTaggedValue::Undefined());
+    argv3->SetCallArg(1, JSHandle<JSTaggedValue>::Cast(optionsObj).GetTaggedValue());
+    auto prev3 = TestHelper::SetupFrame(thread, argv3);
+    JSHandle<JSTaggedValue> result3(thread, ErrorHelper::ErrorCommonConstructor(argv3, ErrorType::ERROR));
+    TestHelper::TearDownFrame(thread, prev3);
+    JSHandle<JSTaggedValue> causeValue(JSObject::GetProperty(thread, result3, causeKey).GetValue());
+    EXPECT_TRUE(causeValue->IsUndefined());
+}
+
+/**
+ * @tc.name: GetJSErrorInfo_Basic_001
+ * @tc.desc: Test GetJSErrorInfo converting primitive values and undefined properties
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(ErrorHelperTest, GetJSErrorInfo_Basic_001)
+{
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> objFunc = env->GetObjectFunction();
+    JSHandle<JSObject> obj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFunc), objFunc);
+    JSHandle<JSTaggedValue> nameKey = thread->GlobalConstants()->GetHandledNameString();
+    JSHandle<JSTaggedValue> msgKey = thread->GlobalConstants()->GetHandledMessageString();
+    JSHandle<JSTaggedValue> stackKey = thread->GlobalConstants()->GetHandledStackString();
+    JSObject::SetProperty(thread, obj, nameKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(123)));
+    JSObject::SetProperty(thread, obj, msgKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue::True()));
+    JSObject::SetProperty(thread, obj, stackKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Null()));
+    JSHandle<JSTaggedValue> exception(obj);
+
+    CString name = ErrorHelper::GetJSErrorInfo(thread, exception, ErrorHelper::JSErrorProps::NAME);
+    CString msg = ErrorHelper::GetJSErrorInfo(thread, exception, ErrorHelper::JSErrorProps::MESSAGE);
+    CString stack = ErrorHelper::GetJSErrorInfo(thread, exception, ErrorHelper::JSErrorProps::STACK);
+    CString asyncStack = ErrorHelper::GetJSErrorInfo(thread, exception, ErrorHelper::JSErrorProps::ASYNC_STACK);
+    EXPECT_STREQ(name.c_str(), "123");
+    EXPECT_STREQ(msg.c_str(), "true");
+    EXPECT_STREQ(stack.c_str(), "null");
+    EXPECT_STREQ(asyncStack.c_str(), "undefined");
+}
+
+/**
+ * @tc.name: PrintJSErrorInfo_LongMessageRateLimit_001
+ * @tc.desc: Test rate limit key computation with long truncated name/message and primitive property values
+ * @tc.type: FUNC
+ */
+HWTEST_F_L0(ErrorHelperTest, PrintJSErrorInfo_LongMessageRateLimit_001)
+{
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> errorFunc = env->GetErrorFunction();
+    JSHandle<JSObject> errorObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(errorFunc), errorFunc);
+    JSHandle<JSTaggedValue> nameKey = thread->GlobalConstants()->GetHandledNameString();
+    JSHandle<JSTaggedValue> msgKey = thread->GlobalConstants()->GetHandledMessageString();
+    std::string longName(400, 'A');
+    std::string longMsg(400, 'B');
+    JSObject::SetProperty(thread, errorObj, nameKey,
+                          JSHandle<JSTaggedValue>::Cast(factory->NewFromStdString(longName)));
+    JSObject::SetProperty(thread, errorObj, msgKey,
+                          JSHandle<JSTaggedValue>::Cast(factory->NewFromStdString(longMsg)));
+    JSHandle<JSTaggedValue> exception(errorObj);
+    ErrorHelper::PrintJSErrorInfo(thread, exception, true);
+    ErrorHelper::PrintJSErrorInfo(thread, exception, true);
+    ErrorHelper::PrintJSErrorInfo(thread, exception, false);
+
+    // Primitive name/message values should not crash during printing.
+    JSObject::SetProperty(thread, errorObj, nameKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(7)));
+    JSObject::SetProperty(thread, errorObj, msgKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue::Null()));
+    ErrorHelper::PrintJSErrorInfo(thread, exception, false);
+}
+
+HWTEST_F_L0(ErrorHelperTest, ErrorCommonToString_NonObjectAndGetErrorNameBranches)
+{
+    EcmaRuntimeCallInfo *argv = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 4);
+    argv->SetFunction(JSTaggedValue::Undefined());
+    argv->SetThis(JSTaggedValue(1));
+    auto prev = TestHelper::SetupFrame(thread, argv);
+    JSTaggedValue result = ErrorHelper::ErrorCommonToString(argv, ErrorType::ERROR);
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_TRUE(result.IsException());
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearException();
+
+    auto factory = instance->GetFactory();
+    auto env = instance->GetGlobalEnv();
+    JSHandle<JSTaggedValue> objFunc = env->GetObjectFunction();
+    const std::array<std::pair<ErrorType, const char *>, 10> cases = {{
+        {ErrorType::RANGE_ERROR, "RangeError"},
+        {ErrorType::EVAL_ERROR, "EvalError"},
+        {ErrorType::REFERENCE_ERROR, "ReferenceError"},
+        {ErrorType::TYPE_ERROR, "TypeError"},
+        {ErrorType::AGGREGATE_ERROR, "AggregateError"},
+        {ErrorType::URI_ERROR, "URIError"},
+        {ErrorType::SYNTAX_ERROR, "SyntaxError"},
+        {ErrorType::OOM_ERROR, "OutOfMemoryError"},
+        {ErrorType::TERMINATION_ERROR, "TerminationError"},
+        {ErrorType::ERROR, "Error"}
+    }};
+    for (const auto &item : cases) {
+        JSHandle<JSObject> plain(factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFunc), objFunc));
+        EcmaRuntimeCallInfo *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 4);
+        info->SetFunction(JSTaggedValue::Undefined());
+        info->SetThis(plain.GetTaggedValue());
+        auto frame = TestHelper::SetupFrame(thread, info);
+        JSHandle<JSTaggedValue> name(thread, ErrorHelper::ErrorCommonToString(info, item.first));
+        TestHelper::TearDownFrame(thread, frame);
+        ASSERT_TRUE(name->IsString());
+        EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(name)).ToCString(thread).c_str(), item.second);
+    }
 }
 }  // namespace panda::test

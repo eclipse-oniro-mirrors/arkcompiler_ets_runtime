@@ -17,9 +17,11 @@
 #include "ecmascript/base/json_helper.h"
 #include "ecmascript/ecma_string.h"
 #include "ecmascript/ecma_string-inl.h"
+#include "ecmascript/js_bigint.h"
 #include "ecmascript/tests/test_helper.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 using namespace panda::ecmascript;
@@ -665,5 +667,317 @@ HWTEST_F_L0(JsonParserTest, Parser_016)
     // Verify content
     std::string expected = "这是一个长度超过十六字符的测试字符串，包含中文";
     EXPECT_STREQ(EcmaStringAccessor(valueStr).ToCString(thread).c_str(), expected.c_str());
+}
+
+/**
+* @tc.name: Parser_017
+* @tc.desc: Parse external and sliced UTF8/UTF16 strings
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_017)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    {
+        JSHandle<EcmaString> ext = NewExternalUtf8String("{\"a\":1}");
+        Utf8JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<JSTaggedValue> result = parser.Parse(ext);
+        ASSERT_FALSE(result->IsException());
+        ExpectJsonPropertyNumber(result, "a", 1);
+    }
+    {
+        JSHandle<EcmaString> parent(factory->NewFromASCII("xx{\"a\":1}yy"));
+        JSHandle<EcmaString> sliced = NewSlicedString(parent, 2, 7);
+        Utf8JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<JSTaggedValue> result = parser.Parse(sliced);
+        ASSERT_FALSE(result->IsException());
+        ExpectJsonPropertyNumber(result, "a", 1);
+    }
+    {
+        JSHandle<EcmaString> ext16 = NewExternalUtf16String(std::u16string(u"{\"a\":1}"));
+        Utf16JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<JSTaggedValue> result = parser.Parse(*ext16);
+        ASSERT_FALSE(result->IsException());
+        ExpectJsonPropertyNumber(result, "a", 1);
+    }
+}
+
+/**
+* @tc.name: Parser_018
+* @tc.desc: Parse numeric edge cases including negative zero, overflow, underflow and fast array path
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_018)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    auto parseTop = [this, factory](const char *text) {
+        Utf8JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<EcmaString> str(factory->NewFromASCII(text));
+        return parser.Parse(str);
+    };
+
+    JSHandle<JSTaggedValue> negZero = parseTop("-0");
+    ASSERT_FALSE(negZero->IsException());
+    ASSERT_TRUE(negZero->IsNumber());
+    EXPECT_EQ(negZero->GetNumber(), 0.0);
+    EXPECT_TRUE(std::signbit(negZero->GetNumber()));
+
+    JSHandle<JSTaggedValue> maxSafe = parseTop("9007199254740991");
+    ASSERT_FALSE(maxSafe->IsException());
+    EXPECT_DOUBLE_EQ(maxSafe->GetNumber(), 9007199254740991.0);
+
+    JSHandle<JSTaggedValue> overSafe = parseTop("9007199254740992");
+    ASSERT_FALSE(overSafe->IsException());
+    EXPECT_DOUBLE_EQ(overSafe->GetNumber(), 9007199254740992.0);
+
+    JSHandle<JSTaggedValue> overflow = parseTop("1e309");
+    ASSERT_FALSE(overflow->IsException());
+    ASSERT_TRUE(overflow->IsNumber());
+    EXPECT_TRUE(std::isinf(overflow->GetNumber()));
+
+    JSHandle<JSTaggedValue> underflow = parseTop("1e-400");
+    ASSERT_FALSE(underflow->IsException());
+    ASSERT_TRUE(underflow->IsNumber());
+    EXPECT_EQ(underflow->GetNumber(), 0.0);
+
+    JSHandle<JSTaggedValue> arr = parseTop("[-0, 42, 1.5]");
+    ASSERT_FALSE(arr->IsException());
+    ASSERT_TRUE(arr->IsECMAObject());
+    JSHandle<JSTaggedValue> key0(factory->NewFromASCII("0"));
+    JSHandle<JSTaggedValue> key1(factory->NewFromASCII("1"));
+    JSHandle<JSTaggedValue> key2(factory->NewFromASCII("2"));
+    JSHandle<JSTaggedValue> v0 = JSTaggedValue::GetProperty(thread, arr, key0).GetValue();
+    JSHandle<JSTaggedValue> v1 = JSTaggedValue::GetProperty(thread, arr, key1).GetValue();
+    JSHandle<JSTaggedValue> v2 = JSTaggedValue::GetProperty(thread, arr, key2).GetValue();
+    EXPECT_TRUE(v0->IsNumber());
+    EXPECT_TRUE(std::signbit(v0->GetNumber()));
+    EXPECT_EQ(v1->GetNumber(), 42);
+    EXPECT_EQ(v2->GetNumber(), 1.5);
+}
+
+/**
+* @tc.name: Parser_019
+* @tc.desc: Parse numbers with BigInt options and modes
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_019)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    {
+        JsonHelper::ParseOptions options(JsonHelper::BigIntMode::ALWAYS_PARSE_AS_BIGINT,
+                                         JsonHelper::ParseReturnType::OBJECT);
+        Utf8JsonParser parser(thread, TransformType::BIGINT, options);
+        JSHandle<EcmaString> str(factory->NewFromASCII("[0,123,-45]"));
+        JSHandle<JSTaggedValue> result = parser.Parse(str);
+        ASSERT_FALSE(result->IsException());
+        JSHandle<JSTaggedValue> key0(factory->NewFromASCII("0"));
+        JSHandle<JSTaggedValue> key1(factory->NewFromASCII("1"));
+        JSHandle<JSTaggedValue> key2(factory->NewFromASCII("2"));
+        EXPECT_TRUE(JSTaggedValue::GetProperty(thread, result, key0).GetValue()->IsBigInt());
+        EXPECT_TRUE(JSTaggedValue::GetProperty(thread, result, key1).GetValue()->IsBigInt());
+        EXPECT_TRUE(JSTaggedValue::GetProperty(thread, result, key2).GetValue()->IsBigInt());
+    }
+    {
+        JsonHelper::ParseOptions options(JsonHelper::BigIntMode::ALWAYS_PARSE_AS_BIGINT,
+                                         JsonHelper::ParseReturnType::OBJECT);
+        Utf8JsonParser parser(thread, TransformType::BIGINT, options);
+        JSHandle<EcmaString> zeroStr(factory->NewFromASCII("0"));
+        JSHandle<JSTaggedValue> zeroResult = parser.Parse(zeroStr);
+        ASSERT_FALSE(zeroResult->IsException());
+        EXPECT_TRUE(zeroResult->IsBigInt());
+        JSHandle<EcmaString> negStr(factory->NewFromASCII("-5"));
+        JSHandle<JSTaggedValue> negResult = parser.Parse(negStr);
+        ASSERT_FALSE(negResult->IsException());
+        EXPECT_TRUE(negResult->IsBigInt());
+    }
+    {
+        JsonHelper::ParseOptions options(JsonHelper::BigIntMode::PARSE_AS_BIGINT,
+                                         JsonHelper::ParseReturnType::OBJECT);
+        Utf8JsonParser parser(thread, TransformType::BIGINT, options);
+        JSHandle<EcmaString> hugeStr(factory->NewFromASCII("9007199254740993"));
+        JSHandle<JSTaggedValue> hugeResult = parser.Parse(hugeStr);
+        ASSERT_FALSE(hugeResult->IsException());
+        EXPECT_TRUE(hugeResult->IsBigInt());
+        JSHandle<EcmaString> decimalStr(factory->NewFromASCII("1.5"));
+        JSHandle<JSTaggedValue> decimalResult = parser.Parse(decimalStr);
+        ASSERT_FALSE(decimalResult->IsException());
+        EXPECT_TRUE(decimalResult->IsNumber());
+    }
+}
+
+/**
+* @tc.name: Parser_020
+* @tc.desc: Parse JSON objects as MAP return type and sendable shared map
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_020)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JsonHelper::ParseOptions mapOptions(JsonHelper::BigIntMode::DEFAULT, JsonHelper::ParseReturnType::MAP);
+    JSHandle<EcmaString> str(factory->NewFromASCII("{\"a\":1,\"b\":{\"c\":2}}"));
+    JSHandle<EcmaString> emptyStr(factory->NewFromASCII("{}"));
+    {
+        Utf8JsonParser parser(thread, TransformType::NORMAL, mapOptions);
+        JSHandle<JSTaggedValue> result = parser.Parse(str);
+        ASSERT_FALSE(result->IsException());
+        ASSERT_TRUE(result->IsJSMap());
+        JSHandle<JSMap> map(result);
+        EXPECT_EQ(map->GetSize(thread), 2U);
+        JSHandle<JSTaggedValue> keyA(factory->NewFromASCII("a"));
+        JSHandle<JSTaggedValue> keyB(factory->NewFromASCII("b"));
+        JSTaggedValue valA = map->Get(thread, keyA.GetTaggedValue());
+        EXPECT_TRUE(valA.IsNumber());
+        EXPECT_EQ(valA.GetNumber(), 1);
+        JSTaggedValue valB = map->Get(thread, keyB.GetTaggedValue());
+        ASSERT_TRUE(valB.IsJSMap());
+        JSHandle<JSMap> nestedMap(JSHandle<JSTaggedValue>(thread, valB));
+        JSHandle<JSTaggedValue> keyC(factory->NewFromASCII("c"));
+        JSTaggedValue valC = nestedMap->Get(thread, keyC.GetTaggedValue());
+        EXPECT_TRUE(valC.IsNumber());
+        EXPECT_EQ(valC.GetNumber(), 2);
+
+        JSHandle<JSTaggedValue> emptyResult = parser.Parse(emptyStr);
+        ASSERT_FALSE(emptyResult->IsException());
+        ASSERT_TRUE(emptyResult->IsJSMap());
+        EXPECT_EQ(JSHandle<JSMap>(emptyResult)->GetSize(thread), 0U);
+    }
+    {
+        Utf8JsonParser sendableParser(thread, TransformType::SENDABLE, mapOptions);
+        JSHandle<JSTaggedValue> result = sendableParser.Parse(str);
+        ASSERT_FALSE(result->IsException());
+        ASSERT_TRUE(result->IsJSSharedMap());
+        JSHandle<JSSharedMap> sharedMap(result);
+        EXPECT_EQ(JSSharedMap::GetSize(thread, sharedMap), 2U);
+        JSHandle<JSTaggedValue> keyA(factory->NewFromASCII("a"));
+        JSTaggedValue valA = JSSharedMap::Get(thread, sharedMap, keyA.GetTaggedValue());
+        EXPECT_TRUE(valA.IsNumber());
+        EXPECT_EQ(valA.GetNumber(), 1);
+    }
+}
+
+/**
+* @tc.name: Parser_021
+* @tc.desc: Parse sendable objects with duplicate keys, numeric keys and invalid sendable inputs
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_021)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    {
+        Utf8JsonParser parser(thread, TransformType::SENDABLE);
+        JSHandle<EcmaString> str(factory->NewFromASCII(
+            R"({"dup":1,"dup":2,"other":"x","0":7})"));
+        JSHandle<JSTaggedValue> result = parser.Parse(str);
+        ASSERT_FALSE(result->IsException());
+        EXPECT_TRUE(CheckSendableConstraint(thread, result.GetTaggedValue()));
+        ExpectJsonPropertyNumber(result, "dup", 2);
+        ExpectJsonPropertyString(result, "other", "x");
+    }
+    auto expectInvalidSendable = [this, factory](const char *text) {
+        Utf8JsonParser parser(thread, TransformType::SENDABLE);
+        JSHandle<EcmaString> str(factory->NewFromASCII(text));
+        JSHandle<JSTaggedValue> result = parser.Parse(str);
+        EXPECT_TRUE(result->IsException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    };
+    expectInvalidSendable("");
+    expectInvalidSendable("[1,");
+    expectInvalidSendable(R"({"a" 1})");
+    expectInvalidSendable(R"({"a":1}x)");
+    expectInvalidSendable("tru");
+}
+
+/**
+* @tc.name: Parser_022
+* @tc.desc: Parse invalid UTF8 JSON inputs covering error paths
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_022)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    const char *invalidInputs[] = {
+        "", " ", "123 456", "true false", "tru", "fals", "nul", "t", "f", "n", "@", "]", "}", ",",
+        "[1,", "[1 2]", "[1,]", "[,1]", "[1,,2]", "{\"a\":1", "{\"a\"}", "{\"a\":}", "{1:2}",
+        "{\"a\" 1}", "\"abc", "\"a\\x\"", "\"a\nb\"", "\"\\u00G1\"", "-", "01", "1e",
+        "1e+", "+1", ".5", "1.2.3", "{\"a\":1,}", "{\"a\":1}x", "NaN", "Infinity"
+    };
+    for (const char *text : invalidInputs) {
+        Utf8JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<EcmaString> str(factory->NewFromASCII(text));
+        JSHandle<JSTaggedValue> result = parser.Parse(str);
+        EXPECT_TRUE(result->IsException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+}
+
+/**
+* @tc.name: Parser_023
+* @tc.desc: Parse UTF16 escaped strings, surrogate values and invalid UTF16 inputs
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_023)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    auto parseUtf16 = [this, factory](const std::u16string &text) {
+        Utf16JsonParser parser(thread, TransformType::NORMAL);
+        JSHandle<EcmaString> str = factory->NewFromUtf16(
+            reinterpret_cast<const uint16_t *>(text.data()), static_cast<uint32_t>(text.size()));
+        return parser.Parse(*str);
+    };
+
+    JSHandle<JSTaggedValue> objResult = parseUtf16(u"{\"k\\n中\":\"v\\u4e2d\"}");
+    ASSERT_FALSE(objResult->IsException());
+    ASSERT_TRUE(objResult->IsECMAObject());
+    const uint16_t keyData[] = {u'k', u'\n', 0x4E2D};
+    JSHandle<JSTaggedValue> key(factory->NewFromUtf16(keyData, 3));
+    JSHandle<JSTaggedValue> value = JSTaggedValue::GetProperty(thread, objResult, key).GetValue();
+    ASSERT_TRUE(value->IsString());
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(value)).ToCString(thread).c_str(), "v中");
+
+    JSHandle<JSTaggedValue> strResult = parseUtf16(u"\"A中\"");
+    ASSERT_FALSE(strResult->IsException());
+    ASSERT_TRUE(strResult->IsString());
+    EXPECT_STREQ(EcmaStringAccessor(JSHandle<EcmaString>::Cast(strResult)).ToCString(thread).c_str(), "A中");
+
+    JSHandle<JSTaggedValue> dupResult = parseUtf16(u"{\"ab\":1,\"ab\":2}");
+    ASSERT_FALSE(dupResult->IsException());
+    ASSERT_TRUE(dupResult->IsECMAObject());
+    ExpectJsonPropertyNumber(dupResult, "ab", 2);
+
+    const std::u16string invalidInputs[] = {
+        u"", u"\"abc", u"{\"a\" 1}", u"[1 2]", u"\"a\\x\""
+    };
+    for (const auto &text : invalidInputs) {
+        JSHandle<JSTaggedValue> result = parseUtf16(text);
+        EXPECT_TRUE(result->IsException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+}
+
+/**
+* @tc.name: Parser_024
+* @tc.desc: Parse duplicate keys, empty keys, long keys and escaped keys with key cache
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(JsonParserTest, Parser_024)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    Utf8JsonParser parser(thread, TransformType::NORMAL);
+    JSHandle<EcmaString> str(factory->NewFromASCII(
+        R"({"":1,"long_key_name_exceeding_16":3,"a":1,"a":2,"esc\nkey":4,"esc\nkey":5,"":2})"));
+    JSHandle<JSTaggedValue> result = parser.Parse(str);
+    ASSERT_FALSE(result->IsException());
+    ASSERT_TRUE(result->IsECMAObject());
+
+    JSHandle<JSTaggedValue> emptyKey = JSHandle<JSTaggedValue>::Cast(factory->GetEmptyString());
+    JSHandle<JSTaggedValue> emptyValue = JSTaggedValue::GetProperty(thread, result, emptyKey).GetValue();
+    ASSERT_TRUE(emptyValue->IsNumber());
+    EXPECT_EQ(emptyValue->GetNumber(), 2);
+    ExpectJsonPropertyNumber(result, "a", 2);
+    ExpectJsonPropertyNumber(result, "long_key_name_exceeding_16", 3);
+
+    JSHandle<JSTaggedValue> escapedKey(factory->NewFromStdString("esc\nkey"));
+    JSHandle<JSTaggedValue> escapedValue = JSTaggedValue::GetProperty(thread, result, escapedKey).GetValue();
+    ASSERT_TRUE(escapedValue->IsNumber());
+    EXPECT_EQ(escapedValue->GetNumber(), 5);
 }
 } // namespace panda::test

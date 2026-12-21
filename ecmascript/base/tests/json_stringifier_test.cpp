@@ -18,6 +18,7 @@
 #include "ecmascript/js_api/js_api_hashmap.h"
 #include "ecmascript/js_api/js_api_hashset.h"
 #include "ecmascript/js_array.h"
+#include "ecmascript/js_bigint.h"
 #include "ecmascript/js_map.h"
 #include "ecmascript/js_set.h"
 #include "ecmascript/linked_hash_table.h"
@@ -26,6 +27,8 @@
 #include "ecmascript/shared_objects/js_shared_map.h"
 #include "ecmascript/shared_objects/js_shared_set.h"
 #include "ecmascript/tests/ecma_test_common.h"
+
+#include <string>
 #if ENABLE_LATEST_OPTIMIZATION
 #include "ecmascript/base/json_stringifier_optimized.cpp"
 #endif
@@ -1578,6 +1581,279 @@ HWTEST_F_L0(JsonStringifierTest, MayHaveInterestingProperties_MarkerNotChanged_0
     JSHandle<JSTaggedValue> result2 = stringifier2.Stringify(handleValue, handleReplacer, handleGap);
     EXPECT_TRUE(result2->IsString());
     EXPECT_STREQ("{}", EcmaStringAccessor(JSHandle<EcmaString>(result2)).ToCString(thread).c_str());
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_ReplacerArrayDedupPrimitives_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> handleObj = JSHandle<JSTaggedValue>(thread, CreateBaseJSObject(thread, "z"));
+    JSHandle<JSTaggedValue> twoKey(factory->NewFromASCII("2"));
+    JSObject::SetProperty(thread, handleObj, twoKey, JSHandle<JSTaggedValue>(thread, JSTaggedValue(5)));
+
+    JSArray *arr = JSArray::Cast(JSArray::ArrayCreate(thread, JSTaggedNumber(6)).GetTaggedValue().GetTaggedObject());
+    JSHandle<JSObject> replacerObj(thread, arr);
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+    JSHandle<JSTaggedValue> zKey(factory->NewFromASCII("z"));
+    JSHandle<JSTaggedValue> xKey(factory->NewFromASCII("x"));
+    JSHandle<JSTaggedValue> num1(thread, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> num2(thread, JSTaggedValue(2));
+    JSHandle<JSPrimitiveRef> boxedX = factory->NewJSString(xKey, undefined);
+    JSHandle<JSPrimitiveRef> boxedNum = factory->NewJSPrimitiveRef(PrimitiveType::PRIMITIVE_NUMBER, num2);
+    JSHandle<JSTaggedValue> boxedXVal(thread, boxedX.GetTaggedValue());
+    JSHandle<JSTaggedValue> boxedNumVal(thread, boxedNum.GetTaggedValue());
+
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(0)), zKey);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(1)), zKey);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(2)), num1);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(3)), boxedXVal);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(4)), boxedNumVal);
+    JSObject::SetProperty(thread, JSHandle<JSTaggedValue>(replacerObj),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue(5)),
+                          JSHandle<JSTaggedValue>(thread, JSTaggedValue::True()));
+
+    JSHandle<JSTaggedValue> handleReplacer(thread, replacerObj.GetTaggedValue());
+    JsonStringifier stringifier(thread);
+    JSHandle<JSTaggedValue> result = stringifier.Stringify(handleObj, handleReplacer, undefined);
+    ASSERT_TRUE(result->IsString());
+    EXPECT_STREQ("{\"z\":1,\"x\":3.6,\"2\":5}",
+                 EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread).c_str());
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_BoxedGap_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> handleObj = JSHandle<JSTaggedValue>(thread, CreateBaseJSObject(thread, "z"));
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+
+    // Boxed number gap is clamped to 10 spaces.
+    JSHandle<JSTaggedValue> numVal(thread, JSTaggedValue(50));
+    JSHandle<JSPrimitiveRef> boxedNum = factory->NewJSPrimitiveRef(PrimitiveType::PRIMITIVE_NUMBER, numVal);
+    JSHandle<JSTaggedValue> gapNum(thread, boxedNum.GetTaggedValue());
+    JsonStringifier stringifier1(thread);
+    JSHandle<JSTaggedValue> result1 = stringifier1.Stringify(handleObj, undefined, gapNum);
+    ASSERT_TRUE(result1->IsString());
+    EXPECT_STREQ("{\n          \"z\": 1,\n          \"x\": 3.6,\n          \"y\": \"abc\"\n}",
+                 EcmaStringAccessor(JSHandle<EcmaString>(result1)).ToCString(thread).c_str());
+
+    // Boxed UTF16 string gap switches output encoding to two bytes.
+    JSHandle<EcmaString> gapStr = factory->NewFromUtf16(u"中国");
+    JSHandle<JSTaggedValue> gapStrVal(thread, gapStr.GetTaggedValue());
+    JSHandle<JSPrimitiveRef> boxedStr = factory->NewJSPrimitiveRef(PrimitiveType::PRIMITIVE_STRING, gapStrVal);
+    JSHandle<JSTaggedValue> gapString(thread, boxedStr.GetTaggedValue());
+    JsonStringifier stringifier2(thread);
+    JSHandle<JSTaggedValue> result2 = stringifier2.Stringify(handleObj, undefined, gapString);
+    ASSERT_TRUE(result2->IsString());
+    std::u16string expected = u"{\n中国\"z\": 1,\n中国\"x\": 3.6,\n中国\"y\": \"abc\"\n}";
+    JSHandle<EcmaString> expectedStr = factory->NewFromUtf16(
+        reinterpret_cast<const uint16_t *>(expected.data()), static_cast<uint32_t>(expected.size()));
+    EXPECT_EQ(EcmaStringAccessor::Compare(instance, expectedStr, JSHandle<EcmaString>(result2)), 0);
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_Utf16StringEscaping_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+    const uint16_t raw[] = {u'A', 0x4E2D, 0xD83D, 0xDE00, 0xD800, u'\n'};
+    JSHandle<EcmaString> rawStr = factory->NewFromUtf16(raw, static_cast<uint32_t>(sizeof(raw) / sizeof(raw[0])));
+    JSHandle<JSTaggedValue> value(thread, rawStr.GetTaggedValue());
+    JsonStringifier stringifier(thread);
+    JSHandle<JSTaggedValue> result = stringifier.Stringify(value, undefined, undefined);
+    ASSERT_TRUE(result->IsString());
+
+    std::u16string expected;
+    expected.push_back(u'"');
+    expected.push_back(u'A');
+    expected.push_back(0x4E2D);
+    expected.push_back(0xD83D);
+    expected.push_back(0xDE00);
+    expected += u"\\ud800";
+    expected += u"\\n";
+    expected.push_back(u'"');
+    JSHandle<EcmaString> expectedStr = factory->NewFromUtf16(
+        reinterpret_cast<const uint16_t *>(expected.data()), static_cast<uint32_t>(expected.size()));
+    EXPECT_EQ(EcmaStringAccessor::Compare(instance, expectedStr, JSHandle<EcmaString>(result)), 0);
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_BigIntAndPrimitiveRefs_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+    JSHandle<BigInt> bigint = BigInt::Int64ToBigInt(thread, -1234567890123LL);
+    JSHandle<JSTaggedValue> bigintVal(thread, bigint.GetTaggedValue());
+    {
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(bigintVal, undefined, undefined);
+        EXPECT_TRUE(result->IsException());
+        EXPECT_TRUE(thread->HasPendingException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+    {
+        JsonStringifier stringifier(thread, TransformType::BIGINT);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(bigintVal, undefined, undefined);
+        ASSERT_TRUE(result->IsString());
+        EXPECT_STREQ("-1234567890123",
+                     EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread).c_str());
+    }
+    {
+        JSHandle<JSTaggedValue> infVal(thread, JSTaggedValue(std::numeric_limits<double>::infinity()));
+        JSHandle<JSPrimitiveRef> boxedInf = factory->NewJSPrimitiveRef(PrimitiveType::PRIMITIVE_NUMBER, infVal);
+        JSHandle<JSTaggedValue> boxedInfVal(thread, boxedInf.GetTaggedValue());
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(boxedInfVal, undefined, undefined);
+        ASSERT_TRUE(result->IsString());
+        EXPECT_STREQ("null", EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread).c_str());
+    }
+    {
+        JSHandle<JSTaggedValue> boolVal(thread, JSTaggedValue::True());
+        JSHandle<JSPrimitiveRef> boxedBool = factory->NewJSPrimitiveRef(PrimitiveType::PRIMITIVE_BOOLEAN, boolVal);
+        JSHandle<JSTaggedValue> boxedBoolVal(thread, boxedBool.GetTaggedValue());
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(boxedBoolVal, undefined, undefined);
+        ASSERT_TRUE(result->IsString());
+        EXPECT_STREQ("true", EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread).c_str());
+    }
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_CircularStructure_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    EcmaVM *ecmaVM = thread->GetEcmaVM();
+    JSHandle<GlobalEnv> globalEnv = ecmaVM->GetGlobalEnv();
+    JSHandle<JSTaggedValue> objectFunc(globalEnv->GetObjectFunction());
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+    {
+        JSHandle<JSObject> obj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objectFunc), objectFunc);
+        JSHandle<JSTaggedValue> key(factory->NewFromASCII("self"));
+        JSObject::SetProperty(thread, obj, key, JSHandle<JSTaggedValue>(obj));
+        JSHandle<JSTaggedValue> value(thread, obj.GetTaggedValue());
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(value, undefined, undefined);
+        EXPECT_TRUE(result->IsException());
+        EXPECT_TRUE(thread->HasPendingException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+    {
+        JSArray *arr = JSArray::Cast(
+            JSArray::ArrayCreate(thread, JSTaggedNumber(1)).GetTaggedValue().GetTaggedObject());
+        JSHandle<JSObject> arrObj(thread, arr);
+        JSHandle<JSTaggedValue> key0(thread, JSTaggedValue(0));
+        JSObject::SetProperty(thread, arrObj, key0, JSHandle<JSTaggedValue>(arrObj));
+        JSHandle<JSTaggedValue> value(thread, arrObj.GetTaggedValue());
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(value, undefined, undefined);
+        EXPECT_TRUE(result->IsException());
+        EXPECT_TRUE(thread->HasPendingException());
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_MapKeysAndDeleted_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+    JsonStringifier stringifier(thread, TransformType::SENDABLE);
+    JSHandle<JSMap> map = CreateJSMap(thread);
+    JSHandle<JSTaggedValue> numKey(thread, JSTaggedValue(42));
+    JSHandle<JSTaggedValue> numVal(factory->NewFromASCII("v"));
+    JSMap::Set(thread, map, numKey, numVal);
+    JSHandle<JSTaggedValue> delKey(factory->NewFromASCII("del"));
+    JSHandle<JSTaggedValue> delVal(factory->NewFromASCII("x"));
+    JSMap::Set(thread, map, delKey, delVal);
+    JSMap::Delete(thread, map, delKey);
+    JSHandle<JSTaggedValue> undefKey(factory->NewFromASCII("u"));
+    JSHandle<JSTaggedValue> undefVal(thread, JSTaggedValue::Undefined());
+    JSMap::Set(thread, map, undefKey, undefVal);
+
+    JSHandle<JSTaggedValue> value(map);
+    JSHandle<JSTaggedValue> result = stringifier.Stringify(value, undefined, undefined);
+    ASSERT_TRUE(result->IsString());
+    EXPECT_STREQ("{\"42\":\"v\"}",
+                 EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread).c_str());
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_ElementsAndKeysWithGap_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    EcmaVM *ecmaVM = thread->GetEcmaVM();
+    JSHandle<GlobalEnv> globalEnv = ecmaVM->GetGlobalEnv();
+    JSHandle<JSTaggedValue> objectFunc(globalEnv->GetObjectFunction());
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+
+    JSHandle<JSObject> obj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objectFunc), objectFunc);
+    JSHandle<JSTaggedValue> key0(factory->NewFromASCII("0"));
+    JSHandle<JSTaggedValue> value0(thread, JSTaggedValue(11));
+    JSObject::SetProperty(thread, obj, key0, value0);
+    JSHandle<JSTaggedValue> key1(factory->NewFromASCII("1"));
+    JSHandle<JSTaggedValue> value1(thread, JSTaggedValue(22));
+    JSObject::SetProperty(thread, obj, key1, value1);
+    JSHandle<JSTaggedValue> keyA(factory->NewFromASCII("alpha"));
+    JSHandle<JSTaggedValue> valueA(factory->NewFromASCII("beta"));
+    JSObject::SetProperty(thread, obj, keyA, valueA);
+
+    JSHandle<JSTaggedValue> objValue(thread, obj.GetTaggedValue());
+    JSHandle<JSTaggedValue> gap(factory->NewFromASCII("  "));
+    {
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(objValue, undefined, gap);
+        ASSERT_TRUE(result->IsString());
+        CString cstr = EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread);
+        EXPECT_TRUE(cstr.find("alpha") != CString::npos);
+        EXPECT_TRUE(cstr.find("\n") != CString::npos);
+    }
+    {
+        JSArray *arr = JSArray::Cast(
+            JSArray::ArrayCreate(thread, JSTaggedNumber(2)).GetTaggedValue().GetTaggedObject());
+        JSHandle<JSObject> replacer(thread, arr);
+        JSObject::SetProperty(thread, replacer, JSHandle<JSTaggedValue>(thread, JSTaggedValue(0)), keyA);
+        JSHandle<JSTaggedValue> keyB(factory->NewFromASCII("missing"));
+        JSObject::SetProperty(thread, replacer, JSHandle<JSTaggedValue>(thread, JSTaggedValue(1)), keyB);
+        JSHandle<JSTaggedValue> replacerValue(thread, replacer.GetTaggedValue());
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(objValue, replacerValue, gap);
+        ASSERT_TRUE(result->IsString());
+        CString cstr = EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread);
+        EXPECT_TRUE(cstr.find("alpha") != CString::npos);
+    }
+}
+
+HWTEST_F_L0(JsonStringifierTest, Stringify_Proxy_01)
+{
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    EcmaVM *ecmaVM = thread->GetEcmaVM();
+    JSHandle<GlobalEnv> globalEnv = ecmaVM->GetGlobalEnv();
+    JSHandle<JSTaggedValue> objectFunc(globalEnv->GetObjectFunction());
+    JSHandle<JSTaggedValue> undefined = thread->GlobalConstants()->GetHandledUndefined();
+
+    JSArray *rawTarget = JSArray::Cast(
+        JSArray::ArrayCreate(thread, JSTaggedNumber(2)).GetTaggedValue().GetTaggedObject());
+    JSHandle<JSObject> target(thread, rawTarget);
+    JSHandle<JSTaggedValue> key0(thread, JSTaggedValue(0));
+    JSHandle<JSTaggedValue> val0(thread, JSTaggedValue(3));
+    JSObject::SetProperty(thread, target, key0, val0);
+    JSHandle<JSTaggedValue> key1(thread, JSTaggedValue(1));
+    JSHandle<JSTaggedValue> val1(factory->NewFromASCII("x"));
+    JSObject::SetProperty(thread, target, key1, val1);
+    JSHandle<JSObject> handler = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objectFunc), objectFunc);
+
+    JSHandle<JSTaggedValue> targetValue(thread, target.GetTaggedValue());
+    JSHandle<JSTaggedValue> handlerValue(thread, handler.GetTaggedValue());
+    JSHandle<JSProxy> proxy = factory->NewJSProxy(targetValue, handlerValue);
+    JSHandle<JSTaggedValue> proxyValue(thread, proxy.GetTaggedValue());
+    JSHandle<JSTaggedValue> gap(factory->NewFromASCII(" "));
+    for (int mode = 0; mode < 2; mode++) {
+        JsonStringifier stringifier(thread);
+        JSHandle<JSTaggedValue> result = stringifier.Stringify(proxyValue, undefined,
+            mode == 0 ? undefined : gap);
+        ASSERT_TRUE(result->IsString());
+        CString cstr = EcmaStringAccessor(JSHandle<EcmaString>(result)).ToCString(thread);
+        EXPECT_TRUE(cstr.find("3") != CString::npos);
+        EXPECT_TRUE(cstr.find("x") != CString::npos);
+    }
 }
 #endif
 }  // namespace panda::test

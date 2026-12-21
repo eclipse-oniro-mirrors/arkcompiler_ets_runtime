@@ -13,12 +13,16 @@
  * limitations under the License.
  */
 
+#include <vector>
+
 #include "builtin_test_util.h"
 #include "ecmascript/builtins/builtins_sendable_arraybuffer.h"
 
 #include "ecmascript/ecma_runtime_call_info.h"
 #include "ecmascript/ecma_vm.h"
 #include "ecmascript/global_env.h"
+#include "ecmascript/js_dataview.h"
+#include "ecmascript/js_object-inl.h"
 
 #include "ecmascript/shared_objects/js_sendable_arraybuffer.h"
 
@@ -363,5 +367,154 @@ HWTEST_F_L0(BuiltinsSendableArrayBufferTest, CloneArrayBuffer3)
 
     ASSERT_EQ(result1.GetRawData(), JSTaggedValue(6).GetRawData());
     TestHelper::TearDownFrame(thread, prev);
+}
+
+namespace {
+using SendableArrayBufferBuiltin = JSTaggedValue (*)(EcmaRuntimeCallInfo *);
+
+JSTaggedValue CallSendableArrayBufferFunction(JSThread *thread, SendableArrayBufferBuiltin fn,
+                                              JSTaggedValue thisValue, const std::vector<JSTaggedValue> &args)
+{
+    auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(),
+        static_cast<uint32_t>((args.size() + 2) * 2));
+    info->SetFunction(JSTaggedValue::Undefined());
+    info->SetThis(thisValue);
+    for (size_t i = 0; i < args.size(); i++) {
+        info->SetCallArg(static_cast<uint32_t>(i), args[i]);
+    }
+    auto *prev = TestHelper::SetupFrame(thread, info);
+    JSTaggedValue result = fn(info);
+    TestHelper::TearDownFrame(thread, prev);
+    return result;
+}
+
+void ExpectSendableException(JSThread *thread, JSTaggedValue result)
+{
+    EXPECT_TRUE(result.IsException());
+    EXPECT_TRUE(thread->HasPendingException());
+    thread->ClearException();
+}
+
+uint32_t GetSendableByteLength(JSThread *thread, JSTaggedValue value)
+{
+    auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, JSTaggedValue::Undefined(), 4);
+    info->SetFunction(JSTaggedValue::Undefined());
+    info->SetThis(value);
+    auto *prev = TestHelper::SetupFrame(thread, info);
+    JSTaggedValue result = BuiltinsSendableArrayBuffer::GetByteLength(info);
+    TestHelper::TearDownFrame(thread, prev);
+    EXPECT_FALSE(thread->HasPendingException());
+    return static_cast<uint32_t>(result.GetNumber());
+}
+
+JSTaggedValue CreateSendableBuffer(JSThread *thread, uint32_t length)
+{
+    auto *factory = thread->GetEcmaVM()->GetFactory();
+    return factory->NewJSSendableArrayBuffer(length).GetTaggedValue();
+}
+}  // namespace
+
+HWTEST_F_L0(BuiltinsSendableArrayBufferTest, SliceClampsAndEmptyRanges)
+{
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(100), JSTaggedValue(200), JSTaggedValue(0));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(-100), JSTaggedValue(-50), JSTaggedValue(0));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(5), JSTaggedValue(5), JSTaggedValue(0));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(0), JSTaggedValue(-1), JSTaggedValue(9));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(-20), JSTaggedValue(3), JSTaggedValue(3));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue(3), JSTaggedValue(100), JSTaggedValue(7));
+    SendableArrayBufferSliceTest(thread, JSTaggedValue::Undefined(), JSTaggedValue::Undefined(),
+        JSTaggedValue(10));
+}
+
+HWTEST_F_L0(BuiltinsSendableArrayBufferTest, SliceConversionAndThisErrors)
+{
+    JSHandle<JSTaggedValue> tagged(thread, BuiltTestUtil::CreateBuiltinsSendableArrayBuffer(thread, 10));
+    JSTaggedValue symbol = JSTaggedValue(thread->GlobalConstants()->GetIteratorSymbol());
+    ExpectSendableException(thread, CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::Slice,
+        tagged.GetTaggedValue(), {symbol, JSTaggedValue::Undefined()}));
+    ExpectSendableException(thread, CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::Slice,
+        tagged.GetTaggedValue(), {JSTaggedValue(0), symbol}));
+
+    ExpectSendableException(thread, CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::GetByteLength,
+        JSTaggedValue::Undefined(), {}));
+    JSHandle<JSTaggedValue> normalBuffer(thread, BuiltTestUtil::CreateBuiltinsArrayBuffer(thread, 4));
+    ExpectSendableException(thread, CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::GetByteLength,
+        normalBuffer.GetTaggedValue(), {}));
+    JSHandle<JSTaggedValue> detachedTagged(thread, BuiltTestUtil::CreateBuiltinsSendableArrayBuffer(thread, 4));
+    JSHandle<JSSendableArrayBuffer> detached(thread,
+        JSSendableArrayBuffer::Cast(detachedTagged->GetTaggedObject()));
+    detached->SetArrayBufferData(thread, JSTaggedValue::Null());
+    ExpectSendableException(thread, CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::GetByteLength,
+        detachedTagged.GetTaggedValue(), {}));
+}
+
+HWTEST_F_L0(BuiltinsSendableArrayBufferTest, ConstructorIndexAndIsViewBranches)
+{
+    JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
+    JSHandle<JSFunction> arrayBuffer(thread, env->GetSBuiltininArrayBufferFunction().GetTaggedValue());
+    JSTaggedValue result = CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::ArrayBufferConstructor,
+        JSTaggedValue::Undefined(), {JSTaggedValue(8)});
+    ExpectSendableException(thread, result);
+
+    auto callConstructor = [this, &arrayBuffer](JSTaggedValue arg) {
+        auto *info = TestHelper::CreateEcmaRuntimeCallInfo(thread, arrayBuffer.GetTaggedValue(), 6);
+        info->SetFunction(arrayBuffer.GetTaggedValue());
+        info->SetThis(JSTaggedValue::Undefined());
+        info->SetCallArg(0, arg);
+        auto *prev = TestHelper::SetupFrame(thread, info);
+        JSTaggedValue value = BuiltinsSendableArrayBuffer::ArrayBufferConstructor(info);
+        TestHelper::TearDownFrame(thread, prev);
+        return value;
+    };
+    ExpectSendableException(thread, callConstructor(
+        JSTaggedValue(thread->GlobalConstants()->GetIteratorSymbol())));
+    ExpectSendableException(thread, callConstructor(JSTaggedValue(static_cast<int32_t>(-1))));
+    ExpectSendableException(thread, callConstructor(
+        JSTaggedValue(static_cast<double>(INT_MAX) + 1.0)));
+    JSTaggedValue zeroLength = callConstructor(JSTaggedValue::Undefined());
+    EXPECT_TRUE(zeroLength.IsSendableArrayBuffer());
+    EXPECT_EQ(GetSendableByteLength(thread, zeroLength), 0U);
+
+    auto *factory = thread->GetEcmaVM()->GetFactory();
+    JSTaggedValue abTag = BuiltTestUtil::CreateBuiltinsArrayBuffer(thread, 8);
+    JSHandle<JSArrayBuffer> ab(thread, JSArrayBuffer::Cast(abTag.GetTaggedObject()));
+    JSHandle<JSDataView> view = factory->NewJSDataView(ab, 0, 8);
+    EXPECT_EQ(CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::IsView,
+        JSTaggedValue::Undefined(), {view.GetTaggedValue()}), JSTaggedValue::True());
+    JSHandle<JSFunction> objectFunc(env->GetObjectFunction());
+    JSHandle<JSObject> plainObject = factory->NewJSObjectByConstructor(
+        objectFunc, JSHandle<JSTaggedValue>::Cast(objectFunc));
+    EXPECT_EQ(CallSendableArrayBufferFunction(thread, BuiltinsSendableArrayBuffer::IsView,
+        JSTaggedValue::Undefined(), {plainObject.GetTaggedValue()}), JSTaggedValue::False());
+}
+
+HWTEST_F_L0(BuiltinsSendableArrayBufferTest, CloneAndDataPointBranches)
+{
+    auto *factory = thread->GetEcmaVM()->GetFactory();
+    JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
+    JSHandle<JSTaggedValue> constructor(env->GetSBuiltininArrayBufferFunction());
+    JSHandle<JSTaggedValue> undefined(thread, JSTaggedValue::Undefined());
+
+    JSHandle<ByteArray> byteArray = factory->NewByteArray(5, 8);
+    JSHandle<JSTaggedValue> fromByteArray(thread, BuiltinsSendableArrayBuffer::CloneArrayBuffer(
+        thread, JSHandle<JSTaggedValue>(byteArray), 2, constructor));
+    EXPECT_EQ(GetSendableByteLength(thread, fromByteArray.GetTaggedValue()), 24U);
+    EXPECT_NE(BuiltinsSendableArrayBuffer::GetDataPointFromBuffer(thread, byteArray.GetTaggedValue(), 1), nullptr);
+
+    JSHandle<JSTaggedValue> emptyBuffer(thread, CreateSendableBuffer(thread, 0));
+    JSHandle<JSTaggedValue> emptyClone(thread, BuiltinsSendableArrayBuffer::CloneArrayBuffer(
+        thread, emptyBuffer, 0, constructor));
+    EXPECT_EQ(GetSendableByteLength(thread, emptyClone.GetTaggedValue()), 0U);
+    EXPECT_EQ(BuiltinsSendableArrayBuffer::GetDataPointFromBuffer(thread, emptyBuffer.GetTaggedValue(), 0), nullptr);
+
+    JSHandle<JSTaggedValue> fourBuffer(thread, CreateSendableBuffer(thread, 4));
+    JSHandle<JSTaggedValue> zeroClone(thread, BuiltinsSendableArrayBuffer::CloneArrayBuffer(
+        thread, fourBuffer, 4, constructor));
+    EXPECT_EQ(GetSendableByteLength(thread, zeroClone.GetTaggedValue()), 0U);
+
+    JSHandle<JSTaggedValue> defaultClone(thread, BuiltinsSendableArrayBuffer::CloneArrayBuffer(
+        thread, fourBuffer, 0, undefined));
+    EXPECT_EQ(GetSendableByteLength(thread, defaultClone.GetTaggedValue()), 4U);
+    EXPECT_FALSE(thread->HasPendingException());
 }
 }  // namespace panda::test
