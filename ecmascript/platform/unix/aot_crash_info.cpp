@@ -113,9 +113,6 @@ void RegisterCppCrashEscapeHandler()
 #ifdef SIGBUS
             SIGBUS,
 #endif
-#ifdef SIGILL
-            SIGILL,
-#endif
 #ifdef SIGABRT
             SIGABRT,
 #endif
