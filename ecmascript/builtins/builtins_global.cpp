@@ -370,7 +370,7 @@ JSTaggedValue BuiltinsGlobal::LoadNativeModule(EcmaRuntimeCallInfo *msg)
     }
     JSHandle<JSTaggedValue> input = GetCallArg(msg, 0);
     if (!input->IsString()) {
-        errorMsg = "The number of parameters received by loadNativeModule is incorrect.";
+        errorMsg = "The type of the parameter received by loadNativeModule is incorrect.";
         auto error = GlobalError::ParamError(thread, errorMsg.c_str());
         THROW_NEW_ERROR_AND_RETURN_VALUE(thread, error, JSTaggedValue::Exception());
     }
