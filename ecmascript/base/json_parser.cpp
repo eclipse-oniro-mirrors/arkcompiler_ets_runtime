@@ -756,7 +756,7 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonObject(JsonContinuation contin
         hclass = factory_->NewExtensibleSEcmaHClass(JSSharedObject::SIZE, fieldNum, JSType::JS_SHARED_OBJECT,
                                                     JSHandle<JSTaggedValue>(jsonPrototype),
                                                     JSHandle<JSTaggedValue>(layout));
-        JSHandle<NumberDictionary> elementsDic = NumberDictionary::CreateInSharedHeap(thread_);
+        JSHandle<NumberDictionary> elementsDic(thread_, JSTaggedValue::Undefined());
         bool hasElement = false;
         SendableClassDefiner::AddFieldTypeToHClass(thread_, propertyArray, size, layout, hclass, elementsDic,
                                                    hasElement, start, std::move(propertyList));
@@ -768,10 +768,7 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSJsonObject(JsonContinuation contin
             obj->SetPropertyInlinedProps(thread_, index++, propertyList[start + i + 1].GetTaggedValue());
         }
         if (hasElement) {
-            JSHandle<TaggedArray> elementsDicHdl(elementsDic);
-            JSHandle<TaggedArray> elements =
-                factory_->NewAndCopySNameDictionary(elementsDicHdl, elementsDicHdl->GetLength());
-            obj->SetElements(thread_, elements);
+            obj->SetElements(thread_, JSHandle<TaggedArray>(elementsDic));
             hclass->SetIsDictionaryElement(true);
         }
         return JSHandle<JSTaggedValue>(obj);
@@ -847,8 +844,7 @@ JSHandle<JSTaggedValue> JsonParser<T>::CreateSendableJsonObjectInline(
     JSHandle<JSHClass> hclass = factory_->NewSEcmaHClass(
         JSSharedObject::SIZE, fieldNum, JSType::JS_SHARED_OBJECT,
         JSHandle<JSTaggedValue>(jsonPrototype), JSHandle<JSTaggedValue>(layout));
-    JSMutableHandle<NumberDictionary> elementsDic(thread_,
-        NumberDictionary::CreateInSharedHeap(thread_));
+    JSMutableHandle<NumberDictionary> elementsDic(thread_, JSTaggedValue::Undefined());
     uint32_t index = static_cast<uint32_t>(layout->NumberOfElements());
     bool hasElement = DistributeSendableJsonInlineProperties<isEnableCMCGC>(hclass, layout, propertyArray, start,
                                                                             pairSlotCount, propertyList, index,
@@ -920,6 +916,9 @@ bool JsonParser<T>::DistributeSendableJsonInlineProperties(
         attributes.SetSharedFieldType(type);
         attributes.SetOffset(index);
         if (eleIndex >= 0) {
+            if (elementsDic.GetTaggedValue().IsUndefined()) {
+                elementsDic.Update(NumberDictionary::CreateInSharedHeap(thread_));
+            }
             undefinedVal = propertyList[start + i + 1];
             eleIndexKey.Update(JSTaggedValue(eleIndex));
             JSHandle<NumberDictionary> newElementsDic = NumberDictionary::Put(
@@ -968,10 +967,7 @@ JSHandle<JSTaggedValue> JsonParser<T>::FinalizeSendableJsonInlineObject(
     }
 
     if (hasElement) {
-        JSHandle<TaggedArray> elementsDicHdl(elementsDic);
-        JSHandle<TaggedArray> elements =
-            factory_->NewAndCopySNameDictionary(elementsDicHdl, elementsDicHdl->GetLength());
-        obj->SetElements(thread_, elements);
+        obj->SetElements(thread_, JSHandle<TaggedArray>(elementsDic));
         hclass->SetIsDictionaryElement(true);
     }
     return JSHandle<JSTaggedValue>(obj);
