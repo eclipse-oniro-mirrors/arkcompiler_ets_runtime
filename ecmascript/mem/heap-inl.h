@@ -1488,12 +1488,12 @@ TaggedObject *SharedHeap::AllocateInSOldSpace(JSThread *thread, size_t size)
             object = reinterpret_cast<TaggedObject *>(sOldSpace_->TryAllocateAndExpand(thread, size, true));
         }
         if (object == nullptr && allowGC) {
-            CollectGarbage<TriggerGCType::GLOBAL_GC, GCReason::ALLOCATION_FAILED>(thread);
-            if (GetGlobalGC()->GetFreedSize() < GLOBAL_GC_OOM_THRESHOLD) {
+            CollectGarbage<TriggerGCType::GLOBAL_CC, GCReason::ALLOCATION_FAILED>(thread);
+            object = reinterpret_cast<TaggedObject *>(sOldSpace_->TryAllocateAndExpand(thread, size, true));
+            if (object == nullptr) {
                 CHECK_SOBJ_AND_THROW_OOM_ERROR(thread, object, size, sOldSpace_,
                                                "SharedHeap::AllocateInSOldSpace, shared heap oom");
             }
-            object = reinterpret_cast<TaggedObject *>(sOldSpace_->TryAllocateAndExpand(thread, size, true));
         }
     }
     return object;
@@ -1537,9 +1537,9 @@ TaggedObject *SharedHeap::AllocateHugeObject(JSThread *thread, size_t size)
         CollectGarbage<TriggerGCType::SHARED_GC, GCReason::ALLOCATION_FAILED>(thread);
         object = reinterpret_cast<TaggedObject *>(sHugeObjectSpace_->Allocate(thread, size));
         if (UNLIKELY(object == nullptr)) {
-            CollectGarbage<TriggerGCType::GLOBAL_GC, GCReason::ALLOCATION_FAILED>(thread);
+            CollectGarbage<TriggerGCType::GLOBAL_CC, GCReason::ALLOCATION_FAILED>(thread);
             object = reinterpret_cast<TaggedObject *>(sHugeObjectSpace_->Allocate(thread, size));
-            if (GetGlobalGC()->GetFreedSize() < GLOBAL_GC_OOM_THRESHOLD || UNLIKELY(object == nullptr)) {
+            if (UNLIKELY(object == nullptr)) {
                 object = HandleSharedHeapOOM(thread, size);
             }
         }
@@ -1675,9 +1675,7 @@ void SharedHeap::CollectGarbage(JSThread *thread)
         if constexpr (gcType == TriggerGCType::SHARED_CC) {
             ForceCollectGarbageWithoutDaemonThread(TriggerGCType::SHARED_FULL_GC, gcReason, thread);
         } else if constexpr (gcType == TriggerGCType::GLOBAL_CC) {
-            // Without the daemon thread a phased GlobalCC cannot run; fall back to
-            // the full-STW global GC.
-            ForceCollectGarbageWithoutDaemonThread(TriggerGCType::GLOBAL_GC, gcReason, thread);
+            ForceCollectGarbageWithoutDaemonThread(TriggerGCType::SHARED_FULL_GC, gcReason, thread);
         } else {
             ForceCollectGarbageWithoutDaemonThread(gcType, gcReason, thread);
         }
