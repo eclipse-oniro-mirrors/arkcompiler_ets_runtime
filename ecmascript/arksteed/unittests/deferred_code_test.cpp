@@ -875,4 +875,49 @@ HWTEST_F_L0(ArkSteedDeferredCodeTest, ExtractBitFieldEmitsSingleUbfm)
 }
 #endif
 
+/**
+ * @tc.name: CommentIteratorStopsAtTruncatedEntry
+ * @tc.desc: An entry whose comment string does not fit in the buffer ends the iteration instead of
+ *   being reported and stepped over.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(ArkSteedDeferredCodeTest, CommentIteratorStopsAtTruncatedEntry)
+{
+    CommentList list;
+    list.Add(0, "first");
+    list.Add(8, "second");
+    list.Add(16, "third");
+    const std::vector<uint8_t> data = [&list]() {
+        std::vector<uint8_t> buffer(list.SectionSize());  // 4-byte total size, then the entries
+        list.Emit(buffer.data());
+        return buffer;
+    }();
+    auto doCountEntries = [&list, &data](uint32_t size) {
+        size_t count = 0;
+        for (auto it = list.GetIterator(data.data(), size); it.HasCurrent(); it.Next()) {
+            ++count;
+        }
+        return count;
+    };
+    ASSERT_EQ(doCountEntries(static_cast<uint32_t>(data.size())), 3U);
+    // One byte short: the terminator of the last comment no longer fits.
+    EXPECT_EQ(doCountEntries(static_cast<uint32_t>(data.size()) - 1), 2U);
+    // Cut inside the header of the second entry: 4 size bytes, then "first" (6 bytes with its
+    // terminator) behind the 12-byte entry header.
+    EXPECT_EQ(doCountEntries(4 + 12 + 6 + 4), 1U);
+
+    // The accessors of an iterator that has passed the last entry report empty values.
+    auto ended = list.GetIterator(data.data(), static_cast<uint32_t>(data.size()));
+    while (ended.HasCurrent()) {
+        ended.Next();
+    }
+    EXPECT_FALSE(ended.HasCurrent());
+    EXPECT_EQ(ended.GetPCOffset(), 0U);
+    EXPECT_EQ(ended.GetCommentSize(), 0U);
+    EXPECT_EQ(ended.GetComment(), nullptr);
+    // Without a buffer there is nothing to iterate.
+    EXPECT_FALSE(list.GetIterator(nullptr, 0).HasCurrent());
+}
+
 }  // namespace panda::ecmascript::arksteed

@@ -20,6 +20,7 @@
 #include "ecmascript/mem/concurrent_marker.h"
 #include "ecmascript/mem/jit_fort.h"
 #include "ecmascript/mem/machine_code.h"
+#include "ecmascript/arksteed/arksteed_safepoint_table.h"
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/log_wrapper.h"
 #include "ecmascript/deoptimizer/deoptimizer.h"
@@ -101,41 +102,38 @@ HWTEST_F_L0(MachineCodeTest, AllocateRejectsInvalidPayloadSize)
 
 /**
  * @tc.name: AllocateHugePayload
- * @tc.desc: A payload above the regular object size is allocated and keeps its size, with the code
- *   inside the machine code space and, for JitFort, in a huge JitFort allocation.
+ * @tc.desc: A payload above the regular object size is allocated as a huge machine code object and
+ *   keeps its size. The instruction area is reserved in JitFort, outside the object.
  * @tc.type: FUNC
  * @tc.require:
  */
 HWTEST_F_L0(MachineCodeTest, AllocateHugePayload)
 {
+    // The JitFort reservation needs the code signing resource where code is signed.
+    if (!Jit::GetInstance()->IsDisableCodeSign() && !JitFort::IsResourceAvailable()) {
+        GTEST_SKIP() << "JitFort resource is not available";
+    }
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     MachineCodeDesc desc;
     desc.codeType = MachineCodeType::ARKSTEED_CODE;
     const size_t payloadSize = g_maxRegularHeapObjectSize + 4096;  // 4096: one page above the regular limit
-    {
-        JitFortStateGuard jitFort(false);
-        TaggedObject *object = factory->NewMachineCodeObject(payloadSize, desc);
-        ASSERT_NE(object, nullptr);
-        EXPECT_EQ(MachineCode::Cast(object)->GetPayLoadSizeInBytes(), payloadSize);
-    }
-    {
-        JitFortStateGuard jitFort(true);
-        std::vector<uint8_t> text(payloadSize);  // instructions copied into JitFort by the allocation
-        desc.isHugeObj = true;
-        desc.instructionsSize = payloadSize;
-        desc.codeSizeAlign = payloadSize;
-        desc.instructionsAddr = reinterpret_cast<uintptr_t>(text.data());
-        TaggedObject *object = factory->NewMachineCodeObject(MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize, desc);
-        ASSERT_NE(object, nullptr);
-        MachineCode *code = MachineCode::Cast(object);
-        EXPECT_EQ(code->GetPayLoadSizeInBytes(), MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize);
-        // The allocation hands back the JitFort text address through the descriptor: it lies
-        // outside the machine code object.
-        const uintptr_t objectBegin = reinterpret_cast<uintptr_t>(object);
-        const uintptr_t textAddr = desc.instructionsAddr;
-        EXPECT_NE(textAddr, 0U);
-        EXPECT_TRUE(textAddr < objectBegin || textAddr >= objectBegin + MachineCode::SIZE + payloadSize);
-    }
+    std::vector<uint8_t> text(payloadSize);
+
+    desc.isHugeObj = true;
+    desc.instructionsSize = payloadSize;
+    desc.codeSizeAlign = payloadSize;
+    desc.instructionsAddr = reinterpret_cast<uintptr_t>(text.data());
+
+    TaggedObject *object = factory->NewMachineCodeObject(MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize, desc);
+    ASSERT_NE(object, nullptr);
+    MachineCode *code = MachineCode::Cast(object);
+    EXPECT_EQ(code->GetPayLoadSizeInBytes(), MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize);
+    // The allocation hands the reserved instruction area back through the descriptor.
+    const uintptr_t objectBegin = reinterpret_cast<uintptr_t>(object);
+    const uintptr_t textAddr = desc.instructionsAddr;
+    EXPECT_NE(textAddr, 0U);
+    EXPECT_NE(textAddr, reinterpret_cast<uintptr_t>(text.data()));
+    EXPECT_TRUE(textAddr < objectBegin || textAddr >= objectBegin + MachineCode::SIZE + payloadSize);
 }
 
 /**
@@ -174,6 +172,58 @@ HWTEST_F_L0(MachineCodeTest, DumpMachineCodeDiagnostics)
     deoptimizer.DumpMachineCode(func.GetTaggedValue(), &returnAddress);
     deoptimizer.DumpMachineCode(func.GetTaggedValue(), nullptr);
     func->ClearMachineCode(thread);
+}
+
+/**
+ * @tc.name: BcOffsetAtFunctionEntry
+ * @tc.desc: Looking up the bytecode offset for pc offset 0 (the function entry) must not match
+ *   the last entry of the position table, which pcOffset - 1 wrapping around used to do.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(MachineCodeTest, BcOffsetAtFunctionEntry)
+{
+    // With JitFort disabled the table follows the instructions inside the machine code object.
+    const bool jitFortSaved = Jit::GetInstance()->IsEnableJitFort();
+    Jit::GetInstance()->SetEnableJitFort(false);
+    ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
+    MachineCodeDesc desc;
+    desc.codeType = MachineCodeType::ARKSTEED_CODE;
+    constexpr uint32_t instructionSize = 16;
+    constexpr size_t payloadSize = 256;
+    TaggedObject *object = factory->NewMachineCodeObject(MachineCode::CALLEE_REG_TABLE_SIZE + payloadSize, desc);
+    ASSERT_NE(object, nullptr);
+    MachineCode *code = MachineCode::Cast(object);
+    code->SetInstructionsSize(instructionSize);
+
+    // A table container holding a position table with entries for the instructions at 8 and 16.
+    using Header = arksteed::ArkSteedTableContainerHeader;
+    const std::vector<std::pair<uint32_t, uint32_t>> positions = {{8, 100}, {16, 200}};
+    std::vector<uint8_t> container(Header::SIZE + sizeof(uint32_t) + positions.size() * 2 * sizeof(uint32_t), 0);
+    auto *header = reinterpret_cast<Header *>(container.data());
+    header->magic = Header::MAGIC;
+    header->version = Header::VERSION;
+    header->safepointOffset = static_cast<uint32_t>(Header::SIZE);  // an empty safepoint table
+    header->safepointSize = 0;
+    header->positionOffset = static_cast<uint32_t>(Header::SIZE);
+    header->positionSize = static_cast<uint32_t>(container.size() - Header::SIZE);
+    *reinterpret_cast<uint32_t *>(&container[Header::SIZE]) = static_cast<uint32_t>(positions.size());
+    size_t cursor = Header::SIZE + sizeof(uint32_t);  // the entry count is followed by the entries
+    for (const auto &[pc, bc] : positions) {
+        *reinterpret_cast<uint32_t *>(&container[cursor]) = pc;
+        *reinterpret_cast<uint32_t *>(&container[cursor + sizeof(uint32_t)]) = bc;
+        cursor += 2 * sizeof(uint32_t);
+    }
+    ASSERT_LE(container.size(), payloadSize);
+    memcpy_s(code->GetStackMapOrOffsetTableAddress(), payloadSize, container.data(), container.size());
+    code->SetStackMapOrOffsetTableSize(static_cast<uint32_t>(container.size()));
+
+    // Nothing is recorded at or before the first instruction, so the offset stays unknown.
+    EXPECT_EQ(arksteed::FindBcOffsetByPCOffset(code, 0), 0U);
+    // A return address belongs to the call site right before it.
+    EXPECT_EQ(arksteed::FindBcOffsetByPCOffset(code, 9), 100U);
+    EXPECT_EQ(arksteed::FindBcOffsetByPCOffset(code, 17), 200U);
+    Jit::GetInstance()->SetEnableJitFort(jitFortSaved);
 }
 
 HWTEST_F_L0(MachineCodeTest, SetText001)

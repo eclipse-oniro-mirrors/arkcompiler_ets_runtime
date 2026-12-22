@@ -331,7 +331,7 @@ public:
 class JsJitDumpElf {
 public:
     void Init();
-    void SetFileOffset(int fd, uint64 offset);
+    bool SetFileOffset(int fd, uint64 offset);
     void Initx86ElfHeader();
     void InitArmElfHeader();
     void WriteJitElfFile(int fd);

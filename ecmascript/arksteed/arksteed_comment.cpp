@@ -34,6 +34,20 @@ static constexpr uint32_t OFFSET_TO_PC = 0;
 static constexpr uint32_t OFFSET_TO_COMMENT_SIZE = OFFSET_TO_PC + sizeof(uint32_t);
 static constexpr uint32_t OFFSET_TO_COMMENT_STRING = OFFSET_TO_COMMENT_SIZE + sizeof(uint32_t);
 
+static uint32_t ReadU32(const uint8_t *p)  // p may be unligned
+{
+    uint32_t value = 0;
+    uint8_t *dest = reinterpret_cast<uint8_t *>(&value);
+    std::copy(p, p + sizeof(uint32_t), dest);
+    return value;
+}
+
+static void WriteU32(uint8_t *p, uint32_t value)  // p may be unaligned
+{
+    const uint8_t *src = reinterpret_cast<const uint8_t *>(&value);
+    std::copy(src, src + sizeof(uint32_t), p);
+}
+
 uint32_t CommentEntry::CommentLength() const
 {
     return static_cast<uint32_t>(comment.size() + 1);
@@ -77,14 +91,14 @@ uint32_t CommentList::SectionSize() const
 void CommentList::Emit(uint8_t *buffer) const
 {
     uint32_t totalSize = SectionSize();
-    *reinterpret_cast<uint32_t *>(buffer) = totalSize;
+    WriteU32(buffer, totalSize);
 
     uint8_t *current = buffer + OFFSET_TO_FIRST_COMMENT_ENTRY;
     for (const auto &entry : comments_) {
-        *reinterpret_cast<uint32_t *>(current + OFFSET_TO_PC) = entry.pcOffset;
-        *reinterpret_cast<uint32_t *>(current + OFFSET_TO_COMMENT_SIZE) = entry.CommentLength();
-        if (memcpy_s(current + OFFSET_TO_COMMENT_STRING, entry.CommentLength(), entry.comment.c_str(),
-                     entry.CommentLength()) != EOK) {
+        uint32_t len = entry.CommentLength();
+        WriteU32(current + OFFSET_TO_PC, entry.pcOffset);
+        WriteU32(current + OFFSET_TO_COMMENT_SIZE, len);
+        if (memcpy_s(current + OFFSET_TO_COMMENT_STRING, len, entry.comment.c_str(), len) != EOK) {
             LOG_JIT(FATAL) << "memcpy failed in Emit";
         }
         current += entry.Size();
@@ -97,17 +111,26 @@ CommentList::Iterator::Iterator(const uint8_t *data, uint32_t size)
 
 bool CommentList::Iterator::HasCurrent() const
 {
-    return data_ != nullptr && currentEntry_ < data_ + size_;
+    if (data_ == nullptr || currentEntry_ >= data_ + size_) {
+        return false;
+    }
+    // An entry only counts when its header and its comment string both fit in the buffer.
+    size_t remaining = static_cast<size_t>(data_ + size_ - currentEntry_);
+    if (remaining < OFFSET_TO_COMMENT_STRING) {
+        return false;
+    }
+    uint32_t commentSize = ReadU32(currentEntry_ + OFFSET_TO_COMMENT_SIZE);
+    return commentSize <= remaining - OFFSET_TO_COMMENT_STRING;
 }
 
 uint32_t CommentList::Iterator::GetPCOffset() const
 {
-    return HasCurrent() ? *reinterpret_cast<const uint32_t *>(currentEntry_ + OFFSET_TO_PC) : 0;
+    return HasCurrent() ? ReadU32(currentEntry_ + OFFSET_TO_PC) : 0;
 }
 
 uint32_t CommentList::Iterator::GetCommentSize() const
 {
-    return HasCurrent() ? *reinterpret_cast<const uint32_t *>(currentEntry_ + OFFSET_TO_COMMENT_SIZE) : 0;
+    return HasCurrent() ? ReadU32(currentEntry_ + OFFSET_TO_COMMENT_SIZE) : 0;
 }
 
 const char *CommentList::Iterator::GetComment() const
@@ -119,6 +142,8 @@ void CommentList::Iterator::Next()
 {
     if (HasCurrent()) {
         currentEntry_ += OFFSET_TO_COMMENT_STRING + GetCommentSize();
+    } else {
+        currentEntry_ = data_ + size_;  // Ends the iteration
     }
 }
 

@@ -18,6 +18,7 @@
 
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <atomic>
 
 #include "ecmascript/log_wrapper.h"
@@ -237,6 +238,8 @@ private:
 
     static JitDfx instance;
     bool isEnableDump_ {false};
+
+    std::mutex logFilesMutex_;
     std::map<uint32_t, std::ofstream> logFiles_;
     static thread_local uint32_t prefixOffset_;
 

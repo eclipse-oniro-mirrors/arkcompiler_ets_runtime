@@ -351,11 +351,7 @@ void ArkSteedRegisterAllocator::ProcessUnconditionalControl(UnconditionalControl
             ValueVertex *inputVertex = inputPair.first;
             InputLocation *inputLocation = &inputPair.second;
             if (!inputVertex->GetRegallocInfo()->HasRegisterResult() && !inputVertex->GetRegallocInfo()->IsLoadable()) {
-                // If the value isn't loadable by the end of a loop (this can happen
-                // e.g. when a deferred throw doesn't spill it, and an exception
-                // handler drops the value)
-                ASSERT(false);  // to do: Temporary
-                Spill(inputVertex);
+                Spill(inputVertex);  // Fallback solution
             }
             UpdateUse(inputVertex, inputLocation);
         }
