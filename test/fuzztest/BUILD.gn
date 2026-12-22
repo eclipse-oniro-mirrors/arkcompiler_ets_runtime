@@ -372,6 +372,7 @@ group("fuzztest") {
     "startcpuprofilerforfile_fuzzer:fuzztest",
     "startsampling_fuzzer:fuzztest",
     "stopsampling_fuzzer:fuzztest",
+    "stringhashtruncation_fuzzer:fuzztest",
     "stringrefcast_fuzzer:fuzztest",
     "stringrefgetnapiwrapperstring_fuzzer:fuzztest",
     "stringreflength_fuzzer:fuzztest",
