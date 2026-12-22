@@ -2278,8 +2278,7 @@ DEF_RUNTIME_STUBS(GetResolvedRecordIndexBindingModule)
     JSHandle<SourceTextModule> module = GetHArg<SourceTextModule>(argv, argc, 0); // 0: means the zeroth parameter
     JSHandle<ResolvedRecordIndexBinding> binding =
         GetHArg<ResolvedRecordIndexBinding>(argv, argc, 1); // 1: means the first parameter
-    JSTaggedType argModuleManager = GetTArg(argv, argc, 2);  // 2: means the second parameter
-    ModuleManager *moduleManager = reinterpret_cast<ModuleManager *>(argModuleManager);
+    ModuleManager *moduleManager = thread->GetModuleManager();
     const CString *recordName = binding->GetModuleRecordName();
     ASSERT(recordName != nullptr);
     const CString &recordNameStr = *recordName;
@@ -2329,8 +2328,7 @@ DEF_RUNTIME_STUBS(GetResolvedRecordBindingModule)
     JSHandle<SourceTextModule> module = GetHArg<SourceTextModule>(argv, argc, 0); // 0: means the zeroth parameter
     JSHandle<ResolvedRecordBinding> binding =
         GetHArg<ResolvedRecordBinding>(argv, argc, 1); // 1: means the first parameter
-    JSTaggedType argModuleManager = GetTArg(argv, argc, 2);  // 2: means the second parameter
-    ModuleManager *moduleManager = reinterpret_cast<ModuleManager *>(argModuleManager);
+    ModuleManager *moduleManager = thread->GetModuleManager();
     const CString *recordName = binding->GetModuleRecordName();
     ASSERT(recordName != nullptr);
     const CString &recordNameStr = *recordName;
