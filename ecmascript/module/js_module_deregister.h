@@ -64,6 +64,10 @@ public:
 
     static void ResetRegisterCountsForDeregister(JSThread *thread, JSHandle<SourceTextModule> module);
 
+    static void IncreaseRegisterCounts(JSThread *thread, JSHandle<SourceTextModule> module);
+
+    static bool HasPendingNamespaceFinalizer(JSThread *thread, const CString &recordName);
+
     static void RestoreModuleFromPending(JSThread *thread, const JSHandle<JSTaggedValue> &moduleRecord,
                                          const ExecuteTypes &executeType);
 
