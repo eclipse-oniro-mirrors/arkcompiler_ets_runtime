@@ -76,4 +76,37 @@ try {
     assert_true(e instanceof RangeError);
 }
 
+function checkError(action, type, message) {
+    try {
+        action();
+    } catch (error) {
+        assert_true(error instanceof type);
+        assert_equal(error.message, message);
+        return;
+    }
+    assert_unreachable();
+}
+
+for (const Type of [BigInt64Array, BigUint64Array]) {
+    checkError(() => new Type(new ArrayBuffer(7)), RangeError,
+        `The byte length of ${Type.name} should be a multiple of 8`);
+}
+
+function duplicateExecutor(resolve) {
+    function CustomPromise(executor) {
+        const noop = () => {};
+        executor(resolve, noop);
+        executor(noop, noop);
+    }
+    Promise.resolve.call(CustomPromise, 1);
+}
+checkError(() => duplicateExecutor(() => {}), TypeError, "Executor: resolve should be undefined!");
+checkError(() => duplicateExecutor(undefined), TypeError, "Executor: reject should be undefined!");
+
+for (const Type of [Uint8Array, SendableUint8Array]) {
+    const target = new Type(1);
+    checkError(() => target.set([1], Infinity), RangeError,
+        "The targetOffset is infinity, which is greater than targetLength.");
+}
+
 test_end();

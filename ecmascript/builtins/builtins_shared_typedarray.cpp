@@ -1098,7 +1098,8 @@ JSTaggedValue BuiltinsSharedTypedArray::Set(EcmaRuntimeCallInfo *argv)
             THROW_RANGE_ERROR_AND_RETURN(thread, "The targetOffset of This value is less than 0.",
                                          JSTaggedValue::Exception());
         } else if (rawTargetOffset == base::POSITIVE_INFINITY) {
-            THROW_RANGE_ERROR_AND_RETURN(thread, "The targetOffset is infinty, which is greater than targetLength.",
+            THROW_RANGE_ERROR_AND_RETURN(thread,
+                                         "The targetOffset is infinity, which is greater than targetLength.",
                                          JSTaggedValue::Exception());
         } else {
             targetOffset = static_cast<uint64_t>(rawTargetOffset);

@@ -292,6 +292,8 @@ JSHandle<JSTaggedValue> TypedArrayHelper::GetConstructorNameFromType(JSThread *t
             return globalConst->GetHandledFloat64ArrayString();
         case DataViewType::BIGINT64:
             return globalConst->GetHandledBigInt64ArrayString();
+        case DataViewType::BIGUINT64:
+            return globalConst->GetHandledBigUint64ArrayString();
         default:
             break;
     }
@@ -323,6 +325,8 @@ JSHandle<JSTaggedValue> TypedArrayHelper::GetSharedConstructorNameFromType(JSThr
             return globalConst->GetHandledSharedFloat64ArrayString();
         case DataViewType::BIGINT64:
             return globalConst->GetHandledSharedBigInt64ArrayString();
+        case DataViewType::BIGUINT64:
+            return globalConst->GetHandledSharedBigUint64ArrayString();
         default:
             break;
     }

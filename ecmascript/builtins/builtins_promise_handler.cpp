@@ -94,11 +94,11 @@ JSTaggedValue BuiltinsPromiseHandler::Executor(EcmaRuntimeCallInfo *argv)
     // 3. If promiseCapability.[[Resolve]] is not undefined, throw a TypeError exception.
     JSHandle<PromiseCapability> promiseCapability(thread, executor->GetCapability(thread));
     if (!promiseCapability->GetResolve(thread).IsUndefined()) {
-        THROW_TYPE_ERROR_AND_RETURN(thread, "Executor: resolve should be undefine!", JSTaggedValue::Undefined());
+        THROW_TYPE_ERROR_AND_RETURN(thread, "Executor: resolve should be undefined!", JSTaggedValue::Undefined());
     }
     // 4. If promiseCapability.[[Reject]] is not undefined, throw a TypeError exception.
     if (!promiseCapability->GetReject(thread).IsUndefined()) {
-        THROW_TYPE_ERROR_AND_RETURN(thread, "Executor: reject should be undefine!", JSTaggedValue::Undefined());
+        THROW_TYPE_ERROR_AND_RETURN(thread, "Executor: reject should be undefined!", JSTaggedValue::Undefined());
     }
     // 5. Set promiseCapability.[[Resolve]] to resolve.
     // 6. Set promiseCapability.[[Reject]] to reject.
