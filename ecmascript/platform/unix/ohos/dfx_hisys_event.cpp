@@ -78,7 +78,8 @@ void DFXHiSysEvent::SendLongGCEvent([[maybe_unused]] LongGCStats *longGCStats)
         "AFTER_GC_HUGE_MEM_COMMITTED", LongGCStats::SizeToIntKB(longGCStats->GetAfterGCHugeMemCommitted()),
         "AFTER_GC_NATIVE_BINDING_SIZE", LongGCStats::SizeToIntKB(longGCStats->GetAfterGCNativeBindingSize()),
         "AFTER_GC_NATIVE_LIMIT", LongGCStats::SizeToIntKB(longGCStats->GetAfterGCNativeLimit()),
-        "CPU_LOAD", longGCStats->GetCpuLoad());
+        "CPU_LOAD", longGCStats->GetCpuLoad(),
+        "LONG_GC_COUNT_SINCE_LAST_REPORT", longGCStats->GetLongGCCountSinceLastReport());
     if (ret != 0) {
         LOG_GC(ERROR) << "GCKeyStats HiSysEventWrite ARK_GC_LONG_TIME Failed! ret = " << ret;
     }

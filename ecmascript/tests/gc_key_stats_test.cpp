@@ -74,6 +74,16 @@ HWTEST_F_L0(GCKeyStatsTest, ShouldReportLongGCTest001)
         static_cast<float>(GCKeyStats::GC_NOT_SENSITIVE_LONG_TIME)));
 }
 
+HWTEST_F_L0(GCKeyStatsTest, IsLongGCSendIntervalElapsedTest001)
+{
+    auto now = Clock::now();
+    EXPECT_TRUE(GCKeyStats::IsLongGCSendIntervalElapsed(Clock::time_point::min(), now));
+    EXPECT_TRUE(GCKeyStats::IsLongGCSendIntervalElapsed(
+        now - std::chrono::seconds(GCKeyStats::MIN_SEND_INTERVAL), now));
+    EXPECT_FALSE(GCKeyStats::IsLongGCSendIntervalElapsed(
+        now - std::chrono::seconds(GCKeyStats::MIN_SEND_INTERVAL - 1), now));
+}
+
 HWTEST_F_L0(GCKeyStatsTest, GetAppArkTSModeTest001)
 {
     EcmaVM *vm = thread->GetEcmaVM();
