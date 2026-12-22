@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,6 +18,10 @@
 #include "ecmascript/napi/include/jsnapi_internals.h"
 #include "ecmascript/patch/patch_loader.h"
 #include "ecmascript/module/js_module_source_text.h"
+
+namespace panda::test {
+class QuickFixTest;
+}  // namespace panda::test
 
 namespace panda::ecmascript {
 class QuickFixManager {
@@ -66,6 +70,11 @@ public:
         }
     }
 private:
+    friend class panda::test::QuickFixTest;
+
+    static bool ExecuteColdPatch(JSThread *thread, const JSPandaFile *patchFile, const PatchInfo &patchInfo,
+                                 const CString &recordName);
+
     // check whether the callback is registered.
     bool HasQueryQuickFixInfoFunc() const
     {

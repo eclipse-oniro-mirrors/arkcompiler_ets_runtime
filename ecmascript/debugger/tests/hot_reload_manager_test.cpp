@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -59,6 +59,49 @@ public:
     EcmaHandleScope *scope {nullptr};
     JSThread *thread {nullptr};
 };
+
+HWTEST_F_L0(HotReloadManagerTest, UnloadPreservesOtherPatchWithSameSource)
+{
+    auto *files = JSPandaFileManager::GetInstance();
+    auto base = files->LoadJSPandaFile(thread, DEBUGGER_ABC_DIR "single_file/base/index.abc", "index");
+    auto first = files->LoadJSPandaFile(thread, DEBUGGER_ABC_DIR "single_file/patch/index.abc", "index");
+    ASSERT_NE(base, nullptr);
+    ASSERT_NE(first, nullptr);
+    auto second = files->LoadJSPandaFile(thread, "second.abc", "index", first->GetBase(), first->GetFileSize());
+    ASSERT_NE(second, nullptr);
+    ASSERT_NE(first, second);
+
+    auto *manager = ecmaVm->GetJsDebuggerManager()->GetHotReloadManager();
+    const std::string source = DEBUGGER_JS_DIR "patch/index.js";
+    manager->NotifyPatchLoaded(base.get(), first.get());
+    manager->NotifyPatchLoaded(base.get(), second.get());
+    ASSERT_EQ(manager->GetPatchExtractors(source).size(), 2U);
+
+    manager->NotifyPatchUnloaded(first.get());
+    // A repeated unload must leave the remaining patch untouched.
+    manager->NotifyPatchUnloaded(first.get());
+    const auto remaining = manager->GetPatchExtractors(source);
+    ASSERT_EQ(remaining.size(), 1U);
+    EXPECT_EQ(remaining.front(), files->GetJSPtExtractor(second.get()));
+    EXPECT_EQ(manager->GetBaseJSPandaFile(second.get()), base.get());
+    manager->NotifyPatchUnloaded(second.get());
+    EXPECT_TRUE(manager->GetPatchExtractors(source).empty());
+}
+
+HWTEST_F_L0(HotReloadManagerTest, UnloadBeforeBaseExecution)
+{
+    const std::string base = DEBUGGER_ABC_DIR "single_file/base/index.abc";
+    const std::string patch = DEBUGGER_ABC_DIR "single_file/patch/index.abc";
+    const std::string source = DEBUGGER_JS_DIR "patch/index.js";
+    auto *manager = ecmaVm->GetJsDebuggerManager()->GetHotReloadManager();
+
+    ASSERT_EQ(JSNApi::LoadPatch(ecmaVm, patch, base), PatchErrorCode::SUCCESS);
+    ASSERT_FALSE(manager->GetPatchExtractors(source).empty());
+    SharedHeap::GetInstance()->CollectGarbage<TriggerGCType::SHARED_FULL_GC, GCReason::OTHER>(thread);
+    ASSERT_NE(JSPandaFileManager::GetInstance()->FindJSPandaFile(patch.c_str()), nullptr);
+    ASSERT_EQ(JSNApi::UnloadPatch(ecmaVm, patch), PatchErrorCode::SUCCESS);
+    EXPECT_TRUE(manager->GetPatchExtractors(source).empty());
+}
 
 HWTEST_F_L0(HotReloadManagerTest, LoadAndUnload)
 {

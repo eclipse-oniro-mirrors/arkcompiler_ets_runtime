@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -14,6 +14,8 @@
  */
 
 #include "ecmascript/debugger/hot_reload_manager.h"
+#include <algorithm>
+
 #include "ecmascript/debugger/js_debugger_manager.h"
 #include "ecmascript/jspandafile/js_pandafile_manager.h"
 
@@ -37,8 +39,20 @@ void HotReloadManager::NotifyPatchUnloaded(const JSPandaFile *patchFile)
         return;
     }
     LOG_DEBUGGER(DEBUG) << "HotReloadManager::NotifyPatchUnloaded";
-    baseJSPandaFiles_.erase(patchFile);
-    patchExtractors_.clear();
+    if (baseJSPandaFiles_.erase(patchFile) == 0) {
+        return;
+    }
+    auto *extractor = JSPandaFileManager::GetInstance()->GetJSPtExtractor(patchFile);
+    // Different patches can contribute records with the same source URL.
+    for (auto iter = patchExtractors_.begin(); iter != patchExtractors_.end();) {
+        auto &entries = iter->second;
+        entries.erase(std::remove(entries.begin(), entries.end(), extractor), entries.end());
+        if (entries.empty()) {
+            iter = patchExtractors_.erase(iter);
+        } else {
+            ++iter;
+        }
+    }
     vm_->GetJsDebuggerManager()->ClearSingleStepper();
 }
 

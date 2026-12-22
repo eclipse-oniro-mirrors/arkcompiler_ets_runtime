@@ -19,8 +19,8 @@ QuickFixManager::LoadPatch(thread, patchFileName, baseFileName)
   → PatchLoader::LoadPatchInternal(thread, baseFile, patchFile, patchInfo, baseClassInfo)
     → ① GeneratePatchInfo(patchFile)
         └─ 遍历 patch 文件的 MethodLiteral，构建 PatchMethodIndex → MethodLiteral* 映射
-    → ② CollectClassInfo(patchFile)
-        └─ 收集类的 recordName → className 映射
+    → ② 由 PatchInfo 持有常量池句柄
+        └─ 冷补丁通知调试器后返回，热补丁继续替换方法
     → ③ FindAndReplaceSameMethod(thread, baseFile, patchFile, patchInfo, baseClassInfo)
         └─ FindSameMethod() 查找匹配 → SaveBaseMethodInfo() 保存原始数据 → ReplaceMethod()
             ├─ destMethod->SetCallField(src->GetCallField())
@@ -33,10 +33,17 @@ QuickFixManager::LoadPatch(thread, patchFileName, baseFileName)
 
 QuickFixManager::UnloadPatch(thread, patchFileName)
   → PatchLoader::UnloadPatchInternal(thread, patchFileName, baseFileName, patchInfo)
-    → ① 从 baseMethodInfo 恢复原始方法数据 → ② ClearPatchInfo 清理
+    → 有已替换方法时，按常量池索引恢复方法并重新执行原入口
+    → 通知调试器卸载，返回成功后由 QuickFixManager 删除补丁记录
 ```
 
 **关键时序**：步骤③（ReplaceMethod）必须在步骤④（ExecuteFuncOrPatchMain）之前——先替换方法，再执行 patch 入口。
+
+每份 `PatchInfo` 通过 `SustainingJSHandle` 保持常量池存活。热补丁按索引把已缓存的原文件常量池句柄保存到 `baseConstpools`，并持有补丁文件的全部常量池。方法替换和恢复都使用这份索引表，避免在可能触发 GC 的操作中持有运行时共享表的迭代器。冷补丁有方法时只预先持有方法表中第一个方法所在的常量池，其余常量池按需创建。
+
+有方法需要恢复时，卸载流程在 `ClearPatchInfo` 重置全局补丁并触发 Full GC 前释放常量池句柄。没有方法需要恢复时，`QuickFixManager` 删除 `methodInfos_` 中的补丁记录，随之释放句柄。冷补丁初始化失败时，丢弃补丁记录也会释放句柄。
+
+冷启动时，`CheckAndGetPatch` 匹配到补丁方法且目标模块尚未缓存时，会执行补丁入口。补丁初始化抛出异常或未生成目标模块时，`ExecuteColdPatch` 恢复原模块映射和热重载阶段，清理本次生成的补丁模块。运行时放弃该补丁并返回 `Hole`，由调用方创建原方法。同一虚拟机保留该文件的查询记录，避免再次加载失败的补丁。这个过程不会撤销补丁代码已经执行的外部操作，也不会更改系统的补丁安装状态。
 
 ### 组件路由表
 
@@ -45,11 +52,11 @@ QuickFixManager::UnloadPatch(thread, patchFileName)
 | Quick Fix / patch / 补丁 / 方法替换 | `PatchLoader::ReplaceMethod` 执行 callField/literalInfo/codeEntryPoint/nativePointer/constpool 五项替换 | `ecmascript/patch/patch_loader.h` — `ReplaceMethod()` | **严格禁止在方法可能正在执行时替换**——必须先确保线程安全点；五项替换字段变更需全量验证 Hot Reload + Cold Reload 两个路径 |
 | 显式加载 | `QuickFixManager::LoadPatch` 接收文件名或缓冲区，再调用 `LoadPatchInternal` | [quick_fix_manager.cpp](../../ecmascript/patch/quick_fix_manager.cpp) | 检查文件读取、重复加载和返回的错误码 |
 | 冷补丁自动查询 | `LoadPatchIfNeeded` 调用通过 `RegisterQuickFixQueryFunc` 注册的回调 | [quick_fix_manager.cpp](../../ecmascript/patch/quick_fix_manager.cpp) | 未注册回调时直接返回，已检查的 base 文件会跳过查询 |
-| UnloadPatch / 补丁卸载 | `ClearPatchInfo` 清理 `patchMethodLiterals`、`baseMethodInfo`、`baseConstpools`、`replacedRecordNames` | `patch_loader.h` — `UnloadPatchInternal()` | **卸载后不要持有 PatchInfo 裸指针**——`ClearPatchInfo` 已清理，继续使用=use-after-free |
+| UnloadPatch / 补丁卸载 | `UnloadPatchInternal` 恢复方法，`QuickFixManager::UnloadPatch` 在成功后删除补丁记录 | `patch_loader.cpp`、`quick_fix_manager.cpp` | 卸载后不能继续引用已删除的 `PatchInfo` |
 | StageOfHotReload / 热重载阶段 | 每个 `JSThread` 的 glue 字段，影响模块加载、变量获取和编译器生成的代码 | [js_thread.h](../../ecmascript/js_thread.h) | 保持现有状态转换时序，变更阶段时核对 module 和 compiler 中的读取点 |
 | Cold Patch / 冷补丁 | 启动时替换方法，`StageOfColdReload` 标记 | `patch_loader.h` — `UpdateModuleForColdPatch()` | 与 Hot Reload 路径不同，需分别验证 |
 | QuickFixHelper | 轻量工具：`CreateMainFuncWithPatch` — 为 patch 入口函数创建 JSFunction | `ecmascript/patch/quick_fix_helper.h` | 仅一个方法，边界清晰 |
-| PatchInfo | 单个 patch 的完整元数据：`patchMethodLiterals`、`baseMethodInfo`、`baseConstpools`、`replacedRecordNames` | `patch_loader.h` | `baseMethodInfo` 保存原始数据用于卸载恢复——卸载时泄漏会导致内存持续增长；`baseConstpools` 用 **JSHandle** 保存（不能弱化为裸指针——GC 后野指针） |
+| PatchInfo | `baseMethodInfo` 保存原始方法，`baseConstpools` 按原始索引保存常量池句柄 | `patch_loader.h` | 句柄的有效期由 `constpoolRoots` 管理 |
 | PatchMethodIndex / BaseMethodIndex | 两个关键标识符：前者用字符串三元组 (recordName, className, methodName)，后者用索引三元组 (constpoolNum, constpoolIndex, literalIndex) | `patch_loader.h` | 两者必须能相互映射；`FindSameMethod` 匹配可能返回 nullptr——不要假设一一对应 |
 
 ## 边界和分类
@@ -80,7 +87,7 @@ QuickFixManager::UnloadPatch(thread, patchFileName)
 - 改 `ReplaceMethod` 替换字段集合前，确认所有五个字段（callField/literalInfo/codeEntryPoint/nativePointer/constpool）的正确性
 - 改 `StageOfHotReload` 状态机前，检查所有读取该状态的代码路径（`js_thread.h`、`module/`、`compiler/`）
 - 改 `FindSameMethod` 匹配逻辑前，确认 base 和 patch 方法可能不一一对应
-- 改 `PatchInfo` 内存管理前，确认 `ClearPatchInfo` 是否完整清理、卸载后是否仍有裸指针引用
+- 改 `PatchInfo` 内存管理前，检查有无方法替换两种卸载路径和冷补丁初始化失败路径的句柄释放情况
 - 涉及 Hot Reload 与 Debugger 交互前，确认交互时序（两者都操作 StageOfHotReload）
 - 改 `PatchLoader` 前，确认是否影响 `QuickFixManager` 的 callback 注册和 `methodInfos_` 管理
 
