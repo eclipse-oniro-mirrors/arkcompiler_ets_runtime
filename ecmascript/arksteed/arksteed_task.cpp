@@ -167,11 +167,24 @@ struct ClearCompilingFlag {
     JSHandle<JSFunction> function;
     JSThread *thread;
     MachineCodeDesc &desc;
+    // Non-NONE: the input broke a compilation convention and recompiling would
+    // fail again. Park the method at DISABLED so it stays interpreted for the
+    // rest of this VM lifetime.
+    ArkSteedCompileStatusCode bailoutReason { ArkSteedCompileStatusCode::NONE };
     ~ClearCompilingFlag()
     {
         function->SetJitCompilingFlag(false);
+        auto *method = Method::Cast(function->GetMethod(thread).GetTaggedObject());
+        if (bailoutReason != ArkSteedCompileStatusCode::NONE) {
+            if (method->GetTieringDecision() != TieringDecision::DISABLED) {
+                method->SetTieringDecision(TieringDecision::DISABLED);
+                LOG_JIT(ERROR) << "[ArkSteedBailout] disable jit for method="
+                               << method->GetMethodName(thread)
+                               << " reason=" << ArkSteedCompileStatusCodeString(bailoutReason);
+            }
+            return;
+        }
         if (desc.fortAllocationFailed) {
-            auto *method = Method::Cast(function->GetMethod(thread));
             if (method->GetTieringDecision() == TieringDecision::ARKSTEED_SUBMITTED) {
                 method->SetTieringDecision(TieringDecision::PREHEATED);
                 method->SetHotnessCounter(TieringManager::HotnessBudgetFor(thread, JSHandle<Method>(thread, method)));
@@ -183,7 +196,8 @@ struct ClearCompilingFlag {
 
 void ArkSteedTask::InstallCode()
 {
-    ClearCompilingFlag clearFlag {GetJsFunction(), GetHostThread(), GetMachineCodeDesc()};
+    ClearCompilingFlag clearFlag {GetJsFunction(), GetHostThread(), GetMachineCodeDesc(),
+                                  GetCompileBailoutReason()};
     if (!IsCompileSuccess()) {
         return;
     }

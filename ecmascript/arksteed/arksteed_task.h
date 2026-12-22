@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "ecmascript/common.h"
+#include "ecmascript/arksteed/arksteed_bailout.h"
 #include "ecmascript/compiler/aot_file/func_entry_des.h"
 #include "ecmascript/jit/jit_task.h"
 #include "ecmascript/mem/clock_scope.h"
@@ -49,6 +50,17 @@ public:
     void PUBLIC_API SetDeoptLiteralData(std::vector<JSHandle<JSTaggedValue>> literals);
     void PUBLIC_API SetEmbeddedRefData(std::vector<EmbeddedCodeRefReloc> relocations,
                                        std::vector<JSHandle<JSTaggedValue>> handles);
+    // Why this compile was abandoned (arksteed_bailout.h). Written by the
+    // compile thread; read by the host thread in InstallCode after handoff.
+    void PUBLIC_API SetCompileBailoutReason(ArkSteedCompileStatusCode reason)
+    {
+        compileBailoutReason_ = reason;
+    }
+
+    ArkSteedCompileStatusCode GetCompileBailoutReason() const
+    {
+        return compileBailoutReason_;
+    }
 
     class AsyncTask : public common::Task {
     public:
@@ -70,6 +82,7 @@ private:
     std::vector<JSHandle<JSTaggedValue>> deoptLiteralHandles_;
     std::vector<EmbeddedCodeRefReloc> embeddedRefRelocations_;
     std::vector<JSHandle<JSTaggedValue>> embeddedRefHandles_;
+    ArkSteedCompileStatusCode compileBailoutReason_ { ArkSteedCompileStatusCode::NONE };
 };
 
 class ArkSteedCompileTimeScope : public ClockScope {

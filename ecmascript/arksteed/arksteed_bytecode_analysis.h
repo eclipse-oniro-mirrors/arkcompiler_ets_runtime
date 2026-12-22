@@ -27,7 +27,7 @@ public:
 
     explicit BytecodeAnalysis(const BytecodePreprocessor *parent);
 
-    bool Run();
+    ArkSteedCompileStatusCode Run();
 
     const kungfu::BitSet &GetLiveInOfBlock(uint32_t blockRpoIndex) const
     {

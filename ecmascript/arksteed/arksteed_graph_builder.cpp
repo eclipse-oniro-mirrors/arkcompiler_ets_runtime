@@ -564,7 +564,7 @@ GraphBuilder::GraphBuilder(JSThread *compilerThread,
     ASSERT(parentDeoptFrame_ == nullptr || parentDeoptFrame_->GetCompilationUnit() == unit->GetCaller());
 }
 
-bool GraphBuilder::Run()
+ArkSteedCompileStatusCode GraphBuilder::Run()
 {
     ASSERT(preproc_->GetNumLiveBasicBlocks() > 0);
     ASSERT(preproc_->GetCompilationUnit()->IsTopLevel());
@@ -573,8 +573,7 @@ bool GraphBuilder::Run()
 
     SharedBCFrameState frameState(preproc_->GetNumVRegs(), nullptr, chunk_);
     InitializeStartBlock(frameState);
-    BuildBody(frameState);
-    return true;
+    return BuildBody(frameState);
 }
 
 bool GraphBuilder::RunInline(BB *callerBlock,
@@ -593,7 +592,9 @@ bool GraphBuilder::RunInline(BB *callerBlock,
 
     SharedBCFrameState frameState(preproc_->GetNumVRegs(), nullptr, chunk_);
     InitializeInlineStartBlock(frameState, callerBlock, callerFacts, arguments, actualArgc);
-    BuildBody(frameState);
+    // An inlinee hole is normalized to undefined: the caller graph is already
+    // modified, so keep building and do not propagate the failure.
+    static_cast<void>(BuildBody(frameState));
 
     if (inlineReturnValues_.empty()) {
         ASSERT(inlineTerminalBlock_ != nullptr);
@@ -612,8 +613,9 @@ bool GraphBuilder::RunInline(BB *callerBlock,
     return true;
 }
 
-void GraphBuilder::BuildBody(SharedBCFrameState frameState)
+ArkSteedCompileStatusCode GraphBuilder::BuildBody(SharedBCFrameState frameState)
 {
+    ArkSteedCompileStatusCode status = ArkSteedCompileStatusCode::OK;
     RecordOutgoingBlockState(0, frameState);
 
     // 1 : Skips the start block (which is initialized before)
@@ -622,7 +624,11 @@ void GraphBuilder::BuildBody(SharedBCFrameState frameState)
             continue;
         }
         if (loopHeadersToPeel_[i] && blocks_[i] != nullptr) {
-            BuildPeeledLoop(preproc_->TryGetLoopInfo(preproc_->GetBasicBlockByRPO(i)));
+            const BytecodeLoopInfo *loop = preproc_->TryGetLoopInfo(preproc_->GetBasicBlockByRPO(i));
+            auto nextStatus = BuildPeeledLoop(loop);
+            if (status == ArkSteedCompileStatusCode::OK) {
+                status = nextStatus;
+            }
             continue;
         }
         if (blocks_[i] == nullptr) {
@@ -630,10 +636,14 @@ void GraphBuilder::BuildBody(SharedBCFrameState frameState)
             continue;
         }
         frameState.Reset(nullptr);
-        ProcessBasicBlock(frameState, i);
+        auto nextStatus = ProcessBasicBlock(frameState, i);
+        if (status == ArkSteedCompileStatusCode::OK) {
+            status = nextStatus;
+        }
         RecordOutgoingBlockState(i, frameState);
     }
     SynchronizeLoopEffects(nullptr);
+    return status;
 }
 
 BB *&GraphBuilder::BlockAt(uint32_t rpoIndex)
@@ -812,9 +822,10 @@ void GraphBuilder::ResetLoopBuildState(const BytecodeLoopInfo *loop)
     loopExitEdges_.clear();
 }
 
-void GraphBuilder::BuildPeeledLoop(const BytecodeLoopInfo *loop)
+ArkSteedCompileStatusCode GraphBuilder::BuildPeeledLoop(const BytecodeLoopInfo *loop)
 {
     ASSERT(loop != nullptr && activePeeledLoop_ == nullptr);
+    ArkSteedCompileStatusCode status = ArkSteedCompileStatusCode::OK;
     SynchronizeLoopEffects(loop->parent);
     activePeeledLoop_ = loop;
     loopPeelingStage_ = LoopPeelingStage::PEELED_ITERATION;
@@ -832,7 +843,10 @@ void GraphBuilder::BuildPeeledLoop(const BytecodeLoopInfo *loop)
                 continue;
             }
             frameState.Reset(nullptr);
-            ProcessBasicBlock(frameState, index);
+            auto nextStatus = ProcessBasicBlock(frameState, index);
+            if (status == ArkSteedCompileStatusCode::OK) {
+                status = nextStatus;
+            }
             RecordOutgoingBlockState(index, frameState);
             FinalizeLoopExitEdges(index);
         }
@@ -867,6 +881,7 @@ void GraphBuilder::BuildPeeledLoop(const BytecodeLoopInfo *loop)
     optimisticHeaderFacts_ = nullptr;
     nextLoopHeader_ = nullptr;
     currentSourceRpoIndex_ = BytecodePreprocessor::NULL_INDEX;
+    return status;
 }
 
 bool GraphBuilder::IsOptimisticBackedgeCompatible(SharedBCFrameState frameState, CompileInfoFacts *facts) const
@@ -1082,7 +1097,7 @@ BB *GraphBuilder::FinishDeadLoopBackEdge(BB *header)
     return latch;
 }
 
-void GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex)
+ArkSteedCompileStatusCode GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex)
 {
     const BasicBlockInfo *bcBlock = preproc_->GetBasicBlockByRPO(rpoIndex);
     currentSourceRpoIndex_ = rpoIndex;
@@ -1100,17 +1115,17 @@ void GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpo
         if (catchBlockInputs_[rpoIndex]->totalCount == 0) {
             blocks_[rpoIndex] = nullptr;
             ProcessDeadBasicBlock(rpoIndex);
-            return;
+            return ArkSteedCompileStatusCode::OK;
         }
         ProcessCatchBlockHead(frameState, rpoIndex);
-        return;
+        return ArkSteedCompileStatusCode::OK;
     }
     InitCompileInfoFacts(rpoIndex);
     if (bcBlock->IsLoopHeader() && !isAcyclicLoopCopy) {
         BlockAt(rpoIndex)->SetIsLoopHeader(true);
         BlockAt(rpoIndex)->SetHasPeeledIteration(activePeeledLoop_ != nullptr);
     }
-    (bcBlock->IsLoopHeader() && !isAcyclicLoopCopy)
+    ArkSteedCompileStatusCode status = (bcBlock->IsLoopHeader() && !isAcyclicLoopCopy)
         ? InitFrameStateForLoopHeader(frameState, rpoIndex)
         : InitFrameState(frameState, rpoIndex);
     if (graph_->IsPhiUntaggingEnabled() && graph_->IsSpeculativePhiHoistingEnabled() &&
@@ -1153,6 +1168,7 @@ void GraphBuilder::ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpo
                    loopPeelingStage_ == LoopPeelingStage::OPTIMISTIC_LOOP && nextLoopHeader_ != nullptr));
         }
     }
+    return status;
 }
 
 void GraphBuilder::ProcessCatchBlockHead(SharedBCFrameState frameState, uint32_t rpoIndex)
@@ -1170,22 +1186,38 @@ void GraphBuilder::ProcessCatchBlockHead(SharedBCFrameState frameState, uint32_t
     ExitBlockAt(rpoIndex) = BlockAt(rpoIndex);
 }
 
-void GraphBuilder::InitFrameState(SharedBCFrameState frameState, uint32_t rpoIndex)
+ArkSteedCompileStatusCode GraphBuilder::InitFrameState(SharedBCFrameState frameState, uint32_t rpoIndex)
 {
+    ArkSteedCompileStatusCode status = ArkSteedCompileStatusCode::OK;
     BB *target = BlockAt(rpoIndex);
     uint32_t actualNumPreds = target->PredecessorCount();
     for (uint32_t actualPredIndex = 0; actualPredIndex < actualNumPreds; ++actualPredIndex) {
         BB *predecessor = target->GetPredecessor(actualPredIndex);
-        MergeFrameState(frameState, rpoIndex, GetOutgoingBlockState(predecessor), actualPredIndex, actualNumPreds);
+        auto nextStatus = MergeFrameState(frameState, rpoIndex, GetOutgoingBlockState(predecessor),
+                                          actualPredIndex, actualNumPreds);
+        if (status == ArkSteedCompileStatusCode::OK) {
+            status = nextStatus;
+        }
+    }
+    const kungfu::BitSet &liveIn = analysis_->GetLiveInOfBlock(rpoIndex);
+    for (VRegIDType vregIndex = 0, n = frameState.NumVRegs(); vregIndex < n; vregIndex++) {
+        if (liveIn.TestBit(vregIndex) && frameState.Get(vregIndex) == nullptr) {
+            // Live-in slot no predecessor wrote: interpreter semantics is undefined.
+            // Fill it so the pipeline stays safe; the caller aborts top-level
+            // compiles from the returned status (inlinee only normalizes).
+            status = ArkSteedCompileStatusCode::FRAME_STATE_HOLE;
+            frameState.Set(vregIndex, undefinedValue_);
+        }
     }
     for (PhiVertex *phi : target->GetPhis()) {
         ASSERT(phi->GetInputCount() == actualNumPreds);
         RecordPhiType(CompileInfoFactsAt(rpoIndex), phi,
                       [this, target](uint32_t i) { return GetOutgoingBlockState(target->GetPredecessor(i)).facts; });
     }
+    return status;
 }
 
-void GraphBuilder::InitFrameStateForLoopHeader(SharedBCFrameState frameState, uint32_t rpoIndex)
+ArkSteedCompileStatusCode GraphBuilder::InitFrameStateForLoopHeader(SharedBCFrameState frameState, uint32_t rpoIndex)
 {
     const BasicBlockInfo *blockInfo = preproc_->GetBasicBlockByRPO(rpoIndex);
     ASSERT(blockInfo->jumpPredecessors.size() == 2);  // 2 : One is entry, the other is loop-back
@@ -1203,7 +1235,8 @@ void GraphBuilder::InitFrameStateForLoopHeader(SharedBCFrameState frameState, ui
     BB *header = BlockAt(rpoIndex);
     ASSERT(header->PredecessorCount() == 1);
     // 0 : The first predecessor which is loop entry; 2 : Two jumpPredecessors, one is entry, the other is loop-back
-    MergeFrameState(frameState, rpoIndex, GetOutgoingBlockState(header->GetPredecessor(0)), 0, 2);
+    ArkSteedCompileStatusCode status =
+        MergeFrameState(frameState, rpoIndex, GetOutgoingBlockState(header->GetPredecessor(0)), 0, 2);
 
     CompileInfoFacts *facts = CompileInfoFactsAt(rpoIndex);
     if (activePeeledLoop_ != nullptr && loopPeelingStage_ == LoopPeelingStage::OPTIMISTIC_LOOP) {
@@ -1212,6 +1245,7 @@ void GraphBuilder::InitFrameStateForLoopHeader(SharedBCFrameState frameState, ui
             facts->EnsureType(phi, phi->GetType());
         }
     }
+    return status;
 }
 
 void GraphBuilder::InitFrameStateForCatchBlockHeader(SharedBCFrameState frameState, uint32_t rpoIndex)
@@ -1316,14 +1350,22 @@ void GraphBuilder::WriteBackFrameStateToLoopHeader(SharedBCFrameState current, u
     }
 }
 
-void GraphBuilder::MergeFrameState(SharedBCFrameState dest, uint32_t rpoIndex,
-                                   const OutgoingBlockState &incoming,
-                                   uint32_t actualPredIndex, uint32_t actualNumPreds)
+ArkSteedCompileStatusCode GraphBuilder::MergeFrameState(SharedBCFrameState dest, uint32_t rpoIndex,
+                                                        const OutgoingBlockState &incoming,
+                                                        uint32_t actualPredIndex, uint32_t actualNumPreds)
 {
+    ArkSteedCompileStatusCode status = ArkSteedCompileStatusCode::OK;
     const kungfu::BitSet &liveIn = analysis_->GetLiveInOfBlock(rpoIndex);
     incoming.frameState.ForEach([&, this](ValueVertex *fromPred, VRegIDType vregIndex) {
         if (!liveIn.TestBit(vregIndex)) {
             return;
+        }
+        if (UNLIKELY(fromPred == nullptr)) {
+            // Live-in slot the predecessor never wrote: interpreter semantics is
+            // undefined. Fill it so the pipeline stays safe; the caller aborts
+            // top-level compiles from the returned status (inlinee only normalizes).
+            status = ArkSteedCompileStatusCode::FRAME_STATE_HOLE;
+            fromPred = undefinedValue_;
         }
         ValueVertex *cur = dest.Get(vregIndex);
         if (cur == fromPred) {
@@ -1358,6 +1400,7 @@ void GraphBuilder::MergeFrameState(SharedBCFrameState dest, uint32_t rpoIndex,
         phi->SetType(UnionNodeType(type, incoming.facts->GetKnownType(fromPred)));
         dest.Set(vregIndex, phi);
     });
+    return status;
 }
 
 PhiVertex *GraphBuilder::NewPhiVertex(BB *owner, uint32_t numPredecessors, VRegIDType vreg)
@@ -3866,7 +3909,7 @@ struct GraphBuilder::BytecodeVisitor {
             return std::nullopt;
         }
         auto *preprocessor = self->chunk_->New<BytecodePreprocessor>(unit, self->chunk_);
-        if (!preprocessor->Run()) {
+        if (preprocessor->Run() != ArkSteedCompileStatusCode::OK) {
             LOG_INLINE_DECISION(env, literal, jsPandaFile, "ArkSteed inline rejected: preprocessing failed");
             return std::nullopt;
         }
@@ -3881,7 +3924,7 @@ struct GraphBuilder::BytecodeVisitor {
             return std::nullopt;
         }
         auto *analysis = self->chunk_->New<BytecodeAnalysis>(preprocessor);
-        if (!analysis->Run()) {
+        if (analysis->Run() != ArkSteedCompileStatusCode::OK) {
             LOG_INLINE_DECISION(env, literal, jsPandaFile,
                                 "ArkSteed inline rejected: bytecode analysis failed");
             return std::nullopt;

@@ -1495,9 +1495,9 @@ protected:
         const auto &method = GetMethod(kind);
         ArkSteedCompilationUnit unit(method.env);
         BytecodePreprocessor preproc(&unit, chunk);
-        ASSERT_TRUE(preproc.Run());
+        ASSERT_EQ(preproc.Run(), ArkSteedCompileStatusCode::OK);
         BytecodeAnalysis analysis(&preproc);
-        ASSERT_TRUE(analysis.Run());
+        ASSERT_EQ(analysis.Run(), ArkSteedCompileStatusCode::OK);
         GraphBuilder builder(CompilerThread(), graph, &preproc, &analysis, false);
         const auto *site = method.FindBytecode(kungfu::EcmaOpcode::INSTANCEOF_IMM8_V8);
         ASSERT_NE(site, nullptr);

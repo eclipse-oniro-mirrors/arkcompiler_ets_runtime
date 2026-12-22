@@ -21,6 +21,7 @@
 #include <tuple>
 
 #include "ecmascript/arksteed/arksteed_bb.h"
+#include "ecmascript/arksteed/arksteed_bailout.h"
 #include "ecmascript/arksteed/arksteed_bc_frame_state.h"
 #include "ecmascript/arksteed/arksteed_bytecode_analysis.h"
 #include "ecmascript/arksteed/arksteed_bytecode_preprocessor.h"
@@ -52,7 +53,7 @@ public:
                  bool isOsr,
                  const ArkSteedInlinedCallerFrame *parentDeoptFrame = nullptr);
 
-    bool Run();
+    ArkSteedCompileStatusCode Run();
     bool RunInline(BB *callerBlock,
                    CompileInfoFacts *callerFacts,
                    const ChunkVector<ValueVertex *> &arguments,
@@ -130,7 +131,8 @@ private:
     }
 
     void DebugLog();
-    void BuildBody(SharedBCFrameState frameState);
+    // Returns the first compile status error seen while building the body.
+    ArkSteedCompileStatusCode BuildBody(SharedBCFrameState frameState);
     void InitializeStartBlock(SharedBCFrameState frameState);
     void InitializeInlineStartBlock(SharedBCFrameState frameState,
                                     BB *callerBlock,
@@ -139,7 +141,7 @@ private:
                                     uint32_t actualArgc);
     void FinishInlineReturn(BB *returnBlock, ValueVertex *returnValue, CompileInfoFacts *returnFacts);
     void ProcessDeadBasicBlock(uint32_t rpoIndex);
-    void ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex);
+    ArkSteedCompileStatusCode ProcessBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex);
     void ProcessCatchBlockHead(SharedBCFrameState frameState, uint32_t rpoIndex);
     BB *FinishDeadLoopBackEdge(BB *header);
     BB *VisitBytecodesOfBasicBlock(SharedBCFrameState frameState, uint32_t rpoIndex,
@@ -147,7 +149,7 @@ private:
 
     void InitializeLoopPeeling();
     bool IsEligibleForLoopPeeling(const BytecodeLoopInfo *loop) const;
-    void BuildPeeledLoop(const BytecodeLoopInfo *loop);
+    ArkSteedCompileStatusCode BuildPeeledLoop(const BytecodeLoopInfo *loop);
     void ResetLoopBuildState(const BytecodeLoopInfo *loop);
     void AddLoopBackedgeSafepointPoll(BB *owner);
     JumpLoopVertex *FinishLoopBackedge(
@@ -163,15 +165,16 @@ private:
     BB *GetOrCreateLoopExitLanding(uint32_t sourceRpoIndex, uint32_t targetRpoIndex, BB *target);
 
     void AttachLoopEntryCheckpoint(SharedBCFrameState frameState, uint32_t rpoIndex);
-    void InitFrameState(SharedBCFrameState framestate, uint32_t rpoIndex);
-    void InitFrameStateForLoopHeader(SharedBCFrameState framestate, uint32_t rpoIndex);
+    ArkSteedCompileStatusCode InitFrameState(SharedBCFrameState framestate, uint32_t rpoIndex);
+    ArkSteedCompileStatusCode InitFrameStateForLoopHeader(SharedBCFrameState framestate, uint32_t rpoIndex);
     void InitFrameStateForCatchBlockHeader(SharedBCFrameState framestate, uint32_t rpoIndex);
 
     void InitCompileInfoFacts(uint32_t rpoIndex);
     void InitCompileInfoFactsForCatchBlock(uint32_t rpoIndex);
     void WriteBackFrameStateToLoopHeader(SharedBCFrameState current, uint32_t rpoIndex);
-    void MergeFrameState(SharedBCFrameState dest, uint32_t rpoIndex, const OutgoingBlockState &incoming,
-                         uint32_t actualPredIndex, uint32_t actualNumPreds);
+    ArkSteedCompileStatusCode MergeFrameState(SharedBCFrameState dest, uint32_t rpoIndex,
+                                              const OutgoingBlockState &incoming,
+                                              uint32_t actualPredIndex, uint32_t actualNumPreds);
     void RecordOutgoingBlockState(uint32_t rpoIndex, SharedBCFrameState frameState);
 
     PhiVertex *NewPhiVertex(BB *owner, uint32_t numPredecessors, VRegIDType vreg);

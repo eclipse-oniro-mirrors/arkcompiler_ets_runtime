@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "ecmascript/arksteed/arksteed_bailout.h"
 #include "ecmascript/arksteed/arksteed_graph.h"
 #include "ecmascript/arksteed/arksteed_snapshot_table.h"
 
@@ -33,7 +34,7 @@ namespace panda::ecmascript::arksteed {
 class PhiRepresentationSelector {
 public:
     explicit PhiRepresentationSelector(Graph *graph) : graph_(graph), chunk_(graph->GetChunk()) {}
-    void Run();
+    ArkSteedCompileStatusCode Run();
 
 private:
     enum class ProcessPhiResult : uint8_t { NONE, RETRY_ON_CHANGE, CHANGED };
@@ -69,7 +70,7 @@ private:
         }
     };
 
-    void ComputeDeoptUses();
+    ArkSteedCompileStatusCode ComputeDeoptUses();
     void MaterializeDeoptPhiTags(Vertex *vertex);
     void CompactExceptionInputs();
     ValueVertex *NewNumericBoolean(PhiVertex *phi, bool trueIfNonZero);
