@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <atomic>
 #include <thread>
 
 #include "securec.h"
@@ -1864,15 +1865,15 @@ struct SteedFrameMem {
 // recognizable sentinel: a wrong-slot read yields an invalid candidate that
 // degrades the frame, so a precise resolution proves the right slot was used.
 struct MiddleFrameMem {
-    static constexpr size_t NUM_SLOTS = 16;
+    static constexpr size_t numSlots = 16;
     static constexpr uint64_t SENTINEL = 0x5A5A5A5A5A5A5A5AULL;
     static constexpr size_t NO_RETURN_ADDR = static_cast<size_t>(-1);
-    JSTaggedType slots[NUM_SLOTS];
+    JSTaggedType slots[numSlots];
 
     MiddleFrameMem(uintptr_t frameTypeValue, size_t typeOffset, size_t prevOffset, size_t retAddrOffset,
                    uintptr_t prevFp, uintptr_t marker)
     {
-        for (size_t i = 0; i < NUM_SLOTS; i++) {
+        for (size_t i = 0; i < numSlots; i++) {
             slots[i] = static_cast<JSTaggedType>(SENTINEL);
         }
         uintptr_t base = reinterpret_cast<uintptr_t>(&slots[0]);
@@ -1903,12 +1904,12 @@ struct MiddleFrameMem {
 // An entry-style boundary frame (ArkFrameCheck): no frame advance happens;
 // the epilogue reads the next fp/pc from the slots right above the type slot.
 struct EntryFrameMem {
-    static constexpr size_t NUM_SLOTS = 8;
+    static constexpr size_t numSlots = 8;
     static constexpr uint64_t SENTINEL = 0x5A5A5A5A5A5A5A5AULL;
-    JSTaggedType slots[NUM_SLOTS];
+    JSTaggedType slots[numSlots];
     EntryFrameMem(uintptr_t nextFp, uintptr_t nextPc)
     {
-        for (size_t i = 0; i < NUM_SLOTS; i++) {
+        for (size_t i = 0; i < numSlots; i++) {
             slots[i] = static_cast<JSTaggedType>(SENTINEL);
         }
         slots[2] = static_cast<JSTaggedType>(FrameType::ASM_INTERPRETER_ENTRY_FRAME);  // 2: frame-type slot
@@ -1942,8 +1943,20 @@ SafeMemContext &NewSteedCtx()
 // with the id resolved from the frame's Method); the record-jit map key comes
 // from the world's fake Method.literalInfo, so parallel sequences key apart
 // via each world's own Build(..., methodId).
+bool StrictReadMemFuncForJit(void *ctx, uintptr_t addr, uintptr_t *value)
+{
+    SafeMemContext *safeCtx = static_cast<SafeMemContext*>(ctx);
+    if (safeCtx && safeCtx->IsValid(addr) && safeCtx->IsValid(addr + sizeof(uintptr_t) - 1)) {
+        *value = *(reinterpret_cast<uintptr_t *>(addr));
+        return true;
+    }
+    *value = 0;
+    return false;
+}
+
 bool SteedStep(SafeMemContext &ctx, uintptr_t fp, uintptr_t pcIn,
-               uintptr_t &fpOut, uintptr_t &pcOut, uintptr_t methodIdIn = 0)
+               uintptr_t &fpOut, uintptr_t &pcOut, uintptr_t methodIdIn = 0,
+               panda::ecmascript::ReadMemFunc reader = SafeReadMemFuncForJit)
 {
     uintptr_t fpv = fp;
     uintptr_t sp = 0;
@@ -1952,8 +1965,7 @@ bool SteedStep(SafeMemContext &ctx, uintptr_t fp, uintptr_t pcIn,
     bool isJsFrame = true;
     StepFrameType ft = StepFrameType::JS_FRAME;
     std::vector<uintptr_t> jitCache;
-    ArkUnwindParam param(&ctx, SafeReadMemFuncForJit, &fpv, &sp, &pc, &methodId,
-                         &isJsFrame, &ft, 0, jitCache);
+    ArkUnwindParam param(&ctx, reader, &fpv, &sp, &pc, &methodId, &isJsFrame, &ft, 0, jitCache);
     bool ok = step_ark_with_record_jit(&param) == 1;
     fpOut = fpv;
     pcOut = pc;
@@ -1984,6 +1996,42 @@ HWTEST_F_L0(JsStackInfoTest, SteedPcStateMachine_FirstFrameFaultPc)
     uintptr_t pcOut = 0;
     ASSERT_TRUE(SteedStep(ctx, frame.Fp(), world.funcAddr + 33, fpOut, pcOut));
     EXPECT_EQ(pcOut, world.bytecodeArray + 400);
+    JsStackInfo::machineCodeMap.clear();
+}
+
+/**
+ * @tc.name: SteedJitCodeRecordReadsNoBytePastCode
+ * @tc.desc: Recording the machine code of a STEED frame must not read past the code. A
+ *   reader that fails word-sized accesses beyond the code range still yields the complete
+ *   code; the former byte-stepped reads failed for the last bytes and recorded zeros.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedJitCodeRecordReadsNoBytePastCode)
+{
+    SteedFuncWorld world;
+    world.Build(true /* jitFort layout */, true /* position */, false /* safepoint */,
+                32 /* posPc */, 400 /* posBc */, 0, 0);
+    SteedFrameMem frame(world.jsFunc, 0, 0x1111);
+
+    SafeMemContext &ctx = NewSteedCtx();
+    // Same ranges as SteedFuncWorld::Register, except that the code ends at its last
+    // instruction: the pad bytes the world appends for lenient readers stay unreadable.
+    ctx.AddRange(world.funcAddr, world.funcAddr + SteedFuncWorld::TEXT_SIZE);
+    ctx.AddRange(world.jsFunc, world.jsFunc + world.jsFuncObj.size());
+    ctx.AddRange(world.method, world.method + world.methodObj.size());
+    ctx.AddRange(world.machineCode, world.machineCode + world.machineCodeObj.size());
+    ctx.AddRange(reinterpret_cast<uintptr_t>(&frame.slots[0]),
+                 reinterpret_cast<uintptr_t>(&frame.slots[5]));  // 5: one past the last frame slot
+
+    uintptr_t fpOut = 0;
+    uintptr_t pcOut = 0;
+    ASSERT_TRUE(SteedStep(ctx, frame.Fp(), world.funcAddr + 33, fpOut, pcOut, 0, StrictReadMemFuncForJit));
+    auto it = JsStackInfo::machineCodeMap.find(EntityId(0x1234));
+    ASSERT_NE(it, JsStackInfo::machineCodeMap.end());
+    // Only the instructions are recorded; the tables that follow them in the text buffer are not.
+    std::vector<uint8_t> instructions(world.text.begin(), world.text.begin() + SteedFuncWorld::TEXT_SIZE);
+    EXPECT_EQ(it->second, instructions);
     JsStackInfo::machineCodeMap.clear();
 }
 
@@ -2568,7 +2616,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedPcStateMachine_ReturnAddrFrameTypes)
         worldX.Register(ctx);
         worldY.Register(ctx);
         ctx.AddRange(reinterpret_cast<uintptr_t>(&middle.slots[0]),
-                      reinterpret_cast<uintptr_t>(&middle.slots[MiddleFrameMem::NUM_SLOTS]));
+                      reinterpret_cast<uintptr_t>(&middle.slots[MiddleFrameMem::numSlots]));
         ctx.AddRange(reinterpret_cast<uintptr_t>(&steedX.slots[0]),
                       reinterpret_cast<uintptr_t>(&steedX.slots[5]));
         ctx.AddRange(reinterpret_cast<uintptr_t>(&steedY.slots[0]),
@@ -2637,7 +2685,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedPcStateMachine_ReturnAddrFrameTypes)
         worldX.Register(ctx);
         worldY.Register(ctx);
         ctx.AddRange(reinterpret_cast<uintptr_t>(&entry.slots[0]),
-                      reinterpret_cast<uintptr_t>(&entry.slots[EntryFrameMem::NUM_SLOTS]));
+                      reinterpret_cast<uintptr_t>(&entry.slots[EntryFrameMem::numSlots]));
         ctx.AddRange(reinterpret_cast<uintptr_t>(&steedX.slots[0]),
                       reinterpret_cast<uintptr_t>(&steedX.slots[5]));
         ctx.AddRange(reinterpret_cast<uintptr_t>(&steedY.slots[0]),
@@ -2830,9 +2878,9 @@ HWTEST_F_L0(JsStackInfoTest, SteedTransitionFrameSkip_OnSteedCaller)
     SafeMemContext &ctx = NewSteedCtx();
     caller.Register(ctx);
     ctx.AddRange(reinterpret_cast<uintptr_t>(&entry.slots[0]),
-                  reinterpret_cast<uintptr_t>(&entry.slots[EntryFrameMem::NUM_SLOTS]));
+                  reinterpret_cast<uintptr_t>(&entry.slots[EntryFrameMem::numSlots]));
     ctx.AddRange(reinterpret_cast<uintptr_t>(&leaveFrame.slots[0]),
-                  reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::NUM_SLOTS]));
+                  reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::numSlots]));
     ctx.AddRange(reinterpret_cast<uintptr_t>(&steedFrame.slots[0]),
                   reinterpret_cast<uintptr_t>(&steedFrame.slots[5]));
 
@@ -2888,9 +2936,9 @@ HWTEST_F_L0(JsStackInfoTest, SteedTransitionFrameSkip_NonSteedNextKept1)
                               builtinFrame.Fp(BuiltinFrame::GetTypeOffset()), 0x1234);
     SafeMemContext &ctx = NewSteedCtx();
     ctx.AddRange(reinterpret_cast<uintptr_t>(&builtinFrame.slots[0]),
-                 reinterpret_cast<uintptr_t>(&builtinFrame.slots[MiddleFrameMem::NUM_SLOTS]));
+                 reinterpret_cast<uintptr_t>(&builtinFrame.slots[MiddleFrameMem::numSlots]));
     ctx.AddRange(reinterpret_cast<uintptr_t>(&leaveFrame.slots[0]),
-                 reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::NUM_SLOTS]));
+                 reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::numSlots]));
 
     uintptr_t fp = leaveFrame.Fp(OptimizedLeaveFrame::GetTypeOffset());
     uintptr_t sp = 0;
@@ -2921,7 +2969,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedTransitionFrameSkip_NonSteedNextKept2)
                             steedFrame.Fp(), 0x5678);
     SafeMemContext &ctx = NewSteedCtx();
     ctx.AddRange(reinterpret_cast<uintptr_t>(&aotFrame.slots[0]),
-                  reinterpret_cast<uintptr_t>(&aotFrame.slots[MiddleFrameMem::NUM_SLOTS]));
+                  reinterpret_cast<uintptr_t>(&aotFrame.slots[MiddleFrameMem::numSlots]));
     ctx.AddRange(reinterpret_cast<uintptr_t>(&steedFrame.slots[0]),
                   reinterpret_cast<uintptr_t>(&steedFrame.slots[5]));
 
@@ -2962,7 +3010,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedTransitionFrameSkip_PeekReadFailureKept)
                               OptimizedLeaveFrame::GetReturnAddrOffset(), ghost.Fp(), 0x1234);
     SafeMemContext &ctx = NewSteedCtx();
     ctx.AddRange(reinterpret_cast<uintptr_t>(&leaveFrame.slots[0]),
-                  reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::NUM_SLOTS]));
+                  reinterpret_cast<uintptr_t>(&leaveFrame.slots[MiddleFrameMem::numSlots]));
 
     uintptr_t fp = leaveFrame.Fp(OptimizedLeaveFrame::GetTypeOffset());
     uintptr_t sp = 0;
@@ -3082,6 +3130,234 @@ HWTEST_F_L0(JsStackInfoTest, TestArkWriteJitCode)
     JsStackInfo::nameMap.clear();
 }
 #endif
+
+#ifndef EXCLUDE_JIT
+// Drive one STEED frame whose machine code declares `instructionsSize` bytes of which only the
+// first `readableBytes` are readable for the word-strict reader. Returns the code recorded for
+// the world's method (nothing if none was recorded).
+struct RecordedCode {
+    bool frameReported = false;
+    bool recorded = false;
+    std::vector<uint8> bytes;
+};
+static RecordedCode RecordWorldCode(uint32_t instructionsSize, size_t readableBytes)
+{
+    SteedFuncWorld world;
+    // jitFortLayout = true, withPosition = true, withSafepoint = true, posPc = 32, posBc = 400
+    world.Build(true, true, false, 32, 400, 0, 0);
+    PutField<uint32_t>(world.machineCodeObj, MachineCode::INSTRSIZ_OFFSET, instructionsSize);
+    SteedFrameMem frame(world.jsFunc, 0, 0x1111);
+
+    SafeMemContext &ctx = NewSteedCtx();
+    ctx.AddRange(world.funcAddr, world.funcAddr + readableBytes);
+    ctx.AddRange(world.jsFunc, world.jsFunc + world.jsFuncObj.size());
+    ctx.AddRange(world.method, world.method + world.methodObj.size());
+    ctx.AddRange(world.machineCode, world.machineCode + world.machineCodeObj.size());
+    ctx.AddRange(reinterpret_cast<uintptr_t>(&frame.slots[0]),
+                 reinterpret_cast<uintptr_t>(&frame.slots[5]));  // 5: one past the last frame slot
+
+    RecordedCode result;
+    uintptr_t fpOut = 0;
+    uintptr_t pcOut = 0;
+    // pcIn = world.funcAddr + 33
+    result.frameReported = SteedStep(ctx, frame.Fp(), world.funcAddr + 33, fpOut, pcOut, 0, StrictReadMemFuncForJit);
+    auto it = JsStackInfo::machineCodeMap.find(EntityId(0x1234));  // 0x1234: the world's method id
+    if (it != JsStackInfo::machineCodeMap.end()) {
+        result.recorded = true;
+        result.bytes = it->second;
+    }
+    JsStackInfo::machineCodeMap.clear();
+    return result;
+}
+
+/**
+ * @tc.name: SteedJitCodeRecordTailShorterThanWord
+ * @tc.desc: A code size that is not a multiple of the machine word is recorded completely by a
+ *   reader that rejects every word access reaching past the code.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedJitCodeRecordTailShorterThanWord)
+{
+    constexpr uint32_t size = 37;  // not a multiple of sizeof(uintptr_t)
+    RecordedCode recorded = RecordWorldCode(size, size);
+    ASSERT_TRUE(recorded.frameReported);
+    ASSERT_TRUE(recorded.recorded);
+    EXPECT_EQ(recorded.bytes, std::vector<uint8>(size, 0x90));  // 0x90: the world's filler byte
+}
+
+/**
+ * @tc.name: SteedJitCodeRecordStopsAtUnreadableCode
+ * @tc.desc: When the code becomes unreadable before its end, the part read so far is recorded and
+ *   the walk goes on; both a whole-word read and the final short read can be the failing one.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedJitCodeRecordStopsAtUnreadableCode)
+{
+    constexpr size_t readable = 32;  // whole words only
+    // The read failing is a whole-word read.
+    RecordedCode wholeWordFailure = RecordWorldCode(SteedFuncWorld::TEXT_SIZE, readable);
+    ASSERT_TRUE(wholeWordFailure.frameReported);
+    ASSERT_TRUE(wholeWordFailure.recorded);
+    EXPECT_EQ(wholeWordFailure.bytes, std::vector<uint8>(readable, 0x90));
+    // The read failing is the final read of a code shorter than a whole number of words.
+    RecordedCode tailFailure = RecordWorldCode(37, readable);
+    ASSERT_TRUE(tailFailure.frameReported);
+    ASSERT_TRUE(tailFailure.recorded);
+    EXPECT_EQ(tailFailure.bytes, std::vector<uint8>(readable, 0x90));
+}
+
+/**
+ * @tc.name: SteedJitCodeRecordSkipsMalformedSize
+ * @tc.desc: A machine code size smaller than a machine word cannot be read without going past
+ *   the code: the frame is still reported, but no code is recorded for it.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedJitCodeRecordSkipsMalformedSize)
+{
+    RecordedCode recorded = RecordWorldCode(4, SteedFuncWorld::TEXT_SIZE);
+    ASSERT_TRUE(recorded.frameReported);
+    EXPECT_FALSE(recorded.recorded);
+}
+
+/**
+ * @tc.name: SteedJitRecordConcurrentWithWrite
+ * @tc.desc: faultloggerd workers record JIT code of a crashed process in parallel while another
+ *   worker joins and clears the records. Recording and writing run concurrently here; afterwards
+ *   a single record is still written out completely and the maps are left empty.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedJitRecordConcurrentWithWrite)
+{
+    SteedFuncWorld world;
+    world.Build(true /* jitFort layout */, true /* position */, false /* safepoint */,
+                32 /* posPc */, 400 /* posBc */, 0, 0);
+    constexpr int recorderCount = 3;
+    constexpr int iterations = 3000;
+    std::atomic<bool> failed {false};
+
+    auto record = [&world, &failed]() {
+        SafeMemContext &ctx = NewSteedCtx();  // one continuity context per worker
+        world.Register(ctx);
+        SteedFrameMem frame(world.jsFunc, 0, 0x1111);
+        ctx.AddRange(reinterpret_cast<uintptr_t>(&frame.slots[0]),
+                      reinterpret_cast<uintptr_t>(&frame.slots[5]));  // 5: one past the last frame slot
+        for (int i = 0; i < iterations; i++) {
+            uintptr_t fpOut = 0;
+            uintptr_t pcOut = 0;
+            if (!SteedStep(ctx, frame.Fp(), world.funcAddr + 33, fpOut, pcOut)) {
+                failed = true;
+            }
+        }
+    };
+
+    char tempFile[] = "/tmp/test_ark_write_jit_code_race_XXXXXX";
+    int fd = mkstemp(tempFile);
+    ASSERT_GE(fd, 0);
+    auto write = [fd, &failed]() {
+        uintptr_t jitCodeArray[1] = {0x1234};  // 0x1234: the world's method id
+        for (int i = 0; i < iterations; i++) {
+            if (ark_write_jit_code(nullptr, StrictReadMemFuncForJit, fd, jitCodeArray, 1) != 1) {
+                failed = true;
+            }
+        }
+    };
+
+    std::vector<std::thread> threads;
+    for (int i = 0; i < recorderCount; i++) {
+        threads.emplace_back(record);
+    }
+    threads.emplace_back(write);
+    for (auto &thread : threads) {
+        thread.join();
+    }
+    EXPECT_FALSE(failed);
+
+    // The maps still work for a complete record-and-write cycle.
+    JsStackInfo::machineCodeMap.clear();
+    JsStackInfo::nameMap.clear();
+    {
+        SafeMemContext &ctx = NewSteedCtx();
+        world.Register(ctx);
+        SteedFrameMem frame(world.jsFunc, 0, 0x1111);
+        ctx.AddRange(reinterpret_cast<uintptr_t>(&frame.slots[0]),
+                      reinterpret_cast<uintptr_t>(&frame.slots[5]));  // 5: one past the last frame slot
+        uintptr_t fpOut = 0;
+        uintptr_t pcOut = 0;
+        ASSERT_TRUE(SteedStep(ctx, frame.Fp(), world.funcAddr + 33, fpOut, pcOut));
+    }
+    ASSERT_EQ(JsStackInfo::machineCodeMap.size(), 1U);
+    uintptr_t jitCodeArray[1] = {0x1234};
+    ASSERT_EQ(ark_write_jit_code(nullptr, StrictReadMemFuncForJit, fd, jitCodeArray, 1), 1);
+    EXPECT_TRUE(JsStackInfo::machineCodeMap.empty());
+    EXPECT_TRUE(JsStackInfo::nameMap.empty());
+
+    close(fd);
+    unlink(tempFile);
+}
+#endif
+
+// A frame of a type both walkers skip (neither reported nor a boundary) whose caller pointer
+// leads back to itself: the walk never reaches a reported frame.
+struct SkippingFrameCycle {
+    static constexpr size_t numSlots = 32;
+    JSTaggedType slots[numSlots];
+    uintptr_t fp = 0;
+    SkippingFrameCycle()
+    {
+        for (size_t i = 0; i < numSlots; i++) {
+            slots[i] = 0;
+        }
+        // The walker reads the frame type at fp - 8 and the caller fp at
+        // (fp - 8) - typeOffset + prevOffset, by the frame type's own geometry.
+        const uintptr_t typeAddr = reinterpret_cast<uintptr_t>(&slots[16]);  // 16: room for the frame below fp
+        fp = typeAddr + sizeof(uintptr_t);
+        *reinterpret_cast<JSTaggedType *>(typeAddr) = static_cast<JSTaggedType>(FrameType::INTERPRETER_ENTRY_FRAME);
+        const uintptr_t callerFpAddr = typeAddr - InterpretedEntryFrame::GetTypeOffset() +
+                                       InterpretedEntryFrame::GetPrevOffset();
+        EXPECT_GE(callerFpAddr, reinterpret_cast<uintptr_t>(&slots[0]));
+        EXPECT_LT(callerFpAddr, reinterpret_cast<uintptr_t>(&slots[numSlots]));
+        *reinterpret_cast<JSTaggedType *>(callerFpAddr) = static_cast<JSTaggedType>(fp);
+    }
+    uintptr_t Begin() const
+    {
+        return reinterpret_cast<uintptr_t>(&slots[0]);
+    }
+    uintptr_t End() const
+    {
+        return reinterpret_cast<uintptr_t>(&slots[numSlots]);
+    }
+};
+
+/**
+ * @tc.name: SteedSkippedFrameCycleTerminates
+ * @tc.desc: A corrupted frame chain can cycle on frames the walker skips. The walk must stop
+ *   instead of recursing until the stack overflows; no frame is reported for such a chain.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, SteedSkippedFrameCycleTerminates)
+{
+    SkippingFrameCycle cycle;
+    SafeMemContext &ctx = NewSteedCtx();
+    ctx.AddRange(cycle.Begin(), cycle.End());
+    uintptr_t fpOut = 0;
+    uintptr_t pcOut = 0;
+    EXPECT_FALSE(SteedStep(ctx, cycle.fp, 0x1111, fpOut, pcOut));
+
+    // The walker without JIT recording takes the same decision. Its ctx is only handed to the
+    // reader, so the safe context can serve directly.
+    uintptr_t fp = cycle.fp;
+    uintptr_t sp = 0;
+    uintptr_t pc = 0;
+    bool isJsFrame = true;
+    StepFrameType frameType = StepFrameType::JS_FRAME;
+    ArkStepParam param{&fp, &sp, &pc, &isJsFrame, &frameType, 0};
+    EXPECT_EQ(step_ark(&ctx, SafeReadMemFuncForJit, &param), -1);  // -1: no frame to report
+}
 
 // Helper: build a pandasm source with a function whose name has the given length.
 static std::string BuildLongNameSource(size_t nameLen)

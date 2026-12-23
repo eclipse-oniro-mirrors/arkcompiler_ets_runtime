@@ -1400,12 +1400,20 @@ uintptr_t ArkGetFunction(void *ctx, ReadMemFunc readMem, uintptr_t frameType, ui
     return function;
 }
 
-__attribute__((no_sanitize("hwaddress"))) bool ArkGetNextFrame(void *ctx,
-                                                               ReadMemFunc readMem,
-                                                               uintptr_t &currentPtr,
-                                                               uintptr_t &frameType,
-                                                               uintptr_t &pc)
+__attribute__((no_sanitize("hwaddress"))) bool ArkGetNextFrameImpl(
+    void *ctx, ReadMemFunc readMem, uintptr_t &currentPtr, uintptr_t &frameType, uintptr_t &pc, int depth)
 {
+    constexpr int depthLimit = 4;
+    // In normal cases 1~2 bridge frames will be skipped.
+    // If too many frames are skipped in a row, the frame is possibly corrupted.
+    if (UNLIKELY(depth >= depthLimit)) {
+        LOG_ECMA(WARN) << "stop unwinding at " << std::hex << currentPtr
+                       << " which is possibly corrupted.";
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        ResetUnwindPcState();
+#endif
+        return false;
+    }
     currentPtr -= sizeof(FrameType);
     if (!readMem(ctx, currentPtr, &frameType)) {
         return false;
@@ -1430,11 +1438,54 @@ __attribute__((no_sanitize("hwaddress"))) bool ArkGetNextFrame(void *ctx,
     if (!readMem(ctx, currentPtr, &currentPtr)) {
         return false;
     }
-
     if (ret) {
         return true;
     }
-    return ArkGetNextFrame(ctx, readMem, currentPtr, frameType, pc);
+    return ArkGetNextFrameImpl(ctx, readMem, currentPtr, frameType, pc, depth + 1);
+}
+
+__attribute__((no_sanitize("hwaddress"))) bool ArkGetNextFrame(
+    void *ctx, ReadMemFunc readMem, uintptr_t &currentPtr, uintptr_t &frameType, uintptr_t &pc)
+{
+    return ArkGetNextFrameImpl(ctx, readMem, currentPtr, frameType, pc, 0);
+}
+
+static void RecordJitCode(ArkUnwindParam *arkUnwindParam, uintptr_t methodId, uintptr_t funcAddr, size_t size)
+{
+    constexpr size_t WORD_SIZE = sizeof(uintptr_t);
+    if (UNLIKELY(size < WORD_SIZE)) {
+        LOG_ECMA(WARN) << "Skips malformed machine code (less than " << WORD_SIZE << " bytes).";
+        return;
+    }
+    size &= 0xFFFFFFFF;  // Machine code size is 32-bit
+    std::vector<uint8> codeVec;
+    codeVec.reserve(size);
+
+    uintptr_t word = 0;
+    for (size_t l = 0; l < size; l += WORD_SIZE) {
+        size_t remaining = size - l;
+        if (UNLIKELY(remaining < WORD_SIZE)) {
+            // arkUnwindParam->readMem always reads a whole machine word.
+            if (UNLIKELY(!arkUnwindParam->readMem(arkUnwindParam->ctx, funcAddr + (size - WORD_SIZE), &word))) {
+                LOG_ECMA(WARN) << std::hex << "Failed to read jit code at " << funcAddr;
+                break;
+            }
+            uint8_t *end = reinterpret_cast<uint8_t *>(&word) + WORD_SIZE;
+            codeVec.insert(codeVec.end(), end - remaining, end);
+            break;
+        }
+        if (UNLIKELY(!arkUnwindParam->readMem(arkUnwindParam->ctx, funcAddr + l, &word))) {
+            LOG_ECMA(WARN) << std::hex << "Failed to read jit code at " << funcAddr;
+            break;
+        }
+        uint8_t *start = reinterpret_cast<uint8_t *>(&word);
+        codeVec.insert(codeVec.end(), start, start + WORD_SIZE);
+    }
+    arkUnwindParam->jitCache.push_back(methodId);
+
+    std::lock_guard<std::mutex> lock(nameMapMutex);
+    EntityId entityId{methodId};
+    JsStackInfo::machineCodeMap[entityId] = std::move(codeVec);
 }
 
 bool ArkGetMethodIdWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t frameType, uintptr_t currentPtr)
@@ -1473,16 +1524,7 @@ bool ArkGetMethodIdWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t frameType, 
         arkUnwindParam->readMem(arkUnwindParam->ctx, machineCode + MachineCode::FUNCADDR_OFFSET, &funcAddr);
     }
     if (size && funcAddr) {
-        // take the lower four bytes
-        size &= 0xFFFFFFFF;
-        std::vector<uint8> codeVec;
-        for (size_t l = 0; l < size; l++) {
-            uintptr_t tmp = 0;
-            arkUnwindParam->readMem(arkUnwindParam->ctx, funcAddr + l, &tmp);
-            codeVec.push_back(tmp);
-        }
-        arkUnwindParam->jitCache.push_back(methodId);
-        JsStackInfo::machineCodeMap[EntityId(methodId)] = codeVec;
+        RecordJitCode(arkUnwindParam, methodId, funcAddr, size);
     }
     return true;
 }
@@ -1561,8 +1603,19 @@ __attribute__((no_sanitize("hwaddress"))) static bool AdvanceToCallerFp(ArkUnwin
     return true;
 }
 
-bool ArkGetNextFrameWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t &currentPtr, uintptr_t &frameType)
+bool ArkGetNextFrameWithJitImpl(ArkUnwindParam *arkUnwindParam, uintptr_t &currentPtr, uintptr_t &frameType, int depth)
 {
+    constexpr int depthLimit = 4;
+    // In normal cases 1~2 bridge frames will be skipped.
+    // If too many frames are skipped in a row, the frame is possibly corrupted.
+    if (UNLIKELY(depth >= depthLimit)) {
+        LOG_ECMA(WARN) << "stop unwinding at " << std::hex << currentPtr
+                       << " which is possibly corrupted.";
+#if ECMASCRIPT_ENABLE_ARK_STEED
+        ResetUnwindPcState();
+#endif
+        return false;
+    }
     currentPtr -= sizeof(FrameType);
     if (!arkUnwindParam->readMem(arkUnwindParam->ctx, currentPtr, &frameType)) {
 #if ECMASCRIPT_ENABLE_ARK_STEED
@@ -1608,11 +1661,15 @@ bool ArkGetNextFrameWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t &currentPt
     if (!AdvanceToCallerFp(arkUnwindParam, currentPtr, frameType)) {
         return false;
     }
-
     if (ret) {
         return true;
     }
-    return ArkGetNextFrameWithJit(arkUnwindParam, currentPtr, frameType);
+    return ArkGetNextFrameWithJitImpl(arkUnwindParam, currentPtr, frameType, depth + 1);
+}
+
+bool ArkGetNextFrameWithJit(ArkUnwindParam *arkUnwindParam, uintptr_t &currentPtr, uintptr_t &frameType)
+{
+    return ArkGetNextFrameWithJitImpl(arkUnwindParam, currentPtr, frameType, 0);
 }
 
 bool ArkWriteJitCode([[maybe_unused]] void *ctx, [[maybe_unused]] ReadMemFunc readMem,
@@ -1624,21 +1681,24 @@ bool ArkWriteJitCode([[maybe_unused]] void *ctx, [[maybe_unused]] ReadMemFunc re
     std::set<uintptr_t> memos;
     int64 idx = 0;
     size_t offset = 0;
-    for (size_t i = 0; i < jitSize; i++) {
-        uintptr_t methodId = jitCodeArray[i];
-        auto res = memos.insert(methodId);
-        if (res.second) {
-            std::vector<uint8> codeVec = JsStackInfo::machineCodeMap[EntityId(methodId)];
-            std::string name = JsStackInfo::nameMap[EntityId(methodId)];
-            size_t len = codeVec.size();
-            jitDumpElf.AppendData(codeVec);
-            jitDumpElf.AppendSymbolToSymTab(idx++, offset, len, name);
-            offset += len;
+    {
+        std::lock_guard<std::mutex> lock(nameMapMutex);
+        for (size_t i = 0; i < jitSize; i++) {
+            uintptr_t methodId = jitCodeArray[i];
+            auto res = memos.insert(methodId);
+            if (res.second) {
+                std::vector<uint8> codeVec = JsStackInfo::machineCodeMap[EntityId(methodId)];
+                std::string name = JsStackInfo::nameMap[EntityId(methodId)];
+                size_t len = codeVec.size();
+                jitDumpElf.AppendData(codeVec);
+                jitDumpElf.AppendSymbolToSymTab(idx++, offset, len, name);
+                offset += len;
+            }
         }
+        JsStackInfo::nameMap.clear();
+        JsStackInfo::machineCodeMap.clear();
     }
     jitDumpElf.WriteJitElfFile(fd);
-    JsStackInfo::nameMap.clear();
-    JsStackInfo::machineCodeMap.clear();
 #if ECMASCRIPT_ENABLE_ARK_STEED
     // unwind sequence finished: clear the per-thread pc continuity state
     ResetUnwindPcState();
