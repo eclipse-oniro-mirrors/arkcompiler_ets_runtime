@@ -46,7 +46,7 @@ public:
     void SeedLiveFile(const JSPandaFile *file);
 
     // Processor thread: apply one metadata event (sequence order is the caller's
-    // responsibility, enforced by ConsumeRawSamples).
+    // responsibility, enforced by ConsumeSamples).
     void ApplyEvent(const ProfilerMetadataRegistry::Event &event);
 
     // Number of events already applied; GetEvents(cursor) resumes after them.

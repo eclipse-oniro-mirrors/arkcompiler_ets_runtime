@@ -14,9 +14,13 @@
  */
 
 #include <cstdio>
+#include <limits>
+#include <memory>
+#include <thread>
 
 #include "ecmascript/dfx/cpu_profiler/samples_record.h"
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
+#include "ecmascript/dfx/cpu_profiler/sampling_processor.h"
 #include "ecmascript/tests/test_helper.h"
 
 using namespace panda::ecmascript;
@@ -95,11 +99,6 @@ public:
         return static_cast<int>(samples_record.profileInfo_->samples.size());
     }
 
-    void AddSampleDirectTest(const FrameStackAndInfo &frame)
-    {
-        samples_record.AddSample(frame);
-    }
-
     uint64_t GetPreviousTimeStampTest() const
     {
         return samples_record.previousTimeStamp_;
@@ -164,32 +163,232 @@ public:
     JSThread *thread {nullptr};
 };
 
+HWTEST_F_L0(SamplesRecordTest, ClampedIntervalCarriesRemainderIntoNextSample)
+{
+    SamplesRecord record;
+    record.NodeInit();
+    constexpr int maxDelta = std::numeric_limits<int>::max();
+    constexpr uint64_t start = 100;
+    record.SetThreadStartTime(start);
+    record.SetTimeDeltaThreshold(maxDelta);
+    record.AddEmptyStackSample(start + maxDelta);
+    const uint64_t late = start + 2ULL * maxDelta + 5;
+    record.AddEmptyStackSample(late);
+    record.AddEmptyStackSample(late);
+    record.SetThreadStopTime();
+    auto profile = record.GetProfileInfo();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {maxDelta, maxDelta, 5}));
+    EXPECT_EQ(profile->stopTime, late);
+}
+
 HWTEST_F_L0(SamplesRecordTest, AddSampleClampsNegativeDelta)
 {
-    SamplesRecordFriendTest samplesRecord;
-    samplesRecord.NodeInit();
+    SamplesRecord record;
+    record.NodeInit();
+    record.SetThreadStartTime(1000);
+    record.AddEmptyStackSample(1003);
+    FrameStackAndInfo frame;
+    frame.frameStackLength = 1;
+    frame.frameStack[0].methodIdentifier = reinterpret_cast<void *>(0x12340000);
+    frame.frameStack[0].state = RunningState::NAPI;
+    frame.timeStamp = 1003; // Same microsecond as the last idle sample.
+    record.AddSample(frame);
+    record.AddEmptyStackSample(999); // Late publication must not rewind the baseline.
+    frame.timeStamp = 1010;
+    record.AddSample(frame);
+    record.SetThreadStopTime();
+    auto profile = record.GetProfileInfo();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->timeDeltas, (CVector<int> {3, 1, 1, 5}));
+    EXPECT_EQ(profile->stopTime, 1010U);
+    EXPECT_EQ(profile->napiTime, 1U);
+}
 
-    // Simulate the fire-and-forget consumption order: the first sample is
-    // stamped LATER than the second one (a late-delivered sample carries an
-    // earlier request timestamp). Without the clamp the second delta would go
-    // negative and poison the uint64 state-time statistics (Oracle review F2).
-    FrameStackAndInfo early;
-    early.frameStackLength = 0;
-    early.timeStamp = 2000;
-    samplesRecord.AddSampleDirectTest(early);
+/**
+* @tc.name: SetThreadStopTimeEmptyProfileKeepsStartTime
+* @tc.desc: A profile with no samples keeps its start time as stop time
+*           instead of collapsing to zero (SetThreadStopTime fallback).
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, SetThreadStopTimeEmptyProfileKeepsStartTime)
+{
+    SamplesRecord record;
+    record.NodeInit();
+    record.SetThreadStartTime(1000);
+    record.SetThreadStopTime(); // No sample was ever recorded.
+    auto profile = record.GetProfileInfo();
+    ASSERT_NE(profile, nullptr);
+    EXPECT_EQ(profile->startTime, 1000U);
+    EXPECT_EQ(profile->stopTime, 1000U);
+}
 
-    FrameStackAndInfo late;
-    late.frameStackLength = 0;
-    late.timeStamp = 1500; // earlier than the previous sample's stamp
-    samplesRecord.AddSampleDirectTest(late);
+/**
+* @tc.name: StringifySampleDataBuildsTreeJson
+* @tc.desc: A parent frame with two child frames serializes nodes, children
+*           lists, samples, and time deltas into the JSON sample data.
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, StringifySampleDataBuildsTreeJson)
+{
+    SamplesRecord record;
+    record.NodeInit();
+    record.SetThreadStartTime(1000);
+    record.SetTimeDeltaThreshold(500);
 
-    // Both deltas must be >= MIN_TIME_DELTA (clamped, never negative).
-    const std::unique_ptr<ProfileInfo> info = samplesRecord.GetProfileInfoTest();
-    ASSERT_NE(info, nullptr);
-    ASSERT_GE(info->timeDeltas.size(), 2U);
-    for (size_t i = 0; i < info->timeDeltas.size(); i++) {
-        EXPECT_GE(info->timeDeltas[i], MIN_TIME_DELTA) << "timeDeltas[" << i << "]";
+    struct FrameStackAndInfo parentFrame;
+    parentFrame.frameStackLength = 1;
+    parentFrame.frameStack[0].methodIdentifier = reinterpret_cast<void *>(0x30000);
+    parentFrame.frameStack[0].state = RunningState::CINT;
+    parentFrame.frameInfoTempsLength = 1;
+    parentFrame.frameInfoTemps[0].methodKey = parentFrame.frameStack[0];
+    int ret = snprintf_s(parentFrame.frameInfoTemps[0].functionName,
+                         sizeof(parentFrame.frameInfoTemps[0].functionName),
+                         sizeof(parentFrame.frameInfoTemps[0].functionName) - 1, "parentFunc");
+    EXPECT_GE(ret, 0);
+    parentFrame.timeStamp = 1005;
+    record.AddSample(parentFrame);
+
+    struct FrameStackAndInfo childA = parentFrame;
+    childA.frameStackLength = 2;
+    childA.frameStack[1].methodIdentifier = reinterpret_cast<void *>(0x30001);
+    childA.frameStack[1].state = RunningState::AINT_D;
+    childA.frameInfoTempsLength = 2;
+    childA.frameInfoTemps[1].methodKey = childA.frameStack[1];
+    ret = snprintf_s(childA.frameInfoTemps[1].functionName,
+                     sizeof(childA.frameInfoTemps[1].functionName),
+                     sizeof(childA.frameInfoTemps[1].functionName) - 1, "childFuncA");
+    EXPECT_GE(ret, 0);
+    childA.timeStamp = 1008;
+    record.AddSample(childA);
+
+    struct FrameStackAndInfo childB = childA;
+    childB.frameStack[1].methodIdentifier = reinterpret_cast<void *>(0x30002);
+    childB.frameInfoTemps[1].methodKey = childB.frameStack[1];
+    ret = snprintf_s(childB.frameInfoTemps[1].functionName,
+                     sizeof(childB.frameInfoTemps[1].functionName),
+                     sizeof(childB.frameInfoTemps[1].functionName) - 1, "childFuncB");
+    EXPECT_GE(ret, 0);
+    childB.timeStamp = 1011;
+    record.AddSample(childB);
+
+    record.SetThreadStopTime();
+    record.StringifySampleData();
+    std::string data = record.GetSampleData();
+    EXPECT_NE(data.find("parentFunc"), std::string::npos);
+    EXPECT_NE(data.find("childFuncA"), std::string::npos);
+    EXPECT_NE(data.find("childFuncB"), std::string::npos);
+}
+
+/**
+* @tc.name: InsertStackInfoMergeAndCacheBranches
+* @tc.desc: A duplicate insert with an empty cached name backfills it; the
+*           NAPI temp map handles both empty and non-empty record names.
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, InsertStackInfoMergeAndCacheBranches)
+{
+    SamplesRecord record;
+    record.NodeInit();
+    struct MethodKey key;
+    key.methodIdentifier = reinterpret_cast<void *>(0x31000);
+    key.state = RunningState::CINT;
+    struct FrameInfo empty;
+    record.InsertStackInfo(key, empty);
+    struct FrameInfo named;
+    named.functionName = "filled_later";
+    named.url = "file:///unified.js";
+    named.scriptId = 7;
+    record.InsertStackInfo(key, named);
+
+    struct MethodKey key2 = key;
+    key2.methodIdentifier = reinterpret_cast<void *>(0x31001);
+    struct FrameInfo info2 = named;
+    info2.scriptId = 8;
+    record.InsertStackInfo(key2, info2);
+
+    struct FrameInfoTemp noName {};
+    noName.methodKey = key;
+    int ret = snprintf_s(noName.functionName, sizeof(noName.functionName),
+                         sizeof(noName.functionName) - 1, "napi_no_record");
+    EXPECT_GE(ret, 0);
+    struct FrameInfoTemp withName {};
+    withName.methodKey = key2;
+    ret = snprintf_s(withName.functionName, sizeof(withName.functionName),
+                     sizeof(withName.functionName) - 1, "napi_with_record");
+    EXPECT_GE(ret, 0);
+    ret = snprintf_s(withName.recordName, sizeof(withName.recordName),
+                     sizeof(withName.recordName) - 1, "module_x");
+    EXPECT_GE(ret, 0);
+    ASSERT_TRUE(record.PushNapiFrameStack(key));
+    ASSERT_TRUE(record.PushNapiStackInfo(noName));
+    ASSERT_TRUE(record.PushNapiFrameStack(key2));
+    ASSERT_TRUE(record.PushNapiStackInfo(withName));
+    record.PostNapiFrame();
+}
+
+/**
+* @tc.name: NapiStackCapacityGuards
+* @tc.desc: The napi stack rejects entries past MAX_STACK_SIZE and the frame
+*           queue silently drops posts once it is full.
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, NapiStackCapacityGuards)
+{
+    SamplesRecord record;
+    record.NodeInit();
+    for (int i = 0; i < MAX_STACK_SIZE; i++) { // 128: MAX_STACK_SIZE
+        struct MethodKey key;
+        key.methodIdentifier = reinterpret_cast<void *>(0x32000 + i);
+        key.state = RunningState::CINT;
+        ASSERT_TRUE(record.PushNapiFrameStack(key));
     }
+    struct MethodKey oneTooMany;
+    oneTooMany.methodIdentifier = reinterpret_cast<void *>(0x32999);
+    oneTooMany.state = RunningState::CINT;
+    EXPECT_FALSE(record.PushNapiFrameStack(oneTooMany));
+
+    SamplesQueue queue;
+    FrameInfoTemp frameInfoTemps[MAX_STACK_SIZE] = {};
+    MethodKey frameStack[MAX_STACK_SIZE] = {};
+    frameStack[0].methodIdentifier = reinterpret_cast<void *>(0x33000);
+    frameStack[0].state = RunningState::CINT;
+    const int queueCapacity = QUEUE_CAPACITY - 1; // 50: circular buffer spare slot
+    for (int i = 0; i < queueCapacity; i++) {
+        queue.PostFrame(frameInfoTemps, frameStack, 0, 1);
+    }
+    EXPECT_EQ(queue.GetSize(), queueCapacity);
+    queue.PostFrame(frameInfoTemps, frameStack, 0, 1); // dropped: queue is full
+    EXPECT_EQ(queue.GetSize(), queueCapacity);
+}
+
+/**
+* @tc.name: AddTraceEventWithoutRegisteredVm
+* @tc.desc: Trace events on a record whose tid was never registered bail out
+*           early instead of dereferencing a stale vm. The record runs on a
+*           fresh worker thread: a prior session on the main thread leaves
+*           its static profilerMap_ entry behind, which would turn this
+*           lookup into a hit on a dangling vm.
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, AddTraceEventWithoutRegisteredVm)
+{
+    bool completed = false;
+    std::thread worker([&completed]() {
+        // Keep the large record off the worker stack on musl.
+        auto record = std::make_unique<SamplesRecord>();
+        record->NodeInit();
+        record->AddStartTraceEvent();
+        record->AddTraceEvent(true);
+        // The not-finish path first waits for 100 accumulated samples.
+        for (int i = 0; i < 100; i++) { // 100: samplesCountPerEvent
+            record->AddEmptyStackSample(2000 + 2 * i); // 2: keep deltas tiny
+        }
+        record->AddTraceEvent(false);
+        completed = true;
+    });
+    worker.join();
+    EXPECT_TRUE(completed);
 }
 
 HWTEST_F_L0(SamplesRecordTest, AddRunningStateTest)
@@ -674,6 +873,46 @@ HWTEST_F_L0(SamplesRecordTest, SamplesQueuePopFrameTest_Basic)
 }
 
 /**
+* @tc.name: SamplesQueuePeekTimeStampTest
+* @tc.desc: PeekTimeStamp returns the head frame's post time without
+*           consuming it; only PopFrame advances the head.
+* @tc.type: FUNC
+*/
+HWTEST_F_L0(SamplesRecordTest, SamplesQueuePeekTimeStampTest)
+{
+    SamplesQueue queue;
+
+    // Empty queue: peek fails and leaves the output untouched.
+    uint64_t stamp = 0xDEADBEEF;
+    EXPECT_FALSE(queue.PeekTimeStamp(stamp));
+    EXPECT_EQ(stamp, 0xDEADBEEF);
+
+    FrameInfoTemp frameInfoTemps[MAX_STACK_SIZE] = {};
+    MethodKey frameStack[MAX_STACK_SIZE] = {};
+    frameStack[0].methodIdentifier = reinterpret_cast<void *>(0x1234);
+    frameStack[0].state = RunningState::CINT;
+    const uint64_t beforePost = SamplingProcessor::GetMicrosecondsTimeStamp();
+    queue.PostFrame(frameInfoTemps, frameStack, 1, 1);
+    const uint64_t afterPost = SamplingProcessor::GetMicrosecondsTimeStamp();
+
+    // Peek does not consume: repeated peeks agree and stay within the post window.
+    uint64_t first = 0;
+    uint64_t second = 0;
+    EXPECT_TRUE(queue.PeekTimeStamp(first));
+    EXPECT_TRUE(queue.PeekTimeStamp(second));
+    EXPECT_EQ(first, second);
+    EXPECT_GE(first, beforePost);
+    EXPECT_LE(first, afterPost);
+
+    // The popped frame carries exactly the peeked timestamp.
+    FrameStackAndInfo out = {};
+    EXPECT_TRUE(queue.PopFrame(out));
+    EXPECT_EQ(out.timeStamp, first);
+    // PopFrame advanced the head: peek now reports empty.
+    EXPECT_FALSE(queue.PeekTimeStamp(stamp));
+}
+
+/**
 * @tc.name: SamplesQueuePopFrameTest_PartialData
 * @tc.desc: Test PopFrame with frameInfoTempsLength < MAX_STACK_SIZE.
 *           Only the specified number of elements should be meaningful.
@@ -769,6 +1008,7 @@ HWTEST_F_L0(SamplesRecordTest, AddSampleMaxNodeCountTest_DiscardIncompleteSample
     // After early return: samples and timeDeltas should not increase
     EXPECT_EQ(samplesRecord.GetSamplesSize(), samplesBefore);
     EXPECT_EQ(samplesRecord.GetTimeDeltasSize(), timeDeltasBefore);
+    EXPECT_EQ(samplesRecord.GetPreviousTimeStampTest(), 0U);
 
     // nodeCount should be MAX_NODE_COUNT (one new node created before return)
     EXPECT_EQ(samplesRecord.GetProfileInfoTest()->nodeCount, MAX_NODE_COUNT);

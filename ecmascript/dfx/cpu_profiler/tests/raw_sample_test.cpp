@@ -59,7 +59,6 @@ HWTEST_F_L0(RawSampleTest, DefaultInitialization)
     EXPECT_EQ(sample.threadOrTaskId, 0U);
     EXPECT_EQ(sample.profilerGeneration, 0U);
     EXPECT_EQ(sample.frameCount, 0U);
-    EXPECT_TRUE(sample.timestampIsApproximate);
     EXPECT_EQ(sample.status, SampleStatus::OK);
 
     RawFrame frame;

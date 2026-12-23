@@ -105,7 +105,7 @@ struct RawFrame {
 // One sample produced by the signal handler and consumed by the sampling processor.
 // The per-frame running state lives in RawFrame::state; frames[0] is the top frame.
 struct RawSample {
-    // Request timestamp taken by the sending thread (approximate interrupt time).
+    // CLOCK_MONOTONIC microseconds at SIGPROF handler entry.
     uint64_t timestamp {0};
     // Reserved for the metadata event sequence (plan §5.4); Phase 1 keeps 0.
     uint64_t metadataSequence {0};
@@ -119,8 +119,6 @@ struct RawSample {
     // property bytes; processor-side symbolization reads it back).
     char nativeNames[RAW_NATIVE_NAME_SLOTS][RAW_NATIVE_NAME_BYTES] {};
     uint16_t nativeNameCount {0};
-    // True while the timestamp comes from the sending thread (plan §5.2 H1 default).
-    bool timestampIsApproximate {true};
     SampleStatus status {SampleStatus::OK};
     RawFrame frames[RAW_MAX_STACK_SIZE] {};
 };
