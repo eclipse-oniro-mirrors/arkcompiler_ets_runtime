@@ -69,7 +69,7 @@ BaseString* ChainedHashMapOperation<SlotBarrier>::FindInChain(Entry* head, uint3
         } else {
             if (current->GetPartialHash() == partialKey) {
                 BaseString* oldValue = GetValue(current, sweeping);
-                if (!IsNull(oldValue) && std::invoke(pred, oldValue)) {
+                if (!IsNull(oldValue) && oldValue->GetMixHashcode() == key && std::invoke(pred, oldValue)) {
                     return oldValue;
                 }
             }

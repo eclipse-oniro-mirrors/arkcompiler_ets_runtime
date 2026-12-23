@@ -624,25 +624,12 @@ public:
     static constexpr uint32_t ID_SHIFT_RIGHT = 11;
     static constexpr uint32_t ID_SHIFT_LEFT = 9;
 
-#if ENABLE_CHAIN_HASH_OPTIMIZATION
-    static constexpr uint32_t ID_SHIFT = 16;
-    static constexpr uint32_t MUR_HASH_NUM = 0x45d9f3bU;
-
-    uint32_t GetIDFromHash(uint32_t hash) const
-    {
-        hash ^= hash >> ID_SHIFT;
-        hash *= MUR_HASH_NUM;
-        hash ^= hash >> ID_SHIFT;
-        return hash & chainedHashMap_->GetMapBitMask();
-    }
-#else
     uint32_t GetIDFromHash(uint32_t hash) const
     {
         hash ^= hash >> ID_SHIFT_RIGHT;
         hash ^= hash << ID_SHIFT_LEFT;
         return (hash & chainedHashMap_->GetMapBitMask());
     }
-#endif
 
     inline Entry* GetBucketHead(uint32_t mapIndex)
     {
