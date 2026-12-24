@@ -1178,7 +1178,13 @@ JSThread::BCDebugStubSwitchScope::~BCDebugStubSwitchScope()
 
 void JSThread::SwitchAllStub(bool isStwCopy)
 {
-    isStwCopy = isStwCopy && !UseReadBarrierStubsForYoungGC(vm_);
+    // The three switch helpers keep barrier-capable tables for concurrent young GC.
+    // The glue flag also gates entry to compiled code. Permit entry when idle,
+    // but never while a collector holds the barrier, even before copying starts.
+    const auto &options = vm_->GetJSOptions();
+    const bool compiled = options.IsEnableJIT() || options.IsEnableBaselineJIT() ||
+                          options.WasAOTOutputFileSet() || options.GetEnableAOT();
+    isStwCopy = isStwCopy && (!UseReadBarrierStubsForYoungGC(vm_) || (compiled && readBarrierOwnerMask_ == 0));
     BCDebugStubSwitchScope scope(this);
     SwitchStwCopyBCStubs(isStwCopy);
     SwitchStwCopyCommonStubs(isStwCopy);

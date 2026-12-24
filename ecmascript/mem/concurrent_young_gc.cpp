@@ -25,6 +25,7 @@
 #include <optional>
 
 #include "common_components/taskpool/taskpool.h"
+#include "ecmascript/frames.h"
 #include "ecmascript/jit/jit.h"
 #include "ecmascript/js_array.h"
 #include "ecmascript/dfx/hprof/moved_object_scanner.h"
@@ -48,6 +49,27 @@ size_t AlignPredictedBytes(double bytes, size_t limit)
         return limit;
     }
     return std::min(AlignUp(static_cast<size_t>(std::max(bytes, 0.0)), DEFAULT_REGION_SIZE), limit);
+}
+
+// Entry guards prevent new compiled calls while copying. Frames already
+// running at the safepoint can return directly into unbarriered code.
+// In that case keep this evacuation in PartialGC's stop-the-world path.
+bool CanResumeDuringYoungCopy(JSThread *thread)
+{
+    if (!thread->HasSwitchedToStwStub()) {
+        return true;
+    }
+    auto *vm = thread->GetEcmaVM();
+    if (thread->IsInSubStack() || vm->IsEnableBaselineJit() || vm->IsEnableOsr()) {
+        return false;
+    }
+    auto *frame = const_cast<JSTaggedType *>(thread->GetLastLeaveFrame());
+    for (FrameIterator it(frame, thread); !it.Done(); it.Advance()) {
+        if (it.IsAotOrJitFunctionFrame()) {
+            return false;
+        }
+    }
+    return true;
 }
 
 size_t GrowCapacityToFit(size_t capacity, size_t requiredCapacity, size_t maximumCapacity)
@@ -79,6 +101,12 @@ bool ConcurrentYoungGC::CanStart() const
 bool ConcurrentYoungGC::TryStart()
 {
     if (!CanStart()) {
+        return false;
+    }
+    if (!CanResumeDuringYoungCopy(thread_)) {
+        if (heap_->GetEcmaVM()->GetJSOptions().EnableGCTracer()) {
+            LOG_GC(INFO) << "ConcurrentYoungGC synchronous evacuation: compiled stack";
+        }
         return false;
     }
     // The daemon drains local copies before STW. Never wait for it in the
