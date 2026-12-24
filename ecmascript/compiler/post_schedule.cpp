@@ -17,6 +17,7 @@
 
 
 #include "ecmascript/compiler/circuit_builder-inl.h"
+#include "ecmascript/js_tagged_value_internals.h"
 #include "ecmascript/mem/region.h"
 
 namespace panda::ecmascript::kungfu {
@@ -61,7 +62,15 @@ void PostSchedule::GenerateExtraBB(ControlFlowGraph &cfg)
                     break;
                 }
                 case OpCode::STORE: {
-                    needRetraverse = VisitStore(current, cfg, bbIdx, instIdx);
+                    needRetraverse = VisitStore(current, cfg, bbIdx, instIdx, false);
+                    break;
+                }
+                case OpCode::STORE_TO_COMPRESSED: {
+#ifdef USE_COMPRESSED_POINTER
+                    needRetraverse = VisitStore(current, cfg, bbIdx, instIdx, true);
+#else
+                    needRetraverse = VisitStore(current, cfg, bbIdx, instIdx, false);
+#endif
                     break;
                 }
                 case OpCode::LOAD: {
@@ -70,7 +79,17 @@ void PostSchedule::GenerateExtraBB(ControlFlowGraph &cfg)
                 }
                 case OpCode::LOAD_FROM_COMPRESSED: {
 #ifdef USE_COMPRESSED_POINTER
-                    needRetraverse = VisitLoadFromCompressed(current, cfg, bbIdx, instIdx);
+                    needRetraverse = VisitLoadFromCompressed(current, cfg, bbIdx, instIdx,
+                                                             CompressedLoadVariant::PLAIN);
+#else
+                    needRetraverse = VisitLoad(current, cfg, bbIdx, instIdx);
+#endif
+                    break;
+                }
+                case OpCode::LOAD_CANONICAL_FROM_COMPRESSED: {
+#ifdef USE_COMPRESSED_POINTER
+                    needRetraverse = VisitLoadFromCompressed(current, cfg, bbIdx, instIdx,
+                                                             CompressedLoadVariant::CANONICAL);
 #else
                     needRetraverse = VisitLoad(current, cfg, bbIdx, instIdx);
 #endif
@@ -579,8 +598,12 @@ void PostSchedule::LoweringHeapAllocate(GateRef gate,
     return;
 }
 
-bool PostSchedule::VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx)
+bool PostSchedule::VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx,
+    bool isCompressed)
 {
+#ifndef USE_COMPRESSED_POINTER
+    ASSERT(!isCompressed);
+#endif
     std::vector<GateRef> currentBBGates;
     std::vector<GateRef> barrierBBGates;
     std::vector<GateRef> endBBGates;
@@ -589,15 +612,23 @@ bool PostSchedule::VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx,
 #else
     GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
     MemoryAttribute::Barrier kind = GetBarrierKind(gate);
-    if (acc_.GetMachineType(value) == MachineType::ANYVALUE ||
+    // Compressed stores keep the barrier kind recorded on the gate; the SATB widening only
+    // reproduces the historical full-width store behavior.
+    if (!isCompressed && (acc_.GetMachineType(value) == MachineType::ANYVALUE ||
         acc_.GetMachineType(value) == MachineType::ARCH ||
-        acc_.GetMachineType(value) == MachineType::I64) {
+        acc_.GetMachineType(value) == MachineType::I64)) {
         kind = MemoryAttribute::Barrier::NEED_BARRIER;
     }
 #endif
     switch (kind) {
         case MemoryAttribute::Barrier::UNKNOWN_BARRIER: {
-            LoweringStoreUnknownBarrierAndPrepareScheduleGate(gate, currentBBGates, barrierBBGates, endBBGates);
+            if (isCompressed) {
+                LoweringStoreToCompressedUnknownBarrierAndPrepareScheduleGate(gate, currentBBGates,
+                    barrierBBGates, endBBGates);
+            } else {
+                LoweringStoreUnknownBarrierAndPrepareScheduleGate(gate, currentBBGates, barrierBBGates,
+                    endBBGates);
+            }
             ReplaceBBState(cfg, bbIdx, currentBBGates, endBBGates);
             ScheduleEndBB(endBBGates, cfg, bbIdx, instIdx);
             ScheduleNewBB(barrierBBGates, cfg, bbIdx);
@@ -605,12 +636,20 @@ bool PostSchedule::VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx,
             return true;
         }
         case MemoryAttribute::Barrier::NEED_BARRIER: {
-            LoweringStoreWithBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            if (isCompressed) {
+                LoweringStoreToCompressedWithBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            } else {
+                LoweringStoreWithBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            }
             ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
             return false;
         }
         case MemoryAttribute::Barrier::NO_BARRIER: {
-            LoweringStoreNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            if (isCompressed) {
+                LoweringStoreToCompressedNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            } else {
+                LoweringStoreNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            }
             ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
             return false;
         }
@@ -631,36 +670,42 @@ MemoryAttribute::Barrier PostSchedule::GetBarrierKind(GateRef gate)
     return mAttr.GetBarrier();
 }
 
-int PostSchedule::SelectBarrier(MemoryAttribute::ShareFlag share, const CallSignature*& cs, std::string_view& comment)
+int PostSchedule::SelectBarrier(MemoryAttribute::ShareFlag share, const CallSignature*& cs,
+                                std::string_view& comment, bool isCompressed)
 {
     int index = 0;
     if (!isStwCopyStub_) {
-        index = CommonStubCSigns::SetValueWithBarrier;
+        index = isCompressed ? CommonStubCSigns::SetValueToCompressedWithBarrier
+                             : CommonStubCSigns::SetValueWithBarrier;
         cs = CommonStubCSigns::Get(index);
-        comment = "cmcgc store barrier\0";
+        comment = isCompressed ? "compressed store barrier\0" : "cmcgc store barrier\0";
         return index;
     }
     switch (share) {
         case MemoryAttribute::UNKNOWN:
             if (fastBarrier_) {
-                index = RuntimeStubCSigns::ID_ASMFastWriteBarrier;
+                index = isCompressed ? RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed
+                                     : RuntimeStubCSigns::ID_ASMFastWriteBarrier;
                 cs = RuntimeStubCSigns::Get(index);
-                comment = "asm store barrier\0";
+                comment = isCompressed ? "asm compressed store barrier\0" : "asm store barrier\0";
             } else {
-                index = CommonStubCSigns::SetValueWithBarrier;
+                index = isCompressed ? CommonStubCSigns::SetValueToCompressedWithBarrier
+                                     : CommonStubCSigns::SetValueWithBarrier;
                 cs = CommonStubCSigns::Get(index);
-                comment = "store barrier\0";
+                comment = isCompressed ? "compressed store barrier\0" : "store barrier\0";
             }
             break;
         case MemoryAttribute::SHARED:
-            index = CommonStubCSigns::SetSValueWithBarrier;
+            index = isCompressed ? CommonStubCSigns::SetSValueToCompressedWithBarrier
+                                 : CommonStubCSigns::SetSValueWithBarrier;
             cs = CommonStubCSigns::Get(index);
-            comment = "store share barrier\0";
+            comment = isCompressed ? "compressed store share barrier\0" : "store share barrier\0";
             break;
         case MemoryAttribute::NON_SHARE:
-            index = CommonStubCSigns::SetNonSValueWithBarrier;
+            index = isCompressed ? CommonStubCSigns::SetNonSValueToCompressedWithBarrier
+                                 : CommonStubCSigns::SetNonSValueWithBarrier;
             cs = CommonStubCSigns::Get(index);
-            comment = "store not share barrier\0";
+            comment = isCompressed ? "compressed store not share barrier\0" : "store not share barrier\0";
             break;
         default:
             UNREACHABLE();
@@ -712,7 +757,7 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     std::string_view comment;
     int index;
     const CallSignature* cs = nullptr;
-    index = SelectBarrier(share, cs, comment);
+    index = SelectBarrier(share, cs, comment, false);
     ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
     GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
     GateRef reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
@@ -770,7 +815,7 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     std::string_view comment;
     int index;
     const CallSignature* cs = nullptr;
-    index = SelectBarrier(share, cs, comment);
+    index = SelectBarrier(share, cs, comment, false);
     ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
     GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
     GateRef reseverdFrameArgs = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
@@ -804,6 +849,195 @@ void PostSchedule::LoweringStoreWithBarrierAndPrepareScheduleGate(GateRef gate, 
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
 }
 #endif
+void PostSchedule::LoweringStoreToCompressedNoBarrierAndPrepareScheduleGate(GateRef gate,
+    std::vector<GateRef> &currentBBGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    Environment env(gate, circuit_, &builder_);
+
+    GateRef base = acc_.GetValueIn(gate, 1);   // 1: object
+    GateRef offset = acc_.GetValueIn(gate, 2); // 2: offset
+    GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
+    GateRef addr = builder_.PtrAdd(base, offset);
+    GateRef intVal = builder_.ChangeTaggedPointerToInt64(value);
+    GateRef compressedValue = builder_.TruncInt64ToInt32(intVal);
+    builder_.StoreWithoutBarrier(VariableType::INT32(), addr, compressedValue,
+                                 acc_.GetMemoryAttribute(gate));
+    GateRef store = builder_.GetDepend();
+    {
+        PrepareToScheduleNewGate(store, currentBBGates);
+        PrepareToScheduleNewGate(compressedValue, currentBBGates);
+        PrepareToScheduleNewGate(intVal, currentBBGates);
+        PrepareToScheduleNewGate(addr, currentBBGates);
+    }
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
+
+void PostSchedule::LoweringStoreToCompressedWithBarrierAndPrepareScheduleGate(GateRef gate,
+    std::vector<GateRef> &currentBBGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    Environment env(gate, circuit_, &builder_);
+
+    GateRef glue = acc_.GetValueIn(gate, 0);
+    GateRef base = acc_.GetValueIn(gate, 1);   // 1: object
+    GateRef offset = acc_.GetValueIn(gate, 2); // 2: offset
+    GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
+    GateRef addr = builder_.PtrAdd(base, offset);
+    GateRef intVal = builder_.ChangeTaggedPointerToInt64(value);
+    GateRef compressedValue = builder_.TruncInt64ToInt32(intVal);
+    MemoryAttribute::ShareFlag share = GetShareKind(gate);
+    std::string_view comment;
+    const CallSignature* cs = nullptr;
+    int index = SelectBarrier(share, cs, comment, true);
+    ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
+    GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
+    GateRef reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+    GateRef storeBarrier = builder_.Call(cs, glue, target, builder_.GetDepend(),
+                                         {glue, base, offset, value, reseverdFrameState},
+                                         Circuit::NullGate(), comment.data());
+    builder_.StoreWithoutBarrier(VariableType::INT32(), addr, compressedValue,
+                                 acc_.GetMemoryAttribute(gate));
+    GateRef store = builder_.GetDepend();
+    {
+        PrepareToScheduleNewGate(store, currentBBGates);
+        PrepareToScheduleNewGate(storeBarrier, currentBBGates);
+        PrepareToScheduleNewGate(reseverdFrameState, currentBBGates);
+        PrepareToScheduleNewGate(target, currentBBGates);
+        PrepareToScheduleNewGate(compressedValue, currentBBGates);
+        PrepareToScheduleNewGate(intVal, currentBBGates);
+        PrepareToScheduleNewGate(addr, currentBBGates);
+    }
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
+
+void PostSchedule::LoweringStoreToCompressedUnknownBarrierAndPrepareScheduleGate(GateRef gate,
+    std::vector<GateRef> &currentBBGates, std::vector<GateRef> &barrierBBGates,
+    std::vector<GateRef> &endBBGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    Environment env(gate, circuit_, &builder_);
+
+    GateRef glue = acc_.GetValueIn(gate, 0);
+    GateRef base = acc_.GetValueIn(gate, 1);   // 1: object
+    GateRef offset = acc_.GetValueIn(gate, 2); // 2: offset
+    GateRef value = acc_.GetValueIn(gate, 3);  // 3: value
+#ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
+    GateRef verifyStoreTarget = circuit_->GetConstantGateWithoutCache(MachineType::ARCH,
+        CommonStubCSigns::VerifyStoreJSValueForCompressedPointer, GateType::NJSValue());
+    GateRef reservedFrameStateForVerify = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0,
+        GateType::NJSValue());
+    const CallSignature* verifyStoreCs =
+        CommonStubCSigns::Get(CommonStubCSigns::VerifyStoreJSValueForCompressedPointer);
+    GateRef verifyStore = builder_.Call(verifyStoreCs, glue, verifyStoreTarget, builder_.GetDepend(),
+                                        {glue, base, offset, reservedFrameStateForVerify}, Circuit::NullGate(),
+                                        "verify store");
+#endif
+    GateRef addr = builder_.PtrAdd(base, offset);
+    GateRef intVal = builder_.ChangeTaggedPointerToInt64(value);
+    GateRef compressedValue = builder_.TruncInt64ToInt32(intVal);
+
+    Label exit(&builder_);
+    Label isHeapObject(&builder_);
+    auto currentLabel = env.GetCurrentLabel();
+    if (compilationEnv_ != nullptr && compilationEnv_->SupportIntrinsic() && !acc_.IsConstant(value)) {
+        GateRef heapObjectCheck = builder_.TaggedIsHeapObject(value, compilationEnv_);
+        BRANCH_CIR(heapObjectCheck, &isHeapObject, &exit);
+        {
+            GateRef ifBranch = currentLabel->GetControl();
+            PrepareToScheduleNewGate(ifBranch, currentBBGates);
+            PrepareToScheduleNewGate(heapObjectCheck, currentBBGates);
+            PrepareToScheduleNewGate(compressedValue, currentBBGates);
+            PrepareToScheduleNewGate(intVal, currentBBGates);
+            PrepareToScheduleNewGate(addr, currentBBGates);
+#ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
+            PrepareToScheduleNewGate(verifyStore, currentBBGates);
+            PrepareToScheduleNewGate(reservedFrameStateForVerify, currentBBGates);
+#endif
+        }
+    } else {
+        GateRef objMask = circuit_->GetConstantGateWithoutCache(
+            MachineType::I64, JSTaggedValue::TAG_HEAPOBJECT_MASK, GateType::NJSValue());
+        GateRef masked = builder_.Int64And(intVal, objMask, GateType::Empty(), "checkHeapObject");
+        GateRef falseVal = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+        GateRef condition = builder_.Equal(masked, falseVal, "checkHeapObject");
+        BRANCH_CIR(condition, &isHeapObject, &exit);
+        {
+            GateRef ifBranch = currentLabel->GetControl();
+            PrepareToScheduleNewGate(ifBranch, currentBBGates);
+            PrepareToScheduleNewGate(condition, currentBBGates);
+            PrepareToScheduleNewGate(falseVal, currentBBGates);
+            PrepareToScheduleNewGate(masked, currentBBGates);
+            PrepareToScheduleNewGate(compressedValue, currentBBGates);
+            PrepareToScheduleNewGate(intVal, currentBBGates);
+            PrepareToScheduleNewGate(objMask, currentBBGates);
+            PrepareToScheduleNewGate(addr, currentBBGates);
+#ifdef STORE_CHECK_FOR_COMPRESSED_POINTER
+            PrepareToScheduleNewGate(verifyStore, currentBBGates);
+            PrepareToScheduleNewGate(reservedFrameStateForVerify, currentBBGates);
+#endif
+        }
+    }
+
+    GateRef ifTrue = isHeapObject.GetControl();
+    GateRef ifFalse = exit.GetControl();
+    builder_.Bind(&isHeapObject);
+    {
+        MemoryAttribute::ShareFlag share = GetShareKind(gate);
+        std::string_view comment;
+        int index;
+        const CallSignature* cs = nullptr;
+        index = SelectBarrier(share, cs, comment, true);
+        ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
+        GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
+        GateRef reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+#ifndef NDEBUG
+        GateRef verifyTarget = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, CommonStubCSigns::VerifyBarrier,
+                                                                     GateType::NJSValue());
+        const CallSignature* verifyBarrierCs = CommonStubCSigns::Get(CommonStubCSigns::VerifyBarrier);
+        GateRef verifyBarrier = builder_.Call(verifyBarrierCs, glue, verifyTarget, builder_.GetDepend(),
+                                              {glue, base, offset, value, reseverdFrameState},
+                                              Circuit::NullGate(), "verify barrier");
+#endif
+        GateRef storeBarrier = builder_.Call(cs, glue, target, builder_.GetDepend(),
+                                             { glue, base, offset, value, reseverdFrameState},
+                                             Circuit::NullGate(), comment.data());
+        builder_.Jump(&exit);
+        {
+            GateRef ordinaryBlock = isHeapObject.GetControl();
+            PrepareToScheduleNewGate(ordinaryBlock, barrierBBGates);
+            PrepareToScheduleNewGate(storeBarrier, barrierBBGates);
+#ifndef NDEBUG
+            PrepareToScheduleNewGate(verifyBarrier, barrierBBGates);
+#endif
+            PrepareToScheduleNewGate(reseverdFrameState, barrierBBGates);
+            PrepareToScheduleNewGate(ifTrue, barrierBBGates);
+        }
+    }
+    builder_.Bind(&exit);
+    {
+        builder_.StoreWithoutBarrier(VariableType::INT32(), addr, compressedValue,
+                                     acc_.GetMemoryAttribute(gate));
+        GateRef store = builder_.GetDepend();
+        GateRef merge = builder_.GetState();
+        PrepareToScheduleNewGate(merge, endBBGates);
+        PrepareToScheduleNewGate(store, endBBGates);
+        PrepareToScheduleNewGate(ifFalse, endBBGates);
+    }
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
 void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gate,
                                                                      std::vector<GateRef> &currentBBGates,
                                                                      std::vector<GateRef> &barrierBBGates,
@@ -888,7 +1122,7 @@ void PostSchedule::LoweringStoreUnknownBarrierAndPrepareScheduleGate(GateRef gat
         std::string_view comment;
         int index;
         const CallSignature* cs = nullptr;
-        index = SelectBarrier(share, cs, comment);
+        index = SelectBarrier(share, cs, comment, false);
         ASSERT(cs && (cs->IsCommonStub() || cs->IsASMCallBarrierStub()) && "Invalid call signature for barrier");
         GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
         GateRef reseverdFrameState = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
@@ -975,8 +1209,8 @@ bool PostSchedule::VisitLoad(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, 
     return false;
 }
 
-bool PostSchedule::VisitLoadFromCompressed([[maybe_unused]] GateRef gate, [[maybe_unused]] ControlFlowGraph &cfg,
-    [[maybe_unused]] size_t bbIdx, [[maybe_unused]] size_t instIdx)
+bool PostSchedule::VisitLoadFromCompressed(GateRef gate, ControlFlowGraph &cfg,
+    size_t bbIdx, size_t instIdx, CompressedLoadVariant variant)
 {
 #ifdef USE_COMPRESSED_POINTER
     std::vector<GateRef> currentBBGates;
@@ -990,8 +1224,14 @@ bool PostSchedule::VisitLoadFromCompressed([[maybe_unused]] GateRef gate, [[mayb
     }
     switch (kind) {
         case MemoryAttribute::Barrier::NEED_BARRIER: {
-            LoweringLoadFromCompressedWithBarrierAndPrepareScheduleGate(gate, currentBBGates, successBBGates,
-                                                                        failBBGates, endBBGates);
+            if (variant == CompressedLoadVariant::CANONICAL) {
+                LoweringLoadCanonicalFromCompressedWithBarrierAndPrepareScheduleGate(gate, currentBBGates,
+                                                                                     successBBGates, failBBGates,
+                                                                                     endBBGates);
+            } else {
+                LoweringLoadFromCompressedWithBarrierAndPrepareScheduleGate(gate, currentBBGates, successBBGates,
+                                                                            failBBGates, endBBGates);
+            }
             ReplaceBBState(cfg, bbIdx, currentBBGates, endBBGates);
             ScheduleEndBB(endBBGates, cfg, bbIdx, instIdx);
             ScheduleNewBB(successBBGates, cfg, bbIdx);
@@ -1000,7 +1240,11 @@ bool PostSchedule::VisitLoadFromCompressed([[maybe_unused]] GateRef gate, [[mayb
             return true;
         }
         case MemoryAttribute::Barrier::NO_BARRIER: {
-            LoweringLoadFromCompressedNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            if (variant == CompressedLoadVariant::CANONICAL) {
+                LoweringLoadCanonicalFromCompressedNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            } else {
+                LoweringLoadFromCompressedNoBarrierAndPrepareScheduleGate(gate, currentBBGates);
+            }
             ReplaceGateDirectly(currentBBGates, cfg, bbIdx, instIdx);
             return false;
         }
@@ -1255,6 +1499,208 @@ void PostSchedule::LoweringLoadFromCompressedNoBarrierAndPrepareScheduleGate([[m
         PrepareToScheduleNewGate(loadWithoutBarrier, currentBBGates);
     }
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), resultTemporaryTaggedValue);
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
+
+// Shared bit-select normalization for the canonical compressed load. `fake` is the temporary
+// form (high bits taken from the slot address, low 32 bits from the slot); `lowBit` is the
+// zero-extended compressed value. A heap object keeps every bit (its temporary form already is
+// the real pointer), a special value keeps only the low 32 bits (zero-extension is the canonical
+// constant). The sub(0, zext(i1)) mask pair keeps the pattern foldable back into a select by
+// the LLVM pipeline (matchSelectFromAndOr), which ISel then emits as cmov/csel.
+// The gates created here are appended to `chainGates` in scheduling order (consumers first:
+// the backends walk each scheduled BB vector back-to-front). The caller splices them between
+// its own consumers of the returned gate and the producers of `fake`/`lowBit`, and schedules
+// the returned gate itself.
+GateRef PostSchedule::SelectCanonicalRawForCompressed(GateRef fake, GateRef lowBit, std::vector<GateRef> &chainGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    GateRef tagMask = circuit_->GetConstantGateWithoutCache(
+        MachineType::I64, CompressedJSTaggedValueInternals::TAG_COMPRESSED_HEAPOBJECT_MASK, GateType::NJSValue());
+    GateRef lowTag = builder_.Int64And(lowBit, tagMask);
+    GateRef zeroConst = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+    // Same predicate as TemporaryJSTaggedValue::IsHeapObject(): the compressed tag of a heap
+    // object is zero (holes, undefined and null all have nonzero tags).
+    GateRef isHeapObject = builder_.Int64Equal(lowTag, zeroConst);
+    GateRef isHeapObject32 = builder_.ZExtInt1ToInt32(isHeapObject);
+    GateRef isHeapObject64 = builder_.ZExtInt32ToInt64(isHeapObject32);
+    GateRef keepAllBits = builder_.Int64Sub(zeroConst, isHeapObject64);
+    GateRef keepLowBits = builder_.Int64Not(keepAllBits);
+    GateRef allBitsKept = builder_.Int64And(fake, keepAllBits);
+    GateRef lowBitsKept = builder_.Int64And(lowBit, keepLowBits);
+    GateRef merged = builder_.Int64Or(allBitsKept, lowBitsKept);
+    chainGates = { lowBitsKept, allBitsKept, keepLowBits, keepAllBits, isHeapObject64, isHeapObject32,
+                   isHeapObject, zeroConst, lowTag, tagMask };
+    return merged;
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
+
+void PostSchedule::LoweringLoadCanonicalFromCompressedNoBarrierAndPrepareScheduleGate(
+    [[maybe_unused]] GateRef gate, [[maybe_unused]] std::vector<GateRef> &currentBBGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    Environment env(gate, circuit_, &builder_);
+
+    GateRef addr = acc_.GetValueIn(gate, 1);
+    GateRef loadWithoutBarrier = builder_.LoadFromAddressWithoutBarrier(
+        VariableType::INT32(), addr, acc_.GetMemoryAttribute(gate));
+    GateRef lowBit = builder_.ZExtInt32ToInt64(loadWithoutBarrier);
+    GateRef rawHelperAddr = builder_.ChangeTaggedPointerToInt64(addr);
+    GateRef highBitMask = circuit_->GetConstantGateWithoutCache(
+        MachineType::I64, CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK, GateType::NJSValue());
+    GateRef highBit = builder_.Int64And(rawHelperAddr, highBitMask);
+    GateRef fake = builder_.Int64Or(highBit, lowBit);
+    std::vector<GateRef> chainGates;
+    GateRef canonicalRaw = SelectCanonicalRawForCompressed(fake, lowBit, chainGates);
+    GateRef result = builder_.Int64ToTaggedPtr(canonicalRaw);
+    {
+        PrepareToScheduleNewGate(result, currentBBGates);
+        PrepareToScheduleNewGate(canonicalRaw, currentBBGates);
+        for (GateRef chainGate : chainGates) {
+            PrepareToScheduleNewGate(chainGate, currentBBGates);
+        }
+        PrepareToScheduleNewGate(fake, currentBBGates);
+        PrepareToScheduleNewGate(highBit, currentBBGates);
+        PrepareToScheduleNewGate(highBitMask, currentBBGates);
+        PrepareToScheduleNewGate(rawHelperAddr, currentBBGates);
+        PrepareToScheduleNewGate(lowBit, currentBBGates);
+        PrepareToScheduleNewGate(loadWithoutBarrier, currentBBGates);
+    }
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), result);
+#else
+    LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
+    UNREACHABLE();
+#endif
+}
+
+void PostSchedule::LoweringLoadCanonicalFromCompressedWithBarrierAndPrepareScheduleGate(
+    [[maybe_unused]] GateRef gate, [[maybe_unused]] std::vector<GateRef> &currentBBGates,
+    [[maybe_unused]] std::vector<GateRef> &successBBGates, [[maybe_unused]] std::vector<GateRef> &failBBGates,
+    [[maybe_unused]] std::vector<GateRef> &endBBGates)
+{
+#ifdef USE_COMPRESSED_POINTER
+    Environment env(gate, circuit_, &builder_);
+    Label exit(&builder_);
+    GateRef glue = acc_.GetValueIn(gate, 0);
+    GateRef addr = acc_.GetValueIn(gate, 1);
+    VariableType type = VariableType(acc_.GetMachineType(gate), acc_.GetGateType(gate));
+
+    GateRef hole = circuit_->GetConstantGateWithoutCache(
+        MachineType::I64, JSTaggedValue::VALUE_HOLE, GateType::TaggedValue());
+    DEFVALUE(result, (&builder_), type, hole);
+
+    Label callRuntime(&builder_);
+    Label noBarrier(&builder_);
+    GateRef bitOffset = circuit_->GetConstantGateWithoutCache(
+        MachineType::I64, JSThread::GlueData::GetSharedGCStateBitFieldOffset(false), GateType::NJSValue());
+    GateRef bitAddr = builder_.PtrAdd(glue, bitOffset);
+    GateRef gcStateBitField = builder_.LoadFromAddressWithoutBarrier(VariableType::INT64(), bitAddr);
+    GateRef readBarrierStateMask = circuit_->GetConstantGateWithoutCache(
+        MachineType::I64, JSThread::READ_BARRIER_STATE_BITFIELD_MASK, GateType::NJSValue());
+    GateRef readBarrierStateBit = builder_.Int64And(gcStateBitField, readBarrierStateMask);
+    GateRef conditionValue = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+    GateRef condition = builder_.Equal(readBarrierStateBit, conditionValue);
+    LabelImpl *currentLabel = env.GetCurrentLabel();
+    BRANCH_CIR_LIKELY(condition, &noBarrier, &callRuntime);
+    {
+        GateRef ifBranch = currentLabel->GetControl();
+        PrepareToScheduleNewGate(ifBranch, currentBBGates);
+        PrepareToScheduleNewGate(condition, currentBBGates);
+        PrepareToScheduleNewGate(conditionValue, currentBBGates);
+        PrepareToScheduleNewGate(readBarrierStateBit, currentBBGates);
+        PrepareToScheduleNewGate(readBarrierStateMask, currentBBGates);
+        PrepareToScheduleNewGate(gcStateBitField, currentBBGates);
+        PrepareToScheduleNewGate(bitAddr, currentBBGates);
+        PrepareToScheduleNewGate(bitOffset, currentBBGates);
+        PrepareToScheduleNewGate(hole, currentBBGates);
+    }
+    builder_.Bind(&noBarrier);
+    {
+        GateRef ifTrue = builder_.GetState();
+        GateRef loadWithoutBarrier = builder_.LoadFromAddressWithoutBarrier(
+            VariableType::INT32(), addr, acc_.GetMemoryAttribute(gate));
+        GateRef lowBit = builder_.ZExtInt32ToInt64(loadWithoutBarrier);
+        GateRef rawHelperAddr = builder_.ChangeTaggedPointerToInt64(addr);
+        GateRef highBitMask = circuit_->GetConstantGateWithoutCache(
+            MachineType::I64, CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK, GateType::NJSValue());
+        GateRef highBit = builder_.Int64And(rawHelperAddr, highBitMask);
+        GateRef fake = builder_.Int64Or(highBit, lowBit);
+        std::vector<GateRef> chainGates;
+        GateRef canonicalRaw = SelectCanonicalRawForCompressed(fake, lowBit, chainGates);
+        GateRef resultValue = builder_.Int64ToTaggedPtr(canonicalRaw);
+        result = resultValue;
+        builder_.Jump(&exit);
+        {
+            GateRef ordinaryBlock = noBarrier.GetControl();
+            PrepareToScheduleNewGate(ordinaryBlock, successBBGates);
+            PrepareToScheduleNewGate(resultValue, successBBGates);
+            PrepareToScheduleNewGate(canonicalRaw, successBBGates);
+            for (GateRef chainGate : chainGates) {
+                PrepareToScheduleNewGate(chainGate, successBBGates);
+            }
+            PrepareToScheduleNewGate(fake, successBBGates);
+            PrepareToScheduleNewGate(highBit, successBBGates);
+            PrepareToScheduleNewGate(highBitMask, successBBGates);
+            PrepareToScheduleNewGate(rawHelperAddr, successBBGates);
+            PrepareToScheduleNewGate(lowBit, successBBGates);
+            PrepareToScheduleNewGate(loadWithoutBarrier, successBBGates);
+            PrepareToScheduleNewGate(ifTrue, successBBGates);
+        }
+    }
+    builder_.Bind(&callRuntime);
+    {
+        GateRef ifFalse = builder_.GetState();
+        int index = CommonStubCSigns::GetValueFromCompressedWithBarrier;
+        const CallSignature *cs = CommonStubCSigns::Get(index);
+        ASSERT(cs->IsCommonStub());
+        GateRef target = circuit_->GetConstantGateWithoutCache(MachineType::ARCH, index, GateType::NJSValue());
+        GateRef reservedFrameArgs = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+        GateRef reservedPc = circuit_->GetConstantGateWithoutCache(MachineType::I64, 0, GateType::NJSValue());
+        GateRef loadBarrier = builder_.Call(cs, glue, target, builder_.GetDepend(),
+                                            { glue, addr, reservedFrameArgs, reservedPc },
+                                            Circuit::NullGate(), "load barrier");
+        // The barrier stub returns the temporary form; canonicalize it with the same bit-select.
+        GateRef rawFake = builder_.ChangeTaggedPointerToInt64(loadBarrier);
+        GateRef lowMask = circuit_->GetConstantGateWithoutCache(
+            MachineType::I64, CompressedJSTaggedValue::RESERVED_LOW_BIT_MASK, GateType::NJSValue());
+        GateRef lowBitFromStub = builder_.Int64And(rawFake, lowMask);
+        std::vector<GateRef> chainGates;
+        GateRef canonicalRawFromStub = SelectCanonicalRawForCompressed(rawFake, lowBitFromStub, chainGates);
+        GateRef resultFromStub = builder_.Int64ToTaggedPtr(canonicalRawFromStub);
+        result = resultFromStub;
+        builder_.Jump(&exit);
+        {
+            GateRef ordinaryBlock = callRuntime.GetControl();
+            PrepareToScheduleNewGate(ordinaryBlock, failBBGates);
+            PrepareToScheduleNewGate(resultFromStub, failBBGates);
+            PrepareToScheduleNewGate(canonicalRawFromStub, failBBGates);
+            for (GateRef chainGate : chainGates) {
+                PrepareToScheduleNewGate(chainGate, failBBGates);
+            }
+            PrepareToScheduleNewGate(lowBitFromStub, failBBGates);
+            PrepareToScheduleNewGate(lowMask, failBBGates);
+            PrepareToScheduleNewGate(rawFake, failBBGates);
+            PrepareToScheduleNewGate(loadBarrier, failBBGates);
+            PrepareToScheduleNewGate(reservedPc, failBBGates);
+            PrepareToScheduleNewGate(reservedFrameArgs, failBBGates);
+            PrepareToScheduleNewGate(target, failBBGates);
+            PrepareToScheduleNewGate(ifFalse, failBBGates);
+        }
+    }
+    builder_.Bind(&exit);
+    {
+        GateRef merge = builder_.GetState();
+        GateRef phi = *result;
+        PrepareToScheduleNewGate(merge, endBBGates);
+        PrepareToScheduleNewGate(phi, endBBGates);
+    }
+    acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), *result);
 #else
     LOG_ECMA(FATAL) << "this branch is only enable for compressed pointer";
     UNREACHABLE();

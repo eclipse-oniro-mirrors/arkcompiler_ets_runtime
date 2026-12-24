@@ -185,6 +185,7 @@ public:
     void SarlCl(Register dst);
     void Shlq(Immediate src, Register dst);
     void Btsl(Register src, Register dst);
+    void Testq(Register src, Register dst);
     void Testq(Immediate src, Register dst);
     void Testb(Immediate src, Register dst);
     void Int3();

@@ -238,6 +238,88 @@
     ACCESSORS_WITH_DCHECK_BASE(name, offset, endOffset, true, check)
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#ifdef USE_COMPRESSED_POINTER
+#define ACCESSORS_COMPRESSED_SET_FROM_TEMPORARY(name, offset, endOffset, needCheck, check)                      \
+    template<BarrierMode mode = WRITE_BARRIER>                                                                  \
+    void Set##name(const JSThread *thread, TemporaryJSTaggedValue value)                                        \
+    {                                                                                                           \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                             \
+        if constexpr (mode == WRITE_BARRIER) {                                                                  \
+            if (value.IsHeapObject()) {                                                                         \
+                Barriers::SetCompressedObject<true>(thread, this, offset,                                       \
+                                                    value.ConvertHeapObjectToJSTaggedValue().GetRawData());     \
+            } else {                                                                                            \
+                Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                    \
+                    CompressedJSTaggedValue::Compress(value).GetCompressedRawData());                           \
+            }                                                                                                   \
+        } else {                                                                                                \
+            static_assert(mode == SKIP_BARRIER);                                                                \
+            Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                        \
+                    CompressedJSTaggedValue::Compress(value).GetCompressedRawData());                           \
+        }                                                                                                       \
+    }
+#else
+#define ACCESSORS_COMPRESSED_SET_FROM_TEMPORARY(name, offset, endOffset, needCheck, check)
+#endif
+
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define ACCESSORS_COMPRESSED_WITH_DCHECK_BASE(name, offset, endOffset, needCheck, check)                            \
+    static constexpr size_t endOffset = (offset) + CompressedJSTaggedValue::CompressedTaggedTypeSize();             \
+    TemporaryJSTaggedValue Get##name(const JSThread *thread) const                                                  \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                                 \
+        /* Note: We can't statically decide the element type is a primitive or heap object. So we simply skip */    \
+        /* the read-barrier; the temporary defers the heap/special judgment to the caller. */                       \
+        return Barriers::GetFromCompressedTaggedValue(thread, JSTaggedValue(this), offset);                         \
+    }                                                                                                               \
+    JSTaggedValue GetCanonical##name(const JSThread *thread) const                                                  \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                                 \
+        return Barriers::GetCanonicalFromCompressedTaggedValue(thread, JSTaggedValue(this), offset);                \
+    }                                                                                                               \
+    template<BarrierMode mode = WRITE_BARRIER, typename T>                                                          \
+    void Set##name(const JSThread *thread, JSHandle<T> value)                                                       \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                                 \
+        if constexpr (mode == WRITE_BARRIER) {                                                                      \
+            if (value.GetTaggedValue().IsHeapObject()) {                                                            \
+                Barriers::SetCompressedObject<true>(thread, this, offset, value.GetTaggedValue().GetRawData());     \
+            } else {                                                                                                \
+                Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                        \
+                    CompressedJSTaggedValue::Compress(value.GetTaggedValue()).GetCompressedRawData());              \
+            }                                                                                                       \
+        } else {                                                                                                    \
+            static_assert(mode == SKIP_BARRIER);                                                                    \
+            Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                            \
+                CompressedJSTaggedValue::Compress(value.GetTaggedValue()).GetCompressedRawData());                  \
+        }                                                                                                           \
+    }                                                                                                               \
+    template<BarrierMode mode = WRITE_BARRIER>                                                                      \
+    void Set##name(const JSThread *thread, JSTaggedValue value)                                                     \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                                 \
+        if constexpr (mode == WRITE_BARRIER) {                                                                      \
+            if (value.IsHeapObject()) {                                                                             \
+                Barriers::SetCompressedObject<true>(thread, this, offset, value.GetRawData());                      \
+            } else {                                                                                                \
+                Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                        \
+                    CompressedJSTaggedValue::Compress(value).GetCompressedRawData());                               \
+            }                                                                                                       \
+        } else {                                                                                                    \
+            static_assert(mode == SKIP_BARRIER);                                                                    \
+            Barriers::SetPrimitive<CompressedJSTaggedType>(this, offset,                                            \
+                CompressedJSTaggedValue::Compress(value).GetCompressedRawData());                                   \
+        }                                                                                                           \
+    }                                                                                                               \
+    ACCESSORS_COMPRESSED_SET_FROM_TEMPORARY(name, offset, endOffset, needCheck, check)
+
+#define ACCESSORS_COMPRESSED(name, offset, endOffset)                                                               \
+    ACCESSORS_COMPRESSED_WITH_DCHECK_BASE(name, offset, endOffset, false, DUMMY_FUNC)
+
+#define ACCESSORS_COMPRESSED_DCHECK(name, offset, endOffset, check)                                                 \
+    ACCESSORS_COMPRESSED_WITH_DCHECK_BASE(name, offset, endOffset, true, check)
+
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define ACCESSORS_SYNCHRONIZED_PRIMITIVE_FIELD(name, type, offset, endOffset)                                \
     static constexpr size_t endOffset = (offset) + sizeof(type);                                             \
     inline type Get##name() const                                                                            \
@@ -292,8 +374,61 @@
     }
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#ifdef USE_COMPRESSED_POINTER
+#define ACCESSORS_COMPRESSED_SYNCHRONIZED_SET_FROM_TEMPORARY(name, offset, endOffset, needCheck, check)            \
+    void Set##name(const JSThread *thread, TemporaryJSTaggedValue value)                                            \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(needCheck, name, check);                                                                 \
+        Barriers::SynchronizedSetCompressedObject(thread, this, offset, value);                                     \
+    }
+#else
+#define ACCESSORS_COMPRESSED_SYNCHRONIZED_SET_FROM_TEMPORARY(name, offset, endOffset, needCheck, check)
+#endif
+
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+// Synchronized compressed accessor: atomic load/store on the compressed slot, with the same
+// overload shape as ACCESSORS_SYNCHRONIZED_DCHECK_WITH_RB_MODE.
+#define ACCESSORS_COMPRESSED_SYNCHRONIZED_DCHECK_WITH_RB_MODE(name, offset, endOffset, check)                       \
+    static constexpr size_t endOffset = (offset) + CompressedJSTaggedValue::CompressedTaggedTypeSize();             \
+    TemporaryJSTaggedValue Get##name(const JSThread *thread) const                                                  \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(true, name, check);                                                                      \
+        return Barriers::GetFromCompressedTaggedValueAtomic(thread, JSTaggedValue(this), offset);                   \
+    }                                                                                                               \
+    JSTaggedValue GetCanonical##name(const JSThread *thread) const                                                  \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(true, name, check);                                                                      \
+        return Barriers::GetCanonicalFromCompressedTaggedValueAtomic(thread, JSTaggedValue(this), offset);          \
+    }                                                                                                               \
+    template<typename T>                                                                                            \
+    void Set##name(const JSThread *thread, JSHandle<T> value)                                                       \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(true, name, check);                                                                      \
+        bool isPrimitive = !value.GetTaggedValue().IsHeapObject();                                                  \
+        Barriers::SynchronizedSetCompressedObject(thread, this, offset, value.GetTaggedValue().GetRawData(),        \
+                                                  isPrimitive);                                                     \
+    }                                                                                                               \
+    void Set##name(const JSThread *thread, JSTaggedValue value)                                                     \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(true, name, check);                                                                      \
+        bool isPrimitive = !value.IsHeapObject();                                                                   \
+        Barriers::SynchronizedSetCompressedObject(thread, this, offset, value.GetRawData(), isPrimitive);           \
+    }                                                                                                               \
+    ACCESSORS_COMPRESSED_SYNCHRONIZED_SET_FROM_TEMPORARY(name, offset, endOffset, true, check)                      \
+    template <RBMode mode = RBMode::DEFAULT_RB>                                                                     \
+    TemporaryJSTaggedValue Get##name(const JSThread *thread) const                                                  \
+    {                                                                                                               \
+        FIELD_ACCESS_CHECK(true, name, check);                                                                      \
+        return Barriers::GetFromCompressedTaggedValueAtomic<mode>(thread, JSTaggedValue(this), offset);             \
+    }
+
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define DEFINE_ALIGN_SIZE(offset) \
     static constexpr size_t SIZE = ((offset) + sizeof(JSTaggedType) - 1U) & (~(sizeof(JSTaggedType) - 1U))
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define DEFINE_ALIGNED_LAST_COMPRESSED_OFFSET_TO_NEXT(nextOffset)                                                   \
+    static constexpr size_t nextOffset =                                                                            \
+        ((LAST_COMPRESSED_OFFSET) + sizeof(JSTaggedType) - 1U) & (~(sizeof(JSTaggedType) - 1U))
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define ACCESSORS_FIXED_SIZE_FIELD_DCHECK_BASE(name, type, sizeType, offset, endOffset, needCheck, check)              \
@@ -772,6 +907,18 @@
     void VisitRangeSlot(BaseObjectVisitor<DerivedVisitor> &visitor)                                       \
     {                                                                                                     \
         ObjectBodyIterator<visitType, (BEGIN_OFFSET), (END_OFFSET), SIZE>::IterateRefBody(this, visitor); \
+    }
+
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define DECL_VISIT_OBJECT_WITH_COMPRESSED_PART(COMPRESSED_BEGIN_OFFSET, COMPRESSED_END_OFFSET,                      \
+                                               NORMAL_BEGIN_OFFSET, NORMAL_END_OFFSET)                              \
+    template <VisitType visitType, class DerivedVisitor>                                                            \
+    void VisitRangeSlot(BaseObjectVisitor<DerivedVisitor> &visitor)                                                 \
+    {                                                                                                               \
+        ObjectWithCompressedBodyIterator<visitType,                                                                 \
+                                         (COMPRESSED_BEGIN_OFFSET), (COMPRESSED_END_OFFSET),                        \
+                                         (NORMAL_BEGIN_OFFSET), (NORMAL_END_OFFSET),                                \
+                                         SIZE>::IterateRefBody(this, visitor);                                      \
     }
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)

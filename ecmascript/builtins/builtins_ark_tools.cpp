@@ -329,11 +329,11 @@ JSTaggedValue BuiltinsArkTools::ForceLazyDeopt(EcmaRuntimeCallInfo *info)
         return JSTaggedValue::Undefined();
     }
     JSHClass *hclass = object->GetTaggedObject()->GetClass();
-    JSTaggedValue infos = hclass->GetDependentInfos(thread);
+    TemporaryJSTaggedValue infos = hclass->GetDependentInfos(thread);
     if (!infos.IsHeapObject()) {
         return JSTaggedValue::Undefined();
     }
-    JSHandle<DependentInfos> infosHandle(thread, infos);
+    JSHandle<DependentInfos> infosHandle(thread, infos.ConvertHeapObjectToJSTaggedValue());
     DependentInfos::TriggerLazyDeoptimization(
         infosHandle, thread, static_cast<DependentInfos::DependentState>(type));
     if (GetCallArg(info, 2)->IsTrue()) {    // 2 : Has exception

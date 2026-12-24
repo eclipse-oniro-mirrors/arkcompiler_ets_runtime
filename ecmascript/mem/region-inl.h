@@ -398,7 +398,7 @@ inline void Region::AtomicInsertCrossRegionRSet(uintptr_t addr)
 
 inline bool Region::HasLocalToShareRememberedSet() const
 {
-    return packedData_.localToShareSet_ != nullptr;
+    return packedData_.localToShareSet_ != nullptr || packedData_.compressedLocalToShareSet_ != nullptr;
 }
 
 inline RememberedSet *Region::CollectLocalToShareRSet()

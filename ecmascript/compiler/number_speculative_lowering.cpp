@@ -1036,7 +1036,7 @@ void NumberSpeculativeLowering::VisitLoadPropertyOnProto(GateRef gate)
         ASSERT(plr.IsLocal() || plr.IsFunction());
 
         auto receiverHC = builder_.LoadHClassByConstOffset(glue, receiver);
-        auto prototype = builder_.LoadPrototype(glue, receiverHC);
+        auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue, receiverHC);
 
         auto holderHC = builder_.LoadHClassFromConstpool(unsharedConstPool, acc_.GetConstantValue(hclassIndex));
         DEFVALUE(current, (&builder_), VariableType::JS_ANY(), prototype);
@@ -1052,7 +1052,7 @@ void NumberSpeculativeLowering::VisitLoadPropertyOnProto(GateRef gate)
         BRANCH_CIR(builder_.Equal(curHC, holderHC), &loadHolder, &lookUpProto);
 
         builder_.Bind(&lookUpProto);
-        current = builder_.LoadPrototype(glue, curHC);
+        current = builder_.GetCanonicalPrototypeFromHClass(glue, curHC);
         builder_.LoopEnd(&loopHead);
 
         builder_.Bind(&loadHolder);

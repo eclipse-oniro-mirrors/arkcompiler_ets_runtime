@@ -71,7 +71,7 @@ bool ICRuntime::GetHandler(const ObjectOperator &op, const JSHandle<JSHClass> &h
         if (hclass->IsDictionaryMode()) {
             return false;
         }
-        JSTaggedValue proto = hclass->GetPrototype(thread_);
+        TemporaryJSTaggedValue proto = hclass->GetPrototype(thread_);
         // A not-found answer needs no invalidation protocol only when either holds:
         // - proto is not an ECMAObject: the chain has ended.
         // - the receiver is shared: sendable prototype chains are sealed at build time

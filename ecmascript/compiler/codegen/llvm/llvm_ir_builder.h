@@ -280,7 +280,8 @@ using StubIdType = std::variant<RuntimeStubCSigns::ID, CommonStubCSigns::ID, LLV
 class LLVMTargetBuilder {
 public:
     virtual ~LLVMTargetBuilder() = default;
-    virtual LLVMValueRef GetASMBarrierCall(LLVMModule *llvmModule_, bool isDirectCall) = 0;
+    virtual LLVMValueRef GetASMBarrierCall(LLVMModule *llvmModule_, bool isDirectCall,
+                                           bool isCompressed) = 0;
     virtual void SetTargetFeature(LLVMContextRef ctxt, LLVMValueRef func) = 0;
 };
 
@@ -510,6 +511,7 @@ private:
     bool enableOptBranchProfiling_ {true};
     bool isStwCopyStub_ {false};
     LLVMValueRef ASMBarrierCall_ {nullptr};
+    LLVMValueRef ASMBarrierForCompressedCall_ {nullptr};
     LLVMTargetBuilder* targetBuilder_ {nullptr};
     static constexpr std::string_view COLD_ATTR = "cold";
     static constexpr std::string_view READONLY_ATTR = "readonly";

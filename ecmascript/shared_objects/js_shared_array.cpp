@@ -136,7 +136,7 @@ JSTaggedValue JSSharedArray::ArraySpeciesCreate(JSThread *thread, const JSHandle
     if (isSArray) {
         // Let C be Get(originalArray, "constructor").
         auto *hclass = originalArray->GetJSHClass();
-        JSTaggedValue proto = hclass->GetPrototype(thread);
+        TemporaryJSTaggedValue proto = hclass->GetPrototype(thread);
         if (hclass->IsJSSharedArray() && !hclass->HasConstructor() && proto.IsJSSharedArray()) {
             return JSSharedArray::ArrayCreate(thread, length).GetTaggedValue();
         }

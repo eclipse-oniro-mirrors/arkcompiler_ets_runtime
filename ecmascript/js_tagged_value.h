@@ -390,9 +390,10 @@ public:
     }
 
     // just a fake func for the convenience of
-    // calling `TaggedValueType<ReferenceType>::ConvertToJSTaggedValue()`
-    ARK_INLINE JSTaggedValue ConvertToJSTaggedValue() const
+    // calling `TaggedValueType<ReferenceType>::ConvertSpecialToJSTaggedValue()`
+    ARK_INLINE JSTaggedValue ConvertSpecialToJSTaggedValue() const
     {
+        ASSERT(IsSpecial());
         return *this;
     }
 

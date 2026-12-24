@@ -66,7 +66,8 @@ bool JSNApiClassCreationHelper::TryAddOriKeyAndOriAttrToHClass(const JSThread *t
         return false;
     }
     // If property key is repeat key, property must be add by slow path.
-    JSHandle<ecmascript::LayoutInfo> layoutInfoHandle(thread, hClass->GetLayout(thread));
+    JSHandle<ecmascript::LayoutInfo> layoutInfoHandle(thread,
+        hClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     if (UNLIKELY(layoutInfoHandle->CheckIsDuplicateKey(thread, attrOffset, key->GetKeyHashCode(thread), keyValue))) {
         return false;
     }

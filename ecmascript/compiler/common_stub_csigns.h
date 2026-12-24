@@ -81,8 +81,11 @@ namespace panda::ecmascript::kungfu {
     V(TryStoreICByName)                                 \
     V(TryStoreICByValue)                                \
     V(SetValueWithBarrier)                              \
+    V(SetValueToCompressedWithBarrier)                  \
     V(SetNonSValueWithBarrier)                          \
+    V(SetNonSValueToCompressedWithBarrier)              \
     V(SetSValueWithBarrier)                             \
+    V(SetSValueToCompressedWithBarrier)                 \
     V(NewLexicalEnv)                                    \
     V(CopyRestArgs)                                     \
     V(GetUnmappedArgs)                                  \

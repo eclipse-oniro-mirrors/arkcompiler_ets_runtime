@@ -371,14 +371,23 @@ void FullGC::ProcessSharedGCRSetWorkList()
 template <bool evacuateNonMovableSpace>
 void FullGC::UpdateRecordWeakReference(uint32_t threadId)
 {
-    ProcessQueue *queue = workManager_->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue();
+    ForEachReferenceType([this, threadId](auto referenceTypeWrapper) {
+        constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+        DrainRecordWeakReferenceQueue<evacuateNonMovableSpace, refType>(threadId);
+    });
+}
+
+template <bool evacuateNonMovableSpace, ReferenceType refType>
+void FullGC::DrainRecordWeakReferenceQueue(uint32_t threadId)
+{
+    auto queue = workManager_->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue<refType>();
     while (true) {
         auto obj = queue->PopBack();
         if (UNLIKELY(obj == nullptr)) {
             break;
         }
-        ObjectSlot slot(ToUintPtr(obj));
-        JSTaggedValue value(slot.GetTaggedType());
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
         auto header = value.GetTaggedWeakRef();
         Region *objectRegion = Region::ObjectAddressToRange(header);
         if (!HasEvacuated<evacuateNonMovableSpace>(objectRegion)) {
@@ -392,7 +401,7 @@ void FullGC::UpdateRecordWeakReference(uint32_t threadId)
                 TaggedObject *weakRef = JSTaggedValue(JSTaggedValue(dst).CreateAndGetWeakRef()).GetRawHeapObject();
                 slot.Update(weakRef);
             } else {
-                slot.Update(static_cast<JSTaggedType>(JSTaggedValue::Undefined().GetRawData()));
+                slot.Clear();
             }
         }
     }

@@ -526,7 +526,8 @@ JSHandle<JSTaggedValue> DebuggerApi::GetImportModule(const EcmaVM *ecmaVm,
         return importModule;
     }
 
-    JSTaggedValue importEntries = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetImportEntries(thread);
+    TemporaryJSTaggedValue importEntries = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetImportEntries(thread);
     if (importEntries.IsUndefined()) {
         return importModule;
     }
@@ -547,7 +548,7 @@ JSHandle<JSTaggedValue> DebuggerApi::GetImportModule(const EcmaVM *ecmaVm,
                 continue;
             }
             JSTaggedValue moduleEnvironment = SourceTextModule::Cast(
-                currentModule->GetTaggedObject())->GetEnvironment(thread);
+                currentModule->GetTaggedObject())->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue();
             environment.Update(moduleEnvironment);
             JSTaggedValue resolvedBinding = environment->Get(thread, idx);
             ResolvedIndexBinding *binding = ResolvedIndexBinding::Cast(resolvedBinding.GetTaggedObject());
@@ -566,13 +567,14 @@ int32_t DebuggerApi::GetModuleVariableIndex(const EcmaVM *ecmaVm, const JSHandle
         return -1;
     }
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetNameDictionary(thread);
+    TemporaryJSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         return -1;
     }
 
     if (dictionary.IsTaggedArray()) {
-        JSTaggedValue localExportEntries = SourceTextModule::Cast(
+        TemporaryJSTaggedValue localExportEntries = SourceTextModule::Cast(
             currentModule->GetTaggedObject())->GetLocalExportEntries(thread);
         ASSERT(localExportEntries.IsTaggedArray());
         JSHandle<TaggedArray> localExportArray(thread, TaggedArray::Cast(localExportEntries.GetTaggedObject()));
@@ -607,7 +609,8 @@ Local<JSValueRef> DebuggerApi::GetExportVariableValue(const EcmaVM *ecmaVm,
     }
 
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetNameDictionary(thread);
+    TemporaryJSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         return result;
     }
@@ -633,7 +636,8 @@ bool DebuggerApi::SetExportVariableValue(const EcmaVM *ecmaVm, const JSHandle<JS
     }
 
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetNameDictionary(thread);
+    TemporaryJSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         return false;
     }
@@ -650,7 +654,8 @@ bool DebuggerApi::SetExportVariableValue(const EcmaVM *ecmaVm, const JSHandle<JS
 static int32_t FindImportEntryIndex(JSThread *thread, const JSHandle<JSTaggedValue> &currentModule,
                                     const std::string &name)
 {
-    JSTaggedValue importEntries = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetImportEntries(thread);
+    TemporaryJSTaggedValue importEntries = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetImportEntries(thread);
     if (importEntries.IsUndefined()) {
         return -1;
     }
@@ -743,7 +748,7 @@ void DebuggerApi::InitializeExportVariables(const EcmaVM *ecmaVm, Local<ObjectRe
         return;
     }
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue localExportEntries = SourceTextModule::Cast(
+    TemporaryJSTaggedValue localExportEntries = SourceTextModule::Cast(
         currentModule->GetTaggedObject())->GetLocalExportEntries(thread);
     if (localExportEntries.IsUndefined()) {
         return;
@@ -776,7 +781,8 @@ void DebuggerApi::GetLocalExportVariables(const EcmaVM *ecmaVm, Local<ObjectRef>
         return;
     }
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())->GetNameDictionary(thread);
+    TemporaryJSTaggedValue dictionary = SourceTextModule::Cast(currentModule->GetTaggedObject())
+        ->GetNameDictionary(thread);
     if (dictionary.IsUndefined()) {
         InitializeExportVariables(ecmaVm, moduleObj, currentModule);
         return;
@@ -785,7 +791,7 @@ void DebuggerApi::GetLocalExportVariables(const EcmaVM *ecmaVm, Local<ObjectRef>
     JSMutableHandle<JSTaggedValue> name(thread, thread->GlobalConstants()->GetUndefined());
     JSMutableHandle<JSTaggedValue> value(thread, thread->GlobalConstants()->GetUndefined());
     if (dictionary.IsTaggedArray()) {
-        JSTaggedValue localExportEntries = SourceTextModule::Cast(
+        TemporaryJSTaggedValue localExportEntries = SourceTextModule::Cast(
             currentModule->GetTaggedObject())->GetLocalExportEntries(thread);
         ASSERT(localExportEntries.IsTaggedArray());
         JSHandle<TaggedArray> localExportArray(thread, TaggedArray::Cast(localExportEntries.GetTaggedObject()));
@@ -829,13 +835,14 @@ void DebuggerApi::GetIndirectExportVariables(const EcmaVM *ecmaVm, Local<ObjectR
     }
     JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(currentModule);
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue indirectExportEntries = module->GetIndirectExportEntries(thread);
+    TemporaryJSTaggedValue indirectExportEntries = module->GetIndirectExportEntries(thread);
     if (indirectExportEntries.IsUndefined()) {
         return;
     }
     ASSERT(indirectExportEntries.IsTaggedArray());
     JSHandle<TaggedArray> indirectExportArray(thread, TaggedArray::Cast(indirectExportEntries.GetTaggedObject()));
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread,
+                                           module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
     uint32_t indirectExportEntriesLen = indirectExportArray->GetLength();
     JSMutableHandle<IndirectExportEntry> ee(thread, thread->GlobalConstants()->GetUndefined());
     JSMutableHandle<JSTaggedValue> name(thread, thread->GlobalConstants()->GetUndefined());
@@ -866,13 +873,14 @@ void DebuggerApi::GetImportVariables(const EcmaVM *ecmaVm, Local<ObjectRef> &mod
     }
     JSHandle<SourceTextModule> module = JSHandle<SourceTextModule>::Cast(currentModule);
     JSThread *thread = ecmaVm->GetJSThread();
-    JSTaggedValue importEntries = module->GetImportEntries(thread);
+    TemporaryJSTaggedValue importEntries = module->GetImportEntries(thread);
     if (importEntries.IsUndefined()) {
         return;
     }
 
     JSHandle<TaggedArray> importArray(thread, TaggedArray::Cast(importEntries.GetTaggedObject()));
-    JSHandle<TaggedArray> requestedModules(thread, module->GetRequestedModules(thread));
+    JSHandle<TaggedArray> requestedModules(thread,
+                                           module->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
     uint32_t importEntriesLen = importArray->GetLength();
     JSHandle<JSTaggedValue> starString = thread->GlobalConstants()->GetHandledStarString();
     JSMutableHandle<ImportEntry> ee(thread, thread->GlobalConstants()->GetUndefined());

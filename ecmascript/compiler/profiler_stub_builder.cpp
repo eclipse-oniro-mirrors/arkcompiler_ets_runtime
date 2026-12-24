@@ -561,7 +561,7 @@ void ProfilerStubBuilder::UpdatePropAttrIC(
 
     GateRef attrIndex = HandlerBaseGetAttrIndex(handler);
     GateRef hclass = LoadHClass(glue, receiver);
-    GateRef layout = GetLayoutFromHClass(glue, hclass);
+    GateRef layout = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
     GateRef attr = GetPropAttrFromLayoutInfo(glue, layout, attrIndex);
     GateRef newAttr = UpdateTrackTypeInPropAttr(attr, value, callback);
     BRANCH(IsJSShared(glue, receiver), &exit, &handleUnShared);

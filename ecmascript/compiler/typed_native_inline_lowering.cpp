@@ -456,7 +456,7 @@ void TypedNativeInlineLowering::LowerTypedArrayIterator(GateRef gate, CommonStub
 
         GateRef iteratorHClass = builder_.GetGlobalConstantValue(ConstantIndex::JS_ARRAY_ITERATOR_CLASS_INDEX);
         GateRef offset = builder_.IntPtr(JSHClass::PROTOTYPE_OFFSET);
-        builder_.Store(VariableType::JS_POINTER(), glue, iteratorHClass, offset, prototype);
+        builder_.StoreToCompressed(VariableType::JS_ANY(), glue, iteratorHClass, offset, prototype);
 
         result = AllocateArrayIterator(glue, self, iteratorHClass, iterationKind);
         builder_.Jump(&exit);
@@ -2883,7 +2883,7 @@ void TypedNativeInlineLowering::LowerArrayIteratorBuiltin(GateRef gate)
 
     GateRef iteratorHClass = builder_.GetGlobalConstantValue(ConstantIndex::JS_ARRAY_ITERATOR_CLASS_INDEX);
     GateRef offset = builder_.IntPtr(JSHClass::PROTOTYPE_OFFSET);
-    builder_.Store(VariableType::JS_POINTER(), glue, iteratorHClass, offset, prototype);
+    builder_.StoreToCompressed(VariableType::JS_ANY(), glue, iteratorHClass, offset, prototype);
 
     GateRef result = AllocateArrayIterator(glue, thisArray, iteratorHClass, iterationKind);
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), result);

@@ -696,7 +696,7 @@ void DeoptIfHClassNotInVertex::SetValueLocationConstraints()
 
 void DeoptIfPrototypeChangedVertex::SetValueLocationConstraints()
 {
-    SetTemporariesNeeded(2);  // 2: traversed heap object and mask/check value
+    SetTemporariesNeeded(2);  // 2: traversed object/hclass and compressed-load scratch
     UseRegister(Arg(RECEIVER_INDEX));
     UseEagerDeoptFrameSlots(this);
 }
@@ -847,6 +847,12 @@ void LoadTaggedFieldVertex::SetValueLocationConstraints()
     UseRegister(Arg(OBJECT_INDEX));
 }
 
+void LoadAsObjectFromCompressedFieldVertex::SetValueLocationConstraints()
+{
+    DefineAsRegister(this);
+    UseRegister(Arg(OBJECT_INDEX));
+}
+
 void LoadInt32FieldVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
@@ -916,6 +922,12 @@ void LoadPrototypeFromNonJSProxyObjectVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
     UseRegister(Arg(OBJECT_INDEX));
+#ifdef USE_COMPRESSED_POINTER
+    // The PROTOTYPE_OFFSET load goes through LoadCanonicalFromCompressedField (the value
+    // can be a heap object or Null and escapes in canonical form), which consumes one RA
+    // temporary (plus one arch scratch, outside this budget) from the regalloc-provided pool.
+    SetTemporariesNeeded(1);
+#endif
 }
 
 void HasInPrototypeChainVertex::SetValueLocationConstraints()
@@ -931,7 +943,7 @@ void LoadPrototypeHolderByHClassVertex::SetValueLocationConstraints()
 {
     DefineAsRegister(this);
     UseRegister(Arg(RECEIVER_INDEX));
-    SetTemporariesNeeded(2);  // 2: current hclass and mask/check value
+    SetTemporariesNeeded(2);  // 2: current hclass and expected hclass (marker load scratch)
 }
 
 void ConvertHoleToUndefinedVertex::SetValueLocationConstraints()

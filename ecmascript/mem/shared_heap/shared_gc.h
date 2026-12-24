@@ -51,6 +51,8 @@ protected:
 private:
     void MarkRoots(SharedMarkType markType);
     void UpdateRecordWeakReference();
+    template <ReferenceType refType>
+    void DrainRecordWeakReferenceQueue(SharedGCWorkNodeHolder *holder);
 
 protected:
     SharedHeap *sHeap_ {nullptr};

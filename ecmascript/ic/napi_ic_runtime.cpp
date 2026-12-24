@@ -74,7 +74,7 @@ bool NapiICRuntime::GetHandler(const ObjectOperator &op, const JSHandle<JSHClass
         if (hclass->IsDictionaryMode()) {
             return false;
         }
-        JSTaggedValue proto = hclass->GetPrototype(thread_);
+        TemporaryJSTaggedValue proto = hclass->GetPrototype(thread_);
         // If proto is not an EcmaObject,
         // it means that there is no need to search for the prototype chain.
         if (!proto.IsECMAObject()) {

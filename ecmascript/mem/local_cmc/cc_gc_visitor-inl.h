@@ -129,17 +129,11 @@ void CCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot)
     if (!value.IsHeapObject()) {
         return;
     }
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         TaggedObject *object = value.GetTaggedObject();
         HandleObject(object);
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            TaggedObject *object = value.GetTaggedObject();
-            HandleObject(object);
-        } else {
-            RecordWeakReference(reinterpret_cast<JSTaggedType*>(slot.SlotAddress()));
-        }
+        RecordWeakReference(slot);
     }
 }
 
@@ -154,9 +148,10 @@ void CCMarkObjectVisitor::HandleObject(TaggedObject *object)
     }
 }
 
-void CCMarkObjectVisitor::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void CCMarkObjectVisitor::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    workNodeHolder_->PushWeakReference(weak);
+    workNodeHolder_->PushWeakReference(slot);
 }
 
 }  // namespace panda::ecmascript

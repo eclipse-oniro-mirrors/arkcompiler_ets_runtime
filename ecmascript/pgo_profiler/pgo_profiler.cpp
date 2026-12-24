@@ -67,7 +67,7 @@ void PGOProfiler::ProfileDefineClass(JSTaggedType ctor)
     if (protoOrHClass.IsJSHClass()) {
         auto ihc = JSHClass::Cast(protoOrHClass.GetTaggedObject());
         SetRootProfileType(ihc, abcId, entityId, ProfileType::Kind::ClassId);
-        protoOrHClass = ihc->GetProto(thread);
+        protoOrHClass = ihc->GetCanonicalProto(thread);
     }
     if (protoOrHClass.IsJSObject()) {
         auto phc = protoOrHClass.GetTaggedObject()->GetClass();
@@ -1358,7 +1358,7 @@ void PGOProfiler::DumpDefineClass(ApEntityId abcId, const CString &recordName, E
             auto ihc = JSHClass::Cast(protoOrHClass.GetTaggedObject());
             SetRootProfileType(ihc, ctorAbcId, ctorMethodId, ProfileType::Kind::ClassId);
             recordInfos_->AddRootLayout(thread, JSTaggedType(ihc), localType);
-            protoOrHClass = ihc->GetProto(thread);
+            protoOrHClass = ihc->GetCanonicalProto(thread);
         }
 
         auto ctorRootHClass = JSHClass::FindRootHClass(thread, ctorFunction->GetJSHClass());
@@ -1547,7 +1547,7 @@ void PGOProfiler::DumpInstanceof(ApEntityId abcId, const CString &recordName, En
 void PGOProfiler::UpdateLayout(JSHClass *hclass)
 {
     JSThread *thread = vm_->GetJSThread();
-    auto parentHClass = hclass->GetParent(thread);
+    TemporaryJSTaggedValue parentHClass = hclass->GetParent(thread);
     if (!GetProfileType(hclass).IsRootType() && parentHClass.IsJSHClass()) {
         UpdateTransitionLayout(JSHClass::Cast(parentHClass.GetTaggedObject()), hclass);
     } else {
@@ -1589,7 +1589,7 @@ void PGOProfiler::UpdateTransitionLayout(JSHClass* parent, JSHClass* child)
     hclassVec.emplace(parent);
 
     while (!GetProfileType(parent).IsRootType()) {
-        auto parentHCValue = parent->GetParent(thread);
+        TemporaryJSTaggedValue parentHCValue = parent->GetParent(thread);
         if (!parentHCValue.IsJSHClass()) {
             break;
         }
@@ -2213,7 +2213,7 @@ JSTaggedValue PGOProfiler::TryFindKeyInPrototypeChain(TaggedObject *currObj, JSH
                 return JSTaggedValue(currHC);
             }
         }
-        auto proto = currHC->GetProto(thread);
+        TemporaryJSTaggedValue proto = currHC->GetProto(thread);
         if (!proto.IsHeapObject()) {
             return JSTaggedValue::Undefined();
         }

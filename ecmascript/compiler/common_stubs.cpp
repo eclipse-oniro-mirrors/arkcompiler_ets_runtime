@@ -1357,7 +1357,17 @@ void SetValueWithBarrierStubBuilder::GenerateCircuit()
     GateRef obj = TaggedArgument(1);
     GateRef offset = PtrArgument(2); // 2 : 3rd para
     GateRef value = TaggedArgument(3); // 3 : 4th para
-    SetValueWithBarrier(glue, obj, offset, value);
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::UNKNOWN, false);
+    Return();
+}
+
+void SetValueToCompressedWithBarrierStubBuilder::GenerateCircuit()
+{
+    GateRef glue = PtrArgument(0);
+    GateRef obj = TaggedArgument(1);
+    GateRef offset = PtrArgument(2); // 2 : 3rd para
+    GateRef value = TaggedArgument(3); // 3 : 4th para
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::UNKNOWN, true);
     Return();
 }
 
@@ -1377,7 +1387,17 @@ void SetNonSValueWithBarrierStubBuilder::GenerateCircuit()
     GateRef obj = TaggedArgument(1);
     GateRef offset = PtrArgument(2); // 2 : 3rd para
     GateRef value = TaggedArgument(3); // 3 : 4th para
-    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::NON_SHARE);
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::NON_SHARE, false);
+    Return();
+}
+
+void SetNonSValueToCompressedWithBarrierStubBuilder::GenerateCircuit()
+{
+    GateRef glue = PtrArgument(0);
+    GateRef obj = TaggedArgument(1);
+    GateRef offset = PtrArgument(2); // 2 : 3rd para
+    GateRef value = TaggedArgument(3); // 3 : 4th para
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::NON_SHARE, true);
     Return();
 }
 
@@ -1387,7 +1407,17 @@ void SetSValueWithBarrierStubBuilder::GenerateCircuit()
     GateRef obj = TaggedArgument(1);
     GateRef offset = PtrArgument(2); // 2 : 3rd para
     GateRef value = TaggedArgument(3); // 3 : 4th para
-    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::SHARED);
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::SHARED, false);
+    Return();
+}
+
+void SetSValueToCompressedWithBarrierStubBuilder::GenerateCircuit()
+{
+    GateRef glue = PtrArgument(0);
+    GateRef obj = TaggedArgument(1);
+    GateRef offset = PtrArgument(2); // 2 : 3rd para
+    GateRef value = TaggedArgument(3); // 3 : 4th para
+    SetValueWithBarrier(glue, obj, offset, value, MemoryAttribute::SHARED, true);
     Return();
 }
 

@@ -15,6 +15,7 @@ Execute the command `python3 ./run_arksteed_tests.py [<args> ...]` to run all th
 Optional arguments:
 * `-p <ARCH>` or `--platform <ARCH>`: Switches between platforms. `<ARCH>` can one of `x64` or `arm64`. The default value of `<ARCH>` is the same as host platform. QEMU is required for cross-platform testing.
 * `-m <MODE>` or `--mode <MODE>`: Switches between build modes. `<MODE>` can be one of `debug` (by default), `release` or `fastverify`.
+* `--compressed <BOOL>`: Builds and validates the compressed-pointer configuration (`ets_runtime_enable_compressed_pointer=true` + `toolchain_enable_compressed_pointer=true`). The default is currently `false` (temporary; it is meant to flip back to `true` — when flipping, change `default=` here and `build_ark()`/`check_arksteed_gn_args()` defaults in `run_arksteed_tests.py`, and append the two compressed-pointer flags to the fake `args.gn` in `runner_self_test.py::_fake_ark_root`). The runner cross-checks the out directory's `args.gn` against the requested flavor (both directions) and fails fast on a mismatch instead of silently testing a different configuration.
 * `-f` or `--skip-stub`: Skips building `stub.an`.
 * `-F` or `--skip-build`: Skips building all the targets.
 * `-I`, `--include` or `--filter <DIR>`: Filters the test cases to be executed with given *directory pattern*. Shell-style wildcards are supported: `--include control_flow/if/else*` keeps both `else` and `elseif`.

@@ -62,7 +62,8 @@ HWTEST_F_L0(ObjectFactoryTest, NewJSObjectByConstructor)
     JSHClass *cls = *newObjCls;
     EXPECT_TRUE(cls->GetObjectSize() ==
                 JSObject::SIZE + JSHClass::DEFAULT_CAPACITY_OF_IN_OBJECTS * JSTaggedValue::TaggedTypeSize());
-    EXPECT_TRUE(cls->GetPrototype(thread) == GetGlobal(thread)->GetObjectFunctionPrototype().GetTaggedValue());
+    EXPECT_TRUE(cls->GetCanonicalPrototype(thread) ==
+                GetGlobal(thread)->GetObjectFunctionPrototype().GetTaggedValue());
     EXPECT_TRUE(cls->GetObjectType() == JSType::JS_OBJECT);
 
     // check gc handle update
@@ -102,7 +103,7 @@ HWTEST_F_L0(ObjectFactoryTest, NewJSFunction)
     JSHClass *cls = *newFunCls;
     EXPECT_TRUE(cls->GetObjectSize() == JSFunction::SIZE +
         JSHClass::OPTIMIZED_FUNCTION_CAPACITY_OF_IN_OBJECTS * JSTaggedValue::TaggedTypeSize());
-    EXPECT_TRUE(cls->GetPrototype(thread) == GetGlobal(thread)->GetFunctionPrototype().GetTaggedValue());
+    EXPECT_TRUE(cls->GetCanonicalPrototype(thread) == GetGlobal(thread)->GetFunctionPrototype().GetTaggedValue());
     EXPECT_TRUE(cls->GetObjectType() == JSType::JS_FUNCTION);
     EXPECT_TRUE(cls->IsCallable());
     EXPECT_TRUE(cls->IsExtensible());

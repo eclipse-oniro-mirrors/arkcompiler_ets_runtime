@@ -1696,11 +1696,14 @@ void TypedHCRLowering::LowerJSCallTargetTypeCheck(GateRef gate, GateRef glue)
 
     GateRef funcMethodTarget = builder_.GetMethodFromFunction(glue, func);
     // `temporaryMethodTarget` may be a fake JSTaggedValue, see `TemporaryJSTaggedValue`,
-    // but for HeapObject, it will have the same bit value as `JSTaggedValue`, so it's safe to check equal
-    // with funcMethodTarget.
+    // but for HeapObject, it will have the same bit value as `JSTaggedValue`, so it's safe
+    // to check equal with funcMethodTarget: CallTargetIsCompiledCheck above guarantees
+    // funcMethodTarget is a heap object, and a special value is low-tag distinguished from
+    // it, so the raw 64-bit compare is unconditionally correct.
     // DO NOT direct use `temporaryMethodTarget` further more without convertion
-    GateRef temporaryMethodTarget = builder_.GetObjectFromConstPoolCacheUnsafe(glue, sharedConstPool, methodIndex);
-    GateRef check = builder_.Equal(funcMethodTarget, temporaryMethodTarget);
+    TemporaryGate temporaryMethodTarget = builder_.GetObjectFromConstPoolCache(glue, sharedConstPool,
+        methodIndex);
+    GateRef check = builder_.Equal(funcMethodTarget, temporaryMethodTarget.ConvertRawUnsafe());
     builder_.DeoptCheck(check, frameState, DeoptType::NOTJSCALLTGT2);
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
 }
@@ -1720,11 +1723,14 @@ void TypedHCRLowering::LowerJSFastCallTargetTypeCheck(GateRef gate, GateRef glue
 
     GateRef funcMethodTarget = builder_.GetMethodFromFunction(glue, func);
     // `temporaryMethodTarget` may be a fake JSTaggedValue, see `TemporaryJSTaggedValue`,
-    // but for HeapObject, it will have the same bit value as `JSTaggedValue`, so it's safe to check equal
-    // with funcMethodTarget.
+    // but for HeapObject, it will have the same bit value as `JSTaggedValue`, so it's safe
+    // to check equal with funcMethodTarget: CallTargetIsCompiledCheck above guarantees
+    // funcMethodTarget is a heap object, and a special value is low-tag distinguished from
+    // it, so the raw 64-bit compare is unconditionally correct.
     // DO NOT direct use `temporaryMethodTarget` further more without convertion
-    GateRef temporaryMethodTarget = builder_.GetObjectFromConstPoolCacheUnsafe(glue, sharedConstPool, methodIndex);
-    GateRef check = builder_.Equal(funcMethodTarget, temporaryMethodTarget);
+    TemporaryGate temporaryMethodTarget = builder_.GetObjectFromConstPoolCache(glue, sharedConstPool,
+        methodIndex);
+    GateRef check = builder_.Equal(funcMethodTarget, temporaryMethodTarget.ConvertRawUnsafe());
     builder_.DeoptCheck(check, frameState, DeoptType::NOTJSFASTCALLTGT1);
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), Circuit::NullGate());
 }
@@ -1917,7 +1923,7 @@ void TypedHCRLowering::LowerGetSuperConstructor(GateRef glue, GateRef gate)
     Environment env(gate, circuit_, &builder_);
     GateRef ctor = acc_.GetValueIn(gate, 0);
     GateRef hclass = builder_.LoadHClassByConstOffset(glue, ctor);
-    GateRef superCtor = builder_.LoadPrototype(glue_, hclass);
+    GateRef superCtor = builder_.GetCanonicalPrototypeFromHClass(glue_, hclass);
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), superCtor);
 }
 
@@ -1999,7 +2005,7 @@ void TypedHCRLowering::LowerLookupHolder(GateRef glue, GateRef gate)
     BRANCH_CIR(builder_.Equal(curHC, holderHC), &exit, &lookUpProto);
 
     builder_.Bind(&lookUpProto);
-    holder = builder_.LoadPrototype(glue_, curHC);
+    holder = builder_.GetCanonicalPrototypeFromHClass(glue_, curHC);
     builder_.LoopEnd(&loopHead);
 
     builder_.Bind(&exit);
@@ -2057,9 +2063,9 @@ void TypedHCRLowering::LowerPrototypeCheck(GateRef glue, GateRef gate)
     uint32_t hclassIndex = acc_.GetHClassIndex(gate);
     auto expectedReceiverHC = builder_.LoadHClassFromConstpool(unsharedConstPool, hclassIndex);
 
-    auto prototype = builder_.LoadPrototype(glue_, expectedReceiverHC);
+    auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, expectedReceiverHC);
     auto protoHClass = builder_.LoadHClassByConstOffset(glue, prototype);
-    auto marker = builder_.LoadProtoChangeMarker(glue, protoHClass);
+    auto marker = builder_.GetCanonicalProtoChangeMarkerFromHClass(glue, protoHClass);
     builder_.DeoptCheck(builder_.TaggedIsNotNull(marker), frameState, DeoptType::PROTOTYPECHANGED1);
     auto check = LogicAndBuilder(&env)
         .And(builder_.BoolNot(builder_.GetHasChanged(marker)))
@@ -2795,7 +2801,7 @@ void TypedHCRLowering::LowerOrdinaryHasInstance(GateRef gate, GateRef glue)
                 BRANCH_CIR(builder_.IsJSHClass(glue, ctorProtoOrHC), &isHClass, &isPrototype);
                 builder_.Bind(&isHClass);
                 {
-                    constructorPrototype = builder_.LoadPrototype(glue_, ctorProtoOrHC);
+                    constructorPrototype = builder_.GetCanonicalPrototypeFromHClass(glue_, ctorProtoOrHC);
                     builder_.Jump(&gotCtorPrototype);
                 }
                 builder_.Bind(&isPrototype);
@@ -2884,7 +2890,7 @@ void TypedHCRLowering::LowerOrdinaryHasInstance(GateRef gate, GateRef glue)
                     builder_.Bind(&objectNotIsJsProxy);
                     {
                         GateRef objHClass = builder_.LoadHClassByConstOffset(glue, *object);
-                        object = builder_.LoadPrototype(glue_, objHClass);
+                        object = builder_.GetCanonicalPrototypeFromHClass(glue_, objHClass);
                         builder_.Jump(&shouldContinue);
                     }
                 }
@@ -2910,9 +2916,9 @@ void TypedHCRLowering::LowerProtoChangeMarkerCheck(GateRef glue, GateRef gate)
     GateRef frameState = acc_.GetFrameState(gate);
     GateRef receiver = acc_.GetValueIn(gate, 0);
     auto hclass = builder_.LoadHClassByConstOffset(glue, receiver);
-    auto prototype = builder_.LoadPrototype(glue_, hclass);
+    auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, hclass);
     auto protoHClass = builder_.LoadHClassByConstOffset(glue, prototype);
-    auto marker = builder_.LoadProtoChangeMarker(glue_, protoHClass);
+    auto marker = builder_.GetCanonicalProtoChangeMarkerFromHClass(glue_, protoHClass);
     auto notNull = builder_.TaggedIsNotNull(marker);
     builder_.DeoptCheck(notNull, frameState, DeoptType::PROTOTYPECHANGED2);
     auto hasChanged = builder_.GetHasChanged(marker);
@@ -2926,7 +2932,7 @@ void TypedHCRLowering::LowerPrimitiveTypeProtoChangeMarkerCheck(GateRef glue, Ga
     GateRef frameState = acc_.GetFrameState(gate);
     GateRef prototype = acc_.GetValueIn(gate, 0);
     auto protoHClass = builder_.LoadHClassByConstOffset(glue, prototype);
-    auto marker = builder_.LoadProtoChangeMarker(glue_, protoHClass);
+    auto marker = builder_.GetCanonicalProtoChangeMarkerFromHClass(glue_, protoHClass);
     auto notNull = builder_.TaggedIsNotNull(marker);
     builder_.DeoptCheck(notNull, frameState, DeoptType::PRIMTYPEPROTOTYPECHANGED);
     auto hasChanged = builder_.GetHasChanged(marker);
@@ -2970,7 +2976,7 @@ void TypedHCRLowering::GetPropertyHolderFromProtoChain(
         }
     }
     auto receiverHC = builder_.LoadHClassByConstOffset(glue, holderInfo.receiver);
-    *current = builder_.LoadPrototype(glue_, receiverHC);
+    *current = builder_.GetCanonicalPrototypeFromHClass(glue_, receiverHC);
 
     // lookup from receiver for holder
     auto holderHC = builder_.LoadHClassFromConstpool(
@@ -2985,7 +2991,7 @@ void TypedHCRLowering::GetPropertyHolderFromProtoChain(
     BRANCH_CIR(builder_.Equal(curHC, holderHC), loadHolder, &lookUpProto);
 
     builder_.Bind(&lookUpProto);
-    *current = builder_.LoadPrototype(glue_, curHC);
+    *current = builder_.GetCanonicalPrototypeFromHClass(glue_, curHC);
     builder_.LoopEnd(&loopHead);
 }
 
@@ -3138,7 +3144,7 @@ void TypedHCRLowering::LowerMonoStoreProperty(GateRef gate, GateRef glue)
     Label isProto(&builder_);
     auto newHolderHC = builder_.LoadHClassFromConstpool(unsharedConstPool, acc_.GetConstantValue(hclassIndex));
     if (compilationEnv_->IsAotCompiler()) {
-        auto prototype = builder_.LoadPrototype(glue_, receiverHC);
+        auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, receiverHC);
         builder_.StorePrototype(glue_, newHolderHC, prototype);
     }
     if (isPrototype) {

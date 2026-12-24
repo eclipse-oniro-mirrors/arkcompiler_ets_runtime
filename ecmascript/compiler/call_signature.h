@@ -504,8 +504,11 @@ private:
     V(TryStoreICByName)                         \
     V(TryStoreICByValue)                        \
     V(SetValueWithBarrier)                      \
+    V(SetValueToCompressedWithBarrier)          \
     V(SetNonSValueWithBarrier)                  \
+    V(SetNonSValueToCompressedWithBarrier)      \
     V(SetSValueWithBarrier)                     \
+    V(SetSValueToCompressedWithBarrier)         \
     V(NewLexicalEnv)                            \
     V(CopyRestArgs)                             \
     V(CreateObjectHavingMethod)                 \
@@ -600,7 +603,9 @@ private:
     V(GetActualArgvNoGC)                        \
     V(ArkSteedDeoptimize)                       \
     V(InsertOldToNewRSet)                       \
+    V(InsertCompressedOldToNewRSet)             \
     V(InsertLocalToShareRSet)                   \
+    V(InsertCompressedLocalToShareRSet)         \
     V(FenceAcquire)                             \
     V(SetBitAtomic)                             \
     V(DoubleToInt)                              \
@@ -634,7 +639,9 @@ private:
     V(CallDateNow)                              \
     V(UpdateFieldType)                          \
     V(MarkingBarrier)                           \
+    V(MarkingBarrierForCompressed)              \
     V(SharedGCMarkingBarrier)                   \
+    V(SharedGCMarkingBarrierForCompressed)      \
     V(TryFillSweptRegion)                       \
     V(CMCGCMarkingBarrier)                      \
     V(CallArg0)                                 \
@@ -752,6 +759,7 @@ private:
     V(ConvertCharToDouble)                           \
     V(ConvertCharToString)                           \
     V(ASMFastWriteBarrier)                           \
+    V(ASMFastWriteBarrierForCompressed)              \
     V(VerifyBarrier)                                 \
     V(VerifyStoreJSValueForCompressedPointer)        \
     V(SortTypedArray)                                \

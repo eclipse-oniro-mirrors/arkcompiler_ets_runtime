@@ -335,7 +335,7 @@ HWTEST_F_L0(GlobalCCTest, ModuleSpaceEvacuated)
     EXPECT_NE(reinterpret_cast<uintptr_t>(after), before);
     EXPECT_TRUE(Region::ObjectAddressToRange(after)->InModuleSpace());
     EXPECT_EQ(moduleManager->HostGetImportedModule(recordName).GetTaggedValue(), module.GetTaggedValue());
-    EXPECT_EQ(module->GetCycleRoot(thread), module.GetTaggedValue());
+    EXPECT_EQ(module->GetCanonicalCycleRoot(thread), module.GetTaggedValue());
     EXPECT_GE(moduleSpace->GetHeapObjectSize(), static_cast<size_t>(SourceTextModule::SIZE));
     EXPECT_FALSE(thread->HasPendingException());
 }

@@ -708,7 +708,7 @@ HWTEST_F_L0(EcmaModuleTest, AddImportEntry)
     SourceTextModule::AddImportEntry(thread, module, importEntry1, 0, 2);
     JSHandle<ImportEntry> importEntry2 = objectFactory->NewImportEntry();
     SourceTextModule::AddImportEntry(thread, module, importEntry2, 1, 2);
-    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread));
+    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     EXPECT_TRUE(importEntries->GetLength() == 2U);
 }
 
@@ -727,7 +727,8 @@ HWTEST_F_L0(EcmaModuleTest, AddLocalExportEntry)
     SourceTextModule::AddLocalExportEntry(thread, module, localExportEntry1, 0, 2);
     JSHandle<LocalExportEntry> localExportEntry2 = objectFactory->NewLocalExportEntry();
     SourceTextModule::AddLocalExportEntry(thread, module, localExportEntry2, 1, 2);
-    JSHandle<TaggedArray> localExportEntries(thread, module->GetLocalExportEntries(thread));
+    JSHandle<TaggedArray> localExportEntries(thread,
+        module->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     EXPECT_TRUE(localExportEntries->GetLength() == 2U);
 }
 
@@ -746,7 +747,8 @@ HWTEST_F_L0(EcmaModuleTest, AddIndirectExportEntry)
     SourceTextModule::AddIndirectExportEntry(thread, module, indirectExportEntry1, 0, 2);
     JSHandle<IndirectExportEntry> indirectExportEntry2 = objectFactory->NewIndirectExportEntry();
     SourceTextModule::AddIndirectExportEntry(thread, module, indirectExportEntry2, 1, 2);
-    JSHandle<TaggedArray> indirectExportEntries(thread, module->GetIndirectExportEntries(thread));
+    JSHandle<TaggedArray> indirectExportEntries(thread,
+        module->GetIndirectExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     EXPECT_TRUE(indirectExportEntries->GetLength() == 2U);
 }
 
@@ -765,7 +767,8 @@ HWTEST_F_L0(EcmaModuleTest, AddStarExportEntry)
     SourceTextModule::AddStarExportEntry(thread, module, starExportEntry1, 0, 2);
     JSHandle<StarExportEntry> starExportEntry2 = objectFactory->NewStarExportEntry();
     SourceTextModule::AddStarExportEntry(thread, module, starExportEntry2, 1, 2);
-    JSHandle<TaggedArray> startExportEntries(thread, module->GetStarExportEntries(thread));
+    JSHandle<TaggedArray> startExportEntries(thread,
+        module->GetStarExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     EXPECT_TRUE(startExportEntries->GetLength() == 2U);
 }
 
@@ -1339,7 +1342,8 @@ HWTEST_F_L0(EcmaModuleTest, PreventExtensions_IsExtensible)
     SourceTextModule::AddLocalExportEntry(thread, module, localExportEntry1, 0, 2);
     JSHandle<LocalExportEntry> localExportEntry2 = objectFactory->NewLocalExportEntry();
     SourceTextModule::AddLocalExportEntry(thread, module, localExportEntry2, 1, 2);
-    JSHandle<TaggedArray> localExportEntries(thread, module->GetLocalExportEntries(thread));
+    JSHandle<TaggedArray> localExportEntries(thread,
+        module->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     CString baseFileName = "a.abc";
     module->SetEcmaModuleFilenameString(thread, baseFileName);
     ModuleManager *moduleManager = thread->GetModuleManager();
@@ -5871,7 +5875,7 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated1)
         ASSERT_TRUE(false);
     }
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    JSTaggedValue moduleImportEntry_c = module_c->GetImportEntries(thread);
+    JSTaggedValue moduleImportEntry_c = module_c->GetCanonicalImportEntries(thread);
     EXPECT_EQ(undefinedValue, moduleImportEntry_c);
 }
 
@@ -5896,7 +5900,7 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated2)
         ASSERT_TRUE(false);
     }
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    JSTaggedValue moduleImportEntry_c = module_c->GetImportEntries(thread);
+    JSTaggedValue moduleImportEntry_c = module_c->GetCanonicalImportEntries(thread);
     EXPECT_NE(undefinedValue, moduleImportEntry_c);
     thread->SetModuleLogger(nullptr);
     delete moduleLogger;
@@ -5919,7 +5923,7 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated3)
         ASSERT_TRUE(false);
     }
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    JSTaggedValue moduleImportEntry_c = module_c->GetImportEntries(thread);
+    JSTaggedValue moduleImportEntry_c = module_c->GetCanonicalImportEntries(thread);
     EXPECT_NE(undefinedValue, moduleImportEntry_c);
 }
 
@@ -5937,7 +5941,7 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated4)
     JSHandle<SourceTextModule> module_b = moduleManager->HostGetImportedModule("module_test_module_test_B");
     JSHandle<SourceTextModule> module_test = moduleManager->HostGetImportedModule("module_test_module_test_module");
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    JSTaggedValue moduleImportEntry_c = module_c->GetImportEntries(thread);
+    JSTaggedValue moduleImportEntry_c = module_c->GetCanonicalImportEntries(thread);
     if (module_c->GetStatus() != ModuleStatus::EVALUATED ||
         module_b->GetStatus() != ModuleStatus::EVALUATED ||
         module_test->GetStatus() != ModuleStatus::EVALUATED) {
@@ -5965,14 +5969,14 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated_ReExecuteShouldKeepUnde
     ASSERT_EQ(module_c->GetStatus(), ModuleStatus::EVALUATED);
 
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    EXPECT_EQ(undefinedValue, module_c->GetImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_c->GetCanonicalImportEntries(thread));
 
     // re-execute
     JSNApi::Execute(instance, baseFileName, "module_test_module_test_C");
 
     JSHandle<SourceTextModule> module_c2 = moduleManager->HostGetImportedModule("module_test_module_test_C");
     ASSERT_EQ(module_c2->GetStatus(), ModuleStatus::EVALUATED);
-    EXPECT_EQ(undefinedValue, module_c2->GetImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_c2->GetCanonicalImportEntries(thread));
 }
 
 HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated_AllModulesCleared_WhenNotDebugAndNoLogger)
@@ -5994,9 +5998,9 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterEvaluated_AllModulesCleared_WhenN
     ASSERT_EQ(module_test->GetStatus(), ModuleStatus::EVALUATED);
 
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    EXPECT_EQ(undefinedValue, module_c->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_b->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_test->GetImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_c->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_b->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_test->GetCanonicalImportEntries(thread));
 }
 
 HWTEST_F_L0(EcmaModuleTest, MemoryNotReleasedAfterEvaluated_AllModulesKept_WhenLoggerEnabled)
@@ -6024,9 +6028,9 @@ HWTEST_F_L0(EcmaModuleTest, MemoryNotReleasedAfterEvaluated_AllModulesKept_WhenL
     }
 
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    EXPECT_NE(undefinedValue, module_c->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_b->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_test->GetImportEntries(thread));
+    EXPECT_NE(undefinedValue, module_c->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_b->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_test->GetCanonicalImportEntries(thread));
 
     thread->SetModuleLogger(nullptr);
     delete moduleLogger;
@@ -6052,9 +6056,9 @@ HWTEST_F_L0(EcmaModuleTest, MemoryNotReleasedAfterEvaluated_AllModulesKept_WhenD
     }
 
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
-    EXPECT_NE(undefinedValue, module_c->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_b->GetImportEntries(thread));
-    EXPECT_EQ(undefinedValue, module_test->GetImportEntries(thread));
+    EXPECT_NE(undefinedValue, module_c->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_b->GetCanonicalImportEntries(thread));
+    EXPECT_EQ(undefinedValue, module_test->GetCanonicalImportEntries(thread));
 }
 
 HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterInstantiate)
@@ -6086,9 +6090,9 @@ HWTEST_F_L0(EcmaModuleTest, MemoryReleasedAfterInstantiate)
     ASSERT(module_test->GetStatus() == ModuleStatus::INSTANTIATED);
 
     // import entry should be cleared
-    ASSERT_EQ(undefinedValue, module_c1->GetImportEntries(thread));
-    ASSERT_EQ(undefinedValue, module_b->GetImportEntries(thread));
-    ASSERT_EQ(undefinedValue, module_test->GetImportEntries(thread));
+    ASSERT_EQ(undefinedValue, module_c1->GetCanonicalImportEntries(thread));
+    ASSERT_EQ(undefinedValue, module_b->GetCanonicalImportEntries(thread));
+    ASSERT_EQ(undefinedValue, module_test->GetCanonicalImportEntries(thread));
 }
 
 HWTEST_F_L0(EcmaModuleTest, ImportEntriesStructureCorrect_WhenLoggerEnabled_EntryModuleC)
@@ -6107,7 +6111,7 @@ HWTEST_F_L0(EcmaModuleTest, ImportEntriesStructureCorrect_WhenLoggerEnabled_Entr
     ASSERT_EQ(module_c->GetStatus(), ModuleStatus::EVALUATED);
 
     // C imports B and module_test_module_test_module
-    JSTaggedValue entriesVal = module_c->GetImportEntries(thread);
+    JSTaggedValue entriesVal = module_c->GetCanonicalImportEntries(thread);
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
     ASSERT_NE(entriesVal, undefinedValue);
     ASSERT_TRUE(entriesVal.IsTaggedArray());
@@ -6139,7 +6143,7 @@ HWTEST_F_L0(EcmaModuleTest, ImportEntriesStructureCorrect_WhenDebugAppEnabled_En
     ASSERT_EQ(module_c->GetStatus(), ModuleStatus::EVALUATED);
 
     // C imports B and module_test_module_test_module
-    JSTaggedValue entriesVal = module_c->GetImportEntries(thread);
+    JSTaggedValue entriesVal = module_c->GetCanonicalImportEntries(thread);
     JSTaggedValue undefinedValue = thread->GlobalConstants()->GetUndefined();
     ASSERT_NE(entriesVal, undefinedValue);
     ASSERT_TRUE(entriesVal.IsTaggedArray());
@@ -6181,7 +6185,7 @@ HWTEST_F_L0(EcmaModuleTest, ModuleStressTest_001)
     JSTaggedValue loadValue = module->GetModuleValue(thread, storeKey.GetTaggedValue(), false);
     EXPECT_EQ(valueHandle.GetTaggedValue(), loadValue);
 
-    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread));
+    JSHandle<TaggedArray> importEntries(thread, module->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
     EXPECT_TRUE(importEntries->GetLength() >= 1U);
 }
 

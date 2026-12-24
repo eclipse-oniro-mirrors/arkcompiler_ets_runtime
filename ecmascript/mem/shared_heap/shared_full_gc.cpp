@@ -192,40 +192,46 @@ void SharedFullGC::Finish()
 
 void SharedFullGC::UpdateRecordWeakReference()
 {
-    auto processWeakReference = [](SharedGCWorkNodeHolder *holder) {
-        ProcessQueue *queue = holder->GetWeakReferenceQueue();
-
-        while (true) {
-            auto obj = queue->PopBack();
-            if (UNLIKELY(obj == nullptr)) {
-                break;
-            }
-            ObjectSlot slot(ToUintPtr(obj));
-            JSTaggedValue value(slot.GetTaggedType());
-            ASSERT(value.IsWeak());
-            auto header = value.GetTaggedWeakRef();
-            Region *objectRegion = Region::ObjectAddressToRange(header);
-            if (!objectRegion->InSharedOldSpace()) {
-                if (!objectRegion->Test(header)) {
-                    slot.Clear();
-                }
-            } else {
-                MarkWord markWord(header, RELAXED_LOAD);
-                if (markWord.IsForwardingAddress()) {
-                    TaggedObject *dst = markWord.ToForwardingAddress();
-                    TaggedObject *weakRef = JSTaggedValue(JSTaggedValue(dst).CreateAndGetWeakRef()).GetRawHeapObject();
-                    slot.Update(weakRef);
-                } else {
-                    slot.Clear();
-                }
-            }
-        }
+    auto processWeakReference = [this](SharedGCWorkNodeHolder *holder) {
+        ForEachReferenceType([this, holder](auto referenceTypeWrapper) {
+            constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+            DrainRecordWeakReferenceQueue<refType>(holder);
+        });
     };
     auto totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
     for (uint32_t i = 0; i < totalThreadCount; i++) {
         processWeakReference(sWorkManager_->GetSharedGCWorkNodeHolder(i));
     }
     sWorkManager_->ForEachExtraTemporaryWorkNodeHolder(processWeakReference);
+}
+
+template <ReferenceType refType>
+void SharedFullGC::DrainRecordWeakReferenceQueue(SharedGCWorkNodeHolder *holder)
+{
+    auto queue = holder->GetWeakReferenceQueue<refType>();
+    while (true) {
+        auto obj = queue->PopBack();
+        if (UNLIKELY(obj == nullptr)) {
+            break;
+        }
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
+        ASSERT(value.IsWeak());
+        auto header = value.GetTaggedWeakRef();
+        Region *objectRegion = Region::ObjectAddressToRange(header);
+        if (!objectRegion->InSharedOldSpace()) {
+            if (!objectRegion->Test(header)) {
+                slot.Clear();
+            }
+        } else {
+            MarkWord markWord(header, RELAXED_LOAD);
+            if (markWord.IsForwardingAddress()) {
+                slot.UpdateWeak(ToUintPtr(markWord.ToForwardingAddress()));
+            } else {
+                slot.Clear();
+            }
+        }
+    }
 }
 
 void SharedFullGC::ResetWorkManager(SharedGCWorkManager *sWorkManager)

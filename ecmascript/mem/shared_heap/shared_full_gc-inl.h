@@ -56,15 +56,10 @@ void SharedFullGCRunner::MarkValue(ObjectSlotBase<refType> slot)
 {
     TaggedValueType<refType> value = slot.GetTaggedValue();
     if (value.IsInSharedSweepableSpace()) {
-        if constexpr (ReferenceIsCompressed<refType>) {
-            ASSERT(!value.IsWeakForHeapObject());
+        if (!value.IsWeakForHeapObject()) {
             MarkObject(slot, value.GetTaggedObject());
         } else {
-            if (!value.IsWeakForHeapObject()) {
-                MarkObject(slot, value.GetTaggedObject());
-            } else {
-                RecordWeakReference(reinterpret_cast<JSTaggedType *>(slot.SlotAddress()));
-            }
+            RecordWeakReference(slot);
         }
     }
 }
@@ -172,9 +167,10 @@ void SharedFullGCRunner::PushObject(TaggedObject *object)
     sWorkNodeHolder_->Push(object);
 }
 
-void SharedFullGCRunner::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void SharedFullGCRunner::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    sWorkNodeHolder_->PushWeakReference(weak);
+    sWorkNodeHolder_->PushWeakReference(slot);
 }
 
 SharedFullGCMarkRootVisitor::SharedFullGCMarkRootVisitor(SharedFullGCRunner *sRunner)
@@ -275,15 +271,10 @@ bool SharedFullGCMarkLocalToShareRSetVisitor::operator()(void *mem, ReferenceTyp
         return false;
     }
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         sRunner_->MarkObject(slot, value.GetTaggedObject());
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            sRunner_->MarkObject(slot, value.GetTaggedObject());
-        } else {
-            sRunner_->RecordWeakReference(reinterpret_cast<JSTaggedType *>(mem));
-        }
+        sRunner_->RecordWeakReference(slot);
     }
     return true;
 }

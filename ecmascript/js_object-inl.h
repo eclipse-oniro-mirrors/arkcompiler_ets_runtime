@@ -528,7 +528,7 @@ inline uint32_t JSObject::SetValuesOrEntries(JSThread *thread, const JSHandle<Ta
 inline JSTaggedValue JSObject::GetPrototype(const JSThread *thread, JSTaggedValue obj)
 {
     JSHClass *hclass = obj.GetTaggedObject()->GetClass();
-    return hclass->GetPrototype(thread);
+    return hclass->GetCanonicalPrototype(thread);
 }
 
 inline bool JSObject::IsDepulicateKeys(JSThread *thread, JSHandle<TaggedArray> keys, int32_t lastLength,

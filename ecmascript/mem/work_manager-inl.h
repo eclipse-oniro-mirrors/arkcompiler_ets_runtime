@@ -126,6 +126,7 @@ void WorkNodeHolder::Setup(Heap *heap, WorkManagerBase *workManager,
     WEAK_AGGREGATE_LIST(SETUP_WEAK_AGGREGATE)
 #undef SETUP_WEAK_AGGREGATE
     continuousQueue_ = new ProcessQueue();
+    compressedContinuousQueue_ = new CompressedProcessQueue();
     continuousWeakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
 #if ECMASCRIPT_ENABLE_ARK_STEED
     continuousColdJitCodeCandidateQueue_ = new ContinuousStack<TaggedObject>();
@@ -137,6 +138,10 @@ void WorkNodeHolder::Destroy()
     continuousQueue_->Destroy();
     delete continuousQueue_;
     continuousQueue_ = nullptr;
+
+    compressedContinuousQueue_->Destroy();
+    delete compressedContinuousQueue_;
+    compressedContinuousQueue_ = nullptr;
 
     continuousWeakLinkedHashMapQueue_->Destroy();
     delete continuousWeakLinkedHashMapQueue_;
@@ -156,6 +161,8 @@ void WorkNodeHolder::Initialize(TriggerGCType gcType, ParallelGCTaskPhase taskPh
 #undef INITIALIZE_WEAK_AGGREGATE
     weakQueue_ = new ProcessQueue();
     weakQueue_->BeginMarking(continuousQueue_);
+    compressedWeakQueue_ = new CompressedProcessQueue();
+    compressedWeakQueue_->BeginMarking(compressedContinuousQueue_);
     weakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
     weakLinkedHashMapQueue_->BeginMarking(continuousWeakLinkedHashMapQueue_);
 #if ECMASCRIPT_ENABLE_ARK_STEED
@@ -181,6 +188,11 @@ void WorkNodeHolder::Finish()
         weakQueue_->FinishMarking(continuousQueue_);
         delete weakQueue_;
         weakQueue_ = nullptr;
+    }
+    if (compressedWeakQueue_ != nullptr) {
+        compressedWeakQueue_->FinishMarking(compressedContinuousQueue_);
+        delete compressedWeakQueue_;
+        compressedWeakQueue_ = nullptr;
     }
     if (weakLinkedHashMapQueue_ != nullptr) {
         weakLinkedHashMapQueue_->FinishMarking(continuousWeakLinkedHashMapQueue_);
@@ -218,9 +230,10 @@ ColdJitCodeCandidateQueue *WorkNodeHolder::GetColdJitCodeCandidateQueue() const
 }
 #endif
 
-void WorkNodeHolder::PushWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void WorkNodeHolder::PushWeakReference(ObjectSlotBase<refType> slot)
 {
-    weakQueue_->PushBack(weak);
+    GetWeakReferenceQueue<refType>()->PushBack(reinterpret_cast<RawDataType<refType> *>(slot.SlotAddress()));
 }
 
 void WorkNodeHolder::PushWeakLinkedHashMap(TaggedObject *weakLinkedHashMap)
@@ -238,9 +251,14 @@ void WorkNodeHolder::IncreasePromotedSize(size_t size)
     promotedSize_ += size;
 }
 
-ProcessQueue *WorkNodeHolder::GetWeakReferenceQueue() const
+template <ReferenceType refType>
+auto WorkNodeHolder::GetWeakReferenceQueue() const
 {
-    return weakQueue_;
+    if constexpr (ReferenceIsCompressed<refType>) {
+        return compressedWeakQueue_;
+    } else {
+        return weakQueue_;
+    }
 }
 
 WeakLinkedHashMapProcessQueue *WorkNodeHolder::GetWeakLinkedHashMapQueue() const
@@ -370,6 +388,7 @@ void SharedGCWorkNodeHolder::Setup(SharedHeap *sHeap, SharedGCWorkManager *sWork
     sWorkManager_ = sWorkManager;
     markStack_ = markStack;
     continuousQueue_ = new ProcessQueue();
+    compressedContinuousQueue_ = new CompressedProcessQueue();
 }
 
 void SharedGCWorkNodeHolder::Destroy()
@@ -377,6 +396,10 @@ void SharedGCWorkNodeHolder::Destroy()
     continuousQueue_->Destroy();
     delete continuousQueue_;
     continuousQueue_ = nullptr;
+
+    compressedContinuousQueue_->Destroy();
+    delete compressedContinuousQueue_;
+    compressedContinuousQueue_ = nullptr;
 }
 
 void SharedGCWorkNodeHolder::Initialize(TriggerGCType gcType, SharedParallelMarkPhase sTaskPhase)
@@ -386,6 +409,8 @@ void SharedGCWorkNodeHolder::Initialize(TriggerGCType gcType, SharedParallelMark
     outNode_ = sWorkManager_->AllocateWorkNode<MarkWorkNode>();
     weakQueue_ = new ProcessQueue();
     weakQueue_->BeginMarking(continuousQueue_);
+    compressedWeakQueue_ = new CompressedProcessQueue();
+    compressedWeakQueue_->BeginMarking(compressedContinuousQueue_);
     aliveSize_ = 0;
     sTaskPhase_ = sTaskPhase;
     if (gcType == TriggerGCType::SHARED_FULL_GC) {
@@ -399,6 +424,11 @@ void SharedGCWorkNodeHolder::Finish()
         weakQueue_->FinishMarking(continuousQueue_);
         delete weakQueue_;
         weakQueue_ = nullptr;
+    }
+    if (compressedWeakQueue_ != nullptr) {
+        compressedWeakQueue_->FinishMarking(compressedContinuousQueue_);
+        delete compressedWeakQueue_;
+        compressedWeakQueue_ = nullptr;
     }
     if (allocator_ != nullptr) {
         allocator_->Finalize();
@@ -450,9 +480,10 @@ bool SharedGCWorkNodeHolder::PopWorkNodeFromGlobal()
     return markStack_->Pop(&outNode_);
 }
 
-void SharedGCWorkNodeHolder::PushWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void SharedGCWorkNodeHolder::PushWeakReference(ObjectSlotBase<refType> slot)
 {
-    weakQueue_->PushBack(weak);
+    GetWeakReferenceQueue<refType>()->PushBack(reinterpret_cast<RawDataType<refType> *>(slot.SlotAddress()));
 }
 
 void SharedGCWorkNodeHolder::IncreaseAliveSize(size_t size)
@@ -460,9 +491,14 @@ void SharedGCWorkNodeHolder::IncreaseAliveSize(size_t size)
     aliveSize_ += size;
 }
 
-ProcessQueue *SharedGCWorkNodeHolder::GetWeakReferenceQueue() const
+template <ReferenceType refType>
+auto SharedGCWorkNodeHolder::GetWeakReferenceQueue() const
 {
-    return weakQueue_;
+    if constexpr (ReferenceIsCompressed<refType>) {
+        return compressedWeakQueue_;
+    } else {
+        return weakQueue_;
+    }
 }
 
 SharedTlabAllocator *SharedGCWorkNodeHolder::GetTlabAllocator() const

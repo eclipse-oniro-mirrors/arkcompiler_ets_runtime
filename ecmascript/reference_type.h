@@ -16,6 +16,9 @@
 #ifndef ECMASCRIPT_REFERENCE_TYPE_H
 #define ECMASCRIPT_REFERENCE_TYPE_H
 
+#include <type_traits>
+#include <utility>
+
 namespace panda::ecmascript {
 #ifdef USE_COMPRESSED_POINTER
 enum class ReferenceType : size_t {
@@ -32,6 +35,21 @@ enum class ReferenceType : size_t {
 };
 static_assert(static_cast<size_t>(ReferenceType::TOTAL_CNT) == 1);
 #endif
+
+namespace __ReferenceTypeForEachImpl {
+template <typename Visitor, size_t... indexes>
+inline void ForEachReferenceTypeImpl(Visitor &&visitor, std::index_sequence<indexes...>)
+{
+    (visitor(std::integral_constant<ReferenceType, static_cast<ReferenceType>(indexes)>{}), ...);
+}
+}  // namespace panda::ecmascript::__ReferenceTypeForEachImpl
+
+template <typename Visitor>
+inline void ForEachReferenceType(Visitor &&visitor)
+{
+    __ReferenceTypeForEachImpl::ForEachReferenceTypeImpl(std::forward<Visitor>(visitor),
+        std::make_index_sequence<static_cast<size_t>(ReferenceType::TOTAL_CNT)>{});
+}
 }  // namespace panda::ecmascript
 
 #endif  // ECMASCRIPT_REFERENCE_TYPE_H

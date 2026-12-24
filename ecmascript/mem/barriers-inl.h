@@ -183,6 +183,32 @@ inline void Barriers::SynchronizedSetObject(const JSThread *thread, void *obj, s
 #endif
 }
 
+inline void Barriers::SynchronizedSetCompressedObject(const JSThread *thread, void *obj, size_t offset,
+                                                      JSTaggedType value, bool isPrimitive)
+{
+    CompressedJSTaggedType compressedValue =
+        CompressedJSTaggedValue::Compress(JSTaggedValue(value)).GetCompressedRawData();
+    if (!isPrimitive) {
+        WriteBarrier<WriteBarrierType::NORMAL, ReferenceType::COMPRESSED>(thread, obj, offset, value);
+    }
+    reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(ToUintPtr(obj) + offset)->store(compressedValue,
+        std::memory_order_release);
+}
+
+#ifdef USE_COMPRESSED_POINTER
+inline void Barriers::SynchronizedSetCompressedObject(const JSThread *thread, void *obj, size_t offset,
+                                                      TemporaryJSTaggedValue value)
+{
+    CompressedJSTaggedType compressedValue = CompressedJSTaggedValue::Compress(value).GetCompressedRawData();
+    if (value.IsHeapObject()) {
+        WriteBarrier<WriteBarrierType::NORMAL, ReferenceType::COMPRESSED>(thread, obj, offset,
+            value.ConvertHeapObjectToJSTaggedValue().GetRawData());
+    }
+    reinterpret_cast<volatile std::atomic<CompressedJSTaggedType> *>(ToUintPtr(obj) + offset)->store(compressedValue,
+        std::memory_order_release);
+}
+#endif
+
 template <bool needReadBarrier>
 static inline void CopyBackward([[maybe_unused]]const JSThread *thread, JSTaggedValue* dst, const JSTaggedValue* src,
     size_t count)

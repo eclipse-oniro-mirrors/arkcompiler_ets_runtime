@@ -131,17 +131,11 @@ void SweepGCMarkObjectVisitor::HandleSlot(ObjectSlotBase<refType> slot)
         return;
     }
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
+    if (!value.IsWeakForHeapObject()) {
         TaggedObject *object = value.GetTaggedObject();
         HandleObject(object);
     } else {
-        if (!value.IsWeakForHeapObject()) {
-            TaggedObject *object = value.GetTaggedObject();
-            HandleObject(object);
-        } else {
-            RecordWeakReference(reinterpret_cast<JSTaggedType*>(slot.SlotAddress()));
-        }
+        RecordWeakReference(slot);
     }
 }
 
@@ -160,9 +154,10 @@ void SweepGCMarkObjectVisitor::MarkAndPush(TaggedObject *object, Region *objectR
     }
 }
 
-void SweepGCMarkObjectVisitor::RecordWeakReference(JSTaggedType *weak)
+template <ReferenceType refType>
+void SweepGCMarkObjectVisitor::RecordWeakReference(ObjectSlotBase<refType> slot)
 {
-    workNodeHolder_->PushWeakReference(weak);
+    workNodeHolder_->PushWeakReference(slot);
 }
 
 }  // namespace panda::ecmascript

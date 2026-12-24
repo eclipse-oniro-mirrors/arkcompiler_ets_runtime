@@ -1415,7 +1415,10 @@ ecma_source = [
 ]
 
 if (ets_runtime_enable_compressed_pointer) {
-  ecma_source += [ "ecmascript/mem/compressed_mem_map_allocator.cpp" ]
+  ecma_source += [
+    "ecmascript/compressed_js_tagged_value.cpp",
+    "ecmascript/mem/compressed_mem_map_allocator.cpp",
+  ]
 } else {
   ecma_source += [ "ecmascript/mem/normal_mem_map_allocator.cpp" ]
 }

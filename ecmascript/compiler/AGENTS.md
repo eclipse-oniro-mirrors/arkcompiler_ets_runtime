@@ -131,3 +131,22 @@ Add new tests as `*_test.cpp` under `tests/` and register via `host_unittest_act
 - Calling-convention changes must be synchronized across `call_signature*`, `rt_call_signature*`, and `trampoline/`.
 - Source ownership is defined in `BUILD.gn` — keep it in sync when adding files.
 - In `StubBuilder`/builtins stub generation, use `Variable` for IR values that are reassigned across labels, branches, or loops. Do not model mutable state with a repeatedly reassigned `GateRef`: it keeps stale gates in the generated circuit and produces incorrect assembly.
+- Loads from compressed tagged fields (`LoadFromCompressed`,
+  `GetPrototypeFromHClass`/`GetEnumCacheFromHClass`/`GetProtoChangeMarkerFromHClass` on
+  CircuitBuilder, `GetLayoutFromHClass` on StubBuilder only) return `TemporaryGate`, an
+  untyped shell. Never use the shell as a value of a known type before converting it: no
+  arithmetic/compare/call nodes, no interfaces expecting a plain tagged `GateRef`.
+  Conversion is manual and happens only at type-proving points: `ConvertAsHeapObject()`
+  right at the load only when the slot is provably a heap object; otherwise pass the shell
+  along the call chain (widening intermediate signatures if needed) and convert inside the
+  null/`IsHeapObject` check branch. When the downstream needs a canonical tagged value and
+  the slot may hold a special value, prefer the one-step canonical loaders
+  (`LoadCanonicalFromCompressed`, `GetCanonicalPrototypeFromHClass`,
+  `GetCanonicalProtoChangeMarkerFromHClass` in `hcr_circuit_builder.h`,
+  `GetCanonicalSendableEnvFromModule` in `circuit_builder.h`) over widening
+  signatures. Compressed stores use `StoreToCompressed` (CircuitBuilder) or
+  `StorePrototype`/`TransitionHClass` in `hcr_circuit_builder.h`, or
+  `STORE_TO_COMPRESSED` gates lowered by `PostSchedule::VisitStore(..., isCompressed)`;
+  stub builders write compressed fields via `StubBuilder::SetValueWithBarrier(..., share,
+  isCompressed)` and pick remembered-set offsets by slot width (`GetCompressed*SetOffset` +
+  `COMPRESSED_TAGGED_TYPE_SIZE_LOG` for 4-byte slots).

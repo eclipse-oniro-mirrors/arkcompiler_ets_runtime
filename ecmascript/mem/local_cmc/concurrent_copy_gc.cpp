@@ -303,15 +303,24 @@ int ConcurrentCopyGC::CalculateCopyThreadNum()
 
 void ConcurrentCopyGC::UpdateRecordWeakReference(uint32_t threadIndex)
 {
+    ForEachReferenceType([this, threadIndex](auto referenceTypeWrapper) {
+        constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+        DrainRecordWeakReferenceQueue<refType>(threadIndex);
+    });
+}
+
+template <ReferenceType refType>
+void ConcurrentCopyGC::DrainRecordWeakReferenceQueue(uint32_t threadIndex)
+{
     auto workManager = heap_->GetWorkManager();
-    ProcessQueue *queue = workManager->GetWorkNodeHolder(threadIndex)->GetWeakReferenceQueue();
+    auto queue = workManager->GetWorkNodeHolder(threadIndex)->GetWeakReferenceQueue<refType>();
     while (true) {
         auto obj = queue->PopBack();
         if (UNLIKELY(obj == nullptr)) {
             break;
         }
-        ObjectSlot slot(ToUintPtr(obj));
-        JSTaggedValue value(slot.GetTaggedType());
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
         if (!value.IsWeak()) {
             continue;
         }

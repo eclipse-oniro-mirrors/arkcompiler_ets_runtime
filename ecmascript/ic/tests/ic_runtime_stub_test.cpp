@@ -203,10 +203,8 @@ HWTEST_F_L0(ICRuntimeStubTest, TryStoreICAndLoadIC_ByName)
 
     JSHandle<JSTaggedValue> objFun = env->GetObjectFunction();
     JSHandle<JSObject> handleObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFun), objFun);
-    JSTaggedValue handleFirstObjClassVal(handleObj->GetClass());
-    TaggedObject *handleTaggedObject = handleFirstObjClassVal.GetWeakReferentUnChecked();
-    JSHClass *handleNewObjClass = static_cast<JSHClass *>(handleTaggedObject);
-    JSHandle<JSObject> handleNewObj = factory->NewJSObject(JSHandle<JSHClass>(thread, handleNewObjClass));
+    JSHandle<JSHClass> handleFirstObjClass(thread, handleObj->GetClass());
+    JSHandle<JSObject> handleNewObj = factory->NewJSObject(JSHandle<JSHClass>(thread, *handleFirstObjClass));
 
     JSHandle<TaggedArray> handleArr = factory->NewTaggedArray(2);
     handleArr->Set(thread, 0, JSTaggedValue::Undefined());
@@ -219,9 +217,10 @@ HWTEST_F_L0(ICRuntimeStubTest, TryStoreICAndLoadIC_ByName)
     JSTaggedValue handleStoreVal(2);
 
     // fistValue GetWeakReferentUnChecked is equal the receiver class
-    ICRuntimeStub::TryStoreICByName(thread, handleReceiver, handleFirstObjClassVal,
+    ICRuntimeStub::TryStoreICByName(thread, handleReceiver, handleFirstObjClass.GetTaggedValue(),
                                                             handleSecondPropertyBoxVal, handleStoreVal);
-    JSTaggedValue resultValue1 = ICRuntimeStub::TryLoadICByName(thread, handleReceiver, handleFirstObjClassVal,
+    JSTaggedValue resultValue1 = ICRuntimeStub::TryLoadICByName(thread, handleReceiver,
+                                                                handleFirstObjClass.GetTaggedValue(),
                                                                 handleSecondPropertyBoxVal);
     EXPECT_EQ(resultValue1.GetInt(), handleStoreVal.GetInt());
     // fistValue GetWeakReferent is not equal the receiver class

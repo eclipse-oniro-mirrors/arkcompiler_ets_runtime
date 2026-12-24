@@ -108,26 +108,19 @@ template <ReferenceType refType>
 void VerifyObjectVisitor::VerifyObjectSlotLegal(ObjectSlotBase<refType> slot, TaggedObject *object) const
 {
     TaggedValueType<refType> value = slot.GetTaggedValue();
-    if constexpr (ReferenceIsCompressed<refType>) {
-        if (value.IsHeapObject()) {
-            ASSERT(!value.IsWeakForHeapObject());
-            VerifyHeapObjectSlotLegal(slot, value.ConvertHeapObjectToJSTaggedValue(), object);
+    if (value.IsWeak()) { // LCOV_EXCL_START
+        if (ToUintPtr(value.GetTaggedWeakRef()) < INVALID_THRESHOLD) {
+            LogErrorForObjSlot(heap_, "Heap verify detected an invalid value.",
+                object, slot, value.GetTaggedWeakRef());
         }
-    } else {
-        if (value.IsWeak()) { // LCOV_EXCL_START
-            if (ToUintPtr(value.GetTaggedWeakRef()) < INVALID_THRESHOLD) {
-                LogErrorForObjSlot(heap_, "Heap verify detected an invalid value.",
-                    object, slot, value.GetTaggedWeakRef());
-            }
-            if (!heap_->IsAlive(value.GetTaggedWeakRef()) && failCount_ != nullptr) {
-                LogErrorForObjSlot(heap_, "Heap verify detected a dead weak object.",
-                    object, slot, value.GetTaggedWeakRef());
-                ++(*failCount_);
-            }
-        } else if (value.IsHeapObject()) {
-            VerifyHeapObjectSlotLegal(slot, value, object);
-        } // LCOV_EXCL_STOP
-    }
+        if (!heap_->IsAlive(value.GetTaggedWeakRef()) && failCount_ != nullptr) {
+            LogErrorForObjSlot(heap_, "Heap verify detected a dead weak object.",
+                object, slot, value.GetTaggedWeakRef());
+            ++(*failCount_);
+        }
+    } else if (value.IsHeapObject()) {
+        VerifyHeapObjectSlotLegal(slot, value, object);
+    } // LCOV_EXCL_STOP
 }
 
 template <ReferenceType refType>
@@ -149,7 +142,7 @@ void VerifyObjectVisitor::VerifyWeakRef(ObjectSlotBase<refType> slot, TaggedObje
 
 template <ReferenceType refType>
 void VerifyObjectVisitor::VerifyHeapObjectSlotLegal(ObjectSlotBase<refType> slot,
-                                                    JSTaggedValue slotValue,
+                                                    TaggedValueType<refType> slotValue,
                                                     TaggedObject *object) const
 {
     ASSERT(slotValue.IsHeapObject());

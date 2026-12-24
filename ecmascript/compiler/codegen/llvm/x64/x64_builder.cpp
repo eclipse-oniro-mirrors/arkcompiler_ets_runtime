@@ -22,12 +22,14 @@ class X64TargetBuilder final : public LLVMTargetBuilder {
 public:
     ~X64TargetBuilder() override = default;
 
-    LLVMValueRef GetASMBarrierCall(LLVMModule *llvmModule, bool isDirectCall) override
+    LLVMValueRef GetASMBarrierCall(LLVMModule *llvmModule, bool isDirectCall, bool isCompressed) override
     {
         std::string asmCall;
         std::string inputRegs;
         if (isDirectCall) {
-            asmCall = "call " + RuntimeStubCSigns::GetRTName(RuntimeStubCSigns::ID_ASMFastWriteBarrier);
+            asmCall = "call " + RuntimeStubCSigns::GetRTName(
+                isCompressed ? RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed
+                             : RuntimeStubCSigns::ID_ASMFastWriteBarrier);
             inputRegs = "{rdi},{rsi},{rdx},{rcx},";
             // input registers are same with the sign of runtime check barrier stub.
         } else {
@@ -42,7 +44,9 @@ public:
             "~{xmm8},~{xmm9},~{xmm10},~{xmm11},~{xmm12},~{xmm13},~{xmm14},~{xmm15}";
         // can't promise the vector registers are preserved, so mark them clobbered.
         // NOTE: if AVX512 or more vector registers are enabled, need add them to clobber list.
-        const CallSignature *cs = RuntimeStubCSigns::Get(RuntimeStubCSigns::ID_ASMFastWriteBarrier);
+        const CallSignature *cs = RuntimeStubCSigns::Get(
+            isCompressed ? RuntimeStubCSigns::ID_ASMFastWriteBarrierForCompressed
+                         : RuntimeStubCSigns::ID_ASMFastWriteBarrier);
         std::vector<LLVMTypeRef> paramTys;
         if (!isDirectCall) {
             paramTys.push_back(llvmModule->GetRawPtrT()); // add the runtime check barrier stub as the first arg.

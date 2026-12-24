@@ -277,19 +277,29 @@ void ParallelEvacuator::UpdateRecordWeakReferenceInParallel(uint32_t idOrder)
 
 void ParallelEvacuator::UpdateRecordWeakReference(uint32_t threadId)
 {
-    ProcessQueue *queue = heap_->GetWorkManager()->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue();
+    ForEachReferenceType([this, threadId](auto referenceTypeWrapper) {
+        constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+        DrainRecordWeakReferenceQueue<refType>(threadId);
+    });
+}
+
+template <ReferenceType refType>
+void ParallelEvacuator::DrainRecordWeakReferenceQueue(uint32_t threadId)
+{
+    auto queue = heap_->GetWorkManager()->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue<refType>();
     while (true) {
         auto obj = queue->PopBack();
         if (UNLIKELY(obj == nullptr)) {
             break;
         }
-        ObjectSlot slot(ToUintPtr(obj));
-        JSTaggedType value = slot.GetTaggedType();
-        if (JSTaggedValue(value).IsWeak()) {
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
+        if (value.IsWeak()) {
             ASSERT(heap_->IsConcurrentFullMark());
-            Region *objectRegion = Region::ObjectAddressToRange(value);
+            TaggedObject *header = value.GetTaggedWeakRef();
+            Region *objectRegion = Region::ObjectAddressToRange(header);
             if (!objectRegion->InYoungSpaceOrCSet() && !objectRegion->InSharedHeap() &&
-                    (objectRegion->GetMarkGCBitset() == nullptr || !objectRegion->Test(value))) {
+                    (objectRegion->GetMarkGCBitset() == nullptr || !objectRegion->Test(header))) {
                 slot.Clear();
             }
         }

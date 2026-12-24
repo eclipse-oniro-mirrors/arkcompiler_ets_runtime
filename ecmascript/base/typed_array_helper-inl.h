@@ -486,7 +486,7 @@ uint32_t TypedArrayHelper::GetSizeFromType(const DataViewType arrayType)
 bool TypedArrayHelper::IsAccessorHasChanged(JSThread *thread, const JSHandle<JSTaggedValue> &obj)
 {
     if (obj->IsHeapObject()) {
-        JSTaggedValue markerValue = obj->GetTaggedObject()->GetClass()->GetProtoChangeMarker(thread);
+        TemporaryJSTaggedValue markerValue = obj->GetTaggedObject()->GetClass()->GetProtoChangeMarker(thread);
         if (markerValue.IsProtoChangeMarker()) {
             return ProtoChangeMarker::Cast(markerValue.GetTaggedObject())->GetAccessorHasChanged();
         }

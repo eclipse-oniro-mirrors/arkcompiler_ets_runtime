@@ -1398,7 +1398,7 @@ bool JSTaggedValue::SetPrototype(JSThread *thread, const JSHandle<JSTaggedValue>
         JSTaggedValue objProtoOrHClass(objFunc->GetProtoOrHClass(thread));
         if (objProtoOrHClass.IsJSHClass() && objFunc->IsDerivedConstructor(thread)) {
             JSHandle<JSHClass> cachedJSHClass = JSHandle<JSHClass>(thread, objProtoOrHClass);
-            objFunc->SetProtoOrHClass(thread, cachedJSHClass->GetPrototype(thread));
+            objFunc->SetProtoOrHClass(thread, cachedJSHClass->GetCanonicalPrototype(thread));
         }
     }
 

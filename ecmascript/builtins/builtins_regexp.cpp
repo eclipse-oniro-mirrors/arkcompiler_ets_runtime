@@ -218,14 +218,14 @@ bool BuiltinsRegExp::IsFastRegExp(JSThread *thread, JSTaggedValue regexp,
         return false;
     }
     // RegExp.prototype hclass
-    JSTaggedValue proto = hclass->GetPrototype(thread);
+    TemporaryJSTaggedValue proto = hclass->GetPrototype(thread);
     JSHClass *regexpHclass = proto.GetTaggedObject()->GetClass();
     JSHandle<JSTaggedValue> originRegexpClassValue = env->GetRegExpPrototypeClass();
     JSHClass *originRegexpHclass = JSHClass::Cast(originRegexpClassValue.GetTaggedValue().GetTaggedObject());
     if (regexpHclass != originRegexpHclass) {
         return false;
     }
-    JSObject* protoObj = JSObject::Cast(proto);
+    JSObject* protoObj = JSObject::Cast(proto.ConvertHeapObjectToJSTaggedValue());
     // RegExp.prototype.exec
     JSTaggedValue execVal = protoObj->GetPropertyInlinedProps(thread, JSRegExp::EXEC_INLINE_PROPERTY_INDEX);
     if (execVal != env->GetTaggedRegExpExecFunction()) {

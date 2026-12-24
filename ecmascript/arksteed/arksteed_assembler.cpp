@@ -18,6 +18,7 @@
 #include "ecmascript/arksteed/arksteed_disassembler.h"
 #include "ecmascript/js_array.h"
 #include "ecmascript/js_object.h"
+#include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/tagged_array.h"
 
 namespace panda::ecmascript::arksteed {
@@ -168,6 +169,41 @@ void TemporaryRegisterScope::AbortByExhaustedFPR()
 {
     LOG_JIT(FATAL) << "RA temporary FPR pool exhausted";  // FATAL log triggers abort()
     std::terminate();
+}
+
+void TemporaryTaggedRegister::JumpIfNotHeapObject(Label *target)
+{
+#ifdef USE_COMPRESSED_POINTER
+    assembler_->TestTagBits(reg_, static_cast<uint64_t>(
+        CompressedJSTaggedValueInternals::TAG_COMPRESSED_HEAPOBJECT_MASK));
+    assembler_->JumpIf(Condition::NOT_EQUAL, target);
+#else
+    assembler_->TestTagBits(reg_, static_cast<uint64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
+    assembler_->JumpIf(Condition::NOT_EQUAL, target);
+#endif
+}
+
+void TemporaryTaggedRegister::JumpIfNull(Label *target)
+{
+#ifdef USE_COMPRESSED_POINTER
+    assembler_->CompareInt32(reg_, static_cast<int32_t>(
+        CompressedJSTaggedValueInternals::COMPRESSED_VALUE_NULL));
+    assembler_->JumpIf(Condition::EQUAL, target);
+#else
+    assembler_->Compare(reg_, static_cast<int32_t>(JSTaggedValue::VALUE_NULL));
+    assembler_->JumpIf(Condition::EQUAL, target);
+#endif
+}
+
+ArkSteedRegister TemporaryTaggedRegister::ConvertAsHeapObject()
+{
+    return reg_;
+}
+
+ArkSteedRegister ArkSteedAssembler::LoadAsObjectFromCompressedField(ArkSteedRegister dst,
+                                                                    ArkSteedRegister base, int32_t offset)
+{
+    return LoadFromCompressedField(dst, base, offset).ConvertAsHeapObject();
 }
 
 }  // namespace panda::ecmascript::arksteed

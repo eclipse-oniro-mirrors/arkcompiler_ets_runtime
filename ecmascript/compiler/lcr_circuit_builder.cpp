@@ -120,6 +120,25 @@ void CircuitBuilder::Store(VariableType type, GateRef glue, GateRef base, GateRe
     label->SetDepend(result);
 }
 
+void CircuitBuilder::StoreToCompressed(VariableType type, GateRef glue, GateRef base,
+    GateRef offset, GateRef value, MemoryAttribute mAttr)
+{
+    auto label = GetCurrentLabel();
+    auto depend = label->GetDepend();
+    auto bit = LoadStoreAccessor::ToValue(mAttr);
+    GateRef result = GetCircuit()->NewGate(GetCircuit()->StoreToCompressed(bit),
+        MachineType::NOVALUE, { depend, glue, base, offset, value, value }, type.GetGateType());
+    label->SetDepend(result);
+}
+
+void CircuitBuilder::StoreToCompressed(VariableType type, GateRef glue, GateRef base,
+    GateRef offset, const TemporaryGate &value, MemoryAttribute mAttr)
+{
+    // The compressed store keeps only the low 32 bits, which are the compressed value by
+    // construction for both heap objects and special values, so the raw shell gates go in.
+    StoreToCompressed(type, glue, base, offset, value.ConvertRawUnsafe(), mAttr);
+}
+
 GateRef CircuitBuilder::FetchOr(GateRef ptr, GateRef value, MemoryAttribute mAttr)
 {
     auto label = GetCurrentLabel();
@@ -201,15 +220,30 @@ GateRef CircuitBuilder::Load(VariableType type, GateRef glue, GateRef base, Gate
     return result;
 }
 
-GateRef CircuitBuilder::LoadFromCompressedTaggedValue(VariableType type, GateRef glue, GateRef base, GateRef offset)
+TemporaryGate CircuitBuilder::LoadFromCompressed(VariableType type, GateRef glue,
+                                                 GateRef base, GateRef offset)
 {
-    ASSERT(type == VariableType::JS_ANY());
+    ASSERT(type == VariableType::JS_ANY() || type == VariableType::JS_POINTER());
     auto label = GetCurrentLabel();
     auto depend = label->GetDepend();
     GateRef val = PtrAdd(base, offset);
     auto bits = LoadStoreAccessor::ToValue(MemoryAttribute::NeedBarrier());
     GateRef result = GetCircuit()->NewGate(GetCircuit()->LoadFromCompressed(bits), type.GetMachineType(),
                                            { depend, glue, val }, type.GetGateType());
+    label->SetDepend(result);
+    return TemporaryGate(result, this, glue);
+}
+
+GateRef CircuitBuilder::LoadCanonicalFromCompressed(VariableType type, GateRef glue,
+                                                    GateRef base, GateRef offset)
+{
+    ASSERT(type == VariableType::JS_ANY() || type == VariableType::JS_POINTER());
+    LabelImpl *label = GetCurrentLabel();
+    GateRef depend = label->GetDepend();
+    GateRef val = PtrAdd(base, offset);
+    uint64_t bits = LoadStoreAccessor::ToValue(MemoryAttribute::NeedBarrier());
+    GateRef result = GetCircuit()->NewGate(GetCircuit()->LoadCanonicalFromCompressed(bits),
+        type.GetMachineType(), { depend, glue, val }, type.GetGateType());
     label->SetDepend(result);
     return result;
 }

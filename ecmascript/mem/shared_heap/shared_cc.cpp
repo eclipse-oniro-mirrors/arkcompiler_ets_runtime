@@ -819,15 +819,10 @@ void SharedCCUpdateVisitor::HandleSlot(ObjectSlotBase<refType> slot)
 
     ASSERT(markWord.IsForwardingAddress());
     TaggedObject *dst = markWord.ToForwardingAddress();
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-        slot.CASUpdate(rawObject, dst);
+    if (value.IsWeakForHeapObject()) {
+        slot.CASUpdateWeak(rawObject, dst);
     } else {
-        if (value.IsWeakForHeapObject()) {
-            slot.CASUpdateWeak(rawObject, dst);
-        } else {
-            slot.CASUpdate(rawObject, dst);
-        }
+        slot.CASUpdate(rawObject, dst);
     }
 }
 
@@ -929,8 +924,10 @@ void SharedCC::UpdateRecordWeakReference()
 {
     auto workManager = sHeap_->GetWorkManager();
     auto processWeakReference = [](SharedGCWorkNodeHolder *holder) {
-        ProcessQueue *queue = holder->GetWeakReferenceQueue();
-        UpdateSharedCCWeakReferences(queue);
+        ForEachReferenceType([holder](auto referenceTypeWrapper) {
+            constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+            DrainSharedCCWeakReferenceQueue<refType>(holder->GetWeakReferenceQueue<refType>());
+        });
     };
     auto totalThreadCount = common::Taskpool::GetCurrentTaskpool()->GetTotalThreadNum() + 1;
     for (uint32_t i = 0; i < totalThreadCount; i++) {
@@ -1042,15 +1039,10 @@ void ProcessRSetSlot(ObjectSlotBase<refType> slot, SharedCCEvacuator &evacuator)
         ? markWord.ToForwardingAddress()
         : evacuator.Copy(object, markWord);
 
-    if constexpr (ReferenceIsCompressed<refType>) {
-        ASSERT(!value.IsWeakForHeapObject());
-        slot.CASUpdate(rawObject, dst);
+    if (value.IsWeakForHeapObject()) {
+        slot.CASUpdateWeak(rawObject, dst);
     } else {
-        if (value.IsWeakForHeapObject()) {
-            slot.CASUpdateWeak(rawObject, dst);
-        } else {
-            slot.CASUpdate(rawObject, dst);
-        }
+        slot.CASUpdate(rawObject, dst);
     }
 }
 }  // namespace panda::ecmascript

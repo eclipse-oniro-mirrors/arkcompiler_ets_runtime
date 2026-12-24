@@ -28,6 +28,7 @@
 #include "ecmascript/js_hclass.h"
 #include "ecmascript/js_native_pointer.h"
 #include "ecmascript/js_thread.h"
+#include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/js_tagged_value_wrapper.h"
 #include "ecmascript/js_typed_array.h"
 #include "ecmascript/mem/tagged_object.h"
@@ -136,6 +137,72 @@ void ArkSteedAssembler::LoadField(ArkSteedRegister dst, ArkSteedRegister base, i
 {
     x64::Operand operand(base, offset);
     assembler_.Movq(operand, dst);
+}
+
+TemporaryTaggedRegister ArkSteedAssembler::LoadFromCompressedField(ArkSteedRegister dst,
+                                                                   ArkSteedRegister base, int32_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    assembler_.Movabs(static_cast<uint64_t>(CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK),
+                      scratch);
+    And(scratch, base);
+    assembler_.Movl(x64::Operand(base, offset), dst);
+    Or(dst, scratch);
+#else
+    LoadField(dst, base, offset);
+#endif
+    return TemporaryTaggedRegister(dst, this);
+}
+
+// x64: no AND with imm64 exists, so the heap-base capture materializes the mask (Movabs) and
+// ANDs two registers; the small tag mask (6) stays an immediate.
+ArkSteedRegister ArkSteedAssembler::LoadCanonicalFromCompressedField(ArkSteedRegister dst,
+                                                                     ArkSteedRegister base, int32_t offset)
+{
+#ifdef USE_COMPRESSED_POINTER
+    // Zero-extended 4-byte load: a special value's canonical form is the zero-extended
+    // compressed constant (ConvertSpecialToJSTaggedValue is a plain zero-extension), so
+    // the load already yields it; a heap object still needs the heap high bits. Select
+    // the high bits by tag, like the IR lowering (PostSchedule::SelectCanonicalRawForCompressed),
+    // instead of building the fake pointer and clearing its high bits afterwards:
+    // (low32 & TAG_COMPRESSED_HEAPOBJECT_MASK) - 1 is negative (all one bits) exactly for
+    // heap objects and a small positive value (high bits clear) for special values, so
+    // ANDing it with the heap high bits yields the heap high bits for heap objects and
+    // zero for special values.
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister heapHigh = scope.AcquireScratch();
+    ArkSteedRegister highBits = scope.Acquire();
+    // Take the heap high bits from `base` before the load: callers may pass base == dst
+    // (the prototype vertex loads the hclass into the result register first), and after
+    // the zero-extended load the overwritten register has zero high bits.
+    assembler_.Movabs(static_cast<uint64_t>(CompressedJSTaggedValue::COMPRESSED_HIGH_BIT_MASK), heapHigh);
+    And(heapHigh, base);
+    LoadInt32Field(dst, base, offset);
+    And(highBits, dst, static_cast<int64_t>(CompressedJSTaggedValueInternals::TAG_COMPRESSED_HEAPOBJECT_MASK));
+    Sub(highBits, 1);
+    And(highBits, heapHigh);
+    Or(dst, highBits);
+    return dst;
+#else
+    // Without compression the full-width load already yields a canonical tagged value.
+    LoadField(dst, base, offset);
+    return dst;
+#endif
+}
+
+void ArkSteedAssembler::TestTagBits(ArkSteedRegister value, uint64_t mask)
+{
+    int32_t immediate = static_cast<int32_t>(mask);
+    if (static_cast<uint64_t>(static_cast<int64_t>(immediate)) == mask) {
+        assembler_.Testq(x64::Immediate(immediate), value);
+        return;
+    }
+    TemporaryRegisterScope scope(this);
+    ArkSteedRegister scratch = scope.AcquireScratch();
+    Move(scratch, mask);
+    assembler_.Testq(scratch, value);
 }
 
 void ArkSteedAssembler::LoadUint8Field(ArkSteedRegister dst, ArkSteedRegister base, int32_t offset)

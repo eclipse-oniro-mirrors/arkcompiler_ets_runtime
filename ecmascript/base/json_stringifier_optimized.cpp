@@ -250,7 +250,7 @@ bool JsonStringifier::CheckProtoChainForInterestingProperties(const JSHandle<JSH
             return true;
         }
 
-        JSTaggedValue proto = hclass->GetPrototype(thread_);
+        JSTaggedValue proto = hclass->GetCanonicalPrototype(thread_);
         if (proto.IsNull() || !proto.IsECMAObject()) {
             receiverHClass->SetMayHaveInterestingProperties(false);
             JSHClass::EnableProtoChangeMarker(thread_, receiverHClass);
@@ -274,12 +274,12 @@ bool JsonStringifier::MayHaveInterestingProperties(const JSHandle<JSTaggedValue>
     JSHandle<JSObject> object(value);
     JSHandle<JSHClass> receiverHClass(thread_, object->GetJSHClass());
     if (!receiverHClass->MayHaveInterestingProperties()) {
-        JSTaggedValue receiverProto = receiverHClass->GetPrototype(thread_);
+        TemporaryJSTaggedValue receiverProto = receiverHClass->GetPrototype(thread_);
         if (!receiverProto.IsECMAObject()) {
             return false;
         }
         JSHClass *protoHClass = receiverProto.GetTaggedObject()->GetClass();
-        JSTaggedValue markerValue = protoHClass->GetProtoChangeMarker(thread_);
+        TemporaryJSTaggedValue markerValue = protoHClass->GetProtoChangeMarker(thread_);
         if (markerValue.IsProtoChangeMarker() &&
             !ProtoChangeMarker::Cast(markerValue.GetTaggedObject())->GetHasChanged()) {
             return false;
@@ -1162,7 +1162,7 @@ bool JsonStringifier::SerializeKeys(const JSHandle<JSObject> &obj, bool hasConte
         bool hasChangedToDictionaryMode = false;
         JSHandle<JSHClass> jsHClass(thread_, obj->GetJSHClass());
         bool hasSymbol = jsHClass->HasSymbolProperties();
-        if (jsHClass->GetEnumCache(thread_).IsEnumCacheOwnValid(thread_)) {
+        if (jsHClass->GetCanonicalEnumCache(thread_).IsEnumCacheOwnValid(thread_)) {
             auto cache = JSHClass::GetEnumCacheOwnWithOutCheck(thread_, jsHClass);
             uint32_t length = cache->GetLength();
             uint32_t dictStart = length;

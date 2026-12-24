@@ -156,11 +156,11 @@ void ModuleSnapshot::RestoreUpdatedBinding(JSThread* thread, JSHandle<TaggedArra
     JSMutableHandle<TaggedArray> environment(thread, globalConstants->GetUndefined());
     for (uint32_t moduleIdx = 0; moduleIdx < serializeArray->GetLength(); ++moduleIdx) {
         module.Update(serializeArray->Get(thread, moduleIdx));
-        JSTaggedValue moduleEnvironment = module->GetEnvironment(thread);
+        TemporaryJSTaggedValue moduleEnvironment = module->GetEnvironment(thread);
         if (moduleEnvironment.IsUndefined()) {
             continue;
         }
-        environment.Update(moduleEnvironment);
+        environment.Update(moduleEnvironment.ConvertHeapObjectToJSTaggedValue());
         // check every binding and transfer from ResolvedIndexBinding to ResolvedBinding if binding updated.
         for (uint32_t bindingIdx = 0; bindingIdx < environment->GetLength(); bindingIdx++) {
             RestoreEnvironmentBinding(thread, module, environment, bindingIdx);

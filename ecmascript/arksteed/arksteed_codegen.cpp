@@ -3417,20 +3417,16 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<DeoptIfPrototypeChangedVertex>
 
     if (checkPrototype->ShouldCheckProtoChangeMarker()) {
         loadHClassAddress(current, receiver);
-        __ LoadField(current, current, static_cast<int32_t>(JSHClass::PROTOTYPE_OFFSET));
-        __ Move(scratch, current);
-        __ And(scratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-        __ Compare(scratch, 0);
-        __ JumpIf(Condition::NOT_EQUAL, &protoMarkerDeopt);
+        TemporaryTaggedRegister proto = __ LoadFromCompressedField(scratch, current,
+            static_cast<int32_t>(JSHClass::PROTOTYPE_OFFSET));
+        proto.JumpIfNotHeapObject(&protoMarkerDeopt);
+        loadHClassAddress(current, proto.ConvertAsHeapObject());
 
-        loadHClassAddress(current, current);
-        __ LoadField(current, current, static_cast<int32_t>(JSHClass::PROTO_CHANGE_MARKER_OFFSET));
-        __ Move(scratch, current);
-        __ And(scratch, static_cast<int64_t>(JSTaggedValue::TAG_HEAPOBJECT_MASK));
-        __ Compare(scratch, 0);
-        __ JumpIf(Condition::NOT_EQUAL, &protoMarkerDeopt);
-
-        __ LoadInt32Field(current, current, static_cast<int32_t>(ProtoChangeMarker::BIT_FIELD_OFFSET));
+        TemporaryTaggedRegister marker = __ LoadFromCompressedField(scratch, current,
+            static_cast<int32_t>(JSHClass::PROTO_CHANGE_MARKER_OFFSET));
+        marker.JumpIfNotHeapObject(&protoMarkerDeopt);
+        __ LoadInt32Field(current, marker.ConvertAsHeapObject(),
+            static_cast<int32_t>(ProtoChangeMarker::BIT_FIELD_OFFSET));
         constexpr int32_t invalidatingChangeMask =
             (1U << (ProtoChangeMarker::HAS_CHANGED_BITS - 1U)) |
             (1U << ProtoChangeMarker::AccessorHasChangedBits::START_BIT);
@@ -3747,6 +3743,15 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<LoadTaggedFieldVertex>(LoadTag
 }
 
 template <>
+void ArkSteedCodeGenerator::VisitNonControlVertex<LoadAsObjectFromCompressedFieldVertex>(
+    LoadAsObjectFromCompressedFieldVertex *loadField)
+{
+    ArkSteedRegister dst = GetResultRegister(loadField);
+    ArkSteedRegister obj = GetInputRegister(loadField, LoadAsObjectFromCompressedFieldVertex::OBJECT_INDEX);
+    dst = __ LoadAsObjectFromCompressedField(dst, obj, loadField->GetOffset());
+}
+
+template <>
 void ArkSteedCodeGenerator::VisitNonControlVertex<LoadInt32FieldVertex>(LoadInt32FieldVertex *loadField)
 {
     auto dst = GetResultRegister(loadField);
@@ -3815,7 +3820,7 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<LoadPrototypeFromNonJSProxyObj
     auto dst = GetResultRegister(loadPrototype);
     auto obj = GetInputRegister(loadPrototype, LoadPrototypeFromNonJSProxyObjectVertex::OBJECT_INDEX);
     __ LoadHClassFromObject(dst, obj);
-    __ LoadField(dst, dst, JSHClass::PROTOTYPE_OFFSET);
+    dst = __ LoadCanonicalFromCompressedField(dst, dst, JSHClass::PROTOTYPE_OFFSET);
 }
 
 struct ArkSteedCodeGenerator::HasInPrototypeChainContext {
@@ -3898,12 +3903,12 @@ void ArkSteedCodeGenerator::EmitHasInPrototypeChainLoop(HasInPrototypeChainConte
     EmitEagerDeoptExit(context.walk, kungfu::DeoptType::KEYMISSMATCH);
     __ Bind(&context.pass);
 #endif
-    __ LoadField(context.result, context.hClass, JSHClass::PROTOTYPE_OFFSET);
-    __ Compare(context.result, static_cast<int64_t>(JSTaggedValue::VALUE_NULL));
-    __ JumpIf(Condition::EQUAL, &context.returnFalse);
-    __ Compare(context.result, context.expected);
+    TemporaryTaggedRegister proto = __ LoadFromCompressedField(context.result, context.hClass,
+                                                               JSHClass::PROTOTYPE_OFFSET);
+    proto.JumpIfNull(&context.returnFalse);
+    __ Compare(proto.ConvertAsHeapObject(), context.expected);
     __ JumpIf(Condition::EQUAL, &context.returnTrue);
-    __ Move(context.current, context.result);
+    __ Move(context.current, proto.ConvertAsHeapObject());
     __ Add(context.depth, 1);
     __ Compare(context.depth, MAX_INLINE_PROTO_DEPTH);
     __ JumpIf(Condition::ABOVE_OR_EQUAL, context.deopt);
@@ -3926,31 +3931,26 @@ void ArkSteedCodeGenerator::VisitNonControlVertex<LoadPrototypeHolderByHClassVer
     Label pass;
 
     __ LoadHClassFromObject(currentHClass, receiver);
-    __ LoadField(holder, currentHClass, JSHClass::PROTOTYPE_OFFSET);
+    TemporaryTaggedRegister proto = __ LoadFromCompressedField(holder, currentHClass, JSHClass::PROTOTYPE_OFFSET);
+    proto.JumpIfNull(&deopt);
+    __ LoadHClassFromObject(currentHClass, proto.ConvertAsHeapObject());
 
-    __ Move(expectedHClass, static_cast<int64_t>(JSTaggedValue::VALUE_NULL));
-    __ Compare(holder, expectedHClass);
-    __ JumpIf(Condition::EQUAL, &deopt);
-    __ LoadHClassFromObject(currentHClass, holder);
-    __ LoadField(expectedHClass, currentHClass, JSHClass::PROTO_CHANGE_MARKER_OFFSET);
-    __ Move(currentHClass, static_cast<int64_t>(JSTaggedValue::VALUE_NULL));
-    __ Compare(expectedHClass, currentHClass);
-    __ JumpIf(Condition::EQUAL, &protoChanged);
-    __ And(expectedHClass, static_cast<int64_t>(TaggedStateWord::ADDRESS_MASK));
+    TemporaryTaggedRegister marker = __ LoadFromCompressedField(expectedHClass, currentHClass,
+                                                                JSHClass::PROTO_CHANGE_MARKER_OFFSET);
+    marker.JumpIfNull(&protoChanged);
+    __ And(marker.ConvertAsHeapObject(), static_cast<int64_t>(TaggedStateWord::ADDRESS_MASK));
     __ LoadField(currentHClass, expectedHClass, ProtoChangeMarker::BIT_FIELD_OFFSET);
     __ AndSetZeroCondition(currentHClass, static_cast<int64_t>((1LLU << (ProtoChangeMarker::HAS_CHANGED_BITS - 1))));
     __ JumpIf(Condition::NOT_EQUAL, &protoChanged);
 
     for (uint32_t i = 0; i < loadHolder->GetHolderDepth(); ++i) {
-        __ Move(expectedHClass, static_cast<int64_t>(JSTaggedValue::VALUE_NULL));
-        __ Compare(holder, expectedHClass);
-        __ JumpIf(Condition::EQUAL, &deopt);
-        __ LoadHClassFromObject(currentHClass, holder);
+        proto.JumpIfNull(&deopt);
+        __ LoadHClassFromObject(currentHClass, proto.ConvertAsHeapObject());
         __ MoveEmbeddedTagged(expectedHClass, loadHolder->GetExpectedHClassHandleIndex(i));
         __ Compare(currentHClass, expectedHClass);
         __ JumpIf(Condition::NOT_EQUAL, &protoChanged);
         if (i + 1 < loadHolder->GetHolderDepth()) {
-            __ LoadField(holder, currentHClass, JSHClass::PROTOTYPE_OFFSET);
+            proto = __ LoadFromCompressedField(holder, currentHClass, JSHClass::PROTOTYPE_OFFSET);
         }
     }
     __ Jump(&pass);

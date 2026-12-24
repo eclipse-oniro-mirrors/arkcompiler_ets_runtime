@@ -627,10 +627,10 @@ static void DumpHClass(const JSThread *thread, const JSHClass *jshclass, std::os
     os << "Type :" << JSHClass::DumpJSType(jshclass->GetObjectType()) << "\n";
 
     os << " - Prototype :" << std::setw(DUMP_TYPE_OFFSET);
-    jshclass->GetPrototype(thread).DumpTaggedValue(thread, os);
+    jshclass->GetCanonicalPrototype(thread).DumpTaggedValue(thread, os);
     os << "\n";
     os << " - PropertyDescriptors :" << std::setw(DUMP_TYPE_OFFSET);
-    JSTaggedValue attrs = jshclass->GetLayout(thread);
+    JSTaggedValue attrs = jshclass->GetCanonicalLayout(thread);
     attrs.DumpTaggedValue(thread, os);
     os << "\n";
     if (withDetail && !attrs.IsNull()) {
@@ -649,7 +649,7 @@ static void DumpHClass(const JSThread *thread, const JSHClass *jshclass, std::os
     }
 
     os << " - Transitions :" << std::setw(DUMP_TYPE_OFFSET);
-    JSTaggedValue transtions = jshclass->GetTransitions(thread);
+    JSTaggedValue transtions = jshclass->GetCanonicalTransitions(thread);
     transtions.DumpTaggedValue(thread, os);
     os << "\n";
     if (withDetail && !transtions.IsWeakForHeapObject() && transtions.IsDictionary()) {
@@ -657,7 +657,7 @@ static void DumpHClass(const JSThread *thread, const JSHClass *jshclass, std::os
     }
 
     os << " - ProtoChangeMarker :" << std::setw(DUMP_TYPE_OFFSET);
-    JSTaggedValue marker = jshclass->GetProtoChangeMarker(thread);
+    JSTaggedValue marker = jshclass->GetCanonicalProtoChangeMarker(thread);
     marker.DumpTaggedValue(thread, os);
     if (marker.IsHeapObject()) {
         ProtoChangeMarker::Cast(marker.GetTaggedObject())->Dump(thread, os);
@@ -666,7 +666,7 @@ static void DumpHClass(const JSThread *thread, const JSHClass *jshclass, std::os
     }
 
     os << " - ProtoChangeDetails :" << std::setw(DUMP_TYPE_OFFSET);
-    JSTaggedValue details = jshclass->GetProtoChangeDetails(thread);
+    JSTaggedValue details = jshclass->GetCanonicalProtoChangeDetails(thread);
     details.DumpTaggedValue(thread, os);
     if (details.IsHeapObject()) {
         ProtoChangeDetails::Cast(details.GetTaggedObject())->Dump(thread, os);
@@ -1634,7 +1634,7 @@ void JSObject::Dump(const JSThread *thread, std::ostream &os, bool isPrivacy) co
     JSHClass *jshclass = GetJSHClass();
     os << " - hclass: " << std::hex << jshclass << "\n";
     os << " - prototype: ";
-    jshclass->GetPrototype(thread).DumpTaggedValue(thread, os);
+    jshclass->GetCanonicalPrototype(thread).DumpTaggedValue(thread, os);
     os << "\n";
 
     JSTaggedType hashField = Barriers::GetTaggedValue(thread, this, HASH_OFFSET);
@@ -1664,7 +1664,7 @@ void JSObject::Dump(const JSThread *thread, std::ostream &os, bool isPrivacy) co
     }
 
     if (!properties->IsDictionaryMode()) {
-        JSTaggedValue attrs = jshclass->GetLayout(thread);
+        JSTaggedValue attrs = jshclass->GetCanonicalLayout(thread);
         if (attrs.IsNull()) {
             return;
         }
@@ -3807,10 +3807,10 @@ void ClassInfoExtractor::Dump(const JSThread *thread, std::ostream &os) const
 void SourceTextModule::Dump(const JSThread *thread, std::ostream &os) const
 {
     os << " - Environment: ";
-    GetEnvironment(thread).Dump(thread, os);
+    GetCanonicalEnvironment(thread).Dump(thread, os);
     os << "\n";
     os << " - Namespace: ";
-    GetNamespace(thread).Dump(thread, os);
+    GetCanonicalNamespace(thread).Dump(thread, os);
     os << "\n";
     os << " - EcmaModuleFilename: ";
     os << GetEcmaModuleFilenameString();
@@ -3819,22 +3819,22 @@ void SourceTextModule::Dump(const JSThread *thread, std::ostream &os) const
     os << GetEcmaModuleRecordNameString();
     os << "\n";
     os << " - ModuleRequests: ";
-    GetModuleRequests(thread).Dump(thread, os);
+    GetCanonicalModuleRequests(thread).Dump(thread, os);
     os << "\n";
     os << " - RequestedModules: ";
-    GetRequestedModules(thread).Dump(thread, os);
+    GetCanonicalRequestedModules(thread).Dump(thread, os);
     os << "\n";
     os << " - ImportEntries: ";
-    GetImportEntries(thread).Dump(thread, os);
+    GetCanonicalImportEntries(thread).Dump(thread, os);
     os << "\n";
     os << " - LocalExportEntries: ";
-    GetLocalExportEntries(thread).Dump(thread, os);
+    GetCanonicalLocalExportEntries(thread).Dump(thread, os);
     os << "\n";
     os << " - IndirectExportEntries: ";
-    GetIndirectExportEntries(thread).Dump(thread, os);
+    GetCanonicalIndirectExportEntries(thread).Dump(thread, os);
     os << "\n";
     os << " - StarExportEntries: ";
-    GetStarExportEntries(thread).Dump(thread, os);
+    GetCanonicalStarExportEntries(thread).Dump(thread, os);
     os << "\n";
     os << " - Status: ";
     os << static_cast<int32_t>(GetStatus());
@@ -3849,24 +3849,24 @@ void SourceTextModule::Dump(const JSThread *thread, std::ostream &os) const
     os << GetDFSAncestorIndex();
     os << "\n";
     os << " - NameDictionary: ";
-    GetNameDictionary(thread).Dump(thread, os);
+    GetCanonicalNameDictionary(thread).Dump(thread, os);
     os << "\n";
     os << " - CycleRoot: ";
     // avoid infinite dump
-    if (GetCycleRoot(thread) != JSTaggedValue(this)) {
-        GetCycleRoot(thread).Dump(thread, os);
+    if (GetCanonicalCycleRoot(thread) != JSTaggedValue(this)) {
+        GetCanonicalCycleRoot(thread).Dump(thread, os);
     } else {
         os << "this";
     }
     os << "\n";
     os << " - TopLevelCapability: ";
-    GetTopLevelCapability(thread).Dump(thread, os);
+    GetCanonicalTopLevelCapability(thread).Dump(thread, os);
     os << "\n";
     os << " - AsyncParentModules: ";
-    GetAsyncParentModules(thread).Dump(thread, os);
+    GetCanonicalAsyncParentModules(thread).Dump(thread, os);
     os << "\n";
     os << " - SendableEnv: ";
-    GetSendableEnv(thread).Dump(thread, os);
+    GetCanonicalSendableEnv(thread).Dump(thread, os);
     os << "\n";
     os << " - HasTLA: ";
     os << GetHasTLA();
@@ -4013,14 +4013,14 @@ void CjsExports::Dump(const JSThread *thread, std::ostream &os) const
     JSHClass *jshclass = GetJSHClass();
     os << " - hclass: " << std::hex << jshclass << "\n";
     os << " - prototype: ";
-    jshclass->GetPrototype(thread).DumpTaggedValue(thread, os);
+    jshclass->GetCanonicalPrototype(thread).DumpTaggedValue(thread, os);
     os << "\n";
 
     TaggedArray *properties = TaggedArray::Cast(GetProperties(thread).GetTaggedObject());
     os << " - properties: " << std::hex << properties;
 
     if (!properties->IsDictionaryMode()) {
-        JSTaggedValue attrs = jshclass->GetLayout(thread);
+        JSTaggedValue attrs = jshclass->GetCanonicalLayout(thread);
         if (attrs.IsNull()) {
             return;
         }
@@ -4991,7 +4991,7 @@ void JSObject::DumpForSnapshot(const JSThread *thread, std::vector<Reference> &v
     DISALLOW_GARBAGE_COLLECTION;
     JSHClass *jshclass = GetJSHClass();
     if (jshclass != nullptr) {
-        vec.emplace_back(CString("__proto__"), jshclass->GetPrototype(thread));
+        vec.emplace_back(CString("__proto__"), jshclass->GetCanonicalPrototype(thread));
     }
     vec.emplace_back(CString("ArkInternalHash"), JSTaggedValue(GetHash(thread)));
     JSTaggedType hashField = Barriers::GetTaggedValue(thread, this, HASH_OFFSET);
@@ -5017,7 +5017,7 @@ void JSObject::DumpForSnapshot(const JSThread *thread, std::vector<Reference> &v
     }
     vec.emplace_back("(object properties)", JSTaggedValue(properties));
     if ((!properties->IsDictionaryMode()) && (jshclass != nullptr)) {
-        JSTaggedValue attrs = jshclass->GetLayout(thread);
+        JSTaggedValue attrs = jshclass->GetCanonicalLayout(thread);
         if (attrs.IsNull()) {
             return;
         }
@@ -5126,13 +5126,13 @@ void JSWrappedNapiObject::DumpForSnapshot(const JSThread *thread, std::vector<Re
 void JSHClass::DumpForSnapshot(const JSThread *thread, [[maybe_unused]] std::vector<Reference> &vec) const
 {
     if (!IsCompositeHClass()) {
-        vec.emplace_back(CString("__proto__"), GetPrototype(thread));
-        vec.emplace_back(CString("Layout"), GetLayout(thread));
-        vec.emplace_back(CString("Transitions"), GetTransitions(thread));
-        vec.emplace_back(CString("Parent"), GetParent(thread));
-        vec.emplace_back(CString("ProtoChangeMarker"), GetProtoChangeMarker(thread));
-        vec.emplace_back(CString("ProtoChangeDetails"), GetProtoChangeDetails(thread));
-        vec.emplace_back(CString("EnumCache"), GetEnumCache(thread));
+        vec.emplace_back(CString("__proto__"), GetCanonicalPrototype(thread));
+        vec.emplace_back(CString("Layout"), GetCanonicalLayout(thread));
+        vec.emplace_back(CString("Transitions"), GetCanonicalTransitions(thread));
+        vec.emplace_back(CString("Parent"), GetCanonicalParent(thread));
+        vec.emplace_back(CString("ProtoChangeMarker"), GetCanonicalProtoChangeMarker(thread));
+        vec.emplace_back(CString("ProtoChangeDetails"), GetCanonicalProtoChangeDetails(thread));
+        vec.emplace_back(CString("EnumCache"), GetCanonicalEnumCache(thread));
     }
     vec.emplace_back(CString("BitField"), JSTaggedValue(GetBitField()));
     vec.emplace_back(CString("BitField1"), JSTaggedValue(GetBitField1()));
@@ -6283,23 +6283,23 @@ void SourceTextModule::DumpForSnapshot(const JSThread *thread, std::vector<Refer
     // please update the NUM_OF_ITEMS if you change the items below
     constexpr int16_t NUM_OF_ITEMS = 22;
     vec.reserve(vec.size() + NUM_OF_ITEMS);
-    vec.emplace_back(CString("Environment"), GetEnvironment(thread));
-    vec.emplace_back(CString("Namespace"), GetNamespace(thread));
-    vec.emplace_back(CString("ModuleRequests"), GetModuleRequests(thread));
-    vec.emplace_back(CString("RequestedModules"), GetRequestedModules(thread));
-    vec.emplace_back(CString("ImportEntries"), GetImportEntries(thread));
-    vec.emplace_back(CString("LocalExportEntries"), GetLocalExportEntries(thread));
-    vec.emplace_back(CString("IndirectExportEntries"), GetIndirectExportEntries(thread));
-    vec.emplace_back(CString("StarExportEntries"), GetStarExportEntries(thread));
+    vec.emplace_back(CString("Environment"), GetCanonicalEnvironment(thread));
+    vec.emplace_back(CString("Namespace"), GetCanonicalNamespace(thread));
+    vec.emplace_back(CString("ModuleRequests"), GetCanonicalModuleRequests(thread));
+    vec.emplace_back(CString("RequestedModules"), GetCanonicalRequestedModules(thread));
+    vec.emplace_back(CString("ImportEntries"), GetCanonicalImportEntries(thread));
+    vec.emplace_back(CString("LocalExportEntries"), GetCanonicalLocalExportEntries(thread));
+    vec.emplace_back(CString("IndirectExportEntries"), GetCanonicalIndirectExportEntries(thread));
+    vec.emplace_back(CString("StarExportEntries"), GetCanonicalStarExportEntries(thread));
     vec.emplace_back(CString("Status"), JSTaggedValue(static_cast<int32_t>(GetStatus())));
     vec.emplace_back(CString("Exception"), GetException(thread));
     vec.emplace_back(CString("DFSIndex"), JSTaggedValue(GetDFSIndex()));
     vec.emplace_back(CString("DFSAncestorIndex"), JSTaggedValue(GetDFSAncestorIndex()));
-    vec.emplace_back(CString("NameDictionary"), GetNameDictionary(thread));
-    vec.emplace_back(CString("CycleRoot"), GetCycleRoot(thread));
-    vec.emplace_back(CString("TopLevelCapability"), GetTopLevelCapability(thread));
-    vec.emplace_back(CString("AsyncParentModules"), GetAsyncParentModules(thread));
-    vec.emplace_back(CString("SendableEnv"), GetSendableEnv(thread));
+    vec.emplace_back(CString("NameDictionary"), GetCanonicalNameDictionary(thread));
+    vec.emplace_back(CString("CycleRoot"), GetCanonicalCycleRoot(thread));
+    vec.emplace_back(CString("TopLevelCapability"), GetCanonicalTopLevelCapability(thread));
+    vec.emplace_back(CString("AsyncParentModules"), GetCanonicalAsyncParentModules(thread));
+    vec.emplace_back(CString("SendableEnv"), GetCanonicalSendableEnv(thread));
     vec.emplace_back(CString("HasTLA"), JSTaggedValue(GetHasTLA()));
     vec.emplace_back(CString("AsyncEvaluatingOrdinal"), JSTaggedValue(GetAsyncEvaluatingOrdinal()));
     vec.emplace_back(CString("PendingAsyncDependencies"), JSTaggedValue(GetPendingAsyncDependencies()));

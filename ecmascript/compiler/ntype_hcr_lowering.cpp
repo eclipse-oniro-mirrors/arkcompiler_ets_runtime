@@ -299,9 +299,11 @@ void NTypeHCRLowering::LowerStoreModuleVar(GateRef gate, GateRef glue)
     GateRef moduleOffset = builder_.IntPtr(JSFunction::ECMA_MODULE_OFFSET);
     GateRef module = builder_.Load(VariableType::JS_ANY(), glue, jsFunc, moduleOffset);
     GateRef localExportEntriesOffset = builder_.IntPtr(SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET);
-    GateRef localExportEntries = builder_.Load(VariableType::JS_ANY(), glue, module, localExportEntriesOffset);
+    GateRef localExportEntries =
+        builder_.LoadFromCompressed(VariableType::JS_ANY(), glue, module,
+                                    localExportEntriesOffset).ConvertAsHeapObject();
     GateRef nameDictionaryOffset = builder_.IntPtr(SourceTextModule::NAME_DICTIONARY_OFFSET);
-    GateRef data = builder_.Load(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
+    GateRef data = builder_.LoadCanonicalFromCompressed(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
     DEFVALUE(array, (&builder_), VariableType::JS_ANY(), data);
 
     Label dataIsUndefined(&builder_);
@@ -311,7 +313,7 @@ void NTypeHCRLowering::LowerStoreModuleVar(GateRef gate, GateRef glue)
     {
         GateRef size = builder_.GetLengthOfTaggedArray(localExportEntries);
         array = LowerCallRuntime(glue, gate, RTSTUB_ID(NewTaggedArray), { builder_.Int32ToTaggedInt(size) }, true);
-        builder_.StoreConstOffset(VariableType::JS_ANY(), module, SourceTextModule::NAME_DICTIONARY_OFFSET, *array);
+        builder_.StoreToCompressed(VariableType::JS_ANY(), glue, module, nameDictionaryOffset, *array);
         builder_.Jump(&exit);
     }
     builder_.Bind(&exit);
@@ -330,17 +332,17 @@ void NTypeHCRLowering::LowerLdLocalModuleVar(GateRef gate, GateRef glue)
     GateRef moduleOffset = builder_.IntPtr(JSFunction::ECMA_MODULE_OFFSET);
     GateRef module = builder_.Load(VariableType::JS_ANY(), glue, jsFunc, moduleOffset);
     GateRef nameDictionaryOffset = builder_.IntPtr(SourceTextModule::NAME_DICTIONARY_OFFSET);
-    GateRef dictionary = builder_.Load(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
+    TemporaryGate dictionary = builder_.LoadFromCompressed(VariableType::JS_ANY(), glue, module, nameDictionaryOffset);
     DEFVALUE(result, (&builder_), VariableType::JS_ANY(), builder_.Hole());
     Label dataIsNotUndefined(&builder_);
     Label exit(&builder_);
-    BRANCH_CIR(builder_.TaggedIsUndefined(dictionary), &exit, &dataIsNotUndefined);
+    BRANCH_CIR(dictionary.IsUndefined(), &exit, &dataIsNotUndefined);
     builder_.Bind(&dataIsNotUndefined);
     {
         GateRef dataOffset = builder_.Int32(TaggedArray::DATA_OFFSET);
         GateRef indexOffset = builder_.Int32Mul(index, builder_.Int32(JSTaggedValue::TaggedTypeSize()));
         GateRef offset = builder_.Int32Add(indexOffset, dataOffset);
-        result = builder_.Load(VariableType::JS_ANY(), glue, dictionary, offset);
+        result = builder_.Load(VariableType::JS_ANY(), glue, dictionary.ConvertAsHeapObject(), offset);
         builder_.Jump(&exit);
     }
     builder_.Bind(&exit);

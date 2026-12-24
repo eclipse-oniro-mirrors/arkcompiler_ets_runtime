@@ -206,7 +206,7 @@ public:
     static constexpr int IS_REFERENCE_BIT_NUMBER = 1 ;                      // 1 : is reference
     static constexpr int IS_REFERENCE_TO_STRING_BIT_NUMBER = 1;             // 1 : is string
     static constexpr int IS_GLOBAL_CONST_OR_BUILTINS_BIT_NUMBER = 1;        // 1 : is global const or builtins object
-    static constexpr int UNUSED_BIT_NUMBER = 1;                             // unused bit number
+    static constexpr int TS_WEAK_OBJECT_NUMBER = 1;                         // 1 : reference to a weak JSHClass
 
     using RegionIndexBits = BitField<size_t, 0, REGION_INDEX_BIT_NUMBER>;
     using ObjectOffsetInRegionBits = RegionIndexBits::NextField<size_t, OBJECT_OFFSET_IN_REGION_NUMBER>;
@@ -214,7 +214,7 @@ public:
     using IsReferenceToStringBits = IsReferenceBits::NextField<bool, IS_REFERENCE_TO_STRING_BIT_NUMBER>;
     using IsGlobalConstOrBuiltinsBits = IsReferenceToStringBits::NextField<bool,
                                                                            IS_GLOBAL_CONST_OR_BUILTINS_BIT_NUMBER>;
-    using UnusedBits = IsGlobalConstOrBuiltinsBits::NextField<size_t, UNUSED_BIT_NUMBER>;
+    using TSWeakObjectBits = IsGlobalConstOrBuiltinsBits::NextField<bool, TS_WEAK_OBJECT_NUMBER>;
 
     void SetRegionIndex(size_t region_index)
     {
@@ -239,6 +239,16 @@ public:
     void SetIsGlobalConstOrBuiltins()
     {
         IsGlobalConstOrBuiltinsBits::Set<uint32_t>(true, &value_);
+    }
+
+    bool IsTSWeakObject() const
+    {
+        return TSWeakObjectBits::Decode(value_);
+    }
+
+    void SetTSWeakObject()
+    {
+        TSWeakObjectBits::Set<uint32_t>(true, &value_);
     }
 
     uint32_t GetValue() const
@@ -292,7 +302,7 @@ private:
 static_assert(CompressedEncodeBit::REGION_INDEX_BIT_NUMBER + CompressedEncodeBit::OBJECT_OFFSET_IN_REGION_NUMBER +
               CompressedEncodeBit::IS_REFERENCE_BIT_NUMBER + CompressedEncodeBit::IS_REFERENCE_TO_STRING_BIT_NUMBER +
               CompressedEncodeBit::IS_GLOBAL_CONST_OR_BUILTINS_BIT_NUMBER +
-              CompressedEncodeBit::UNUSED_BIT_NUMBER == Constants::UINT_32_BITS_COUNT);
+              CompressedEncodeBit::TS_WEAK_OBJECT_NUMBER == Constants::UINT_32_BITS_COUNT);
 #else
 using CompressedEncodeBit = EncodeBit;
 #endif

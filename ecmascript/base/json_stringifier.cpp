@@ -950,7 +950,7 @@ bool JsonStringifier::SerializeKeys(const JSHandle<JSObject> &obj, const JSHandl
     if (!propertiesArr->IsDictionaryMode()) {
         bool hasChangedToDictionaryMode = false;
         JSHandle<JSHClass> jsHClass(thread_, obj->GetJSHClass());
-        if (jsHClass->GetEnumCache(thread_).IsEnumCacheOwnValid(thread_)) {
+        if (jsHClass->GetCanonicalEnumCache(thread_).IsEnumCacheOwnValid(thread_)) {
             auto cache = JSHClass::GetEnumCacheOwnWithOutCheck(thread_, jsHClass);
             uint32_t length = cache->GetLength();
             uint32_t dictStart = length;

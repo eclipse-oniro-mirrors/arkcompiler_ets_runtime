@@ -478,6 +478,75 @@ private:
     Environment *env_;
 };
 
+// A Wrapper to hold temporary tagged value for compressed pointer
+class TemporaryGate {
+public:
+    TemporaryGate() = delete;
+
+    GateRef IsHeapObject() const;
+    GateRef IsNull() const;
+    GateRef IsUndefined() const;
+    GateRef IsHole() const;
+    GateRef IsNullPtr() const;
+    GateRef IsInt() const;
+
+    GateRef ConvertAsHeapObject() const;
+
+    // DANGER: returns the raw temporary (intermediate-state) bits with NO canonicalization.
+    //
+    // Use it ONLY when you fully understand the JSTaggedValue/CompressedJSTaggedValue encoding
+    // AND the value never escapes this immediate use. Safe consumers read only the low 32 bits,
+    // or the full width of a value already gated behind IsHeapObject():
+    //   - masked compare vs a special-value constant: Int64And(raw, RESERVED_LOW_BIT_MASK) ==
+    //     COMPRESSED_VALUE_X, exactly how IsNull()/IsUndefined()/IsHole() are implemented;
+    //   - compressed 32-bit stores, which keep only the low 32 bits;
+    //   - full-width equality against an operand already proven to be a heap object (e.g.
+    //     LowerJSCallTargetTypeCheck): heap-object raw bits keep the low two bits 00, distinct
+    //     from every special-value/weak tag, so the raw 64-bit compare is unconditionally
+    //     correct. Valid only with that proof on the OTHER operand; do not generalize.
+    // The returned value MUST NOT flow into any other full-width/canonical consumer: no
+    // DEFVARIABLE/Variable assignment, no phi merge feeding tagged code, no canonical
+    // (uncompressed) tagged store, no NGC/runtime call argument, no cross-block flow at
+    // all. Use ConvertAsHeapObject() (value known to be a heap object); for a mixed
+    // domain keep the value raw and consume it through the raw-safe patterns above.
+    GateRef ConvertRawUnsafe() const;
+
+private:
+    TemporaryGate(GateRef temporaryTagged, CircuitBuilder *builder, GateRef glue)
+        : temporaryTagged_(temporaryTagged), builder_(builder), glue_(glue) {}
+    friend class CircuitBuilder;
+    friend class TemporaryVariable;
+
+    GateRef temporaryTagged_;
+    CircuitBuilder *builder_;
+    GateRef glue_;
+};
+
+// A Wrapper to hold temporary tagged value for compressed pointer
+class TemporaryVariable {
+public:
+    TemporaryVariable(CircuitBuilder *builder, GateRef glue, VariableType type, uint32_t id,
+                      const TemporaryGate &initialTemporary)
+        : variable_(builder, type, id, initialTemporary.temporaryTagged_),
+          builder_(builder), glue_(glue) {}
+
+    TemporaryGate operator*()
+    {
+        return TemporaryGate(variable_.ReadVariable(), builder_, glue_);
+    }
+
+    TemporaryVariable &operator=(const TemporaryGate &value)
+    {
+        variable_ = value.temporaryTagged_;
+        return *this;
+    }
+
+private:
+    Variable variable_;
+    CircuitBuilder *builder_;
+    GateRef glue_;
+};
+
 }
 
 #endif  // ECMASCRIPT_COMPILER_CIRCUIT_BUILDER_H

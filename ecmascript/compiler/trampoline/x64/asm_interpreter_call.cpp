@@ -1693,6 +1693,20 @@ void AsmInterpreterCall::PreserveMostCall(ExtendedAssembler* assembler)
 // %rcx - value
 void AsmInterpreterCall::ASMFastWriteBarrier(ExtendedAssembler* assembler)
 {
+    __ BindAssemblerStub(RTSTUB_ID(ASMFastWriteBarrier));
+    GenerateFastWriteBarrier(assembler, false);
+}
+
+void AsmInterpreterCall::ASMFastWriteBarrierForCompressed(ExtendedAssembler* assembler)
+{
+    __ BindAssemblerStub(RTSTUB_ID(ASMFastWriteBarrierForCompressed));
+    GenerateFastWriteBarrier(assembler, true);
+}
+
+// Emit the body shared by ASMFastWriteBarrier and ASMFastWriteBarrierForCompressed; the only
+// in-body differences are the non-s-value stub id and the tail jump into the shared barrier body.
+void AsmInterpreterCall::GenerateFastWriteBarrier(ExtendedAssembler* assembler, bool isCompressed)
+{
     // valid region flag are as follows, assume it will be ALWAYS VALID.
     // Judge the region of value with:
     //                          "young"            "sweepable share"  "readonly share"
@@ -1705,7 +1719,6 @@ void AsmInterpreterCall::ASMFastWriteBarrier(ExtendedAssembler* assembler)
     // value is not young : 0x08,       [0x0A, 0x11],                         =>  checkMark
     ASSERT(IN_YOUNG_SPACE < SHARED_SPACE_BEGIN && SHARED_SPACE_BEGIN <= SHARED_SWEEPABLE_SPACE_BEGIN &&
            SHARED_SWEEPABLE_SPACE_END < IN_SHARED_READ_ONLY_SPACE && IN_SHARED_READ_ONLY_SPACE == HEAP_SPACE_END);
-    __ BindAssemblerStub(RTSTUB_ID(ASMFastWriteBarrier));
 
     Label needCall;
     Label checkMark;
@@ -1782,7 +1795,8 @@ void AsmInterpreterCall::ASMFastWriteBarrier(ExtendedAssembler* assembler)
     __ Bind(&needCallNotShare);
     {
         int32_t NonSValueBarrier = static_cast<int32_t>(JSThread::GlueData::GetCOStubEntriesOffset(false)) +
-            kungfu::CommonStubCSigns::SetNonSValueWithBarrier * FRAME_SLOT_SIZE;
+            (isCompressed ? kungfu::CommonStubCSigns::SetNonSValueToCompressedWithBarrier
+                          : kungfu::CommonStubCSigns::SetNonSValueWithBarrier) * FRAME_SLOT_SIZE;
         __ Movq(Operand(rdi, NonSValueBarrier), r11);
     }
     __ Bind(&needCall);
@@ -1791,7 +1805,7 @@ void AsmInterpreterCall::ASMFastWriteBarrier(ExtendedAssembler* assembler)
     }
     __ Bind(&needShareBarrier);
     {
-        ASMFastSharedWriteBarrier(assembler, needCall);
+        GenerateFastSharedWriteBarrier(assembler, needCall, isCompressed);
     }
 }
 
@@ -1801,15 +1815,34 @@ void AsmInterpreterCall::LoadBarrierCopyBack(ExtendedAssembler *assembler)
     return;
 }
 
+namespace {
+// Byte-index mask into a region's local-to-share bitset data for the word covering a slot,
+// parameterized on the slot byte-size log. The 27-bit window does not depend on the
+// granularity, which the static asserts below pin for both slot widths.
+constexpr uint32_t GetByteIndexMask(uint32_t slotLog)
+{
+    return static_cast<uint32_t>(0xffffffffffffffff >> slotLog) >> GCBitset::BIT_PER_WORD_LOG2 <<
+        GCBitset::BYTE_PER_WORD_LOG2;
+}
+static_assert(GetByteIndexMask(TAGGED_TYPE_SIZE_LOG) == 0x1ffffffc && "LocalToShareSet is changed?");
+static_assert(GetByteIndexMask(COMPRESSED_TAGGED_TYPE_SIZE_LOG) == 0x1ffffffc &&
+    "CompressedLocalToShareSet is changed?");
+} // namespace
+
 // %rd1 - glue
 // %rsi - obj
 // %rdx - offset
 // %rcx - value
-void AsmInterpreterCall::ASMFastSharedWriteBarrier(ExtendedAssembler* assembler, Label& needcall)
+// Emit the shared-heap write barrier body, parameterized on the tagged slot width.
+void AsmInterpreterCall::GenerateFastSharedWriteBarrier(ExtendedAssembler* assembler, Label& needcall,
+                                                        bool isCompressed)
 {
     Label checkBarrierForSharedValue;
     Label restoreScratchRegister;
     Label callSharedBarrier;
+    // Tagged slots are 4 bytes wide in the compressed variant and 8 bytes otherwise; the
+    // local-to-share bitset index math below is parameterized on that granularity.
+    const uint32_t slotLog = isCompressed ? COMPRESSED_TAGGED_TYPE_SIZE_LOG : TAGGED_TYPE_SIZE_LOG;
     {
         // int8_t *objRegion = obj & (~(JSTaggedValue::TAG_MARK | DEFAULT_REGION_MASK))
         // int8_t objFlag = *objRegion
@@ -1831,7 +1864,9 @@ void AsmInterpreterCall::ASMFastSharedWriteBarrier(ExtendedAssembler* assembler,
         // }
         __ Movabs(~(JSTaggedValue::TAG_MARK | DEFAULT_REGION_MASK), r11);  // r11 is the mask to get the region.
         __ And(rsi, r11); // r11: region address of obj.
-        __ Movq(Operand(r11, Region::PackedData::GetLocalToShareSetOffset(false)), r11);
+        size_t localToShareSetOffset = isCompressed ? Region::PackedData::GetCompressedLocalToShareSetOffset(false)
+                                                    : Region::PackedData::GetLocalToShareSetOffset(false);
+        __ Movq(Operand(r11, localToShareSetOffset), r11);
         // r11 is localToShareSet for obj region.
         __ Cmpq(Immediate(0), r11);
         __ Je(&callSharedBarrier); // if localToShareSet == 0  => callSharedBarrier
@@ -1871,10 +1906,8 @@ void AsmInterpreterCall::ASMFastSharedWriteBarrier(ExtendedAssembler* assembler,
         // indexMask:     00000000000000000000000000000  000000111111111111111111111  11111  100
         // 2. And r12 indexMask
         // byteIndex:                                          bbbbbbbbbbbbbbbbbbbbb  bbbbb  b00
-        constexpr uint32_t byteIndexMask = static_cast<uint32_t>(0xffffffffffffffff >> TAGGED_TYPE_SIZE_LOG) >>
-            GCBitset::BIT_PER_WORD_LOG2 << GCBitset::BYTE_PER_WORD_LOG2;
-        static_assert(byteIndexMask == 0x1ffffffc && "LocalToShareSet is changed?");
-        __ Shrq(TAGGED_TYPE_SIZE_LOG + GCBitset::BIT_PER_WORD_LOG2 - GCBitset::BYTE_PER_WORD_LOG2, r12);
+        const uint32_t byteIndexMask = GetByteIndexMask(slotLog);
+        __ Shrq(slotLog + GCBitset::BIT_PER_WORD_LOG2 - GCBitset::BYTE_PER_WORD_LOG2, r12);
         __ Andq(byteIndexMask, r12); // r12 is byteIndex
 
         __ Addq(RememberedSet::GCBITSET_DATA_OFFSET, r11); // r11 is bitsetData addr
@@ -1895,7 +1928,7 @@ void AsmInterpreterCall::ASMFastSharedWriteBarrier(ExtendedAssembler* assembler,
         // lowSlotOffset:                                                             ccccc  ddd
         // indexInWord = Shrl TAGGED_TYPE_SIZE_LOG lowSlotOffset
         // indexInWord:                                                                  cc  ccc
-        __ Shrl(TAGGED_TYPE_SIZE_LOG, r13);
+        __ Shrl(slotLog, r13);
 
         // if "r13" position in r12 is 1, goto restoreScratchRegister;
         // if "r13" position in r12 is 0, set it to 1 and store r12 to r11(addr of bitset value)
@@ -1924,9 +1957,10 @@ void AsmInterpreterCall::ASMFastSharedWriteBarrier(ExtendedAssembler* assembler,
     }
     __ Bind(&callSharedBarrier);
     {
-        int32_t NonSValueBarrier = static_cast<int32_t>(JSThread::GlueData::GetCOStubEntriesOffset(false)) +
-            kungfu::CommonStubCSigns::SetSValueWithBarrier * FRAME_SLOT_SIZE;
-        __ Movq(Operand(rdi, NonSValueBarrier), r11);
+        int32_t SValueBarrier = static_cast<int32_t>(JSThread::GlueData::GetCOStubEntriesOffset(false)) +
+            (isCompressed ? kungfu::CommonStubCSigns::SetSValueToCompressedWithBarrier
+                          : kungfu::CommonStubCSigns::SetSValueWithBarrier) * FRAME_SLOT_SIZE;
+        __ Movq(Operand(rdi, SValueBarrier), r11);
         __ Jmp(&needcall);
     }
 }

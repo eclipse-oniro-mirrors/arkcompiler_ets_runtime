@@ -253,7 +253,7 @@ void ObjectOperatorStubBuilder::LookupPropertyInlinedProps(GateRef glue, GateRef
         Bind(&notDicMod);
         {
             Label hasEntry(env);
-            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
             // int entry = layoutInfo->FindElementWithCache(thread, hclass, key, propsNumber)
             GateRef entryA = FindElementWithCache(glue, layOutInfo, hclass, key, propsNum, hir);

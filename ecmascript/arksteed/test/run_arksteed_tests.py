@@ -472,7 +472,7 @@ class BuildConfig:
         return paths
 
 
-def build_ark(cfg: BuildConfig, skip_stub: bool) -> bool:
+def build_ark(cfg: BuildConfig, skip_stub: bool, compressed: bool = False) -> bool:
     """Run `python3 ark.py <platform>.<mode>` with the ArkSteed GN args."""
 
     target = f"{cfg.platform}.{cfg.mode}"
@@ -482,6 +482,12 @@ def build_ark(cfg: BuildConfig, skip_stub: bool) -> bool:
     gn_args = [ARKSTEED_GN_ARG]
     if cfg.platform == "arm64" and cfg.is_cross_build:
         gn_args.append("run_with_qemu=true")
+    if compressed:
+        # ark.py rewrites args.gn from its template + these args, so every flag
+        # the out dir needs must be passed here, otherwise the config silently
+        # flips back (e.g. dropping compressed-pointer on a compressed out dir).
+        gn_args.append("ets_runtime_enable_compressed_pointer=true")
+        gn_args.append("toolchain_enable_compressed_pointer=true")
     if skip_stub:
         gn_args.append("skip_gen_stub=true")
     cmd.append(f"--gn-args={' '.join(gn_args)}")
@@ -509,23 +515,66 @@ def build_ark(cfg: BuildConfig, skip_stub: bool) -> bool:
         return False
 
 
-def check_arksteed_gn_args(cfg: BuildConfig) -> bool:
-    """Ensure the selected build directory was generated with ArkSteed enabled."""
+def check_arksteed_gn_args(cfg: BuildConfig, compressed: bool = False) -> bool:
+    """Ensure the build directory was generated with the GN args this suite needs.
+
+    ark.py regenerates args.gn from its template plus the flags passed via
+    --gn-args, so a flag missing from args.gn has flipped back to its default
+    (off). Running the suite on such a directory either crashes (JIT-thread
+    startup with missing arksteed macros) or silently tests a different
+    configuration than requested, so every required flag must be explicitly
+    enabled before test cases run.
+    """
 
     args_gn = ARK_ROOT / cfg._out_prefix / "args.gn"
     if not args_gn.exists():
         print(f"Error: args.gn does not exist: {args_gn}", file=sys.stderr)
         return False
     content = args_gn.read_text(encoding="utf-8")
-    if not re.search(r"^\s*ets_runtime_enable_ark_steed\s*=\s*false\s*(?:#.*)?$", content, re.MULTILINE):
-        return True
-    print(
-        f"Error: ArkSteed GN option is not enabled in {args_gn}. "
-        f"Please rebuild, or run:\n"
-        f"  python3 ark.py {cfg.platform}.{cfg.mode} --gn-args={ARKSTEED_GN_ARG}",
-        file=sys.stderr,
-    )
-    return False
+    required = [
+        "ets_runtime_enable_ark_steed",
+        # A compressed run needs both compressed-pointer flags; a compressed
+        # out directory missing either one is a half-flipped configuration.
+        *(
+            ["ets_runtime_enable_compressed_pointer", "toolchain_enable_compressed_pointer"]
+            if compressed
+            else []
+        ),
+    ]
+    missing = [
+        name
+        for name in required
+        if not re.search(rf"^\s*{name}\s*=\s*true\s*(?:#.*)?$", content, re.MULTILINE)
+    ]
+    if missing:
+        print(
+            f"Error: {args_gn} is missing or has disabled: {', '.join(missing)}. "
+            f"Please rebuild, or run:\n"
+            f"  python3 ark.py {cfg.platform}.{cfg.mode} "
+            f"--gn-args={' '.join(f'{name}=true' for name in required)}",
+            file=sys.stderr,
+        )
+        return False
+    if not compressed:
+        # Symmetric guard: a non-compressed run on a directory that still enables
+        # the compressed-pointer flags would silently test the compressed binaries
+        # (exactly the wrong-configuration failure this check exists to prevent).
+        residual = [
+            name
+            for name in ("ets_runtime_enable_compressed_pointer",
+                         "toolchain_enable_compressed_pointer")
+            if re.search(rf"^\s*{name}\s*=\s*true\s*(?:#.*)?$", content, re.MULTILINE)
+        ]
+        if residual:
+            print(
+                f"Error: {args_gn} still enables: {', '.join(residual)}, but a "
+                f"non-compressed run was requested. Please rebuild, or run:\n"
+                f"  python3 ark.py {cfg.platform}.{cfg.mode} "
+                f"--gn-args={required[0]}",
+                file=sys.stderr,
+            )
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -7914,6 +7963,19 @@ def run_corpus_case(
     return result
 
 
+def _str_to_bool(value: str) -> bool:
+    # Parse a --compressed=<value> style boolean argument.
+    if isinstance(value, bool):
+        return value
+    lowered = value.strip().lower()
+    if lowered in ("true", "1", "yes", "on"):
+        return True
+    if lowered in ("false", "0", "no", "off"):
+        return False
+    raise argparse.ArgumentTypeError(
+        f"expected a boolean (true/false), got {value!r}")
+
+
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Test case runner for the ArkSteed JIT compiler."
@@ -7928,6 +7990,23 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("-f", "--skip-stub", action="store_true",
                         help="Skip building stub.an (safe only if stub IR is unchanged).")
+    # NOTE: --compressed must default to false for now (temporary). Flipping it
+    # back to true later requires changing four spots in lockstep:
+    #   1. this default and the help text;
+    #   2. build_ark()'s `compressed` default;
+    #   3. check_arksteed_gn_args()'s `compressed` default;
+    #   4. the fake args.gn in runner_self_test.py::_fake_ark_root (append the
+    #      two compressed-pointer flags) so the self-test fixture matches the
+    #      flavor.
+    # See the --compressed entry in test/README.md.
+    parser.add_argument("--compressed", type=_str_to_bool, nargs="?", const=True,
+                        default=False, metavar="BOOL",
+                        help="Build with the compressed-pointer config "
+                             "(ets_runtime_enable_compressed_pointer + "
+                             "toolchain_enable_compressed_pointer); "
+                             "default: false. Pass --compressed (or "
+                             "--compressed=true) to enable it; the default "
+                             "builds the plain (non-compressed) config.")
     parser.add_argument("-F", "--skip-build", action="store_true",
                         help="Skip building all the targets.")
     parser.add_argument("-S", "--skip-ir-check", action="store_true",
@@ -8070,9 +8149,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     if not args.skip_build:
-        if not build_ark(cfg, args.skip_stub):
+        if not build_ark(cfg, args.skip_stub, args.compressed):
             return 2
-    if not check_arksteed_gn_args(cfg):
+    if not check_arksteed_gn_args(cfg, args.compressed):
         return 2
     for binary in (cfg.ark_js_vm, cfg.es2abc):
         if not binary.exists():

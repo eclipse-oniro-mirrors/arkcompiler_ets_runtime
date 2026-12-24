@@ -44,9 +44,9 @@ GateRef CircuitBuilder::Hole()
     return HoleConstant();
 }
 
-GateRef CircuitBuilder::TemporaryHole()
+TemporaryGate CircuitBuilder::TemporaryHole()
 {
-    return TemporaryHoleConstant();
+    return TemporaryGate(TemporaryHoleConstant(), this, Circuit::NullGate());
 }
 
 GateRef CircuitBuilder::DoubleIsINF(GateRef x)

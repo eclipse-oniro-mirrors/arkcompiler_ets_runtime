@@ -138,6 +138,68 @@
 namespace panda::test {
 using namespace panda::ecmascript;
 using ArrayVisitor = const std::function<bool(const cJSON *, int)>;
+
+// The checked-in metadata jsons describe the canonical (decompressed) image that
+// rawheap_dump.cpp emits for the dual-layout types (compressed tagged slots in front,
+// full-width fields behind: JSHClass / SourceTextModule): every compressed slot is
+// widened to JSTaggedValue::TaggedTypeSize() and the trailing alignment pad produced by
+// DEFINE_ALIGNED_LAST_COMPRESSED_OFFSET_TO_NEXT is dropped (see GetDecompressedObjectSize
+// in rawheap_dump.cpp). Under USE_COMPRESSED_POINTER the C++ layout constants describe the
+// in-memory layout instead, so map them to their canonical-image positions before comparing
+// with the json. Without USE_COMPRESSED_POINTER both layouts are identical (identity map).
+constexpr size_t CanonicalImageOffset(size_t offset,
+                                      [[maybe_unused]] size_t compressedRegionBegin,
+                                      [[maybe_unused]] size_t lastCompressedOffset,
+                                      [[maybe_unused]] size_t fullWidthBegin)
+{
+#ifndef USE_COMPRESSED_POINTER
+    return offset;
+#else
+    if (offset <= compressedRegionBegin) {
+        return offset; // header / primitive fields before the compressed region
+    }
+    if (offset < lastCompressedOffset) {
+        // A compressed slot start: the CompressedTaggedTypeSize() stride becomes
+        // the TaggedTypeSize() stride.
+        constexpr size_t COMPRESSED_SIZE = CompressedJSTaggedValue::CompressedTaggedTypeSize();
+        return compressedRegionBegin +
+               (offset - compressedRegionBegin) * (JSTaggedValue::TaggedTypeSize() / COMPRESSED_SIZE);
+    }
+    // A full-width field behind the region: shifted by the widening of the whole region
+    // (each compressed slot gains TaggedTypeSize() - CompressedTaggedTypeSize() bytes and
+    // the alignment pad between the region end and the first full-width field is dropped).
+    constexpr size_t COMPRESSED_SIZE = CompressedJSTaggedValue::CompressedTaggedTypeSize();
+    constexpr size_t DELTA_SIZE = JSTaggedValue::TaggedTypeSize() - COMPRESSED_SIZE;
+    size_t slotCount = (lastCompressedOffset - compressedRegionBegin) / COMPRESSED_SIZE;
+    size_t pad = fullWidthBegin - lastCompressedOffset;
+    return offset + slotCount * DELTA_SIZE - pad;
+#endif
+}
+
+constexpr size_t CanonicalHClassFieldOffset(size_t offset)
+{
+    return CanonicalImageOffset(offset, JSHClass::PROTOTYPE_OFFSET, JSHClass::LAST_COMPRESSED_OFFSET,
+                                JSHClass::BIT_FIELD2_OFFSET);
+}
+
+constexpr size_t CanonicalSourceTextModuleFieldOffset(size_t offset)
+{
+    return CanonicalImageOffset(offset, SourceTextModule::SOURCE_TEXT_MODULE_OFFSET,
+                                SourceTextModule::LAST_COMPRESSED_OFFSET, SourceTextModule::EXCEPTION_OFFSET);
+}
+
+// Consecutive-field size in the canonical image, derived from the mapped offsets
+// (identical to the raw layout size without USE_COMPRESSED_POINTER).
+constexpr size_t CanonicalHClassFieldSize(size_t beginOffset, size_t endOffset)
+{
+    return CanonicalHClassFieldOffset(endOffset) - CanonicalHClassFieldOffset(beginOffset);
+}
+
+constexpr size_t CanonicalSourceTextModuleFieldSize(size_t beginOffset, size_t endOffset)
+{
+    return CanonicalSourceTextModuleFieldOffset(endOffset) - CanonicalSourceTextModuleFieldOffset(beginOffset);
+}
+
 class JSMetadataTest : public testing::Test {
 public:
     void SetUp() override
@@ -423,12 +485,22 @@ public:
         // endOffset: LAST_OFFSET - (start offset of the first field of this type)
         fieldOffsetTable_ = {
             {JSType::HCLASS, {
-                JSHClass::BIT_FIELD_OFFSET, JSHClass::BIT_FIELD1_OFFSET, JSHClass::PROTOTYPE_OFFSET,
-                JSHClass::LAYOUT_OFFSET, JSHClass::TRANSTIONS_OFFSET, JSHClass::PARENT_OFFSET,
-                JSHClass::PROTO_CHANGE_MARKER_OFFSET, JSHClass::PROTO_CHANGE_DETAILS_OFFSET,
-                JSHClass::ENUM_CACHE_OFFSET,
-                JSHClass::DEPENDENT_INFOS_OFFSET, JSHClass::BIT_FIELD2_OFFSET,
-                JSHClass::LAST_OFFSET - JSHClass::BIT_FIELD_OFFSET}},
+                // Offsets in the canonical image the json describes (see
+                // CanonicalHClassFieldOffset); the raw JSHClass constants are the
+                // in-memory layout and differ under USE_COMPRESSED_POINTER.
+                CanonicalHClassFieldOffset(JSHClass::BIT_FIELD_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::BIT_FIELD1_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::PROTOTYPE_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::LAYOUT_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::TRANSTIONS_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::PARENT_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::PROTO_CHANGE_MARKER_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::PROTO_CHANGE_DETAILS_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::ENUM_CACHE_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::DEPENDENT_INFOS_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::BIT_FIELD2_OFFSET),
+                CanonicalHClassFieldOffset(JSHClass::LAST_OFFSET) -
+                    CanonicalHClassFieldOffset(JSHClass::BIT_FIELD_OFFSET)}},
             {JSType::ACCESSOR_DATA, {AccessorData::GETTER_OFFSET, AccessorData::SETTER_OFFSET,
                                      AccessorData::SIZE - AccessorData::GETTER_OFFSET}},
             {JSType::AOT_LITERAL_INFO, {TaggedArray::LAST_OFFSET - TaggedArray::LENGTH_OFFSET}},
@@ -1033,23 +1105,28 @@ public:
             {JSType::JS_XREF_OBJECT, {JSWrappedNapiObject::SIZE - JSWrappedNapiObject::SIZE}},
             {JSType::SLICED_STRING, {SlicedString::PARENT_OFFSET, SlicedString::SIZE - SlicedString::PARENT_OFFSET}},
             {JSType::SOURCE_TEXT_MODULE_RECORD, {
-                SourceTextModule::SOURCE_TEXT_MODULE_OFFSET,
-                SourceTextModule::NAMESPACE_OFFSET,
-                SourceTextModule::MODULE_REQUESTS_OFFSET,
-                SourceTextModule::REQUESTED_MODULES_OFFSET,
-                SourceTextModule::IMPORT_ENTRIES_OFFSET,
-                SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::START_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::NAME_DICTIONARY_OFFSET,
-                SourceTextModule::CYCLE_ROOT_OFFSET,
-                SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET,
-                SourceTextModule::ASYNC_PARENT_MODULES_OFFSET,
-                SourceTextModule::SENDABLE_ENV_OFFSET,
-                SourceTextModule::EXCEPTION_OFFSET,
-                SourceTextModule::ECMA_MODULE_FILENAME,
-                SourceTextModule::ECMA_MODULE_RECORDNAME,
-                SourceTextModule::SIZE - SourceTextModule::SOURCE_TEXT_MODULE_OFFSET}},
+                // Offsets in the canonical image the json describes (see
+                // CanonicalSourceTextModuleFieldOffset); the raw SourceTextModule
+                // constants are the in-memory layout and differ under
+                // USE_COMPRESSED_POINTER.
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::SOURCE_TEXT_MODULE_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::NAMESPACE_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::MODULE_REQUESTS_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::REQUESTED_MODULES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::IMPORT_ENTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::START_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::NAME_DICTIONARY_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::CYCLE_ROOT_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::ASYNC_PARENT_MODULES_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::SENDABLE_ENV_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::EXCEPTION_OFFSET),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::ECMA_MODULE_FILENAME),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::ECMA_MODULE_RECORDNAME),
+                CanonicalSourceTextModuleFieldOffset(SourceTextModule::SIZE) -
+                    CanonicalSourceTextModuleFieldOffset(SourceTextModule::SOURCE_TEXT_MODULE_OFFSET)}},
             {JSType::STAR_EXPORTENTRY_RECORD, {StarExportEntry::STAR_EXPORT_ENTRY_OFFSET,
                                                StarExportEntry::SIZE - StarExportEntry::STAR_EXPORT_ENTRY_OFFSET}},
             {JSType::STORE_TS_HANDLER, {StoreAOTHandler::HANDLER_INFO_OFFSET,
@@ -1300,17 +1377,19 @@ public:
         };
         // { typeName: [size of all fields' in the same order as declared in .h files]}
         fieldSizeTable_ = {
-            {JSType::HCLASS, {JSHClass::BIT_FIELD1_OFFSET - JSHClass::BIT_FIELD_OFFSET,
-                              JSHClass::PROTOTYPE_OFFSET - JSHClass::BIT_FIELD1_OFFSET,
-                              JSHClass::LAYOUT_OFFSET - JSHClass::PROTOTYPE_OFFSET,
-                              JSHClass::TRANSTIONS_OFFSET - JSHClass::LAYOUT_OFFSET,
-                              JSHClass::PARENT_OFFSET - JSHClass::TRANSTIONS_OFFSET,
-                              JSHClass::PROTO_CHANGE_MARKER_OFFSET - JSHClass::PARENT_OFFSET,
-                              JSHClass::PROTO_CHANGE_DETAILS_OFFSET - JSHClass::PROTO_CHANGE_MARKER_OFFSET,
-                              JSHClass::ENUM_CACHE_OFFSET - JSHClass::PROTO_CHANGE_DETAILS_OFFSET,
-                              JSHClass::DEPENDENT_INFOS_OFFSET - JSHClass::ENUM_CACHE_OFFSET,
-                              JSHClass::BIT_FIELD2_OFFSET - JSHClass::DEPENDENT_INFOS_OFFSET,
-                              JSHClass::LAST_OFFSET - JSHClass::BIT_FIELD2_OFFSET}},
+            {JSType::HCLASS, {CanonicalHClassFieldSize(JSHClass::BIT_FIELD_OFFSET, JSHClass::BIT_FIELD1_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::BIT_FIELD1_OFFSET, JSHClass::PROTOTYPE_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::PROTOTYPE_OFFSET, JSHClass::LAYOUT_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::LAYOUT_OFFSET, JSHClass::TRANSTIONS_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::TRANSTIONS_OFFSET, JSHClass::PARENT_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::PARENT_OFFSET, JSHClass::PROTO_CHANGE_MARKER_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::PROTO_CHANGE_MARKER_OFFSET,
+                                                       JSHClass::PROTO_CHANGE_DETAILS_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::PROTO_CHANGE_DETAILS_OFFSET,
+                                                       JSHClass::ENUM_CACHE_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::ENUM_CACHE_OFFSET, JSHClass::DEPENDENT_INFOS_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::DEPENDENT_INFOS_OFFSET, JSHClass::BIT_FIELD2_OFFSET),
+                              CanonicalHClassFieldSize(JSHClass::BIT_FIELD2_OFFSET, JSHClass::LAST_OFFSET)}},
             {JSType::ACCESSOR_DATA, {AccessorData::SETTER_OFFSET - AccessorData::GETTER_OFFSET,
                                      AccessorData::SIZE - AccessorData::SETTER_OFFSET}},
             {JSType::AOT_LITERAL_INFO, {}},
@@ -1793,22 +1872,38 @@ public:
             {JSType::JS_XREF_OBJECT, {}},
             {JSType::SLICED_STRING, {SlicedString::STARTINDEX_AND_FLAGS_OFFSET - SlicedString::PARENT_OFFSET}},
             {JSType::SOURCE_TEXT_MODULE_RECORD, {
-                SourceTextModule::NAMESPACE_OFFSET - SourceTextModule::SOURCE_TEXT_MODULE_OFFSET,
-                SourceTextModule::MODULE_REQUESTS_OFFSET - SourceTextModule::NAMESPACE_OFFSET,
-                SourceTextModule::REQUESTED_MODULES_OFFSET - SourceTextModule::MODULE_REQUESTS_OFFSET,
-                SourceTextModule::IMPORT_ENTRIES_OFFSET - SourceTextModule::REQUESTED_MODULES_OFFSET,
-                SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET - SourceTextModule::IMPORT_ENTRIES_OFFSET,
-                SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET - SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::START_EXPORT_ENTTRIES_OFFSET - SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::NAME_DICTIONARY_OFFSET - SourceTextModule::START_EXPORT_ENTTRIES_OFFSET,
-                SourceTextModule::CYCLE_ROOT_OFFSET - SourceTextModule::NAME_DICTIONARY_OFFSET,
-                SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET - SourceTextModule::CYCLE_ROOT_OFFSET,
-                SourceTextModule::ASYNC_PARENT_MODULES_OFFSET - SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET,
-                SourceTextModule::SENDABLE_ENV_OFFSET - SourceTextModule::ASYNC_PARENT_MODULES_OFFSET,
-                SourceTextModule::EXCEPTION_OFFSET - SourceTextModule::SENDABLE_ENV_OFFSET,
-                SourceTextModule::DFS_ANCESTOR_INDEX_OFFSET - SourceTextModule::EXCEPTION_OFFSET,
-                SourceTextModule::ECMA_MODULE_RECORDNAME - SourceTextModule::ECMA_MODULE_FILENAME,
-                SourceTextModule::BIT_FIELD_OFFSET - SourceTextModule::ECMA_MODULE_RECORDNAME}},
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::SOURCE_TEXT_MODULE_OFFSET,
+                                                   SourceTextModule::NAMESPACE_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::NAMESPACE_OFFSET,
+                                                   SourceTextModule::MODULE_REQUESTS_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::MODULE_REQUESTS_OFFSET,
+                                                   SourceTextModule::REQUESTED_MODULES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::REQUESTED_MODULES_OFFSET,
+                                                   SourceTextModule::IMPORT_ENTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::IMPORT_ENTRIES_OFFSET,
+                                                   SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::LOCAL_EXPORT_ENTTRIES_OFFSET,
+                                                   SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::INDIRECT_EXPORT_ENTTRIES_OFFSET,
+                                                   SourceTextModule::START_EXPORT_ENTTRIES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::START_EXPORT_ENTTRIES_OFFSET,
+                                                   SourceTextModule::NAME_DICTIONARY_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::NAME_DICTIONARY_OFFSET,
+                                                   SourceTextModule::CYCLE_ROOT_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::CYCLE_ROOT_OFFSET,
+                                                   SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET,
+                                                   SourceTextModule::ASYNC_PARENT_MODULES_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::ASYNC_PARENT_MODULES_OFFSET,
+                                                   SourceTextModule::SENDABLE_ENV_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::SENDABLE_ENV_OFFSET,
+                                                   SourceTextModule::EXCEPTION_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::EXCEPTION_OFFSET,
+                                                   SourceTextModule::DFS_ANCESTOR_INDEX_OFFSET),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::ECMA_MODULE_FILENAME,
+                                                   SourceTextModule::ECMA_MODULE_RECORDNAME),
+                CanonicalSourceTextModuleFieldSize(SourceTextModule::ECMA_MODULE_RECORDNAME,
+                                                   SourceTextModule::BIT_FIELD_OFFSET)}},
             {JSType::STAR_EXPORTENTRY_RECORD, {StarExportEntry::SIZE - StarExportEntry::STAR_EXPORT_ENTRY_OFFSET}},
             {JSType::STORE_TS_HANDLER, {StoreAOTHandler::PROTO_CELL_OFFSET - StoreAOTHandler::HANDLER_INFO_OFFSET,
                                         StoreAOTHandler::HOLDER_OFFSET - StoreAOTHandler::PROTO_CELL_OFFSET,

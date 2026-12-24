@@ -69,7 +69,8 @@ private:
 
     inline void MarkAndPush(TaggedObject *object, Region *objectRegion);
 
-    inline void RecordWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void RecordWeakReference(ObjectSlotBase<refType> slot);
 
     WorkNodeHolder *workNodeHolder_ {nullptr};
 

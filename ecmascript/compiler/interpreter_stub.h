@@ -159,7 +159,8 @@ public:
     inline GateRef GetModule(GateRef glue, GateRef sp);
     inline GateRef GetProfileTypeInfoFromFunction(GateRef glue, GateRef function);
     inline GateRef GetModuleFromFunction(GateRef glue, GateRef function);
-    inline GateRef GetSendableEnvFromModule(GateRef glue, GateRef module);
+    inline TemporaryGate GetSendableEnvFromModule(GateRef glue, GateRef module);
+    inline GateRef GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module);
     inline GateRef GetHomeObjectFromFunction(GateRef glue, GateRef function);
     inline GateRef GetResumeModeFromGeneratorObject(GateRef obj);
     inline GateRef GetResumeModeFromAsyncGeneratorObject(GateRef obj);

@@ -256,7 +256,7 @@ void BuiltinsObjectStubBuilder::LayoutInfoAssignAllEnumProperty(Variable *result
     // LayoutInfo::VisitAllEnumProperty
     GateRef cls = LoadHClass(glue_, source);
     GateRef num = GetNumberOfPropsFromHClass(cls);
-    GateRef layout = GetLayoutFromHClass(glue_, cls);
+    GateRef layout = GetLayoutFromHClass(glue_, cls).ConvertAsHeapObject();
     DEFVARIABLE(idx, VariableType::INT32(), Int32(0));
     Label loopHead(env);
     Label loopEnd(env);
@@ -511,7 +511,7 @@ void BuiltinsObjectStubBuilder::SharedSourceLayoutAssignPass(Variable *result, L
     auto env = GetEnvironment();
     GateRef cls = LoadHClass(glue_, source);
     GateRef num = GetNumberOfPropsFromHClass(cls);
-    GateRef layout = GetLayoutFromHClass(glue_, cls);
+    GateRef layout = GetLayoutFromHClass(glue_, cls).ConvertAsHeapObject();
 
     {
         DEFVARIABLE(idx, VariableType::INT32(), Int32(0));
@@ -798,7 +798,7 @@ void BuiltinsObjectStubBuilder::HasOwnProperty(Variable *result, Label *exit, La
                     BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
                     Bind(&notDicMode);
                     {
-                        GateRef layOutInfo = GetLayoutFromHClass(glue_, hclass);
+                        GateRef layOutInfo = GetLayoutFromHClass(glue_, hclass).ConvertAsHeapObject();
                         GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
                         // int entry = layoutInfo->FindElementWithCache(thread, hclass, key, propsNumber)
                         GateRef entryA = FindElementWithCache(glue_, layOutInfo, hclass, *stringTable, propsNum, hir);
@@ -1037,7 +1037,7 @@ GateRef BuiltinsObjectStubBuilder::GetAllEnumKeys(GateRef glue, GateRef obj)
             Label notHasEnumCacheOwn(env);
             Label inSharedHeap(env);
             Label notInSharedHeap(env);
-            GateRef layout = GetLayoutFromHClass(glue, hclass);
+            GateRef layout = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             GateRef numOfKeys = GetNumKeysFromLayoutInfo(num, layout);
             GateRef hclassRegion = ObjectAddressToRange(hclass);
             BRANCH(InSharedHeap(hclassRegion), &inSharedHeap, &notInSharedHeap);
@@ -1303,7 +1303,7 @@ void BuiltinsObjectStubBuilder::GetPrototypeOf(Variable *result, Label *exit, La
             Bind(&notJsProxy);
             {
                 GateRef hClass = LoadHClass(glue_, obj);
-                GateRef prototype = GetPrototypeFromHClass(glue_, hClass);
+                GateRef prototype = GetCanonicalPrototypeFromHClass(glue_, hClass);
                 *result = prototype;
                 Jump(exit);
             }
@@ -1365,8 +1365,8 @@ void BuiltinsObjectStubBuilder::SetPrototypeOf(Variable *result, Label *exit, La
                 .And(IsJSHClass(glue_, protoOrHclass)).And(IsDerived(glue_, obj)).Done();
             BRANCH(isDerivedCtorCheck, &isDerivedCtor, &notFunction);
             Bind(&isDerivedCtor);
-            auto cachedJSHClass = GetPrototypeFromHClass(glue_, protoOrHclass);
-            SetProtoOrHClassToFunction(glue_, obj, cachedJSHClass);
+            GateRef cachedProto = GetCanonicalPrototypeFromHClass(glue_, protoOrHclass);
+            SetProtoOrHClassToFunction(glue_, obj, cachedProto);
             Jump(&notFunction);
         }
         Bind(&notFunction);
@@ -1815,7 +1815,7 @@ GateRef BuiltinsObjectStubBuilder::GetAllPropertyKeys(GateRef glue, GateRef obj,
         Label next(env);
         Label loopExit(env);
         GateRef hclass = LoadHClass(glue, obj);
-        GateRef layout = GetLayoutFromHClass(glue, hclass);
+        GateRef layout = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
         GateRef number = GetNumberOfPropsFromHClass(hclass);
         Jump(&loopHead);
         LoopBegin(&loopHead);
@@ -2004,7 +2004,7 @@ GateRef BuiltinsObjectStubBuilder::GetEnumPropertyEntries(GateRef glue, GateRef 
     DEFVARIABLE(length, VariableType::INT32(), Int32(0));
     GateRef cls = LoadHClass(glue, obj);
     GateRef len = GetNumberOfPropsFromHClass(cls);
-    GateRef layout = GetLayoutFromHClass(glue, cls);
+    GateRef layout = GetLayoutFromHClass(glue, cls).ConvertAsHeapObject();
 
     NewObjectStubBuilder newBuilder(this, GetCurrentGlobalEnv());
     GateRef allEnumArray = newBuilder.NewTaggedArray(glue, len);
@@ -2153,7 +2153,7 @@ GateRef BuiltinsObjectStubBuilder::TestIntegrityLevel(GateRef glue,
     GateRef cls = LoadHClass(glue, obj);
     BRANCH(IsDictionaryModeByHClass(cls), slowPath, &notDicMode);
     Bind(&notDicMode);
-    GateRef layout = GetLayoutFromHClass(glue, cls);
+    GateRef layout = GetLayoutFromHClass(glue, cls).ConvertAsHeapObject();
     GateRef lengthOfKeys = GetNumberOfPropsFromHClass(cls);
     GateRef elementArray = GetEnumElementKeys(glue_, obj);
     GateRef lengthOfElements = GetLengthOfTaggedArray(elementArray);
@@ -2256,7 +2256,7 @@ void BuiltinsObjectStubBuilder::GetOwnPropertyDescriptors(Variable *result, Labe
     Bind(&onlyProperties);
     DEFVARIABLE(i, VariableType::INT32(), Int32(0));
     GateRef hclass = LoadHClass(glue_, obj);
-    GateRef layout = GetLayoutFromHClass(glue_, hclass);
+    GateRef layout = GetLayoutFromHClass(glue_, hclass).ConvertAsHeapObject();
     GateRef number = GetNumberOfPropsFromHClass(hclass);
     GateRef valueStr = GetGlobalConstantValue(VariableType::JS_POINTER(), glue_, ConstantIndex::VALUE_STRING_INDEX);
     GateRef getterStr = GetGlobalConstantValue(VariableType::JS_POINTER(), glue_, ConstantIndex::GET_STRING_INDEX);

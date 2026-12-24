@@ -654,7 +654,7 @@ void TypedBytecodeLowering::LoadOnPrototypeForHeapObjectReceiver(const LoadObjPr
         builder_.ProtoChangeMarkerCheck(tacc.GetReceiver(), ldProtoInfo.frameState);
     }
     // lookup from receiver for holder
-    auto prototype = builder_.LoadPrototype(glue_, ldProtoInfo.receiverHC);
+    auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, ldProtoInfo.receiverHC);
     // lookup from receiver for holder
     ObjectAccessTypeInfoAccessor::ObjectAccessInfo info = tacc.GetAccessInfo(ldProtoInfo.typeIndex);
     bool protoConstantFound = false;
@@ -688,7 +688,7 @@ void TypedBytecodeLowering::LoadOnPrototypeForHeapObjectReceiver(const LoadObjPr
         BRANCH_CIR(builder_.Equal(curHC, holderHC), &loadHolder, &lookUpProto);
 
         builder_.Bind(&lookUpProto);
-        current =  builder_.LoadPrototype(glue_, curHC);
+        current =  builder_.GetCanonicalPrototypeFromHClass(glue_, curHC);
         builder_.LoopEnd(&loopHead);
 
         builder_.Bind(&loadHolder);
@@ -1098,7 +1098,7 @@ void TypedBytecodeLowering::LowerTypedStObjByName(GateRef gate)
             }
             if (tacc.IsHolderEqNewHolder(i)) {
                 // lookup from receiver for holder
-                auto prototype = builder_.LoadPrototype(glue_, receiverHC);
+                auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, receiverHC);
                 auto holderHC = builder_.GetHClassGateFromIndex(gate, tacc.GetAccessInfo(i).HClassIndex());
                 DEFVALUE(current, (&builder_), VariableType::JS_ANY(), prototype);
                 Label loopHead(&builder_);
@@ -1112,7 +1112,7 @@ void TypedBytecodeLowering::LowerTypedStObjByName(GateRef gate)
                 BRANCH_CIR(builder_.Equal(curHC, holderHC), &loadHolder, &lookUpProto);
 
                 builder_.Bind(&lookUpProto);
-                current = builder_.LoadPrototype(glue_, curHC);
+                current = builder_.GetCanonicalPrototypeFromHClass(glue_, curHC);
                 builder_.LoopEnd(&loopHead);
 
                 builder_.Bind(&loadHolder);
@@ -1149,8 +1149,9 @@ void TypedBytecodeLowering::TypedStObjByNameTransition(GateRef gate, GateRef rec
     Label isProto(&builder_);
     auto newHolderHC = builder_.GetHClassGateFromIndex(gate, tacc.GetAccessInfo(i).HClassIndex());
     if (compilationEnv_->IsAotCompiler()) {
-        auto prototype = builder_.LoadPrototype(glue_, receiverHC);
-        builder_.StoreConstOffset(VariableType::JS_ANY(), newHolderHC, JSHClass::PROTOTYPE_OFFSET, prototype);
+        auto prototype = builder_.GetCanonicalPrototypeFromHClass(glue_, receiverHC);
+        builder_.StoreToCompressed(VariableType::JS_ANY(), glue_, newHolderHC,
+                                   builder_.IntPtr(JSHClass::PROTOTYPE_OFFSET), prototype);
     }
     if (!tacc.IsPrototypeHclass(i)) {
         if (!TryLazyDeoptNotPrototype(tacc, i, gate)) {

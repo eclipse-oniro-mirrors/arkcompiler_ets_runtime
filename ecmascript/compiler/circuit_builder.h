@@ -35,6 +35,8 @@ namespace panda::ecmascript::kungfu {
 using namespace panda::ecmascript;
 #define DEFVALUE(varname, cirBuilder, type, val) \
         Variable varname(cirBuilder, type, cirBuilder->NextVariableId(), val)
+#define DEFVALUE_TEMPORARY(varname, cirBuilder, glue, type, val) \
+        TemporaryVariable varname(cirBuilder, glue, type, cirBuilder->NextVariableId(), val)
 #ifndef NDEBUG
 #define ASSERT_ASM(messageId, condition, glue) Assert((messageId), __LINE__, (glue), (condition))
 #elif defined(ENABLE_ASM_ASSERT)
@@ -204,6 +206,8 @@ class BuiltinLowering;
     INT32_CMP_METHOD_LIST(V)                                                         \
     INT64_CMP_METHOD_LIST(V)
 
+class TemporaryGate;
+
 class CircuitBuilder {
 public:
     explicit CircuitBuilder(Circuit *circuit) : circuit_(circuit), acc_(circuit) {}
@@ -344,7 +348,8 @@ public:
     inline GateRef False();
     inline GateRef Undefined();
     inline GateRef Hole();
-    inline GateRef TemporaryHole();     // for compressed pointer
+    inline TemporaryGate TemporaryHole();     // for compressed pointer
+    TemporaryGate WrapAsTemporary(GateRef raw, GateRef glue);
 
     GateRef ElementsKindIsInt(GateRef kind);
     GateRef ElementsKindIsIntOrHoleInt(GateRef kind);
@@ -371,15 +376,9 @@ public:
     GateRef GetLengthOfConstPoolCacheElement(GateRef constpool);
     GateRef GetNumOfConstPoolCacheElement(GateRef constpool);
     GateRef OffsetOfConstPoolValid(GateRef constpool, GateRef offset);
-    // may return a fake JSTaggedValue, which consists of the high bit of heap address and the
-    // low bit of `JSTaggedValue::Hole`. Thus `IsHeapObject()` and `IsHole()` will both return false,
-    // and need to do some conversion before use
-    GateRef GetFromCompressedTaggedValueFromConstPoolUnsafe(GateRef glue, GateRef constpool, GateRef index);
+    TemporaryGate GetFromCompressedTaggedValueFromConstPool(GateRef glue, GateRef constpool, GateRef index);
     GateRef IndexOfConstPoolCacheElementValid(GateRef constpool, GateRef index);
-    // may return a fake JSTaggedValue, which consists of the high bit of heap address and the
-    // low bit of `JSTaggedValue::Hole`. Thus `IsHeapObject()` and `IsHole()` will both return false,
-    // and need to do some conversion before use
-    GateRef GetObjectFromConstPoolCacheUnsafe(GateRef glue, GateRef constpool, GateRef index);
+    TemporaryGate GetObjectFromConstPoolCache(GateRef glue, GateRef constpool, GateRef index);
     GateRef GetObjectFromConstPool(GateRef glue, GateRef hirGate, GateRef shardConstPool, GateRef unsharedConstPool,
                                    GateRef module, GateRef index, ConstPoolType type);
     // only use to get extend element, do not use to get cache
@@ -394,7 +393,8 @@ public:
     GateRef GetGlobalObject(GateRef glue, GateRef globalEnv);
     GateRef GetMethodFromFunction(GateRef glue, GateRef function);
     GateRef GetModuleFromFunction(GateRef glue, GateRef function);
-    GateRef GetSendableEnvFromModule(GateRef glue, GateRef module);
+    TemporaryGate GetSendableEnvFromModule(GateRef glue, GateRef module);
+    GateRef GetCanonicalSendableEnvFromModule(GateRef glue, GateRef module);
     GateRef GetHomeObjectFromFunction(GateRef glue, GateRef function);
     GateRef GetHClassGateFromIndex(GateRef gate, int32_t index);
     GateRef GetProfileTypeInfo(GateRef glue, GateRef function);
@@ -404,9 +404,10 @@ public:
     GateRef IsCompositeHClass(GateRef hClass);
     void CheckHClassFieldInvalidAccess(GateRef glue, GateRef hClass);
     void CheckHClassAddrInvalid(GateRef glue, GateRef hClass);
-    GateRef GetPrototypeFromHClass(GateRef glue, GateRef hClass);
-    GateRef GetEnumCacheFromHClass(GateRef glue, GateRef hClass);
-    GateRef GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetPrototypeFromHClass(GateRef glue, GateRef hClass);
+    GateRef GetCanonicalPrototypeFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetEnumCacheFromHClass(GateRef glue, GateRef hClass);
+    TemporaryGate GetProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass);
     GateRef GetCacheKindFromForInIterator(GateRef iter);
     GateRef GetLengthFromForInIterator(GateRef iter);
     GateRef GetIndexFromForInIterator(GateRef iter);
@@ -442,6 +443,7 @@ public:
     void SetHomeObjectToFunction(GateRef glue, GateRef function, GateRef value);
     void SetModuleToFunction(GateRef glue, GateRef function, GateRef value);
     void SetSendableEnvToModule(GateRef glue, GateRef module, GateRef value);
+    void SetSendableEnvToModule(GateRef glue, GateRef module, const TemporaryGate &value);
     void SetRawProfileTypeInfoToFunction(GateRef glue, GateRef function, GateRef value);
     void UpdateProfileTypeInfoCellToFunction(GateRef glue, GateRef function,
                                              GateRef profileTypeInfo, GateRef slotId);
@@ -612,6 +614,7 @@ public:
     inline void TransitionHClassByConstOffset(GateRef glue, GateRef object, GateRef hClass,
                                               MemoryAttribute mAttr = MemoryAttribute::NeedBarrier());
     inline void StorePrototype(GateRef glue, GateRef hclass, GateRef prototype);
+    inline void StorePrototype(GateRef glue, GateRef hclass, const TemporaryGate &prototype);
     void SetExtensibleToBitfield(GateRef glue, GateRef obj, bool isExtensible);
 
     // WeakRef
@@ -627,8 +630,7 @@ public:
     // notice: if jump here by stub_builder please see stub_builder-inl.h/stub_builder.h LoadHclassImpl
 #define LoadHClass(glue, object) LoadHclassImpl(glue, object, __LINE__)
     inline GateRef LoadHClassByConstOffset(GateRef glue, GateRef object);
-    inline GateRef LoadPrototype(GateRef glue, GateRef hclass);
-    inline GateRef LoadProtoChangeMarker(GateRef glue, GateRef hclass);
+    inline GateRef GetCanonicalProtoChangeMarkerFromHClass(GateRef glue, GateRef hClass);
     inline GateRef LoadPrototypeHClass(GateRef glue, GateRef object);
     inline GateRef LoadPrototypeOfPrototypeHClass(GateRef glue, GateRef object);
     void SetPropertyInlinedProps(GateRef glue, GateRef obj, GateRef hClass,
@@ -841,7 +843,6 @@ public:
 
     // bit operation
     inline GateRef TaggedIsInt(GateRef x);
-    inline GateRef TemporaryTaggedIsInt(GateRef temporaryTagged);             // for compressed pointer
     inline GateRef TaggedIsDouble(GateRef x);
     inline GateRef TaggedIsObject(GateRef x);
     inline GateRef TaggedIsNumber(GateRef x);
@@ -849,15 +850,10 @@ public:
     inline GateRef TaggedIsNotHole(GateRef x);
     inline GateRef TaggedIsHole(GateRef x);
     inline GateRef TaggedIsNullPtr(GateRef x);
-    inline GateRef WipeHighBitOfTemporaryTagged(GateRef temporaryTagged);     // for compressed pointer
-    inline GateRef TemporaryTaggedIsNullPtr(GateRef temporaryTagged);         // for compressed pointer
     inline GateRef TaggedIsUndefined(GateRef x);
     inline GateRef TaggedIsException(GateRef x);
     inline GateRef TaggedIsSpecial(GateRef x);
     inline GateRef TaggedIsHeapObject(GateRef x);
-    inline GateRef TemporaryTaggedIsHeapObject(GateRef temporaryTagged);      // for compressed pointer
-    inline GateRef ConvertTemporaryTaggedObjectToTaggedValue(GateRef glue,
-                                                             GateRef temporaryTagged);    // for compressed pointer
     inline GateRef TaggedIsHeapObject(GateRef x, const CompilationEnv *compilationEnv);
     inline GateRef TaggedIsJSFunction(GateRef glue, GateRef x);
     inline GateRef TaggedIsArrayIterator(GateRef glue, GateRef obj);
@@ -894,8 +890,6 @@ public:
     inline GateRef TaggedIsStableArray(GateRef glue, GateRef obj);
     inline GateRef TaggedIsStringOrSymbol(GateRef glue, GateRef obj);
     inline GateRef TaggedIsSymbol(GateRef glue, GateRef obj);
-    inline GateRef TaggedIsEnumCache(GateRef glue, GateRef obj);
-    inline GateRef TaggedIsProtoChangeMarker(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsJSMap(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsJSSet(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsJSDate(GateRef glue, GateRef obj);
@@ -908,6 +902,8 @@ public:
     inline GateRef TaggedObjectIsShared(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsEcmaObject(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsByteArray(GateRef glue, GateRef obj);
+    inline GateRef TaggedObjectIsEnumCache(GateRef glue, GateRef obj);
+    inline GateRef TaggedObjectIsProtoChangeMarker(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsMap(GateRef glue, GateRef obj);
     inline GateRef TaggedObjectIsDataView(GateRef glue, GateRef obj);
     inline GateRef IsSpecialHole(GateRef x);
@@ -1040,7 +1036,8 @@ public:
         MemoryAttribute mAttr = MemoryAttribute::NeedBarrier());
     GateRef Load(VariableType type, GateRef glue, GateRef base, GateRef offset, GateRef depend,
         MemoryAttribute mAttr = MemoryAttribute::NeedBarrier());
-    GateRef LoadFromCompressedTaggedValue(VariableType type, GateRef glue, GateRef base, GateRef offset);
+    TemporaryGate LoadFromCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset);
+    GateRef LoadCanonicalFromCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset);
 
     // LoadWithoutBarrier
     GateRef LoadWithoutBarrier(VariableType type, GateRef base, GateRef offset,
@@ -1052,6 +1049,10 @@ public:
 
     void Store(VariableType type, GateRef glue, GateRef base, GateRef offset, GateRef value,
                MemoryAttribute mAttr = MemoryAttribute::Default());
+    void StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                           GateRef value, MemoryAttribute mAttr = MemoryAttribute::Default());
+    void StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                           const TemporaryGate &value, MemoryAttribute mAttr = MemoryAttribute::Default());
     GateRef FetchOr(GateRef ptr, GateRef value, MemoryAttribute mAttr);
     GateRef AtomicCmpXchg(VariableType type, GateRef address, GateRef expected, GateRef desired);
     GateRef AtomicLoadAcquire(VariableType type, GateRef address);

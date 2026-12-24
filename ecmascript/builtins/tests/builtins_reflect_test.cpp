@@ -490,7 +490,7 @@ HWTEST_F_L0(BuiltinsReflectTest, ReflectSetPrototypeOf)
     JSTaggedValue result = BuiltinsReflect::ReflectSetPrototypeOf(ecmaRuntimeCallInfo);
 
     ASSERT_EQ(result.GetRawData(), JSTaggedValue::True().GetRawData());
-    JSHandle<JSTaggedValue> resultObj(thread, target->GetJSHClass()->GetPrototype(thread));
+    JSHandle<JSTaggedValue> resultObj(thread, target->GetJSHClass()->GetCanonicalPrototype(thread));
     ASSERT_EQ(JSTaggedValue::SameValue(thread, resultObj.GetTaggedValue(), proto.GetTaggedValue()), true);
     TestHelper::TearDownFrame(thread, prev);
 }

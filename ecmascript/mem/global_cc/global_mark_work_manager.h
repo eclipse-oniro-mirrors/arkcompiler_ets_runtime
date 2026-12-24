@@ -56,12 +56,21 @@ public:
     void PushPendingWeakAggregate(WeakAggregate entry);
     bool PopPendingWeakAggregate(WeakAggregate *entry);
 
-    void PushWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void PushWeakReference(ObjectSlotBase<refType> slot)
+    {
+        GetWeakReferenceQueue<refType>()->PushBack(reinterpret_cast<RawDataType<refType> *>(slot.SlotAddress()));
+    }
     void PushWeakLinkedHashMap(TaggedObject *weakLinkedHashMap);
 
-    ProcessQueue *GetWeakReferenceQueue() const
+    template <ReferenceType refType>
+    inline auto GetWeakReferenceQueue() const
     {
-        return weakQueue_;
+        if constexpr (ReferenceIsCompressed<refType>) {
+            return compressedWeakQueue_;
+        } else {
+            return weakQueue_;
+        }
     }
     WeakLinkedHashMapProcessQueue *GetWeakLinkedHashMapQueue() const
     {
@@ -93,9 +102,11 @@ private:
     WorkNodeWrapper<GlobalWeakAggregateStack> freshWeakAggregateWorkNodeWrapper_ {};
     WorkNodeWrapper<GlobalWeakAggregateStack> pendingWeakAggregateWorkNodeWrapper_ {};
     ProcessQueue *weakQueue_ {nullptr};
+    CompressedProcessQueue *compressedWeakQueue_ {nullptr};
     WeakLinkedHashMapProcessQueue *weakLinkedHashMapQueue_ {nullptr};
-    ContinuousStack<JSTaggedType> *continuousQueue_ {nullptr};
-    ContinuousStack<TaggedObject> *continuousWeakLinkedHashMapQueue_ {nullptr};
+    ProcessQueue *continuousQueue_ {nullptr};
+    CompressedProcessQueue *compressedContinuousQueue_ {nullptr};
+    WeakLinkedHashMapProcessQueue *continuousWeakLinkedHashMapQueue_ {nullptr};
     size_t aliveSize_ {0};
 };
 

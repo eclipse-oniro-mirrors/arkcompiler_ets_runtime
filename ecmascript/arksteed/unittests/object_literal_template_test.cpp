@@ -145,8 +145,8 @@ HWTEST_F_L0(ArkSteedObjectLiteralTemplateTest, RawMixedCloneRepresentationIsolat
         EXPECT_EQ(object->GetJSHClass(), *hclass);
         EXPECT_EQ(hclass->GetObjectSize(), objectSize);
         EXPECT_EQ(hclass->NumberOfProps(), FIELD_COUNT);
-        EXPECT_EQ(hclass->GetLayout(thread), layout.GetTaggedValue());
-        EXPECT_EQ(hclass->GetParent(thread), parent.GetTaggedValue());
+        EXPECT_EQ(hclass->GetCanonicalLayout(thread), layout.GetTaggedValue());
+        EXPECT_EQ(hclass->GetCanonicalParent(thread), parent.GetTaggedValue());
         EXPECT_FALSE(hclass->IsAllTaggedProp());
         for (uint32_t i = 0; i < FIELD_COUNT; ++i) {
             EXPECT_EQ(object->GetPropertyInlinedProps(thread, i).GetRawData(), bits[i]) << "field " << i;
@@ -169,7 +169,7 @@ HWTEST_F_L0(ArkSteedObjectLiteralTemplateTest, RawMixedCloneRepresentationIsolat
         // No safepoint between the representation transition and replacement of raw bits.
         clone->SetPropertyInlinedPropsWithRep(thread, changed, JSTaggedValue::False());
         JSHandle<JSHClass> changedClass(thread, clone->GetJSHClass());
-        JSHandle<LayoutInfo> changedLayout(thread, changedClass->GetLayout(thread));
+        JSHandle<LayoutInfo> changedLayout(thread, changedClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
         ASSERT_NE(*changedClass, *hclass);
         ASSERT_NE(*changedLayout, *layout);
         EXPECT_EQ(changedClass->GetObjectSize(), objectSize);
@@ -183,7 +183,7 @@ HWTEST_F_L0(ArkSteedObjectLiteralTemplateTest, RawMixedCloneRepresentationIsolat
         checkTemplate(fresh);
         EXPECT_NE(*fresh, *clone);
         EXPECT_EQ(clone->GetJSHClass(), *changedClass);
-        EXPECT_EQ(changedClass->GetLayout(thread), changedLayout.GetTaggedValue());
+        EXPECT_EQ(changedClass->GetCanonicalLayout(thread), changedLayout.GetTaggedValue());
         EXPECT_TRUE(changedClass->GetParent(thread).IsUndefined());
         for (uint32_t i = 0; i < FIELD_COUNT; ++i) {
             auto expected = i == changed ? JSTaggedValue::False().GetRawData() : bits[i];

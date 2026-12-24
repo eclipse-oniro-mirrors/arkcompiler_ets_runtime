@@ -201,7 +201,7 @@ bool BaseSnapshotInfo::CheckAOTIhcPropertiesForRep(JSThread *thread, const JSHan
     JSHandle<JSObject> prototype;
     if (ihc->IsJSHClass()) {
         JSHandle<JSHClass> ihclass(ihc);
-        prototype = JSHandle<JSObject>(thread, ihclass->GetProto(thread));
+        prototype = JSHandle<JSObject>(thread, ihclass->GetCanonicalProto(thread));
     } else {
         prototype = JSHandle<JSObject>(ihc);
     }

@@ -1102,8 +1102,9 @@ void BuiltinsSharedArrayStubBuilder::CheckSpeciesCreateFastPath(GateRef glue, Ga
         // !hclass->HasConstructor() && proto.IsJSSharedArray().
         GateRef hclass = LoadHClass(glue, thisValue);
         GateRef hasNoConstructor = BoolNot(HasConstructorByHClass(hclass));
-        GateRef proto = GetPrototypeFromHClass(glue, hclass);
-        GateRef protoIsSharedArray = TaggedIsJSSharedArray(glue, proto);
+        TemporaryGate proto = GetPrototypeFromHClass(glue, hclass);
+        GateRef protoIsSharedArray = LogicAndBuilder(env).And(proto.IsHeapObject())
+            .And(TaggedIsJSSharedArray(glue, proto.ConvertAsHeapObject())).Done();
         GateRef speciesFast = LogicAndBuilder(env)
             .And(hasNoConstructor)
             .And(protoIsSharedArray)

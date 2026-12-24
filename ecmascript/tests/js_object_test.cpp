@@ -976,17 +976,17 @@ HWTEST_F_L0(JSObjectTest, EnableProtoChangeMarker)
 
     JSHandle<JSHClass> obj1Class(thread, obj1->GetJSHClass());
     JSHandle<JSHClass> obj2Class(thread, obj2->GetJSHClass());
-    JSTaggedValue obj2Marker = obj2Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj2Marker = obj2Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(obj2Marker.IsProtoChangeMarker());
     bool hasChanged2 = ProtoChangeMarker::Cast(obj2Marker.GetTaggedObject())->GetHasChanged();
     EXPECT_TRUE(!hasChanged2);
 
-    JSTaggedValue obj1Marker = obj1Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj1Marker = obj1Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(!obj1Marker.IsProtoChangeMarker());
 
-    JSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails2.IsProtoChangeDetails());
-    JSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails1.IsProtoChangeDetails());
     JSTaggedValue listeners1 = ProtoChangeDetails::Cast(protoDetails1.GetTaggedObject())->GetChangeListener(thread);
     EXPECT_TRUE(!listeners1.IsUndefined());
@@ -1054,13 +1054,13 @@ HWTEST_F_L0(JSObjectTest, BuildRegisterTree)
     EXPECT_TRUE(result7Marker->IsProtoChangeMarker());
     EXPECT_TRUE(!(ProtoChangeMarker::Cast(result7Marker->GetTaggedObject())->GetHasChanged()));
 
-    JSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails1.IsProtoChangeDetails());
     JSTaggedValue listeners1Value =
         ProtoChangeDetails::Cast(protoDetails1.GetTaggedObject())->GetChangeListener(thread);
     EXPECT_TRUE(listeners1Value != JSTaggedValue(0));
     JSHandle<ChangeListener> listeners1(thread, listeners1Value.GetTaggedObject());
-    JSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails2.IsProtoChangeDetails());
     uint32_t index2 = ProtoChangeDetails::Cast(protoDetails2.GetTaggedObject())->GetRegisterIndex();
     EXPECT_TRUE(listeners1->Get(thread, index2) == obj2Class.GetTaggedValue());
@@ -1069,8 +1069,8 @@ HWTEST_F_L0(JSObjectTest, BuildRegisterTree)
         ProtoChangeDetails::Cast(protoDetails2.GetTaggedObject())->GetChangeListener(thread);
     EXPECT_TRUE(listeners2Value != JSTaggedValue(0));
     JSHandle<ChangeListener> listeners2(thread, listeners2Value.GetTaggedObject());
-    JSTaggedValue protoDetails4 = obj4Class->GetProtoChangeDetails(thread);
-    JSTaggedValue protoDetails6 = obj6Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails4 = obj4Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails6 = obj6Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails4.IsProtoChangeDetails());
     EXPECT_TRUE(protoDetails6.IsProtoChangeDetails());
     uint32_t index4 = ProtoChangeDetails::Cast(protoDetails4.GetTaggedObject())->GetRegisterIndex();
@@ -1131,7 +1131,7 @@ HWTEST_F_L0(JSObjectTest, NoticeThroughChain)
 
     JSHClass::NoticeThroughChain(thread, obj2Class);
     JSHClass::UnregisterOnProtoChain(thread, obj2Class);
-    JSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails1.IsProtoChangeDetails());
     JSTaggedValue listeners1Value =
         ProtoChangeDetails::Cast(protoDetails1.GetTaggedObject())->GetChangeListener(thread);
@@ -1140,7 +1140,7 @@ HWTEST_F_L0(JSObjectTest, NoticeThroughChain)
     uint32_t holeIndex = ChangeListener::CheckHole(thread, listeners1);
     EXPECT_TRUE(holeIndex == 0U);
 
-    JSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails2.IsProtoChangeDetails());
     JSTaggedValue listeners2Value =
         ProtoChangeDetails::Cast(protoDetails2.GetTaggedObject())->GetChangeListener(thread);
@@ -1148,12 +1148,12 @@ HWTEST_F_L0(JSObjectTest, NoticeThroughChain)
     uint32_t index2 = ProtoChangeDetails::Cast(protoDetails2.GetTaggedObject())->GetRegisterIndex();
     EXPECT_TRUE(listeners1->Get(thread, index2).IsHole());
 
-    JSTaggedValue obj6Marker = obj6Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj6Marker = obj6Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(obj6Marker.IsProtoChangeMarker());
     bool hasChanged6 = ProtoChangeMarker::Cast(obj6Marker.GetTaggedObject())->GetHasChanged();
     EXPECT_TRUE(hasChanged6);
 
-    JSTaggedValue obj4Marker = obj4Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj4Marker = obj4Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(obj4Marker.IsProtoChangeMarker());
     bool hasChanged4 = ProtoChangeMarker::Cast(obj4Marker.GetTaggedObject())->GetHasChanged();
     EXPECT_TRUE(hasChanged4);
@@ -1208,25 +1208,25 @@ HWTEST_F_L0(JSObjectTest, ChangeProtoAndNoticeTheChain)
     JSHandle<JSHClass> obj4Class(thread, obj4->GetJSHClass());
     JSHandle<JSHClass> obj6Class(thread, obj6->GetJSHClass());
 
-    JSTaggedValue obj6Marker = obj6Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj6Marker = obj6Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(obj6Marker.IsProtoChangeMarker());
     bool hasChanged6 = ProtoChangeMarker::Cast(obj6Marker.GetTaggedObject())->GetHasChanged();
     EXPECT_TRUE(hasChanged6);
 
-    JSTaggedValue obj4Marker = obj4Class->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue obj4Marker = obj4Class->GetProtoChangeMarker(thread);
     EXPECT_TRUE(obj4Marker.IsProtoChangeMarker());
     bool hasChanged4 = ProtoChangeMarker::Cast(obj4Marker.GetTaggedObject())->GetHasChanged();
     EXPECT_TRUE(hasChanged4);
 
-    JSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails1 = obj1Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails1.IsProtoChangeDetails());
-    JSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails2 = obj2Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails2.IsProtoChangeDetails());
-    JSTaggedValue protoDetails3 = obj3Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails3 = obj3Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails3.IsProtoChangeDetails());
-    JSTaggedValue protoDetails4 = obj4Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails4 = obj4Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails4.IsProtoChangeDetails());
-    JSTaggedValue protoDetails6 = obj6Class->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails6 = obj6Class->GetProtoChangeDetails(thread);
     EXPECT_TRUE(protoDetails6.IsProtoChangeDetails());
 
     JSTaggedValue listeners1 = ProtoChangeDetails::Cast(protoDetails1.GetTaggedObject())->GetChangeListener(thread);

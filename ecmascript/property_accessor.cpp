@@ -85,7 +85,7 @@ bool PropertyAccessor::HasPrototypeChainEnumCache()
         tryPrototypeChainEnumCache_ = false;
         return false;
     }
-    JSTaggedValue enumCache = current.GetTaggedObject()->GetClass()->GetEnumCache(thread_);
+    JSTaggedValue enumCache = current.GetTaggedObject()->GetClass()->GetCanonicalEnumCache(thread_);
     return enumCache.IsEnumCacheAllValid(thread_);
 }
 
@@ -344,7 +344,8 @@ JSHandle<JSTaggedValue> PropertyAccessor::GetKeysFastWithPrototypeChainEnumCache
     auto proto = JSTaggedValue::GetPrototype(thread_, receiver_);
     JSHandle<JSTaggedValue> protoHandle(thread_, proto);
     if (hasPrototypeChainEnumCache_) {
-        EnumCache* enumCacheProto = EnumCache::Cast(proto.GetTaggedObject()->GetClass()->GetEnumCache(thread_));
+        EnumCache* enumCacheProto = EnumCache::Cast(proto.GetTaggedObject()->GetClass()
+            ->GetEnumCache(thread_).ConvertHeapObjectToJSTaggedValue());
         JSHandle<JSTaggedValue> keyValueOnPrototypeChain(thread_, enumCacheProto->GetEnumCacheAll(thread_));
         keyArrayOnPrototypeChain = JSHandle<TaggedArray>::Cast(keyValueOnPrototypeChain);
         JSHandle<EnumCache>::Cast(enumCache_)->

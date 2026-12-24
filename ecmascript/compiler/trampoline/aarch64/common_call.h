@@ -220,11 +220,13 @@ public:
     static void CallReturnWithArgv([[maybe_unused]]ExtendedAssembler *assembler);
 
     static void ASMFastWriteBarrier(ExtendedAssembler *assembler);
+    static void ASMFastWriteBarrierForCompressed(ExtendedAssembler *assembler);
 
     static void LoadBarrierCopyBack(ExtendedAssembler *assembler);
 
-    static void ASMFastSharedWriteBarrier(ExtendedAssembler *assembler, Label& needCall);
 private:
+    static void GenerateFastWriteBarrier(ExtendedAssembler *assembler, bool isCompressed);
+    static void GenerateFastSharedWriteBarrier(ExtendedAssembler *assembler, Label& needCall, bool isCompressed);
     static void PushCallThis(ExtendedAssembler *assembler, JSCallMode mode,
                              Label *stackOverflow, FrameTransitionType type);
 

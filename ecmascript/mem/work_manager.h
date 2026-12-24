@@ -168,7 +168,8 @@ public:
     inline ColdJitCodeCandidateQueue *GetColdJitCodeCandidateQueue() const;
 #endif
 
-    inline void PushWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void PushWeakReference(ObjectSlotBase<refType> slot);
 
     inline void PushWeakLinkedHashMap(TaggedObject *weakLinkedHasMap);
 
@@ -176,7 +177,8 @@ public:
 
     inline void IncreasePromotedSize(size_t size);
 
-    inline ProcessQueue *GetWeakReferenceQueue() const;
+    template <ReferenceType refType>
+    inline auto GetWeakReferenceQueue() const;
 
     inline WeakLinkedHashMapProcessQueue *GetWeakLinkedHashMapQueue() const;
 
@@ -199,9 +201,11 @@ private:
 #endif
 
     ProcessQueue *weakQueue_ {nullptr};
+    CompressedProcessQueue *compressedWeakQueue_ {nullptr};
     WeakLinkedHashMapProcessQueue *weakLinkedHashMapQueue_ {nullptr};
-    ContinuousStack<JSTaggedType> *continuousQueue_ {nullptr};
-    ContinuousStack<TaggedObject> *continuousWeakLinkedHashMapQueue_ {nullptr};
+    ProcessQueue *continuousQueue_ {nullptr};
+    CompressedProcessQueue *compressedContinuousQueue_ {nullptr};
+    WeakLinkedHashMapProcessQueue *continuousWeakLinkedHashMapQueue_ {nullptr};
     TlabAllocator *allocator_ {nullptr};
     SlotGCAllocator *slotGCAllocator_ {nullptr};
     size_t aliveSize_ {0};
@@ -342,11 +346,13 @@ public:
     inline void PushWorkNodeToGlobal(bool postTask = true);
     inline bool PopWorkNodeFromGlobal();
 
-    inline void PushWeakReference(JSTaggedType *weak);
+    template <ReferenceType refType>
+    inline void PushWeakReference(ObjectSlotBase<refType> slot);
 
     inline void IncreaseAliveSize(size_t size);
 
-    inline ProcessQueue *GetWeakReferenceQueue() const;
+    template <ReferenceType refType>
+    inline auto GetWeakReferenceQueue() const;
 
     inline SharedTlabAllocator *GetTlabAllocator() const;
 
@@ -360,7 +366,9 @@ private:
     MarkWorkNode *outNode_ {nullptr};
     MarkWorkNode *cachedInNode_ {nullptr};
     ProcessQueue *weakQueue_ {nullptr};
-    ContinuousStack<JSTaggedType> *continuousQueue_ {nullptr};
+    CompressedProcessQueue *compressedWeakQueue_ {nullptr};
+    ProcessQueue *continuousQueue_ {nullptr};
+    CompressedProcessQueue *compressedContinuousQueue_ {nullptr};
     SharedTlabAllocator *allocator_ {nullptr};
     size_t aliveSize_ = 0;
 

@@ -1676,7 +1676,7 @@ void StubBuilder::JSHClassAddProperty(GateRef glue, GateRef receiver, GateRef ke
         Branch(isAOTHClass, &setPrototype, &endSetPrototypeCheck);
         Bind(&setPrototype);
         {
-            GateRef prototype = GetPrototypeFromHClass(glue, hclass);
+            TemporaryGate prototype = GetPrototypeFromHClass(glue, hclass);
             StorePrototype(glue, newClass, prototype);
             Jump(&endSetPrototypeCheck);
         }
@@ -1767,7 +1767,7 @@ GateRef StubBuilder::AddPropertyByName(GateRef glue, GateRef receiver, GateRef k
             JSHClassAddProperty(glue, receiver, key, *attr, value);
             TryMigrateToGenericKindForJSObject(glue, receiver, oldKind);
             GateRef newHclass = LoadHClass(glue, receiver);
-            GateRef newLayoutInfo = GetLayoutFromHClass(glue, newHclass);
+            GateRef newLayoutInfo = GetLayoutFromHClass(glue, newHclass).ConvertAsHeapObject();
             GateRef offset = GetInlinedPropOffsetFromHClass(hclass, numberOfProps);
             attr = GetPropAttrFromLayoutInfo(glue, newLayoutInfo, numberOfProps);
             SetValueWithAttr(glue, receiver, offset, key, value, *attr);
@@ -2007,6 +2007,18 @@ void StubBuilder::Store(VariableType type, GateRef glue, GateRef base, GateRef o
             { depend, glue, base, offset, value, value }, type.GetGateType());
         env_->GetCurrentLabel()->SetDepend(result);
     }
+}
+
+void StubBuilder::StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                                    GateRef value, MemoryAttribute mAttr)
+{
+    env_->GetBuilder()->StoreToCompressed(type, glue, base, offset, value, mAttr);
+}
+
+void StubBuilder::StoreToCompressed(VariableType type, GateRef glue, GateRef base, GateRef offset,
+                                    const TemporaryGate &value, MemoryAttribute mAttr)
+{
+    env_->GetBuilder()->StoreToCompressed(type, glue, base, offset, value, mAttr);
 }
 
 void StubBuilder::SetValueWithAttr(GateRef glue, GateRef obj, GateRef offset, GateRef key, GateRef value, GateRef attr)
@@ -2420,7 +2432,7 @@ void StubBuilder::CMCArrayCopyWriteBarrierSameArray(GateRef glue, GateRef dstObj
 }
 
 void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value,
-                                      MemoryAttribute::ShareFlag share)
+                                      MemoryAttribute::ShareFlag share, bool isCompressed)
 {
     auto env = GetEnvironment();
     Label entry(env);
@@ -2463,12 +2475,12 @@ void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset,
 #endif
     switch (share) {
         case MemoryAttribute::SHARED: {
-            SetSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion);
+            SetSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion, isCompressed);
             Jump(&exit);
             break;
         }
         case MemoryAttribute::NON_SHARE: {
-            SetNonSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion);
+            SetNonSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion, isCompressed);
             Jump(&exit);
             break;
         }
@@ -2478,12 +2490,12 @@ void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset,
             BRANCH_UNLIKELY(InSharedHeap(valueRegion), &valueIsShared, &valueIsNotShared);
             Bind(&valueIsShared);
             {
-                SetSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion);
+                SetSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion, isCompressed);
                 Jump(&exit);
             }
             Bind(&valueIsNotShared);
             {
-                SetNonSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion);
+                SetNonSValueWithBarrier(glue, obj, offset, value, objectRegion, valueRegion, isCompressed);
                 Jump(&exit);
             }
             break;
@@ -2496,7 +2508,7 @@ void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset,
 }
 
 void StubBuilder::SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value, GateRef objectRegion,
-                                       GateRef valueRegion)
+                                       GateRef valueRegion, bool isCompressed)
 {
     auto env = GetEnvironment();
     Label entry(env);
@@ -2516,14 +2528,17 @@ void StubBuilder::SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset
         {
             Label callSharedBarrier(env);
             Label storeToSharedRSet(env);
-            GateRef loadOffset = IntPtr(Region::PackedData::GetLocalToShareSetOffset(env_->Is32Bit()));
+            GateRef loadOffset = IntPtr(isCompressed
+                ? Region::PackedData::GetCompressedLocalToShareSetOffset(env_->Is32Bit())
+                : Region::PackedData::GetLocalToShareSetOffset(env_->Is32Bit()));
             auto localToShareSet = LoadPrimitive(VariableType::NATIVE_POINTER(), objectRegion, loadOffset);
             BRANCH(IntPtrEqual(localToShareSet, IntPtr(0)), &callSharedBarrier, &storeToSharedRSet);
             Bind(&storeToSharedRSet);
             {
                 GateRef slotAddr = PtrAdd(TaggedCastToIntPtr(obj), offset);
-                // (slotAddr - this) >> TAGGED_TYPE_SIZE_LOG
-                GateRef bitOffsetPtr = IntPtrLSR(PtrSub(slotAddr, objectRegion), IntPtr(TAGGED_TYPE_SIZE_LOG));
+                // (slotAddr - this) >> slot type size log (8-byte slots, 4-byte when compressed)
+                GateRef bitOffsetPtr = IntPtrLSR(PtrSub(slotAddr, objectRegion),
+                    IntPtr(isCompressed ? COMPRESSED_TAGGED_TYPE_SIZE_LOG : TAGGED_TYPE_SIZE_LOG));
                 GateRef bitOffset = TruncPtrToInt32(bitOffsetPtr);
                 GateRef bitPerWordLog2 = Int32(GCBitset::BIT_PER_WORD_LOG2);
                 GateRef bytePerWord = Int32(GCBitset::BYTE_PER_WORD);
@@ -2548,7 +2563,9 @@ void StubBuilder::SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset
             }
             Bind(&callSharedBarrier);
             {
-                CallNGCRuntime(glue, RTSTUB_ID(InsertLocalToShareRSet), { glue, obj, offset });
+                CallNGCRuntime(glue, isCompressed ? RTSTUB_ID(InsertCompressedLocalToShareRSet)
+                                                  : RTSTUB_ID(InsertLocalToShareRSet),
+                    { glue, obj, offset });
                 Jump(&checkBarrierForSharedValue);
             }
         }
@@ -2563,7 +2580,9 @@ void StubBuilder::SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset
                    &exit, &sharedMarking);
 
             Bind(&sharedMarking);
-            CallNGCRuntime(glue, RTSTUB_ID(SharedGCMarkingBarrier), {glue, obj, offset, value});
+            CallNGCRuntime(glue, isCompressed ? RTSTUB_ID(SharedGCMarkingBarrierForCompressed)
+                                              : RTSTUB_ID(SharedGCMarkingBarrier),
+                {glue, obj, offset, value});
             Jump(&exit);
         }
     }
@@ -2572,7 +2591,7 @@ void StubBuilder::SetSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset
 }
 
 void StubBuilder::SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value,
-                                          GateRef objectRegion, GateRef valueRegion)
+                                          GateRef objectRegion, GateRef valueRegion, bool isCompressed)
 {
     auto env = GetEnvironment();
     Label entry(env);
@@ -2587,7 +2606,9 @@ void StubBuilder::SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef off
 
     Bind(&isOldToYoung);
     {
-        GateRef loadOffset = IntPtr(Region::PackedData::GetOldToNewSetOffset(env_->Is32Bit()));
+        GateRef loadOffset = IntPtr(isCompressed
+            ? Region::PackedData::GetCompressedOldToNewSetOffset(env_->Is32Bit())
+            : Region::PackedData::GetOldToNewSetOffset(env_->Is32Bit()));
         auto oldToNewSet = LoadPrimitive(VariableType::NATIVE_POINTER(), objectRegion, loadOffset);
         Label isNullPtr(env);
         Label notNullPtr(env);
@@ -2595,8 +2616,9 @@ void StubBuilder::SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef off
         Bind(&notNullPtr);
         {
             GateRef slotAddr = PtrAdd(TaggedCastToIntPtr(obj), offset);
-            // (slotAddr - this) >> TAGGED_TYPE_SIZE_LOG
-            GateRef bitOffsetPtr = IntPtrLSR(PtrSub(slotAddr, objectRegion), IntPtr(TAGGED_TYPE_SIZE_LOG));
+            // (slotAddr - this) >> slot type size log (8-byte slots, 4-byte when compressed)
+            GateRef bitOffsetPtr = IntPtrLSR(PtrSub(slotAddr, objectRegion),
+                IntPtr(isCompressed ? COMPRESSED_TAGGED_TYPE_SIZE_LOG : TAGGED_TYPE_SIZE_LOG));
             GateRef bitOffset = TruncPtrToInt32(bitOffsetPtr);
             GateRef bitPerWordLog2 = Int32(GCBitset::BIT_PER_WORD_LOG2);
             GateRef bytePerWord = Int32(GCBitset::BYTE_PER_WORD);
@@ -2613,7 +2635,9 @@ void StubBuilder::SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef off
         }
         Bind(&isNullPtr);
         {
-            CallNGCRuntime(glue, RTSTUB_ID(InsertOldToNewRSet), { glue, obj, offset });
+            CallNGCRuntime(glue, isCompressed ? RTSTUB_ID(InsertCompressedOldToNewRSet)
+                                              : RTSTUB_ID(InsertOldToNewRSet),
+                { glue, obj, offset });
             Jump(&checkMarkStatus);
         }
     }
@@ -2629,7 +2653,9 @@ void StubBuilder::SetNonSValueWithBarrier(GateRef glue, GateRef obj, GateRef off
         Bind(&marking);
         {
             // Check fresh region, and directly mark value instead of call runtime.
-            CallNGCRuntime(glue, RTSTUB_ID(MarkingBarrier), {glue, obj, offset, value});
+            CallNGCRuntime(glue, isCompressed ? RTSTUB_ID(MarkingBarrierForCompressed)
+                                              : RTSTUB_ID(MarkingBarrier),
+                {glue, obj, offset, value});
             Jump(&exit);
         }
     }
@@ -2696,9 +2722,10 @@ GateRef StubBuilder::GetValueFromCompressedWithBarrier(GateRef glue, [[maybe_unu
     GateRef resultRaw = Int64Or(lowBit, highBit);
     GateRef temporaryValue = Int64ToTaggedPtr(resultRaw);
 
-    DEFVARIABLE(result, VariableType::JS_ANY(), env->GetBuilder()->TemporaryHole());
+    DEFVARIABLE(result, VariableType::JS_ANY(), env->GetBuilder()->TemporaryHoleConstant());
 
-    BRANCH(env->GetBuilder()->TemporaryTaggedIsHeapObject(temporaryValue), &isHeapObject, &notHeapObject);
+    TemporaryGate temporary = env->GetBuilder()->WrapAsTemporary(temporaryValue, glue);
+    BRANCH(temporary.IsHeapObject(), &isHeapObject, &notHeapObject);
     Bind(&notHeapObject);
     {
         result = temporaryValue;
@@ -2810,7 +2837,7 @@ GateRef StubBuilder::FastReadBarrierForCompressed(GateRef glue, GateRef addr, Ga
     Label entry(env);
     env->SubCfgEntry(&entry);
     Label exit(env);
-    GateRef value = env->GetBuilder()->ConvertTemporaryTaggedObjectToTaggedValue(glue, temporaryValue);
+    GateRef value = env->GetBuilder()->WrapAsTemporary(temporaryValue, glue).ConvertAsHeapObject();
     DEFVARIABLE(result, VariableType::JS_ANY(), temporaryValue);
 
     Label isFromObj(env);
@@ -4235,12 +4262,13 @@ GateRef StubBuilder::StoreWithTransition(GateRef glue, GateRef receiver, GateRef
     }
 
     GateRef oldHClass = LoadHClass(glue, receiver);
-    GateRef prototype = GetPrototypeFromHClass(glue, oldHClass);
+    TemporaryGate prototype = GetPrototypeFromHClass(glue, oldHClass);
     StorePrototype(glue, newHClass, prototype);
     BRANCH(IsPrototypeHClass(newHClass), &isPrototype, &notPrototype);
     Bind(&isPrototype);
     {
-        SetProtoChangeDetailsToHClass(VariableType::INT64(), glue, newHClass, GetProtoChangeDetails(glue, oldHClass));
+        SetProtoChangeDetailsToHClass(VariableType::INT64(), glue, newHClass,
+            GetProtoChangeDetails(glue, oldHClass));
         Jump(&notPrototype);
     }
     Bind(&notPrototype);
@@ -4559,8 +4587,12 @@ GateRef StubBuilder::GetPropertyByIndex(GateRef glue, GateRef receiver,
             }
             Bind(&loopExit);
             {
-                holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
-                BRANCH(TaggedIsHeapObject(*holder), &loopEnd, &afterLoop);
+                Label prototypeIsHeapObj(env);
+                TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
+                BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &afterLoop);
+                Bind(&prototypeIsHeapObj);
+                holder = prototype.ConvertAsHeapObject();
+                Jump(&loopEnd);
             }
         }
         Bind(&loopEnd);
@@ -4795,7 +4827,7 @@ GateRef StubBuilder::GetPropertyByName(GateRef glue,
             BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
             Bind(&notDicMode);
             {
-                GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+                GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
                 GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
                 // int entry = layoutInfo->FindElementWithCache(thread, hclass, key, propsNumber)
                 GateRef entryA = FindElementWithCache(glue, layOutInfo, hclass, propKey, propsNum, hir);
@@ -4880,8 +4912,12 @@ GateRef StubBuilder::GetPropertyByName(GateRef glue,
             }
             Bind(&loopExit);
             {
-                holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
-                BRANCH(TaggedIsHeapObject(*holder), &loopEnd, &afterLoop);
+                Label prototypeIsHeapObj(env);
+                TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
+                BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &afterLoop);
+                Bind(&prototypeIsHeapObj);
+                holder = prototype.ConvertAsHeapObject();
+                Jump(&loopEnd);
             }
         }
         Bind(&loopEnd);
@@ -4938,7 +4974,7 @@ void StubBuilder::TryGetOwnProperty(GateRef glue, GateRef holder, GateRef key, G
         BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
         Bind(&notDicMode);
         {
-            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
             // int entry = layoutInfo->FindElementWithCache(thread, hclass, key, propsNumber)
             GateRef entryA = FindElementWithCache(glue, layOutInfo, hclass, key, propsNum, hir);
@@ -4991,7 +5027,7 @@ void StubBuilder::CopyAllHClass(GateRef glue, GateRef dstHClass, GateRef srcHCla
     Label isAOT(env);
     Label isNotAOT(env);
     env->SubCfgEntry(&entry);
-    auto proto = GetPrototypeFromHClass(glue, srcHClass);
+    TemporaryGate proto = GetPrototypeFromHClass(glue, srcHClass);
     SetPrototypeToHClass(VariableType::JS_POINTER(), glue, dstHClass, proto);
     GateRef bitField = GetBitFieldFromHClass(srcHClass);
     GateRef afterSetStableBitField = SetIsStableToBitField(bitField, Int32(1));
@@ -5374,7 +5410,7 @@ GateRef StubBuilder::IsArrayLengthWritableForNonDictMode(GateRef glue, GateRef r
     Label exit(env);
     DEFVARIABLE(result, VariableType::BOOL(), False());
     GateRef hclass = LoadHClass(glue, receiver);
-    GateRef layoutInfo = GetLayoutFromHClass(glue, hclass);
+    GateRef layoutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
     GateRef attr = GetPropAttrFromLayoutInfo(glue, layoutInfo, Int32(JSArray::LENGTH_INLINE_PROPERTY_INDEX));
     result = IsWritable(attr);
     auto ret = *result;
@@ -5395,7 +5431,7 @@ GateRef StubBuilder::CheckHClassForRep(GateRef glue, GateRef hclass, GateRef val
     {
         GateRef propNums = GetNumberOfPropsFromHClass(hclass);
         GateRef last = Int32Sub(propNums, Int32(1));
-        GateRef layoutInfo = GetLayoutFromHClass(glue, hclass);
+        GateRef layoutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
         GateRef cachedAttr = GetPropAttrFromLayoutInfo(glue, layoutInfo, last);
         GateRef lastRep = GetRepInPropAttr(cachedAttr);
         Label repIsInt(env);
@@ -5445,22 +5481,23 @@ GateRef StubBuilder::FindTransitions(GateRef glue, GateRef hclass, GateRef key, 
     Label entry(env);
     env->SubCfgEntry(&entry);
     Label exit(env);
-    GateRef transition = GetTransitionsFromHClass(glue, hclass);
+    TemporaryGate transition = GetTransitionsFromHClass(glue, hclass);
     DEFVARIABLE(result, VariableType::JS_ANY(), Undefined());
 
     Label notUndefined(env);
-    BRANCH(Equal(transition, Undefined()), &exit, &notUndefined);
+    BRANCH(transition.IsUndefined(), &exit, &notUndefined);
     Bind(&notUndefined);
     {
+        GateRef transitionRaw = transition.ConvertAsHeapObject();
         Label isWeak(env);
         Label notWeak(env);
-        BRANCH(TaggedIsWeak(transition), &isWeak, &notWeak);
+        BRANCH(TaggedIsWeak(transitionRaw), &isWeak, &notWeak);
         Bind(&isWeak);
         {
-            GateRef transitionHClass = LoadObjectFromWeakRef(transition);
+            GateRef transitionHClass = LoadObjectFromWeakRef(transitionRaw);
             GateRef propNums = GetNumberOfPropsFromHClass(transitionHClass);
             GateRef last = Int32Sub(propNums, Int32(1));
-            GateRef layoutInfo = GetLayoutFromHClass(glue, transitionHClass);
+            GateRef layoutInfo = GetLayoutFromHClass(glue, transitionHClass).ConvertAsHeapObject();
             GateRef cachedKey = GetKeyFromLayoutInfo(glue, layoutInfo, last);
             GateRef cachedAttr = GetPropAttrFromLayoutInfo(glue, layoutInfo, last);
             GateRef cachedMetaData = GetPropertyMetaDataFromAttr(cachedAttr);
@@ -5483,11 +5520,11 @@ GateRef StubBuilder::FindTransitions(GateRef glue, GateRef hclass, GateRef key, 
         Bind(&notWeak);
         {
             // need to find from dictionary
-            GateRef entryA = FindEntryFromTransitionDictionary(glue, transition, key, metaData);
+            GateRef entryA = FindEntryFromTransitionDictionary(glue, transitionRaw, key, metaData);
             Label isFound(env);
             BRANCH(Int32NotEqual(entryA, Int32(-1)), &isFound, &exit);
             Bind(&isFound);
-            auto cachedValue = GetValueFromDictionary<TransitionsDictionary>(glue, transition, entryA);
+            GateRef cachedValue = GetValueFromDictionary<TransitionsDictionary>(glue, transitionRaw, entryA);
             Label valueNotUndefined(env);
             Label repMatch(env);
             BRANCH(Int64NotEqual(cachedValue, Undefined()), &valueNotUndefined, &exit);
@@ -5678,8 +5715,12 @@ GateRef StubBuilder::SetPropertyByIndex(GateRef glue, GateRef receiver, GateRef 
     } else {
         Bind(&loopExit);
         {
-            holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
-            BRANCH(TaggedIsHeapObject(*holder), &loopEnd, &afterLoop);
+            Label prototypeIsHeapObj(env);
+            TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
+            BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &afterLoop);
+            Bind(&prototypeIsHeapObj);
+            holder = prototype.ConvertAsHeapObject();
+            Jump(&loopEnd);
         }
         Bind(&loopEnd);
         LoopEndWithCheckSafePoint(&loopHead, env, glue);
@@ -6046,7 +6087,7 @@ GateRef StubBuilder::SetPropertyByName(GateRef glue,
         BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
         Bind(&notDicMode);
         {
-            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
             GateRef entry = FindElementWithCache(glue, layOutInfo, hclass, key, propsNum);
             Label hasEntry(env);
@@ -6253,8 +6294,12 @@ GateRef StubBuilder::SetPropertyByName(GateRef glue,
     } else {
         Bind(&loopExit);
         {
-            holder = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
-            BRANCH(TaggedIsHeapObject(*holder), &loopEnd, &afterLoop);
+            Label prototypeIsHeapObj(env);
+            TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, *holder));
+            BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &afterLoop);
+            Bind(&prototypeIsHeapObj);
+            holder = prototype.ConvertAsHeapObject();
+            Jump(&loopEnd);
         }
         Bind(&loopEnd);
         LoopEndWithCheckSafePoint(&loopHead, env, glue);
@@ -6266,7 +6311,7 @@ GateRef StubBuilder::SetPropertyByName(GateRef glue,
     Bind(&holeEntryNotNegtiveOne);
     {
         GateRef receiverHClass = LoadHClass(glue, receiver);
-        GateRef receiverLayoutInfo = GetLayoutFromHClass(glue, receiverHClass);
+        GateRef receiverLayoutInfo = GetLayoutFromHClass(glue, receiverHClass).ConvertAsHeapObject();
         GateRef holeAttr = GetPropAttrFromLayoutInfo(glue, receiverLayoutInfo, *receiverHoleEntry);
         JSObjectSetProperty(glue, receiver, receiverHClass, holeAttr, key, value);
         ProfilerStubBuilder(env).UpdatePropAttrWithValue(glue, receiver, holeAttr, value, callback);
@@ -6367,7 +6412,7 @@ GateRef StubBuilder::DefinePropertyByName(GateRef glue, GateRef receiver, GateRe
         BRANCH(IsDictionaryModeByHClass(hclass), &isDicMode, &notDicMode);
         Bind(&notDicMode);
         {
-            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass);
+            GateRef layOutInfo = GetLayoutFromHClass(glue, hclass).ConvertAsHeapObject();
             GateRef propsNum = GetNumberOfPropsFromHClass(hclass);
             GateRef entry = FindElementWithCache(glue, layOutInfo, hclass, key, propsNum);
             Label hasEntry(env);
@@ -6562,7 +6607,7 @@ GateRef StubBuilder::DefinePropertyByName(GateRef glue, GateRef receiver, GateRe
     Bind(&holeEntryNotNegtiveOne);
     {
         GateRef receiverHClass = LoadHClass(glue, receiver);
-        GateRef receiverLayoutInfo = GetLayoutFromHClass(glue, receiverHClass);
+        GateRef receiverLayoutInfo = GetLayoutFromHClass(glue, receiverHClass).ConvertAsHeapObject();
         GateRef holeAttr = GetPropAttrFromLayoutInfo(glue, receiverLayoutInfo, *receiverHoleEntry);
         JSObjectSetProperty(glue, receiver, receiverHClass, holeAttr, key, value);
         ProfilerStubBuilder(env).UpdatePropAttrWithValue(glue, receiver, holeAttr, value, callback);
@@ -7404,7 +7449,7 @@ GateRef StubBuilder::GetCtorPrototype(GateRef glue, GateRef ctor)
     BRANCH(IsJSHClass(glue, ctorProtoOrHC), &isHClass, &isPrototype);
     Bind(&isHClass);
     {
-        constructorPrototype = GetPrototypeFromHClass(glue, ctorProtoOrHC);
+        constructorPrototype = GetCanonicalPrototypeFromHClass(glue, ctorProtoOrHC);
         Jump(&exit);
     }
     Bind(&isPrototype);
@@ -10149,11 +10194,15 @@ GateRef StubBuilder::GetOrCreateEnumCacheFromHClass(GateRef glue, GateRef hClass
     Label exit(env);
     DEFVARIABLE(result, VariableType::JS_ANY(), Undefined());
 
-    GateRef enumCache = GetEnumCacheFromHClass(glue, hClass);
-    BRANCH(TaggedIsEnumCache(glue, enumCache), &isEnumCache, &notEnumCache);
+    TemporaryGate enumCache = GetEnumCacheFromHClass(glue, hClass);
+    Label enumCacheIsHeapObj(env);
+    BRANCH(enumCache.IsHeapObject(), &enumCacheIsHeapObj, &notEnumCache);
+    Bind(&enumCacheIsHeapObj);
+    GateRef enumCacheObj = enumCache.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsEnumCache(glue, enumCacheObj), &isEnumCache, &notEnumCache);
     Bind(&isEnumCache);
     {
-        result = enumCache;
+        result = enumCacheObj;
         Jump(&exit);
     }
     Bind(&notEnumCache);
@@ -10190,7 +10239,7 @@ GateRef StubBuilder::GetFunctionPrototype(GateRef glue, size_t index)
     BRANCH(IsJSHClass(glue, protoOrHclass), &isJSHclass, &exit);
     Bind(&isJSHclass);
     {
-        result = GetPrototypeFromHClass(glue, protoOrHclass);
+        result = GetCanonicalPrototypeFromHClass(glue, protoOrHclass);
         Jump(&exit);
     }
     Bind(&exit);
@@ -10593,17 +10642,22 @@ GateRef StubBuilder::IsSimpleEnumCacheValid(GateRef glue, GateRef obj)
 
     Bind(&receiverHasNoElements);
     // Since current isn't a heapObject, the receiver's proto chain has no keys.
-    current = GetPrototypeFromHClass(glue, LoadHClass(glue, obj));
-    BRANCH_LIKELY(TaggedIsHeapObject(*current), &protoIsHeapObject, &afterLoop);
+    TemporaryGate prototype = GetPrototypeFromHClass(glue, LoadHClass(glue, obj));
+    BRANCH_LIKELY(prototype.IsHeapObject(), &protoIsHeapObject, &afterLoop);
 
     // Check protoChainInfoEnumCache of receiver's proto == JSTaggedValue::Undefined.
     Bind(&protoIsHeapObject);
     {
+        current = prototype.ConvertAsHeapObject();
         GateRef protoHClass = LoadHClass(glue, *current);
-        GateRef enumCacheProto = GetEnumCacheFromHClass(glue, protoHClass);
-        BRANCH(TaggedIsEnumCache(glue, enumCacheProto), &isProtoEnumCache, &exit);
+        TemporaryGate enumCacheProto = GetEnumCacheFromHClass(glue, protoHClass);
+        Label enumCacheProtoIsHeapObj(env);
+        BRANCH(enumCacheProto.IsHeapObject(), &enumCacheProtoIsHeapObj, &exit);
+        Bind(&enumCacheProtoIsHeapObj);
+        GateRef enumCacheProtoObj = enumCacheProto.ConvertAsHeapObject();
+        BRANCH(TaggedObjectIsEnumCache(glue, enumCacheProtoObj), &isProtoEnumCache, &exit);
         Bind(&isProtoEnumCache);
-        GateRef keyProto = GetProtoChainInfoEnumCacheFromEnumCache(glue, enumCacheProto);
+        GateRef keyProto = GetProtoChainInfoEnumCacheFromEnumCache(glue, enumCacheProtoObj);
         BRANCH(TaggedIsUndefined(keyProto), &isKeyUndefined, &exit);
     }
 
@@ -10620,8 +10674,12 @@ GateRef StubBuilder::IsSimpleEnumCacheValid(GateRef glue, GateRef obj)
             BRANCH(Int32GreaterThan(numOfCurrentElements, Int32(0)), &exit, &currentHasNoElements);
             Bind(&currentHasNoElements);
             GateRef hclass = LoadHClass(glue, *current);
-            current = GetPrototypeFromHClass(glue, hclass);
-            BRANCH(TaggedIsHeapObject(*current), &loopEnd, &afterLoop);
+            Label nextProtoIsHeapObj(env);
+            TemporaryGate nextProto = GetPrototypeFromHClass(glue, hclass);
+            BRANCH(nextProto.IsHeapObject(), &nextProtoIsHeapObj, &afterLoop);
+            Bind(&nextProtoIsHeapObj);
+            current = nextProto.ConvertAsHeapObject();
+            Jump(&loopEnd);
         }
         Bind(&loopEnd);
         LoopEnd(&loopHead);
@@ -10662,22 +10720,29 @@ GateRef StubBuilder::IsProtoChainCacheValid(GateRef glue, GateRef obj)
 
     Bind(&receiverHasNoElements);
     GateRef hClass = LoadHClass(glue, obj);
-    GateRef prototype = GetPrototypeFromHClass(glue, hClass);
-    BRANCH(TaggedIsHeapObject(prototype), &prototypeIsHeapObj, &exit);
+    TemporaryGate prototype = GetPrototypeFromHClass(glue, hClass);
+    BRANCH(prototype.IsHeapObject(), &prototypeIsHeapObj, &exit);
 
     // Check receiver.proto.EnumCacheAll == receiver.ProtoChainInfoEnumCache.
     Bind(&prototypeIsHeapObj);
-    GateRef protoHClass = LoadHClass(glue, prototype);
-    GateRef enumCacheOwn = GetEnumCacheFromHClass(glue, hClass);
-    GateRef enumCacheProto = GetEnumCacheFromHClass(glue, protoHClass);
-    GateRef checkEnumCache = LogicAndBuilder(env)
-                             .And(TaggedIsEnumCache(glue, enumCacheOwn))
-                             .And(TaggedIsEnumCache(glue, enumCacheProto))
-                             .Done();
-    BRANCH(checkEnumCache, &isEnumCache, &exit);
+    GateRef protoHClass = LoadHClass(glue, prototype.ConvertAsHeapObject());
+    TemporaryGate enumCacheOwn = GetEnumCacheFromHClass(glue, hClass);
+    TemporaryGate enumCacheProto = GetEnumCacheFromHClass(glue, protoHClass);
+    Label enumCacheOwnIsHeapObj(env);
+    Label enumCacheOwnIsEnumCache(env);
+    Label enumCacheProtoIsHeapObj(env);
+    BRANCH(enumCacheOwn.IsHeapObject(), &enumCacheOwnIsHeapObj, &exit);
+    Bind(&enumCacheOwnIsHeapObj);
+    GateRef enumCacheOwnObj = enumCacheOwn.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsEnumCache(glue, enumCacheOwnObj), &enumCacheOwnIsEnumCache, &exit);
+    Bind(&enumCacheOwnIsEnumCache);
+    BRANCH(enumCacheProto.IsHeapObject(), &enumCacheProtoIsHeapObj, &exit);
+    Bind(&enumCacheProtoIsHeapObj);
+    GateRef enumCacheProtoObj = enumCacheProto.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsEnumCache(glue, enumCacheProtoObj), &isEnumCache, &exit);
     Bind(&isEnumCache);
-    GateRef keyOwn = GetProtoChainInfoEnumCacheFromEnumCache(glue, enumCacheOwn);
-    GateRef keyProto = GetEnumCacheAllFromEnumCache(glue, enumCacheProto);
+    GateRef keyOwn = GetProtoChainInfoEnumCacheFromEnumCache(glue, enumCacheOwnObj);
+    GateRef keyProto = GetEnumCacheAllFromEnumCache(glue, enumCacheProtoObj);
     GateRef checkKey = LogicAndBuilder(env)
                        .And(Equal(keyOwn, keyProto))
                        .And(TaggedIsNotNull(keyOwn))
@@ -10691,15 +10756,19 @@ GateRef StubBuilder::IsProtoChainCacheValid(GateRef glue, GateRef obj)
         Label loopEnd(env);
         Label afterLoop(env);
         Label currentHasNoElements(env);
-        current = prototype;
+        current = prototype.ConvertAsHeapObject();
         BRANCH(TaggedIsHeapObject(*current), &loopHead, &afterLoop);
         LoopBegin(&loopHead);
         {
             GateRef numOfCurrentElements = GetNumberOfElements(glue, *current);
             BRANCH(Int32GreaterThan(numOfCurrentElements, Int32(0)), &exit, &currentHasNoElements);
             Bind(&currentHasNoElements);
-            current = GetPrototypeFromHClass(glue, LoadHClass(glue, *current));
-            BRANCH(TaggedIsHeapObject(*current), &loopEnd, &afterLoop);
+            Label nextProtoIsHeapObj(env);
+            TemporaryGate nextProto = GetPrototypeFromHClass(glue, LoadHClass(glue, *current));
+            BRANCH(nextProto.IsHeapObject(), &nextProtoIsHeapObj, &afterLoop);
+            Bind(&nextProtoIsHeapObj);
+            current = nextProto.ConvertAsHeapObject();
+            Jump(&loopEnd);
         }
         Bind(&loopEnd);
         LoopEnd(&loopHead);
@@ -10738,10 +10807,14 @@ GateRef StubBuilder::TryGetEnumCache(GateRef glue, GateRef obj)
     GateRef hclass = LoadHClass(glue, obj);
     BRANCH(IsDictionaryModeByHClass(hclass), &exit, &notDictionaryMode);
     Bind(&notDictionaryMode);
-    GateRef enumCache = GetEnumCacheFromHClass(glue, hclass);
-    BRANCH(TaggedIsEnumCache(glue, enumCache), &isEnumCache, &exit);
+    TemporaryGate enumCache = GetEnumCacheFromHClass(glue, hclass);
+    Label enumCacheIsHeapObj(env);
+    BRANCH(enumCache.IsHeapObject(), &enumCacheIsHeapObj, &exit);
+    Bind(&enumCacheIsHeapObj);
+    GateRef enumCacheObj = enumCache.ConvertAsHeapObject();
+    BRANCH(TaggedObjectIsEnumCache(glue, enumCacheObj), &isEnumCache, &exit);
     Bind(&isEnumCache);
-    GateRef kind = GetEnumCacheKindFromEnumCache(enumCache);
+    GateRef kind = GetEnumCacheKindFromEnumCache(enumCacheObj);
     BRANCH(Int32Equal(kind, Int32(static_cast<int32_t>(EnumCacheKind::SIMPLE))),
            &checkSimpleEnumCache, &notSimpleEnumCache);
     Bind(&checkSimpleEnumCache);
@@ -10759,7 +10832,7 @@ GateRef StubBuilder::TryGetEnumCache(GateRef glue, GateRef obj)
     }
     Bind(&enumCacheValid);
     {
-        result = GetEnumCacheAllFromEnumCache(glue, enumCache);
+        result = GetEnumCacheAllFromEnumCache(glue, enumCacheObj);
         BRANCH(TaggedIsNull(*result), &enumCacheAllNotValid, &exit);
         Bind(&enumCacheAllNotValid);
         {
@@ -12879,15 +12952,12 @@ GateRef StubBuilder::DefineFunc(GateRef glue, GateRef constpool, GateRef index, 
     BRANCH(TaggedIsHole(unsharedConstpool), &afterAOTLiteral, &tryGetAOTIhc);
     Bind(&tryGetAOTIhc);
     {
-        // `temporaryCacheValue` may be a fake JSTaggedValue, see `TemporaryJSTaggedValue`,
-        // DO NOT direct use `temporaryCacheValue` further more without convertion
-        GateRef temporaryCacheValue =
-            env->GetBuilder()->GetObjectFromConstPoolCacheUnsafe(glue, unsharedConstpool, index);
-        BRANCH(env->GetBuilder()->TemporaryTaggedIsHeapObject(temporaryCacheValue), &isHeapObject, &afterAOTLiteral);
+        TemporaryGate temporaryCacheValue = env->GetBuilder()->GetObjectFromConstPoolCache(glue,
+            unsharedConstpool, index);
+        BRANCH(temporaryCacheValue.IsHeapObject(), &isHeapObject, &afterAOTLiteral);
         {
             Bind(&isHeapObject);
-            GateRef cacheValue = env->GetBuilder()->ConvertTemporaryTaggedObjectToTaggedValue(glue,
-                temporaryCacheValue);
+            GateRef cacheValue = temporaryCacheValue.ConvertAsHeapObject();
             Label isAOTLiteral(env);
             BRANCH(IsAOTLiteralInfo(glue, cacheValue), &isAOTLiteral, &afterAOTLiteral);
             {
@@ -13003,12 +13073,12 @@ GateRef StubBuilder::Loadlocalmodulevar(GateRef glue, GateRef index, GateRef mod
     }
     Bind(&notSendableFunctionModule);
     {
-        GateRef dictionary = GetNameDictionary(glue, module);
+        TemporaryGate dictionary = GetNameDictionary(glue, module);
         Label dataIsNotUndefined(env);
-        BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &exit, &dataIsNotUndefined);
+        BRANCH_UNLIKELY(dictionary.IsUndefined(), &exit, &dataIsNotUndefined);
         Bind(&dataIsNotUndefined);
         {
-            result = GetValueFromTaggedArray(glue, dictionary, ZExtInt8ToInt32(index));
+            result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), ZExtInt8ToInt32(index));
             Jump(&exit);
         }
     }
@@ -13131,7 +13201,7 @@ GateRef StubBuilder::GetValueFromExportObject(GateRef glue, GateRef exports, Gat
         Bind(&notDictionaryMode);
         {
             GateRef hClass = LoadHClass(glue, exports);
-            GateRef layoutInfo = GetLayoutFromHClass(glue, hClass);
+            GateRef layoutInfo = GetLayoutFromHClass(glue, hClass).ConvertAsHeapObject();
             GateRef attr = GetAttr(glue, layoutInfo, index);
             result = JSObjectGetPropertyWithRep(glue, exports, hClass, attr);
             Jump(&checkResultIsAccessor);
@@ -13197,12 +13267,12 @@ GateRef StubBuilder::GetModuleValueByIndex(GateRef glue, GateRef module, GateRef
     Label isUndefined(env);
     Label notUndefined(env);
     Label exit(env);
-    GateRef dictionary = GetNameDictionary(glue, module);
-    BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &isUndefined, &notUndefined);
+    TemporaryGate dictionary = GetNameDictionary(glue, module);
+    BRANCH_UNLIKELY(dictionary.IsUndefined(), &isUndefined, &notUndefined);
 
     Bind(&notUndefined);
     {
-        result = GetValueFromTaggedArray(glue, dictionary, index);
+        result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), index);
         Jump(&exit);
     }
 
@@ -13408,7 +13478,7 @@ GateRef StubBuilder::ResolveExportObject(GateRef glue, GateRef module, GateRef e
         {
             Label notEqualZero(env);
             GateRef hClass = LoadHClass(glue, exports);
-            GateRef layoutInfo = GetLayoutFromHClass(glue, hClass);
+            GateRef layoutInfo = GetLayoutFromHClass(glue, hClass).ConvertAsHeapObject();
             GateRef eleNum = GetExtraLengthOfTaggedArray(layoutInfo);
             BRANCH(Int32NotEqual(eleNum, Int32(0)), &notEqualZero, &checkResultIsUndefined);
 
@@ -13450,7 +13520,7 @@ GateRef StubBuilder::UpdateBindingAndGetModuleValue(GateRef glue, GateRef module
     Label hasException(env);
     Label noException(env);
     Label exit(env);
-    GateRef curModuleEnv = GetCurrentModuleEnv(glue, module);
+    TemporaryGate curModuleEnv = GetCurrentModuleEnv(glue, module);
     ModuleEnvMustBeDefined(curModuleEnv);
     GateRef exports = GetNativeOrCjsExports(glue, requiredModule);
     BRANCH(HasPendingException(glue), &hasException, &noException);
@@ -13473,7 +13543,7 @@ GateRef StubBuilder::UpdateBindingAndGetModuleValue(GateRef glue, GateRef module
         {
             CheckIsResolvedIndexBinding(glue, resolution);
             SetIsUpdatedFromResolvedBindingOfResolvedIndexBinding(glue, resolution, True());
-            SetValueToTaggedArray(VariableType::JS_ANY(), glue, curModuleEnv, index, resolution);
+            SetValueToTaggedArray(VariableType::JS_ANY(), glue, curModuleEnv.ConvertAsHeapObject(), index, resolution);
             result = GetValueFromExportObject(glue, exports, GetIdxOfResolvedIndexBinding(resolution));
             Jump(&exit);
         }
@@ -13530,12 +13600,12 @@ GateRef StubBuilder::FastLoadExternalmodulevar(GateRef glue, GateRef index, Gate
     BRANCH_UNLIKELY(IsSendableFunctionModule(glue, curModule), &isSendableFunctionModule, &notSendableFunctionModule);
 
     Bind(&notSendableFunctionModule);
-    GateRef curModuleEnv = GetCurrentModuleEnv(glue, curModule);
+    TemporaryGate curModuleEnv = GetCurrentModuleEnv(glue, curModule);
 
-    BRANCH_UNLIKELY(TaggedIsUndefined(curModuleEnv), &moduleEnvUndefined, &moduleEnvIsdefined);
+    BRANCH_UNLIKELY(curModuleEnv.IsUndefined(), &moduleEnvUndefined, &moduleEnvIsdefined);
     Bind(&moduleEnvIsdefined);
 
-    GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv, index);
+    GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv.ConvertAsHeapObject(), index);
     BRANCH_LIKELY(IntPtrEqual(GetModuleLogger(glue), IntPtr(0)), &isNullPtr, &notNullPtr);
 
     Bind(&isNullPtr);
@@ -13586,12 +13656,12 @@ GateRef StubBuilder::FastLoadExternalmodulevar(GateRef glue, GateRef index, Gate
 
                 Bind(&isEcmaModule);
                 {
-                    GateRef dictionary = GetNameDictionary(glue, *resolvedModule);
-                    BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &getModuleSlow, &notUndefined);
+                    TemporaryGate dictionary = GetNameDictionary(glue, *resolvedModule);
+                    BRANCH_UNLIKELY(dictionary.IsUndefined(), &getModuleSlow, &notUndefined);
 
                     Bind(&notUndefined);
                     {
-                        result = GetValueFromTaggedArray(glue, dictionary, idxOfResolvedBinding);
+                        result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), idxOfResolvedBinding);
                         Jump(&exit);
                     }
                 }
@@ -13750,11 +13820,11 @@ GateRef StubBuilder::LoadExternalmodulevar(GateRef glue, GateRef index, GateRef 
     BRANCH_UNLIKELY(TaggedIsUndefined(curModule), &moduleUndefined, &moduleIsdefined);
 
     Bind(&moduleIsdefined);
-    GateRef curModuleEnv = GetCurrentModuleEnv(glue, curModule);
-    BRANCH(TaggedIsUndefined(curModuleEnv), &moduleEnvUndefined, &moduleEnvIsdefined);
+    TemporaryGate curModuleEnv = GetCurrentModuleEnv(glue, curModule);
+    BRANCH(curModuleEnv.IsUndefined(), &moduleEnvUndefined, &moduleEnvIsdefined);
 
     Bind(&moduleEnvIsdefined);
-    GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv, index);
+    GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv.ConvertAsHeapObject(), index);
     BRANCH_LIKELY(IntPtrEqual(GetModuleLogger(glue), IntPtr(0)), &isNullPtr, &notNullPtr);
 
     Bind(&isNullPtr);
@@ -13918,10 +13988,10 @@ GateRef StubBuilder::LoadModuleNamespaceByIndex(GateRef glue, GateRef index, Gat
     BRANCH_UNLIKELY(IsSendableFunctionModule(glue, module), &slowPath, &notSendableFunctionModule);
     Bind(&notSendableFunctionModule);
     {
-        GateRef requestedModules = GetRequestedModules(glue, module);
-        BRANCH_UNLIKELY(TaggedIsUndefined(requestedModules), &slowPath, &requestedModulesNotUndefined);
+        TemporaryGate requestedModules = GetRequestedModules(glue, module);
+        BRANCH_UNLIKELY(requestedModules.IsUndefined(), &slowPath, &requestedModulesNotUndefined);
         Bind(&requestedModulesNotUndefined);
-        GateRef requiredModule = GetValueFromTaggedArray(glue, requestedModules, index);
+        GateRef requiredModule = GetValueFromTaggedArray(glue, requestedModules.ConvertAsHeapObject(), index);
         BRANCH_LIKELY(TaggedIsHeapObject(requiredModule), &requiredModuleIsHeapObj, &slowPath);
         Bind(&requiredModuleIsHeapObj);
         BRANCH_LIKELY(IsSourceTextModule(glue, requiredModule), &requiredModuleIsSourceTextModule, &slowPath);
@@ -13931,10 +14001,10 @@ GateRef StubBuilder::LoadModuleNamespaceByIndex(GateRef glue, GateRef index, Gat
         BRANCH(IsNativeModule(requiredModule), &isNativeModule, &notNativeModule);
         Bind(&isNativeModule);
         {
-            GateRef dictionary = GetNameDictionary(glue, requiredModule);
-            BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &slowPath, &dictionaryNotUndefined);
+            TemporaryGate dictionary = GetNameDictionary(glue, requiredModule);
+            BRANCH_UNLIKELY(dictionary.IsUndefined(), &slowPath, &dictionaryNotUndefined);
             Bind(&dictionaryNotUndefined);
-            result = GetValueFromTaggedArray(glue, dictionary, Int32(0));
+            result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), Int32(0));
             Jump(&exit);
         }
         Bind(&notNativeModule);
@@ -13947,10 +14017,10 @@ GateRef StubBuilder::LoadModuleNamespaceByIndex(GateRef glue, GateRef index, Gat
         Bind(&notCjsModule);
         {
             // requiredModule is ESM
-            GateRef moduleNamespace = GetNamespaceFromSourceTextModule(glue, requiredModule);
-            BRANCH_UNLIKELY(TaggedIsUndefined(moduleNamespace), &slowPath, &namespaceNotUndefined);
+            TemporaryGate moduleNamespace = GetNamespaceFromSourceTextModule(glue, requiredModule);
+            BRANCH_UNLIKELY(moduleNamespace.IsUndefined(), &slowPath, &namespaceNotUndefined);
             Bind(&namespaceNotUndefined);
-            result = moduleNamespace;
+            result = RemoveTaggedWeakTag(moduleNamespace.ConvertAsHeapObject());
             Jump(&exit);
         }
     }
@@ -14960,8 +15030,8 @@ GateRef StubBuilder::FastLoadSendableModuleVar(GateRef glue, GateRef index, Gate
 
     Label moduleEnvUndefined(env);
     Label moduleEnvIsdefined(env);
-    GateRef curModuleEnv = GetCurrentModuleEnv(glue, curModule);
-    BRANCH_UNLIKELY(TaggedIsUndefined(curModuleEnv), &moduleEnvUndefined, &moduleEnvIsdefined);
+    TemporaryGate curModuleEnv = GetCurrentModuleEnv(glue, curModule);
+    BRANCH_UNLIKELY(curModuleEnv.IsUndefined(), &moduleEnvUndefined, &moduleEnvIsdefined);
 
     Bind(&moduleEnvUndefined);
     {
@@ -14971,7 +15041,7 @@ GateRef StubBuilder::FastLoadSendableModuleVar(GateRef glue, GateRef index, Gate
 
     Bind(&moduleEnvIsdefined);
     {
-        GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv, index);
+        GateRef resolvedBinding = GetValueFromTaggedArray(glue, curModuleEnv.ConvertAsHeapObject(), index);
 
         Label isResolvedIndexBinding(env);
         Label judgeResolvedRecordIndexBinding(env);
@@ -15025,14 +15095,15 @@ GateRef StubBuilder::FastLoadSendableModuleVar(GateRef glue, GateRef index, Gate
 
                     Bind(&isEcmaModule);
                     {
-                        GateRef dictionary = GetNameDictionary(glue, *resolvedModule);
-                        BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &getModuleSlow, &notUndefined);
+                        TemporaryGate dictionary = GetNameDictionary(glue, *resolvedModule);
+                        BRANCH_UNLIKELY(dictionary.IsUndefined(), &getModuleSlow, &notUndefined);
 
                         // @ref panda::ecmascript::SourceTextModule::GetModuleValue(index, isThrow=false):
                         // TaggedArray::Get(dictionary, index).
                         Bind(&notUndefined);
                         {
-                            result = GetValueFromTaggedArray(glue, dictionary, idxOfResolvedBinding);
+                            result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(),
+                                                             idxOfResolvedBinding);
                             Jump(&exit);
                         }
                     }
@@ -15082,14 +15153,14 @@ GateRef StubBuilder::FastLoadSendableModuleVar(GateRef glue, GateRef index, Gate
 
                         Bind(&statusOk);
                         {
-                            GateRef dictionary = GetNameDictionary(glue, resolvedModule);
+                            TemporaryGate dictionary = GetNameDictionary(glue, resolvedModule);
                             Label dictOk(env);
-                            BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &recordIndexNeedSlow, &dictOk);
+                            BRANCH_UNLIKELY(dictionary.IsUndefined(), &recordIndexNeedSlow, &dictOk);
 
                             Bind(&dictOk);
                             {
                                 GateRef idxOfRecordBinding = GetIdxOfResolvedRecordIndexBinding(resolvedBinding);
-                                result = GetValueFromTaggedArray(glue, dictionary, idxOfRecordBinding);
+                                result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), idxOfRecordBinding);
                                 Jump(&exit);
                             }
                         }
@@ -15163,13 +15234,13 @@ GateRef StubBuilder::FastLoadSendableLocalModuleVar(GateRef glue, GateRef index,
     // dictionary defined -> TaggedArray::Get(dictionary, index).
     Bind(&notSFM);
     {
-        GateRef dictionary = GetNameDictionary(glue, curModule);
+        TemporaryGate dictionary = GetNameDictionary(glue, curModule);
         Label dictDefined(env);
-        BRANCH_UNLIKELY(TaggedIsUndefined(dictionary), &slowPath, &dictDefined);
+        BRANCH_UNLIKELY(dictionary.IsUndefined(), &slowPath, &dictDefined);
 
         Bind(&dictDefined);
         {
-            result = GetValueFromTaggedArray(glue, dictionary, index);
+            result = GetValueFromTaggedArray(glue, dictionary.ConvertAsHeapObject(), index);
             Jump(&exit);
         }
     }

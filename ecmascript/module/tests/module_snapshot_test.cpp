@@ -315,8 +315,10 @@ public:
         // check import entry
         if (!serializeModule->GetImportEntries(thread).IsUndefined() &&
             !deserializeModule->GetImportEntries(thread).IsUndefined()) {
-            JSHandle<TaggedArray> serializeImportArray(thread, serializeModule->GetImportEntries(thread));
-            JSHandle<TaggedArray> deserializeImportArray(thread, deserializeModule->GetImportEntries(thread));
+            JSHandle<TaggedArray> serializeImportArray(thread,
+                serializeModule->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
+            JSHandle<TaggedArray> deserializeImportArray(thread,
+                deserializeModule->GetImportEntries(thread).ConvertHeapObjectToJSTaggedValue());
             ASSERT_EQ(serializeImportArray->GetLength(), deserializeImportArray->GetLength());
             for (size_t i = 0; i < serializeImportArray->GetLength(); i++) {
                 JSHandle<ImportEntry> serializeEntry(thread, serializeImportArray->Get(thread, i));
@@ -330,8 +332,10 @@ public:
         // check local export entry
         if (!serializeModule->GetLocalExportEntries(thread).IsUndefined() &&
             !deserializeModule->GetLocalExportEntries(thread).IsUndefined()) {
-            JSHandle<TaggedArray> serializeEntries(thread, serializeModule->GetLocalExportEntries(thread));
-            JSHandle<TaggedArray> deserializeEntries(thread, deserializeModule->GetLocalExportEntries(thread));
+            JSHandle<TaggedArray> serializeEntries(thread,
+                serializeModule->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
+            JSHandle<TaggedArray> deserializeEntries(thread,
+                deserializeModule->GetLocalExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
             ASSERT_EQ(serializeEntries->GetLength(), deserializeEntries->GetLength());
             for (size_t i = 0; i < serializeEntries->GetLength(); i++) {
                 JSHandle<LocalExportEntry> serializeEntry(thread, serializeEntries->Get(thread, i));
@@ -344,8 +348,10 @@ public:
         // check indirect export entry
         if (!serializeModule->GetIndirectExportEntries(thread).IsUndefined() &&
             !deserializeModule->GetIndirectExportEntries(thread).IsUndefined()) {
-            JSHandle<TaggedArray> serializeEntries(thread, serializeModule->GetIndirectExportEntries(thread));
-            JSHandle<TaggedArray> deserializeEntries(thread, deserializeModule->GetIndirectExportEntries(thread));
+            JSHandle<TaggedArray> serializeEntries(thread,
+                serializeModule->GetIndirectExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
+            JSHandle<TaggedArray> deserializeEntries(thread,
+                deserializeModule->GetIndirectExportEntries(thread).ConvertHeapObjectToJSTaggedValue());
             ASSERT_EQ(serializeEntries->GetLength(), deserializeEntries->GetLength());
             for (size_t i = 0; i < serializeEntries->GetLength(); i++) {
                 JSHandle<IndirectExportEntry> serializeEntry(thread, serializeEntries->Get(thread, i));
@@ -361,8 +367,10 @@ public:
     {
         if (!serializeModule->GetEnvironment(thread).IsUndefined() &&
             !deserializeModule->GetEnvironment(thread).IsUndefined()) {
-            JSHandle<TaggedArray> serializeEnvironment(thread, serializeModule->GetEnvironment(thread));
-            JSHandle<TaggedArray> deserializeEnvironment(thread, deserializeModule->GetEnvironment(thread));
+            JSHandle<TaggedArray> serializeEnvironment(thread,
+                serializeModule->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
+            JSHandle<TaggedArray> deserializeEnvironment(thread,
+                deserializeModule->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
             ASSERT_EQ(serializeEnvironment->GetLength(), deserializeEnvironment->GetLength());
             for (size_t i = 0; i < serializeEnvironment->GetLength(); i++) {
                 JSTaggedValue serializeResolvedBinding = serializeEnvironment->Get(thread, i);
@@ -418,9 +426,9 @@ public:
         if (!serializeModule->GetRequestedModules(thread).IsUndefined() &&
             !deserializeModule->GetRequestedModules(thread).IsUndefined()) {
             JSHandle<TaggedArray> serializeRequestedModules(thread,
-                serializeModule->GetRequestedModules(thread));
+                serializeModule->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
             JSHandle<TaggedArray> deserializeRequestedModules(thread,
-                deserializeModule->GetRequestedModules(thread));
+                deserializeModule->GetRequestedModules(thread).ConvertHeapObjectToJSTaggedValue());
             ASSERT_EQ(serializeRequestedModules->GetLength(), deserializeRequestedModules->GetLength());
             size_t requestModuleLen = serializeRequestedModules->GetLength();
             for (size_t i = 0; i < requestModuleLen; i++) {
@@ -502,7 +510,8 @@ public:
         ModuleManager *moduleManager = thread->GetModuleManager();
         JSHandle<SourceTextModule> serializeModule = moduleManager->HostGetImportedModule("etsModule");
         JSHandle<SourceTextModule> serializeNativeModule = moduleManager->HostGetImportedModule("nativeModule");
-        JSHandle<TaggedArray> serializeEnvironment(thread, serializeModule->GetEnvironment(thread));
+        JSHandle<TaggedArray> serializeEnvironment(thread,
+            serializeModule->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
         JSTaggedValue serializeResolvedBinding = serializeEnvironment->Get(thread, index0);
         ASSERT_TRUE(serializeResolvedBinding.IsResolvedIndexBinding());
         auto serializeBinding = ResolvedIndexBinding::Cast(serializeResolvedBinding.GetTaggedObject());
@@ -523,7 +532,8 @@ public:
         // deserializeModule stored binding
         JSHandle<SourceTextModule> deserializeModule = moduleManager->HostGetImportedModule("etsModule");
         JSHandle<SourceTextModule> deserializeNativeModule = moduleManager->HostGetImportedModule("nativeModule");
-        JSHandle<TaggedArray> deserializeEnvironment(thread, deserializeModule->GetEnvironment(thread));
+        JSHandle<TaggedArray> deserializeEnvironment(thread,
+            deserializeModule->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
         ASSERT_EQ(serializeEnvironment->GetLength(), deserializeEnvironment->GetLength());
         JSTaggedValue deserializeResolvedBinding = deserializeEnvironment->Get(thread, index0);
         ASSERT_TRUE(deserializeResolvedBinding.IsResolvedBinding());
@@ -796,7 +806,7 @@ HWTEST_F_L0(ModuleSnapshotTest, SerializeJsonModule)
 
     ASSERT_TRUE(ModuleSnapshot::DeserializeData(vm, path, version));
     moduleA = thread->GetModuleManager()->GetImportedModule(recordNameA);
-    res = moduleA->GetNameDictionary(thread);
+    res = moduleA->GetCanonicalNameDictionary(thread);
     EXPECT_TRUE(res.IsUndefined());
 
     result = JSPandaFileExecutor::ExecuteFromFile(thread, baseFileName, recordName);
@@ -843,7 +853,7 @@ HWTEST_F_L0(ModuleSnapshotTest, SerializeSlicedString)
     ASSERT_TRUE(ModuleSnapshot::DeserializeData(vm, path, version));
     EXPECT_EQ(thread->GetModuleManager()->GetResolvedModulesSize(), 1);
     module = thread->GetModuleManager()->GetImportedModule(recordName);
-    JSTaggedValue res = module->GetImportEntries(thread);
+    JSTaggedValue res = module->GetCanonicalImportEntries(thread);
     ASSERT_TRUE(res.IsSlicedString());
     EXPECT_TRUE(JSTaggedValue::SameValue(thread, subString.GetTaggedValue(), res));
 }
@@ -967,7 +977,7 @@ HWTEST_F_L0(ModuleSnapshotTest, RestoreUpdatedBindingWithNonUpdatedBinding)
     MockModuleSnapshot::MockRestoreUpdatedBinding(thread, serializeArray);
 
     // Verify binding is still ResolvedIndexBinding (not converted)
-    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread));
+    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
     ASSERT_TRUE(resultEnv->Get(thread, index0).IsResolvedIndexBinding());
     ASSERT_TRUE(resultEnv->Get(thread, index1).IsResolvedRecordIndexBinding());
     ASSERT_TRUE(resultEnv->Get(thread, index2).IsUndefined());
@@ -1023,7 +1033,7 @@ HWTEST_F_L0(ModuleSnapshotTest, RestoreUpdatedBindingWithUpdatedRecordIndexBindi
 
     MockModuleSnapshot::MockRestoreUpdatedBinding(thread, serializeArray);
 
-    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread));
+    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
     JSTaggedValue restoredBindingValue = resultEnv->Get(thread, index0);
     ASSERT_TRUE(restoredBindingValue.IsResolvedRecordBinding());
     auto restoredBinding = ResolvedRecordBinding::Cast(restoredBindingValue.GetTaggedObject());
@@ -1109,7 +1119,7 @@ HWTEST_F_L0(ModuleSnapshotTest, RestoreMixedEnvironmentWithChildAndStaticParentB
     MockModuleSnapshot::MockRestoreUpdatedBinding(thread, serializeArray);
     ASSERT_FALSE(thread->HasPendingException());
 
-    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread));
+    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
     // (a) child -> restored to a plain name binding carrying the captured name; cache still empty.
     JSTaggedValue slot0 = resultEnv->Get(thread, 0);
     ASSERT_TRUE(slot0.IsResolvedRecordBinding());
@@ -1190,7 +1200,7 @@ HWTEST_F_L0(ModuleSnapshotTest, RestoreUpdatedBindingMixedEnvEntries)
     MockModuleSnapshot::MockRestoreUpdatedBinding(thread, serializeArray);
 
     // Verify: index0 should be converted from ResolvedIndexBinding to ResolvedBinding
-    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread));
+    JSHandle<TaggedArray> resultEnv(thread, module->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
     ASSERT_TRUE(resultEnv->Get(thread, index0).IsResolvedBinding());
     // index1 should still be ResolvedBinding (not affected)
     ASSERT_TRUE(resultEnv->Get(thread, index1).IsResolvedBinding());
@@ -1422,7 +1432,7 @@ HWTEST_F_L0(ModuleSnapshotTest, RestoreUpdatedBindingWithMultipleModules)
     MockModuleSnapshot::MockRestoreUpdatedBinding(thread, serializeArray);
 
     // module1: binding should be converted
-    JSHandle<TaggedArray> resultEnv1(thread, module1->GetEnvironment(thread));
+    JSHandle<TaggedArray> resultEnv1(thread, module1->GetEnvironment(thread).ConvertHeapObjectToJSTaggedValue());
     ASSERT_TRUE(resultEnv1->Get(thread, index0).IsResolvedBinding());
     // module2: environment should still be undefined
     ASSERT_TRUE(module2->GetEnvironment(thread).IsUndefined());

@@ -190,17 +190,27 @@ void SweepGC::ClearDeadReferences()
 void SweepGC::UpdateRecordWeakReference(uint32_t threadId)
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SweepGC::UpdateRecordWeakReference", "");
-    ProcessQueue *queue = heap_->GetWorkManager()->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue();
+    ForEachReferenceType([this, threadId](auto referenceTypeWrapper) {
+        constexpr ReferenceType refType = decltype(referenceTypeWrapper)::value;
+        DrainRecordWeakReferenceQueue<refType>(threadId);
+    });
+}
+
+template <ReferenceType refType>
+void SweepGC::DrainRecordWeakReferenceQueue(uint32_t threadId)
+{
+    auto queue = heap_->GetWorkManager()->GetWorkNodeHolder(threadId)->GetWeakReferenceQueue<refType>();
     while (true) {
-        JSTaggedType *obj = queue->PopBack();
+        auto obj = queue->PopBack();
         if (UNLIKELY(obj == nullptr)) {
             break;
         }
-        ObjectSlot slot(ToUintPtr(obj));
-        JSTaggedType value = slot.GetTaggedType();
-        if (JSTaggedValue(value).IsWeak()) {
-            Region *objectRegion = Region::ObjectAddressToRange(value);
-            if (!objectRegion->InSharedHeap() && !objectRegion->Test(value)) {
+        ObjectSlotBase<refType> slot(ToUintPtr(obj));
+        TaggedValueType<refType> value = slot.GetTaggedValue();
+        if (value.IsWeak()) {
+            TaggedObject *header = value.GetTaggedWeakRef();
+            Region *objectRegion = Region::ObjectAddressToRange(header);
+            if (!objectRegion->InSharedHeap() && !objectRegion->Test(header)) {
                 slot.Clear();
             }
         }

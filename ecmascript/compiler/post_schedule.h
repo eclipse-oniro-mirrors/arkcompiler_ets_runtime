@@ -37,6 +37,7 @@ public:
     void Run(ControlFlowGraph &result);
 
 private:
+    enum class CompressedLoadVariant : uint8_t { PLAIN, CANONICAL };
     bool IsLogEnabled() const
     {
         return enableLog_;
@@ -51,9 +52,10 @@ private:
 
     bool VisitHeapAlloc(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
     bool VisitHeapAllocForCMCGC(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
-    bool VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
+    bool VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx, bool isCompressed);
     bool VisitLoad(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx, bool isLoadHClass = false);
-    bool VisitLoadFromCompressed(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
+    bool VisitLoadFromCompressed(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx,
+        CompressedLoadVariant variant);
 
     void ReplaceGateDirectly(std::vector<GateRef> &gates, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
     void ScheduleEndBB(std::vector<GateRef> &gates, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
@@ -85,9 +87,19 @@ private:
                                                            std::vector<GateRef> &currentBBGates,
                                                            std::vector<GateRef> &barrierBBGates,
                                                            std::vector<GateRef> &endBBGates);
+    void LoweringStoreToCompressedNoBarrierAndPrepareScheduleGate(GateRef gate,
+                                                                  std::vector<GateRef> &currentBBGates);
+    void LoweringStoreToCompressedWithBarrierAndPrepareScheduleGate(GateRef gate,
+                                                                    std::vector<GateRef> &currentBBGates);
+    void LoweringStoreToCompressedUnknownBarrierAndPrepareScheduleGate(GateRef gate,
+                                                                       std::vector<GateRef> &currentBBGates,
+                                                                       std::vector<GateRef> &barrierBBGates,
+                                                                       std::vector<GateRef> &endBBGates);
 
     void LoweringLoadNoBarrierAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates);
     void LoweringLoadFromCompressedNoBarrierAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates);
+    void LoweringLoadCanonicalFromCompressedNoBarrierAndPrepareScheduleGate(GateRef gate,
+        std::vector<GateRef> &currentBBGates);
     void LoweringLoadWithBarrierAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates,
                                                        std::vector<GateRef> &successBBGates,
                                                        std::vector<GateRef> &failBBGates,
@@ -96,6 +108,10 @@ private:
                                                                      std::vector<GateRef> &successBBGates,
                                                                      std::vector<GateRef> &failBBGates,
                                                                      std::vector<GateRef> &endBBGates);
+    void LoweringLoadCanonicalFromCompressedWithBarrierAndPrepareScheduleGate(GateRef gate,
+        std::vector<GateRef> &currentBBGates, std::vector<GateRef> &successBBGates,
+        std::vector<GateRef> &failBBGates, std::vector<GateRef> &endBBGates);
+    GateRef SelectCanonicalRawForCompressed(GateRef fake, GateRef lowBit, std::vector<GateRef> &chainGates);
     void LoweringLoadHClassAndPrepareScheduleGate(GateRef gate, std::vector<GateRef> &currentBBGates);
 
     void PrepareToScheduleNewGate(GateRef gate, std::vector<GateRef> &gates);
@@ -104,7 +120,8 @@ private:
                         std::vector<GateRef> &endBBGates);
     MemoryAttribute::ShareFlag GetShareKind(panda::ecmascript::kungfu::GateRef gate);
 
-    int SelectBarrier(MemoryAttribute::ShareFlag share, const CallSignature*& cs, std::string_view& comment);
+    int SelectBarrier(MemoryAttribute::ShareFlag share, const CallSignature*& cs, std::string_view& comment,
+                      bool isCompressed);
 
     void PrintGraph(const char* title, ControlFlowGraph &cfg);
 

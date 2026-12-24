@@ -29,6 +29,7 @@ void GlobalCCWorkNodeHolder::Setup(GlobalCCWorkManager *wm, GlobalMarkStack *mar
     freshWeakAggregateWorkNodeWrapper_.Setup(freshStack);
     pendingWeakAggregateWorkNodeWrapper_.Setup(pendingStack);
     continuousQueue_ = new ProcessQueue();
+    compressedContinuousQueue_ = new CompressedProcessQueue();
     continuousWeakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
 }
 
@@ -38,6 +39,11 @@ void GlobalCCWorkNodeHolder::Destroy()
         continuousQueue_->Destroy();
         delete continuousQueue_;
         continuousQueue_ = nullptr;
+    }
+    if (compressedContinuousQueue_ != nullptr) {
+        compressedContinuousQueue_->Destroy();
+        delete compressedContinuousQueue_;
+        compressedContinuousQueue_ = nullptr;
     }
     if (continuousWeakLinkedHashMapQueue_ != nullptr) {
         continuousWeakLinkedHashMapQueue_->Destroy();
@@ -53,6 +59,8 @@ void GlobalCCWorkNodeHolder::Initialize()
     pendingWeakAggregateWorkNodeWrapper_.Initialize(workManager_);
     weakQueue_ = new ProcessQueue();
     weakQueue_->BeginMarking(continuousQueue_);
+    compressedWeakQueue_ = new CompressedProcessQueue();
+    compressedWeakQueue_->BeginMarking(compressedContinuousQueue_);
     weakLinkedHashMapQueue_ = new WeakLinkedHashMapProcessQueue();
     weakLinkedHashMapQueue_->BeginMarking(continuousWeakLinkedHashMapQueue_);
     aliveSize_ = 0;
@@ -64,6 +72,11 @@ void GlobalCCWorkNodeHolder::Finish()
         weakQueue_->FinishMarking(continuousQueue_);
         delete weakQueue_;
         weakQueue_ = nullptr;
+    }
+    if (compressedWeakQueue_ != nullptr) {
+        compressedWeakQueue_->FinishMarking(compressedContinuousQueue_);
+        delete compressedWeakQueue_;
+        compressedWeakQueue_ = nullptr;
     }
     if (weakLinkedHashMapQueue_ != nullptr) {
         weakLinkedHashMapQueue_->FinishMarking(continuousWeakLinkedHashMapQueue_);
@@ -123,11 +136,6 @@ void GlobalCCWorkNodeHolder::PushPendingWeakAggregate(WeakAggregate entry)
 bool GlobalCCWorkNodeHolder::PopPendingWeakAggregate(WeakAggregate *entry)
 {
     return pendingWeakAggregateWorkNodeWrapper_.Pop(entry);
-}
-
-void GlobalCCWorkNodeHolder::PushWeakReference(JSTaggedType *weak)
-{
-    weakQueue_->PushBack(weak);
 }
 
 void GlobalCCWorkNodeHolder::PushWeakLinkedHashMap(TaggedObject *weakLinkedHashMap)

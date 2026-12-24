@@ -89,14 +89,33 @@ void BaseSerializer::SerializeJSTaggedValue(JSTaggedValue value)
     }
 }
 
-// only support for compressed tagged object
+// Serialize a strong heap-object reference destined for a compressed slot. Weak references
+// must go through SerializeCompressedTaggedValue, which separates the referent from isWeak.
 void BaseSerializer::SerializeCompressedTaggedObject(TaggedObject *object)
 {
-    // fixme: compressed pointer : support weak for compressed value
     ASSERT(!JSTaggedValue(object).IsWeak());
     constexpr bool IsWeak = false;
     constexpr bool IsCompressed = true;
     SerializeObjectImpl(object, IsWeak, IsCompressed);
+}
+
+void BaseSerializer::SerializeCompressedSpecialValue(TemporaryJSTaggedValue value)
+{
+    ASSERT(value.IsSpecial());
+    data_->WriteEncodeFlag(EncodeFlag::COMPRESSED_PRIMITIVE);
+    data_->WriteJSTaggedValue(value.ConvertSpecialToJSTaggedValue());
+}
+
+void BaseSerializer::SerializeCompressedTaggedValue(TemporaryJSTaggedValue value)
+{
+    if (value.IsHeapObject()) {
+        // Mirror SerializeJSTaggedValue: pass the referent and isWeak separately, so a weak
+        // reference survives a compressed-slot round trip via [WEAK][COMPRESSED_POINTER].
+        bool isWeak = value.IsWeakForHeapObject();
+        SerializeObjectImpl(value.GetHeapObject(), isWeak, true);
+    } else {
+        SerializeCompressedSpecialValue(value);
+    }
 }
 
 bool BaseSerializer::SerializeReference(TaggedObject *object)
@@ -176,22 +195,25 @@ bool BaseSerializer::SerializeSpecialObjIndividually(JSType objectType, TaggedOb
     }
 }
 
-void BaseSerializer::SerializeHClassFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end)
+template <ReferenceType refType>
+void BaseSerializer::SerializeHClassFieldIndividually(TaggedObject *root,
+    ObjectSlotBase<refType> start, ObjectSlotBase<refType> end)
 {
     ASSERT(root->GetClass()->IsHClass());
-    ObjectSlot slot = start;
+    ObjectSlotBase<refType> slot = start;
     while (slot < end) {
         size_t fieldOffset = slot.SlotAddress() - ToUintPtr(root);
         switch (fieldOffset) {
             case JSHClass::PROTOTYPE_OFFSET: {
                 JSHClass *kclass = reinterpret_cast<JSHClass *>(root);
-                JSTaggedValue proto = kclass->GetPrototype(thread_);
+                TemporaryJSTaggedValue proto = kclass->GetPrototype(thread_);
                 JSType type = kclass->GetObjectType();
-                if ((serializeSharedEvent_ > 0) &&
+                if (serializeSharedEvent_ > 0 &&
                     (type == JSType::JS_SHARED_OBJECT || type == JSType::JS_SHARED_FUNCTION)) {
-                    SerializeJSTaggedValue(JSTaggedValue(Barriers::GetTaggedValue(thread_, slot.SlotAddress())));
+                    SerializeCompressedTaggedValue(
+                        Barriers::GetFromCompressedTaggedValue(thread_, slot.SlotAddress()));
                 } else {
-                    SerializeObjectProto(kclass, proto);
+                    SerializeCompressedObjectProto(kclass, proto);
                 }
                 slot++;
                 break;
@@ -199,21 +221,24 @@ void BaseSerializer::SerializeHClassFieldIndividually(TaggedObject *root, Object
             case JSHClass::TRANSTIONS_OFFSET:
             case JSHClass::PARENT_OFFSET:
             case JSHClass::DEPENDENT_INFOS_OFFSET: {
-                data_->WriteEncodeFlag(EncodeFlag::PRIMITIVE);
-                data_->WriteJSTaggedValue(JSTaggedValue::Undefined());
+                SerializeCompressedSpecialValue(TemporaryJSTaggedValue::Undefined());
                 slot++;
                 break;
             }
             case JSHClass::PROTO_CHANGE_MARKER_OFFSET:
             case JSHClass::PROTO_CHANGE_DETAILS_OFFSET:
             case JSHClass::ENUM_CACHE_OFFSET: {
-                data_->WriteEncodeFlag(EncodeFlag::PRIMITIVE);
-                data_->WriteJSTaggedValue(JSTaggedValue::Null());
+                SerializeCompressedSpecialValue(TemporaryJSTaggedValue::Null());
                 slot++;
                 break;
             }
             default: {
-                SerializeJSTaggedValue(JSTaggedValue(Barriers::GetTaggedValue(thread_, slot.SlotAddress())));
+                if constexpr (ReferenceIsCompressed<refType>) {
+                    SerializeCompressedTaggedValue(Barriers::GetFromCompressedTaggedValue(
+                        thread_, slot.SlotAddress()));
+                } else {
+                    SerializeJSTaggedValue(JSTaggedValue(Barriers::GetTaggedValue(thread_, slot.SlotAddress())));
+                }
                 slot++;
                 break;
             }
@@ -389,12 +414,15 @@ void BaseSerializer::SerializeAsyncFunctionFieldIndividually(TaggedObject *root,
     }
 }
 
-void BaseSerializer::SerializeObjectProto(JSHClass *kclass, JSTaggedValue proto)
+void BaseSerializer::SerializeCompressedObjectProto(JSHClass *kclass, TemporaryJSTaggedValue proto)
 {
     if (!proto.IsHeapObject()) {
-        data_->WriteEncodeFlag(EncodeFlag::PRIMITIVE);
-        data_->WriteJSTaggedValue(proto);
-    } else if (!SerializeReference(proto.GetTaggedObject()) && !SerializeRootObject(proto.GetTaggedObject())) {
+        SerializeCompressedSpecialValue(proto);
+        return;
+    }
+    TaggedObject *object = proto.GetTaggedObject();
+    data_->WriteEncodeFlag(EncodeFlag::COMPRESSED_POINTER);
+    if (!SerializeReference(object) && !SerializeRootObject(object)) {
         data_->WriteEncodeFlag(EncodeFlag::OBJECT_PROTO);
         data_->WriteUint8(static_cast<uint8_t>(kclass->GetObjectType()));
     }
@@ -427,10 +455,12 @@ void BaseSerializer::SerializeInObjField(TaggedObject *object, ObjectSlot start,
     }
 }
 
-void BaseSerializer::SerializeSourceTextModuleFieldIndividually(TaggedObject *root, ObjectSlot start, ObjectSlot end)
+template <ReferenceType refType>
+void BaseSerializer::SerializeSourceTextModuleFieldIndividually(TaggedObject *root,
+    ObjectSlotBase<refType> start, ObjectSlotBase<refType> end)
 {
     ASSERT(root->GetClass()->GetObjectType() == JSType::SOURCE_TEXT_MODULE_RECORD);
-    ObjectSlot slot = start;
+    ObjectSlotBase<refType> slot = start;
     while (slot < end) {
         size_t fieldOffset = slot.SlotAddress() - ToUintPtr(root);
         switch (fieldOffset) {
@@ -439,7 +469,11 @@ void BaseSerializer::SerializeSourceTextModuleFieldIndividually(TaggedObject *ro
             case SourceTextModule::CYCLE_ROOT_OFFSET:
             case SourceTextModule::TOP_LEVEL_CAPABILITY_OFFSET:
             case SourceTextModule::ASYNC_PARENT_MODULES_OFFSET:
-            case SourceTextModule::SENDABLE_ENV_OFFSET:
+            case SourceTextModule::SENDABLE_ENV_OFFSET: {
+                SerializeCompressedSpecialValue(TemporaryJSTaggedValue::Undefined());
+                slot++;
+                break;
+            }
             case SourceTextModule::EXCEPTION_OFFSET: {
                 data_->WriteEncodeFlag(EncodeFlag::PRIMITIVE);
                 data_->WriteJSTaggedValue(JSTaggedValue::Undefined());
@@ -447,7 +481,12 @@ void BaseSerializer::SerializeSourceTextModuleFieldIndividually(TaggedObject *ro
                 break;
             }
             default: {
-                SerializeJSTaggedValue(JSTaggedValue(Barriers::GetTaggedValue(thread_, slot.SlotAddress())));
+                if constexpr (ReferenceIsCompressed<refType>) {
+                    SerializeCompressedTaggedValue(Barriers::GetFromCompressedTaggedValue(
+                        thread_, slot.SlotAddress()));
+                } else {
+                    SerializeJSTaggedValue(JSTaggedValue(Barriers::GetTaggedValue(thread_, slot.SlotAddress())));
+                }
                 slot++;
                 break;
             }
@@ -520,8 +559,16 @@ void BaseSerializer::SerializeConstantPoolFieldIndividually(TaggedObject *root,
 }
 template void BaseSerializer::SerializeConstantPoolFieldIndividually<ReferenceType::NORMAL>(
     TaggedObject *root, ObjectSlot start, ObjectSlot end);
+template void BaseSerializer::SerializeHClassFieldIndividually<ReferenceType::NORMAL>(
+    TaggedObject *root, ObjectSlot start, ObjectSlot end);
+template void BaseSerializer::SerializeSourceTextModuleFieldIndividually<ReferenceType::NORMAL>(
+    TaggedObject *root, ObjectSlot start, ObjectSlot end);
 #ifdef USE_COMPRESSED_POINTER
 template void BaseSerializer::SerializeConstantPoolFieldIndividually<ReferenceType::COMPRESSED>(
+    TaggedObject *root, CompressedObjectSlot start, CompressedObjectSlot end);
+template void BaseSerializer::SerializeHClassFieldIndividually<ReferenceType::COMPRESSED>(
+    TaggedObject *root, CompressedObjectSlot start, CompressedObjectSlot end);
+template void BaseSerializer::SerializeSourceTextModuleFieldIndividually<ReferenceType::COMPRESSED>(
     TaggedObject *root, CompressedObjectSlot start, CompressedObjectSlot end);
 #endif
 } // namespace panda::ecmascript

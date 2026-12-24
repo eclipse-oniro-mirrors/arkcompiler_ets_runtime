@@ -61,7 +61,7 @@ HWTEST_F_L0(BuiltinsSharedObjectTest, SharedObject)
     ASSERT_TRUE(ctorHClass->IsJSSharedFunction());
 
     // SharedFunction.prototype
-    auto proto = ctorHClass->GetProto(thread);
+    auto proto = ctorHClass->GetCanonicalProto(thread);
     ASSERT_EQ(proto, env->GetSFunctionPrototype().GetTaggedValue());
     ASSERT_TRUE(proto.IsJSSharedFunction());
     JSHClass *protoHClass = proto.GetTaggedObject()->GetClass();
@@ -70,7 +70,7 @@ HWTEST_F_L0(BuiltinsSharedObjectTest, SharedObject)
     ASSERT_TRUE(protoHClass->IsCallable());
 
     // SharedObject.prototype
-    auto sObjProto = protoHClass->GetProto(thread);
+    auto sObjProto = protoHClass->GetCanonicalProto(thread);
     ASSERT_EQ(sObjProto, sharedObjectPrototype.GetTaggedValue());
     ASSERT_TRUE(sObjProto.IsJSSharedObject());
     JSHClass *sObjProtoHClass = sObjProto.GetTaggedObject()->GetClass();

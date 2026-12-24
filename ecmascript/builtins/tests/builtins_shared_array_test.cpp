@@ -1305,7 +1305,7 @@ HWTEST_F_L0(BuiltinsSharedArrayTest, ArraySpeciesCreateReturnsNonSharedArrayThro
     JSHandle<JSObject> obj(thread, arr);
     obj->GetJSHClass()->SetHasConstructor(true);
 
-    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetPrototype(thread));
+    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetCanonicalPrototype(thread));
     ASSERT_TRUE(proto->IsECMAObject());
     JSHandle<JSObject> protoObj(proto);
     int32_t ctorIndex = JSSharedArray::LENGTH_INLINE_PROPERTY_INDEX + 1;
@@ -1326,7 +1326,7 @@ HWTEST_F_L0(BuiltinsSharedArrayTest, ArraySpeciesCreateReturnsValidSharedArray)
     JSHandle<JSObject> obj(thread, arr);
     obj->GetJSHClass()->SetHasConstructor(true);
 
-    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetPrototype(thread));
+    JSHandle<JSTaggedValue> proto(thread, obj->GetJSHClass()->GetCanonicalPrototype(thread));
     ASSERT_TRUE(proto->IsECMAObject());
     JSHandle<JSObject> protoObj(proto);
     int32_t ctorIndex = JSSharedArray::LENGTH_INLINE_PROPERTY_INDEX + 1;

@@ -365,7 +365,7 @@ void JSHClass::AddProperty(const JSThread *thread, const JSHandle<JSObject> &obj
         // The transition hclass from AOT, which does not have a prototype, needs to be reset here.
         JSHandle<JSHClass> newClassHandle(thread, newClass);
         if (newClassHandle->IsAOT()) {
-            SetPrototype(thread, newClassHandle, jshclass->GetPrototype(thread));
+            SetPrototype(thread, newClassHandle, jshclass->GetCanonicalPrototype(thread));
         }
         // Because we currently only supports Fast ElementsKind
         RestoreElementsKindToGeneric(*newClassHandle);
@@ -401,7 +401,8 @@ void JSHClass::AddPropertyToNewHClassWithoutTransition(const JSThread *thread, J
     ASSERT(!newJsHClass->IsDictionaryMode());
     // Add Property and metaData
     newJsHClass->IncNumberOfProps();
-    JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, newJsHClass->GetLayout(thread));
+    JSMutableHandle<LayoutInfo> layoutInfoHandle(thread,
+        newJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     uint32_t offset = attr.GetOffset();
     ASSERT(layoutInfoHandle->NumberOfElements() == static_cast<int>(offset));
     ASSERT(layoutInfoHandle->GetPropertiesCapacity() > static_cast<int>(offset));
@@ -425,7 +426,7 @@ JSHandle<JSHClass> JSHClass::TransitionExtension(const JSThread *thread, const J
             jshclass->FindTransitions(thread, key.GetTaggedValue(), JSTaggedValue(0), Representation::NONE);
         if (newClass != nullptr) {
             JSHandle<JSHClass> newClassHandle(thread, newClass);
-            SetPrototype(thread, newClassHandle, jshclass->GetPrototype(thread));
+            SetPrototype(thread, newClassHandle, jshclass->GetCanonicalPrototype(thread));
             return newClassHandle;
         }
     }
@@ -434,7 +435,7 @@ JSHandle<JSHClass> JSHClass::TransitionExtension(const JSThread *thread, const J
     JSHandle<JSHClass> newJsHClass = JSHClass::Clone(thread, jshclass);
     newJsHClass->SetExtensible(false);
 
-    JSTaggedValue attrs = newJsHClass->GetLayout(thread);
+    JSTaggedValue attrs = newJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue();
     {
         JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, attrs);
         layoutInfoHandle.Update(factory->CopyLayoutInfo(layoutInfoHandle).GetTaggedValue());
@@ -468,7 +469,7 @@ JSHandle<JSHClass> JSHClass::TransitionProto(const JSThread *thread, const JSHan
     JSHandle<JSHClass> newJsHClass = JSHClass::Clone(thread, jshclass);
     SetPrototype(thread, newJsHClass, proto.GetTaggedValue(), isChangeProto);
 
-    JSTaggedValue layout = newJsHClass->GetLayout(thread);
+    JSTaggedValue layout = newJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue();
     {
         JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, layout);
         layoutInfoHandle.Update(factory->CopyLayoutInfo(layoutInfoHandle).GetTaggedValue());
@@ -523,9 +524,9 @@ void JSHClass::ReBuildFunctionInheritanceRelationship(const JSThread *thread,
     ASSERT(JSHClass::Cast(transPhc->GetTaggedObject())->IsPrototype());
     // update the prototype of new phc
     JSHandle<JSHClass> transPhcClass(thread, transPhc->GetTaggedObject());
-    SetPrototype(thread, transPhcClass, oldPhc->GetPrototype(thread));
+    SetPrototype(thread, transPhcClass, oldPhc->GetCanonicalPrototype(thread));
     // enable prototype change marker
-    JSTaggedValue phcPrototype = JSHClass::Cast(transPhc->GetTaggedObject())->GetPrototype(thread);
+    JSTaggedValue phcPrototype = JSHClass::Cast(transPhc->GetTaggedObject())->GetCanonicalPrototype(thread);
     JSHandle<JSTaggedValue> parentPrototype(thread, phcPrototype);
     ASSERT(parentPrototype->IsECMAObject());
     JSHClass::EnablePHCProtoChangeMarker(thread,
@@ -667,11 +668,11 @@ void JSHClass::OptimizePrototypeForIC(const JSThread *thread, const JSHandle<Glo
             } else {
                 newProtoClass = JSHClass::Clone(thread, hclass);
             }
-            JSTaggedValue layout = newProtoClass->GetLayout(thread);
+            TemporaryJSTaggedValue layout = newProtoClass->GetLayout(thread);
             // If the type of object is JSObject, the layout info value is initialized to the default value,
             // if the value is not JSObject, the layout info value is initialized to null.
             if (!layout.IsNull()) {
-                JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, layout);
+                JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, layout.ConvertHeapObjectToJSTaggedValue());
                 layoutInfoHandle.Update(
                     thread->GetEcmaVM()->GetFactory()->CopyLayoutInfo(layoutInfoHandle).GetTaggedValue());
                 newProtoClass->SetLayout(thread, layoutInfoHandle);
@@ -775,7 +776,7 @@ void JSHClass::TransitionForRepChange(const JSThread *thread, const JSHandle<JSO
     JSHandle<JSHClass> newHClass = JSHClass::Clone(thread, oldHClass);
     RestoreElementsKindToGeneric(*newHClass);
 
-    JSHandle<LayoutInfo> oldLayout(thread, newHClass->GetLayout(thread));
+    JSHandle<LayoutInfo> oldLayout(thread, newHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<LayoutInfo> newLayout(factory->CopyLayoutInfo(oldLayout));
     newHClass->SetLayout(thread, newLayout);
@@ -888,7 +889,7 @@ void JSHClass::UpdateFieldType(const JSThread *thread, JSHClass *hclass, const P
 JSHClass *JSHClass::FindFieldOwnHClass(const JSThread *thread, JSHClass *hclass, const PropertyAttributes &attr)
 {
     uint32_t offset = attr.GetOffset();
-    JSTaggedValue parent(hclass);
+    TemporaryJSTaggedValue parent(hclass);
     JSHClass *curHClass = hclass;
     while (parent.IsJSHClass()) {
         auto parentHClass = JSHClass::Cast(parent.GetTaggedObject());
@@ -916,7 +917,7 @@ void JSHClass::VisitAndUpdateLayout(const JSThread *thread, JSHClass *ownHClass,
             layout->UpdateTrackTypeAttr(thread, offset, attr);
         }
 
-        auto transitions = current->GetTransitions(thread);
+        TemporaryJSTaggedValue transitions = current->GetTransitions(thread);
         if (transitions.IsUndefined()) {
             continue;
         }
@@ -942,7 +943,7 @@ void JSHClass::VisitTransitionAndUpdateObjSize(const JSThread *thread, JSHClass 
         JSHClass *current = backHClass.front();
         backHClass.pop();
         current->SetObjectSize(objectSize);
-        auto transitions = current->GetTransitions(thread);
+        TemporaryJSTaggedValue transitions = current->GetTransitions(thread);
         if (transitions.IsUndefined()) {
             continue;
         }
@@ -971,7 +972,7 @@ uint32_t JSHClass::VisitTransitionAndFindMaxNumOfProps(const JSThread *thread, J
         }
         backHClass.pop();
 
-        auto transitions = current->GetTransitions(thread);
+        TemporaryJSTaggedValue transitions = current->GetTransitions(thread);
         if (transitions.IsUndefined()) {
             continue;
         }
@@ -1029,8 +1030,8 @@ TransitionResult JSHClass::ConvertOrTransitionWithRep(const JSThread *thread,
 
 void JSHClass::MergeRepresentation(const JSThread *thread, JSHClass *oldJsHClass, JSHClass *newJsHClass)
 {
-    JSHandle<LayoutInfo> oldLayout(thread, oldJsHClass->GetLayout(thread));
-    JSHandle<LayoutInfo> newLayout(thread, newJsHClass->GetLayout(thread));
+    JSHandle<LayoutInfo> oldLayout(thread, oldJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
+    JSHandle<LayoutInfo> newLayout(thread, newJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
     int numberOfProps = static_cast<int>(oldJsHClass->NumberOfProps());
     for (int i = 0; i < numberOfProps; i++) {
         PropertyAttributes oldAttr = oldLayout->GetAttr(thread, i);
@@ -1050,11 +1051,11 @@ void JSHClass::NotifyHClassNotPrototypeChanged(JSThread *thread, const JSHandle<
         return;
     }
     jsHClass->SetIsPrototype(true);
-    JSTaggedValue infos = jsHClass->GetDependentInfos(thread);
+    TemporaryJSTaggedValue infos = jsHClass->GetDependentInfos(thread);
     if (!infos.IsHeapObject()) {
         return;
     }
-    JSHandle<DependentInfos> infosHandle(thread, infos);
+    JSHandle<DependentInfos> infosHandle(thread, infos.ConvertHeapObjectToJSTaggedValue());
     DependentInfos::TriggerLazyDeoptimization(
         infosHandle, thread, DependentInfos::DependentState::IS_PROTOTYPE_CHECK);
 }
@@ -1065,18 +1066,18 @@ void JSHClass::NotifyLeafHClassChanged(JSThread *thread, const JSHandle<JSHClass
         return;
     }
     jsHClass->SetIsStable(false);
-    JSTaggedValue infos = jsHClass->GetDependentInfos(thread);
+    TemporaryJSTaggedValue infos = jsHClass->GetDependentInfos(thread);
     if (!infos.IsHeapObject()) {
         return;
     }
-    JSHandle<DependentInfos> infosHandle(thread, infos);
+    JSHandle<DependentInfos> infosHandle(thread, infos.ConvertHeapObjectToJSTaggedValue());
     DependentInfos::TriggerLazyDeoptimization(
         infosHandle, thread, DependentInfos::DependentState::PROTOTYPE_CHECK);
 }
 
 JSHandle<JSTaggedValue> JSHClass::EnableProtoChangeMarker(const JSThread *thread, const JSHandle<JSHClass> &jshclass)
 {
-    JSTaggedValue proto = jshclass->GetPrototype(thread);
+    JSTaggedValue proto = jshclass->GetCanonicalPrototype(thread);
     if (!proto.IsECMAObject()) {
         // Return JSTaggedValue directly. No proto check is needed.
         LOG_ECMA(INFO) << "proto is not ecmaobject: " << proto.GetRawData();
@@ -1090,7 +1091,7 @@ JSHandle<JSTaggedValue> JSHClass::EnableProtoChangeMarker(const JSThread *thread
     // PHC's Listener to ensure that it can be notified.
     RegisterOnProtoChain(thread, protoClass);
 
-    JSTaggedValue protoChangeMarker = protoClass->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue protoChangeMarker = protoClass->GetProtoChangeMarker(thread);
     if (protoChangeMarker.IsProtoChangeMarker()) {
         JSHandle<ProtoChangeMarker> markerHandle(thread, ProtoChangeMarker::Cast(protoChangeMarker.GetTaggedObject()));
         if (!markerHandle->GetHasChanged()) {
@@ -1112,7 +1113,7 @@ JSHandle<JSTaggedValue> JSHClass::EnablePHCProtoChangeMarker(const JSThread *thr
 {
     RegisterOnProtoChain(thread, protoClass);
 
-    JSTaggedValue protoChangeMarker = protoClass->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue protoChangeMarker = protoClass->GetProtoChangeMarker(thread);
     if (protoChangeMarker.IsProtoChangeMarker()) {
         JSHandle<ProtoChangeMarker> markerHandle(thread, ProtoChangeMarker::Cast(protoChangeMarker.GetTaggedObject()));
         if (!markerHandle->GetHasChanged()) {
@@ -1183,13 +1184,13 @@ void JSHClass::NotifyHclassChanged(const JSThread *thread, JSHandle<JSHClass> ol
 void JSHClass::NotifyAccessorChanged(const JSThread *thread, JSHandle<JSHClass> hclass)
 {
     DISALLOW_GARBAGE_COLLECTION;
-    JSTaggedValue markerValue = hclass->GetProtoChangeMarker(thread);
+    TemporaryJSTaggedValue markerValue = hclass->GetProtoChangeMarker(thread);
     if (markerValue.IsProtoChangeMarker()) {
         ProtoChangeMarker *protoChangeMarker = ProtoChangeMarker::Cast(markerValue.GetTaggedObject());
         protoChangeMarker->SetAccessorHasChanged(true);
     }
 
-    JSTaggedValue protoDetailsValue = hclass->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetailsValue = hclass->GetProtoChangeDetails(thread);
     if (!protoDetailsValue.IsProtoChangeDetails()) {
         return;
     }
@@ -1224,7 +1225,7 @@ void JSHClass::RegisterOnProtoChain(const JSThread *thread, const JSHandle<JSHCl
             return;
         }
 
-        JSTaggedValue proto = user->GetPrototype(thread);
+        TemporaryJSTaggedValue proto = user->GetPrototype(thread);
         if (!proto.IsHeapObject()) {
             return;
         }
@@ -1236,7 +1237,7 @@ void JSHClass::RegisterOnProtoChain(const JSThread *thread, const JSHandle<JSHCl
             return;
         }
         ASSERT(proto.IsECMAObject());
-        JSHandle<JSObject> protoHandle(thread, proto);
+        JSHandle<JSObject> protoHandle(thread, proto.ConvertHeapObjectToJSTaggedValue());
         JSHandle<ProtoChangeDetails> protoDetails =
             GetProtoChangeDetails(thread, JSHandle<JSHClass>(thread, protoHandle->GetJSHClass()));
         JSTaggedValue listeners = protoDetails->GetChangeListener(thread);
@@ -1271,9 +1272,9 @@ bool JSHClass::UnregisterOnProtoChain(const JSThread *thread, const JSHandle<JSH
     if (index == static_cast<uint32_t>(ProtoChangeDetails::UNREGISTERED)) {
         return false;
     }
-    JSTaggedValue proto = jshclass->GetPrototype(thread);
+    TemporaryJSTaggedValue proto = jshclass->GetPrototype(thread);
     ASSERT(proto.IsECMAObject());
-    JSTaggedValue protoDetailsValue =
+    TemporaryJSTaggedValue protoDetailsValue =
         JSObject::Cast(proto.GetTaggedObject())->GetJSHClass()->GetProtoChangeDetails(thread);
     if (protoDetailsValue.IsUndefined() || protoDetailsValue.IsNull()) {
         return false;
@@ -1290,9 +1291,9 @@ bool JSHClass::UnregisterOnProtoChain(const JSThread *thread, const JSHandle<JSH
 
 JSHandle<ProtoChangeDetails> JSHClass::GetProtoChangeDetails(const JSThread *thread, const JSHandle<JSHClass> &jshclass)
 {
-    JSTaggedValue protoDetails = jshclass->GetProtoChangeDetails(thread);
+    TemporaryJSTaggedValue protoDetails = jshclass->GetProtoChangeDetails(thread);
     if (protoDetails.IsProtoChangeDetails()) {
-        return JSHandle<ProtoChangeDetails>(thread, protoDetails);
+        return JSHandle<ProtoChangeDetails>(thread, protoDetails.ConvertHeapObjectToJSTaggedValue());
     }
     JSHandle<ProtoChangeDetails> protoDetailsHandle = thread->GetEcmaVM()->GetFactory()->NewProtoChangeDetails();
     jshclass->SetProtoChangeDetails(thread, protoDetailsHandle.GetTaggedValue());
@@ -1307,7 +1308,8 @@ JSHandle<ProtoChangeDetails> JSHClass::GetProtoChangeDetails(const JSThread *thr
 
 JSHandle<TaggedArray> JSHClass::GetEnumCacheOwnWithOutCheck(const JSThread *thread, const JSHandle<JSHClass> &jshclass)
 {
-    return JSHandle<TaggedArray>(thread, EnumCache::Cast(jshclass->GetEnumCache(thread))->GetEnumCacheOwn(thread));
+    return JSHandle<TaggedArray>(thread,
+        EnumCache::Cast(jshclass->GetEnumCache(thread).ConvertHeapObjectToJSTaggedValue())->GetEnumCacheOwn(thread));
 }
 
 void JSHClass::RefreshUsers(const JSThread *thread, const JSHandle<JSHClass> &oldHclass,
@@ -1568,7 +1570,8 @@ JSHandle<JSHClass> JSHClass::CreateChildHClassFromPGO(const JSThread* thread,
     newJsHClass->SetAOT(true);
     uint32_t offset = numOfProps;
     {
-        JSMutableHandle<LayoutInfo> layoutInfoHandle(thread, newJsHClass->GetLayout(thread));
+        JSMutableHandle<LayoutInfo> layoutInfoHandle(thread,
+            newJsHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
         if (layoutInfoHandle->NumberOfElements() != static_cast<int>(offset)) {
             layoutInfoHandle.Update(factory->CopyAndReSort(layoutInfoHandle, offset, offset + 1));
             newJsHClass->SetLayout(thread, layoutInfoHandle);
@@ -1827,7 +1830,7 @@ void JSHClass::CreateSInlinedLayout(JSThread *thread,
 
     auto index = length;
     if (parentHClass) {
-        JSHandle<LayoutInfo> old(thread, parentHClass->GetLayout(thread));
+        JSHandle<LayoutInfo> old(thread, parentHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
         for (uint32_t i = 0; i < parentLength; i++) {
             key.Update(old->GetKey(thread, i));
 #if ENABLE_V70_OPTIMIZATION
@@ -1888,7 +1891,7 @@ void JSHClass::CreateSDictLayout(JSThread *thread,
 
     if (parentHClass) {
         if (parentHClass->IsDictionaryMode()) {
-            JSHandle<NameDictionary> old(thread, parentHClass->GetLayout(thread));
+            JSHandle<NameDictionary> old(thread, parentHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
             std::vector<int> indexOrder = old->GetEnumerationOrder(thread);
             for (uint32_t i = 0; i < parentLength; i++) {
                 key.Update(old->GetKey(thread, indexOrder[i]));
@@ -1897,7 +1900,7 @@ void JSHClass::CreateSDictLayout(JSThread *thread,
                 dict.Update(newDict);
             }
         } else {
-            JSHandle<LayoutInfo> old(thread, parentHClass->GetLayout(thread));
+            JSHandle<LayoutInfo> old(thread, parentHClass->GetLayout(thread).ConvertHeapObjectToJSTaggedValue());
             for (uint32_t i = 0; i < parentLength; i++) {
                 key.Update(old->GetKey(thread, i));
                 JSHandle<NameDictionary> newDict =
@@ -1915,13 +1918,13 @@ void JSHClass::CreateSDictLayout(JSThread *thread,
 bool JSHClass::IsNeedNotifyHclassChangedForAotTransition(const JSThread *thread, const JSHandle<JSHClass> &hclass,
                                                          JSTaggedValue key)
 {
-    JSMutableHandle<JSObject> protoHandle(thread, hclass->GetPrototype(thread));
+    JSMutableHandle<JSObject> protoHandle(thread, hclass->GetCanonicalPrototype(thread));
     while (protoHandle.GetTaggedValue().IsHeapObject()) {
         JSHClass *protoHclass = protoHandle->GetJSHClass();
         if (JSHClass::FindPropertyEntry(thread, protoHclass, key) != -1) {
             return true;
         }
-        protoHandle.Update(protoHclass->GetPrototype(thread));
+        protoHandle.Update(protoHclass->GetCanonicalPrototype(thread));
     }
     return false;
 }

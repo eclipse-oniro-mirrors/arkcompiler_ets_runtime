@@ -53,6 +53,7 @@
 | 断点、单步、Drop Frame | `ecmascript/debugger/` | [Debugger](docs/knowledge/Debugger-Subsystem.md)、[子目录指南](ecmascript/debugger/AGENTS.md) |
 | 压缩包集成或 SourceMap | `ecmascript/extractortool/` | [SourceMap 与 HAP 集成](docs/knowledge/ExtractorTool-Subsystem.md) |
 | Quick Fix、热重载和冷补丁 | `ecmascript/patch/`、`ecmascript/quick_fix/` | [Patch](docs/knowledge/Patch-Subsystem.md) |
+| 压缩指针字段读写 / HClass 压缩槽访问 | `ecmascript/mem/`、`ecmascript/compiler/`、`ecmascript/arksteed/` | 本文件「约束与边界 → 压缩指针字段读写规范」 |
 | AOT 编译或服务 | `ecmascript/compiler/`、`compiler_service/` | [AOT](docs/aot-guide_zh.md)、[编译服务](compiler_service/AGENTS.md) |
 | ArkSteed 或 JIT | `ecmascript/arksteed/`、`ecmascript/jit/` | [ArkSteed](ecmascript/arksteed/AGENTS.md)、[JIT](ecmascript/jit/AGENTS.md) |
 | TypeScript 类型标识 | `ecmascript/ts_types/` | [类型标识指南](ecmascript/ts_types/AGENTS.md) |
@@ -95,6 +96,7 @@
 | Module | 模块加载器 | `docs/knowledge/ArkTS-Module.md` |
 | HAP / SourceMap / VLQ / Extractor / extractortool | SourceMap 翻译和 ability_base 提取集成，留意缓冲区生命周期 | `docs/knowledge/ExtractorTool-Subsystem.md` |
 | Quick Fix / Hot Reload / Cold Patch / patch / 热重载 / 补丁 | 运行时代码替换，方法不在调用栈上才能替换 | `docs/knowledge/Patch-Subsystem.md` |
+| 压缩指针 / compressed pointer / CompressedJSTaggedValue / TemporaryJSTaggedValue / TemporaryGate / STORE_TO_COMPRESSED / ConvertAsHeapObject / GetCompressed*SetOffset | 压缩 tagged 槽的读写与屏障模式 | 本文件「压缩指针字段读写规范」 |
 
 ## 4. 约束与边界
 
@@ -121,7 +123,123 @@
 - 涉及多线程并发（CAS、原子操作、锁、共享堆写屏障、内存序 fence）开发，须先阅读 `docs/knowledge/ArkTS-Concurrency.md` 并对照检查清单。对无锁复合状态发布，使用单一原子槽发布完整且初始化后的状态；读者从同一原子槽取得该发布值，再用 acquire 语义访问其内容。锁保护的多字段更新沿用既有锁协议，托管堆字段遵守 GC barrier 与对象生命周期要求。
 - 新增编译开关（如 GN 参数、构建配置）时，须同步确认是否存在对应的运行时开关（如启动参数、环境变量、VM/线程配置），并检查二者的默认值、生效时机与语义是否一致、是否冲突；反向新增运行时开关时同理。避免出现编译期与运行期控制不一致导致的行为漂移。
 
-### 4.3 不要做
+### 4.3 压缩指针字段读写规范
+
+适用于 `USE_COMPRESSED_POINTER`（JSHClass 压缩指针）覆盖的三层代码：C++ 运行时（`ecmascript/mem/`）、
+IR/stub 编译器（`ecmascript/compiler/`）、轻量 JIT（`ecmascript/arksteed/`）。新增或修改压缩 tagged
+字段访问时按以下模式；禁止手写"读 4 字节再拼基址/截低位"的散装解压序列。
+
+**C++ 运行时**
+
+- 读：`Barriers::GetFromCompressedTaggedValue` / `GetFromCompressedTaggedValueAtomic`
+  （`ecmascript/mem/local_cmc/barriers_get-inl.h`）——基址相关解压 + 读屏障判定一步完成，返回中间态
+  `TemporaryJSTaggedValue`；只有带 `Atomic` 后缀的版本是 acquire 原子读，非 Atomic 版本是普通读，
+  可能被其他线程更新的槽必须用 Atomic 版本。
+- 写堆对象：`Barriers::SetCompressedObject<needWriteBarrier>`（`ecmascript/mem/barriers-inl.h`，
+  写屏障 + 压缩），同步场景用 `SynchronizedSetCompressedObject`；写特殊值/primitive 用
+  `Barriers::SetPrimitive<CompressedJSTaggedType>` + `CompressedJSTaggedValue::Compress`。
+- HClass 压缩字段（Proto/Layout/Transitions/Parent/ProtoChangeMarker/ProtoChangeDetails/EnumCache/
+  DependentInfos）统一由 `ecmascript/ecma_macros.h` 的 `ACCESSORS_COMPRESSED*` 宏族生成 Get/Set
+  （Get 一律返回中间态 `TemporaryJSTaggedValue`，不做规范化），不要手写访问器；字段会被并发
+  更新时选同步变体（如 Layout 用的 `ACCESSORS_COMPRESSED_SYNCHRONIZED_DCHECK_WITH_RB_MODE`，
+  Get 走 acquire 原子读）。
+- `TemporaryJSTaggedValue` 为中间态：参与比较/存储前必须规范化（堆对象
+  `ConvertHeapObjectToJSTaggedValue()`、特殊值 `ConvertSpecialToJSTaggedValue()`）。行为要点：
+  - 特殊值集合是封闭的（`IsHole`/`IsUndefined`/`IsNull`）；`Compress` 与 `ConvertSpecialToJSTaggedValue`
+    以断言强制该集合，新增特殊值种类须同步扩展 `CompressedJSTaggedValueInternals` 常量与断言。
+  - Hole 的临时形态高 32 位带基址、形似堆地址，但 `IsHeapObject()` 为 false；临时态的指针性
+    使用只能在 `IsHeapObject()` 分支内。
+  - 不承载 int：`IsInt()` 恒 false，`GetInt()`/`ConvertIntToJSTaggedValue()` 为 FATAL。
+  - `GetRawDataUnsafe()` 返回未转换的原始位，仅在掌握两种编码转换且值不逃逸本次消费时使用。
+- dummy 构建（未开 `USE_COMPRESSED_POINTER`）下 `TemporaryJSTaggedValue` 是 `JSTaggedValue` 的类型
+  别名、`ReferenceType::COMPRESSED == NORMAL`（`CompressedObjectSlot` 即 `ObjectSlot`）：宏/类不得
+  同时提供收 `JSTaggedValue` 与收 `TemporaryJSTaggedValue` 的同名重载（dummy 下同签名直接
+  redeclare，压缩 flavor 不报此错）；临时态回写一律消费者显式转换（`ConvertHeapObjectToJSTaggedValue()`/
+  `ConvertSpecialToJSTaggedValue()`），禁宏内代转。
+- 双布局对象（压缩区在前、全宽 tagged 区在后，如 HClass/SourceTextModule）的 GC visitor 注册走
+  `ecmascript/ecma_macros.h` 的 `DECL_VISIT_OBJECT_WITH_COMPRESSED_PART`（对应 `mem/visitor.h` 的
+  `ObjectWithCompressedBodyIterator`，各偏移编译期静态）；ConstantPool 这类区域长度运行时决定的
+  走既有 `IterateBodyWithCompressedPart`。禁止用全宽 `ObjectBodyIterator` 整段扫含压缩槽的对象
+  （相邻两个压缩值会被拼成一个全宽伪引用）。奇数个压缩槽的尾部对齐 pad 用
+  `DEFINE_ALIGNED_LAST_COMPRESSED_OFFSET_TO_NEXT` 生成，落在压缩/全宽两访问区间之间、不被
+  visitor 扫（安全）；rawheap dump/translate 须把该 pad 当非槽处理。
+
+**IR/stub 层（ecmascript/compiler）**
+
+- 读有两族。壳加载（返回 `TemporaryGate`）：CircuitBuilder 上是 `circuit_builder.h` 的
+  `LoadFromCompressed` / `GetPrototypeFromHClass` / `GetEnumCacheFromHClass` /
+  `GetProtoChangeMarkerFromHClass`，`GetLayoutFromHClass` 仅在 StubBuilder（`stub_builder.h`）上；
+  规范化加载（一步得普通 `GateRef`）：`circuit_builder.h` 的
+  `LoadCanonicalFromCompressed` / `GetCanonicalPrototypeFromHClass`，及
+  `hcr_circuit_builder.h` 的 `LoadProtoChangeMarker`。两族都不得改用普通
+  （非压缩）加载门后自行拼基址/截位。
+- `TemporaryGate` 是未确认类型的"壳"（临时态），转换前不得当作已确认类型的值使用：不进算术/比较/
+  调用节点，不传给只接受普通 tagged `GateRef` 的接口。转换是手动的，且只发生在类型确认点：
+  - 加载点即可证明槽只可能是堆对象（layout 等）→ 加载点直接 `ConvertAsHeapObject()`（debug 断言
+    兜底）；
+  - 槽可为 null 或特殊值（prototype/enum cache/transitions 等）→ 加载点不转换，将壳沿调用链传递
+    （必要时扩展中间函数签名），到判空/`IsHeapObject` 等确认分支内才 `ConvertAsHeapObject()`；
+    下游需要 canonical tagged 值（如作 runtime 调用实参）时直接用规范化加载族，不为传壳扩签名。
+- 原始位逃逸口 `TemporaryGate::ConvertRawUnsafe` 返回未经规范化的临时态位，无任何类型确认。
+  仅三种 raw-safe 消费模式合法：①低位掩码比较特殊值常量（`Int64And(raw, RESERVED_LOW_BIT_MASK)
+  == COMPRESSED_VALUE_*`，即 `IsNull()`/`IsHole()` 等的实现方式）；②压缩 32 位 store（只保留低
+  32 位）；③与"已确认为堆对象"的另一操作数做全宽相等比较（如 `typed_hcr_lowering.cpp` 的
+  `LowerJSCallTargetTypeCheck`：`Equal(funcMethodTarget, temporary.ConvertRawUnsafe())`——另一
+  操作数已由前置检查证明为堆对象，堆对象原始位低 2 位为 00、与任何特殊值/weak 标记不重合，
+  故 64 位比较结果无条件正确；该前提不成立时禁止套用此模式）。逃逸物禁止流入其他全宽/规范化
+  消费：不得进入普通 `Variable`/phi merge、规范化 tagged store、NGC/runtime 调用实参或任何跨块
+  流动；跨块携带临时态用 `TemporaryVariable`（维持 `TemporaryGate` 类型面）。新增压缩访问的
+  diff 中凡出现 `ConvertRawUnsafe`/`GetRawDataUnsafe`，逐项核对本条 raw-safe 消费模式清单。
+- 写 HClass 字段：`circuit_builder.h` 的 `StoreToCompressed` 与 `hcr_circuit_builder.h`
+  的 `StorePrototype` / `TransitionHClass`（内含压缩序列与写屏障）；通用值写走
+  `STORE_TO_COMPRESSED` 门，由 post_schedule 的 `VisitStore(..., isCompressed)` 统一分发；stub
+  生成用 `StubBuilder::SetValueWithBarrier(..., share, /*isCompressed=*/true)`（压缩/全宽共用
+  参数化实现）。
+- remembered set 位集寻址必须按槽宽选 API：压缩槽（4 字节）用
+  `Region::PackedData::GetCompressed{OldToNew,LocalToShare}SetOffset()` +
+  `COMPRESSED_TAGGED_TYPE_SIZE_LOG`；全宽槽（8 字节）用不带 Compressed 前缀的版本 +
+  `TAGGED_TYPE_SIZE_LOG`。
+- 桩 ID 层保持压缩与全宽两个独立桩（`CommonStubCSigns` / `call_signature`），调用点用 `isCompressed`
+  三元选择；代码复用只发生在 StubBuilder 的 C++ 生成函数层。
+
+**arksteed（轻量 JIT）**
+
+- 读：`LoadFromCompressedField` 返回 `TemporaryTaggedRegister`（临时态）。可证明槽只能是堆对象
+  （layout 等）时加载点直接 `ConvertAsHeapObject()`；槽可为 null 或特殊值（prototype、proto change
+  marker 等）时用壳的 `JumpIfNotHeapObject`/`JumpIfNull` 分支确认，在确认侧使用。
+- 值需以一般 tagged 形态继续流转（vertex 契约要求 canonical 输出，槽可为堆对象或特殊值）时，一步
+  调用 `LoadCanonicalFromCompressedField`（加载＋规范化，返回普通寄存器），不要加载后再手动
+  转换。IR 层同样有规范化加载族（见上）；与 IR 的真实差异在壳的传播能力——`TemporaryGate` 有类型
+  面、可沿调用链传到确认点再转换，寄存器级代码生成没有类型系统，壳出不了当前指令序列，规范化
+  入口因此收在加载 API 上。
+- 槽静态上只可能是堆对象、不可能为特殊值（如 module 的 environment / name dictionary 槽，
+  `TryBuildLoadExternalModuleVar`/`TryBuildLoadLocalModuleVar` 两条路径，broker 编译期已校验字典
+  非 undefined）时，一步调用 `LoadAsObjectFromCompressedField`：raw 解压值即 canonical
+  tagged 指针，省去特殊值规范化（vertex 为 `LoadAsObjectFromCompressedFieldVertex`）；
+  该前提不成立时仍用规范化加载族。
+- 写：arksteed 现不写压缩槽——tagged store 均为全宽 8 字节并走既有 barrier；primitive 字段用
+  `StoreInt32Field` 等原样写。禁止用 8 字节 `StoreField` 写 4 字节压缩槽（会踩坏相邻字段）；若需
+  从 arksteed 写压缩槽，须新增专用压缩 store 与压缩 barrier，不要复用全宽路径。
+
+**通用红线**
+
+- 不假设压缩值与全宽值位布局"恰好相同"：特殊值压缩形态的高 32 位是垃圾位，堆对象临时形态即真实指针。
+- 所有压缩 API 须在 `USE_COMPRESSED_POINTER` 关闭时退化为恒等/全宽路径，压缩与 dummy 双构建行为均需正确。
+- 压缩专有符号的守卫写法：引用仅在 `USE_COMPRESSED_POINTER` 下存在的符号（如
+  `CompressedJSTaggedValueInternals`、`TAG_COMPRESSED_*`、`COMPRESSED_VALUE_*`）时，函数正文整体
+  置于 `#ifdef USE_COMPRESSED_POINTER` 内，`#else` 分支写 `LOG_ECMA(FATAL)`＋`UNREACHABLE()`。
+  不得用 `#ifndef … #endif` 把 FATAL 前置、正文留后——那种形状下两种 flavor 都会编译正文。
+- 非压缩（dummy，`CompressedJSTaggedType` 退化为 `JSTaggedType` 的恒等实现）是上游默认构建：GN
+  参数 `ets_runtime_enable_compressed_pointer` 默认 `false`。新增或修改压缩域代码时，压缩
+  （`--gn-args ets_runtime_enable_compressed_pointer=true`）与非压缩两种构建都要编译并验证
+  （见 §5.5）。
+- 给 `js_type_metadata` 覆盖的类型（`ecmascript/js_type_metadata/*.json`）增改字段时：字段布局与
+  json 记录的偏移一一对应；新增 primitive 字段只追加在既有字段之后，不插入、不重排；布局变更后
+  两种 flavor 均须核对/重生成 json 并运行 metadata 测试；uintptr 字段的 8 字节对齐用
+  static_assert 固定；rawheap/visitor 跨度常量从布局常量派生（如 `DFS_ANCESTOR_INDEX_OFFSET`），
+  不手抄数值。
+
+### 4.4 不要做
 
 - 除非明确要求，不要修改公共 NAPI 签名、错误码或生命周期语义。
 - 未经批准，不要引入新的第三方生产依赖。
@@ -129,7 +247,7 @@
 - 不要移除或变更错误码而不更新 `docs/`。
 - 不要只更新 C++ 或 IR 解释器一侧的共有字节码语义。
 
-### 4.4 需先确认的事项
+### 4.5 需先确认的事项
 
 以下事项涉及现有的兼容性或授权边界。用户尚未明确授权时，先确认影响范围。
 
@@ -139,7 +257,7 @@
 - 改变与 `runtime_core` 共享的堆布局或 ABI。
 - 引入解释器、模块加载或补丁协议的行为不兼容。
 
-### 4.5 常见反模式
+### 4.6 常见反模式
 
 - ❌ 直接编辑生成的桩代码。修改生成输入后重新生成。
 - ❌ 只检查改动的解释器路径。追踪 C++ 和 IR 路径中对应的字节码逻辑。
@@ -211,6 +329,7 @@ ninja -C out/x64.debug libark_jsruntime_test
 | Builtins 或运行时内部行为 | 构建受影响目标，运行对应单测或模块回归 |
 | 解释器、IC、Stub | 检查两条解释路径的语义，运行受影响的用例及性能回归 |
 | GC、对象布局或并发 | 运行对应的 [GC 测试](docs/knowledge/ArkTS-GC.md#测试与验证)，检查受影响的布局和工具链。涉及堆快照布局时运行 `JSMetadataTest` |
+| 压缩指针相关变更 | 压缩与非压缩两种构建各编译受影响目标；触及 `js_type_metadata` 类型布局时跑 `JSMetadataTest` |
 | 公共 NAPI | 检查下游签名及生命周期兼容性，运行对应 JSNAPI 用例 |
 | AOT、JIT 或 PGO | 编译受影响组件，运行相关编译器及运行时回归 |
 | 编译服务 IPC 或权限 | 核对接口与代理/Stub、服务配置，执行相关服务测试 |

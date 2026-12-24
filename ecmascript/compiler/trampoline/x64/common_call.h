@@ -189,6 +189,7 @@ public:
     static void ResumeRspAndRollback(ExtendedAssembler *assembler);
 
     static void ASMFastWriteBarrier(ExtendedAssembler *assembler);
+    static void ASMFastWriteBarrierForCompressed(ExtendedAssembler *assembler);
 
     static void LoadBarrierCopyBack(ExtendedAssembler *assembler);
 private:
@@ -229,7 +230,8 @@ private:
     static void JSCallCommonSlowPath(ExtendedAssembler *assembler, JSCallMode mode,
         Label *fastPathEntry, Label *pushCallThis, Label *stackOverflow);
     static void PreserveMostCall(ExtendedAssembler* assembler);
-    static void ASMFastSharedWriteBarrier(ExtendedAssembler *assembler, Label &needcall);
+    static void GenerateFastWriteBarrier(ExtendedAssembler *assembler, bool isCompressed);
+    static void GenerateFastSharedWriteBarrier(ExtendedAssembler *assembler, Label &needcall, bool isCompressed);
     friend class OptimizedCall;
     friend class BaselineCall;
     friend class ArkSteedCall;

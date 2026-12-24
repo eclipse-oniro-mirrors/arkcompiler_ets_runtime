@@ -302,7 +302,7 @@ HWTEST_F_L0(ClassInfoExtractorTest, AddFieldTypeToHClass_NewHClassNormal)
     SendableClassDefiner::AddFieldTypeToHClass(thread, fieldTypeArray, fieldNum * 2, layout, iHClass,
                                                elementsDic, hasElement, ~0U);
 
-    JSHandle<LayoutInfo> resultLayout(thread, iHClass->GetLayout(thread));
+    JSHandle<LayoutInfo> resultLayout(thread, iHClass->GetCanonicalLayout(thread));
     EXPECT_EQ(resultLayout->NumberOfElements(), fieldNum);
     EXPECT_EQ(iHClass->NumberOfProps(), fieldNum);
     EXPECT_FALSE(hasElement);

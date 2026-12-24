@@ -78,6 +78,7 @@ enum class EncodeFlag : uint8_t {
     MODULE_RECORD_NAME,
     MODULE_LAZY_ARRAY,
     SEQUENCE_COMPRESSED_HOLE,
+    COMPRESSED_PRIMITIVE,
     LAST
 };
 
