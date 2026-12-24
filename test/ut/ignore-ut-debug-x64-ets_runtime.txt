@@ -1,9 +1,3 @@
 # x64: Unit Tests Debug Runtime
 #35677
 obj/arkcompiler/ets_runtime/test/jittest/lazy_deopt_10/lazy_deopt_10
-
-# workitem 56
-obj/arkcompiler/ets_runtime/test/moduletest/call/callAssert
-
-# workitem 57
-obj/arkcompiler/ets_runtime/ecmascript/jit/tests/JIT_001_Test

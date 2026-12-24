@@ -896,6 +896,8 @@ HWTEST_F_L0(ParallelJitTest, CandidateCleanupPreservesReplacementBinding)
     InstallHostFortCode(vm_, host_, replacement, method, name, true, 32, &newText);
     JSHandle<MachineCode> oldCode(host_, function->GetMachineCode(host_));
     JSHandle<MachineCode> newCode(host_, replacement->GetMachineCode(host_));
+    // Drain any allocation-triggered GC reclaim before emulating the mark phase.
+    heap->WaitAllTasksFinished();
     oldCode->SetAge(vm_->GetJSOptions().GetJitColdCodeAgeThreshold());
     auto *manager = heap->GetWorkManager();
     manager->Finish();
