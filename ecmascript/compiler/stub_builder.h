@@ -1280,7 +1280,6 @@ public:
     inline GateRef GetMegaICCache(GateRef glue, MegaICCache::MegaICKind kind);
     inline GateRef GetModuleLogger(GateRef glue);
     inline GateRef GetStageOfHotReload(GateRef glue);
-    inline GateRef GetModuleManager(GateRef glue);
     inline void IncMegaProbeCount(GateRef glue);
     inline void IncMegaHitCount(GateRef glue);
     GateRef GetIndexFromPropertiesCache(GateRef glue, GateRef cache, GateRef cls, GateRef key,

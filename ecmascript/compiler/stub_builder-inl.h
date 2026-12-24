@@ -4482,16 +4482,6 @@ inline GateRef StubBuilder::GetStageOfHotReload(GateRef glue)
     return LoadPrimitive(VariableType::INT32(), glue, stageOfColdReloadOffset);
 }
 
-inline GateRef StubBuilder::GetModuleManager(GateRef glue)
-{
-    GateRef globalEnv = GetCurrentGlobalEnv();
-    GateRef pointer = GetGlobalEnvValue(VariableType::JS_ANY(), glue, globalEnv,
-                                        GlobalEnv::MODULE_MANAGER_NATIVE_POINTER_INDEX);
-    GateRef offset = IntPtr(JSNativePointer::POINTER_OFFSET);
-    GateRef moduleManager = Load(VariableType::NATIVE_POINTER(), glue, pointer, offset);
-    return moduleManager;
-}
-
 inline void StubBuilder::IncMegaProbeCount([[maybe_unused]]GateRef glue)
 {
 #if ECMASCRIPT_ENABLE_MEGA_PROFILER

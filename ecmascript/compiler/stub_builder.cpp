@@ -13563,17 +13563,15 @@ GateRef StubBuilder::UpdateBindingAndGetModuleValue(GateRef glue, GateRef module
 
 GateRef StubBuilder::GetResolvedRecordIndexBindingModule(GateRef glue, GateRef module, GateRef resolvedBinding)
 {
-    GateRef moduleManager = GetModuleManager(glue);
     GateRef result = CallRuntime(glue, RTSTUB_ID(GetResolvedRecordIndexBindingModule),
-                                 {module, resolvedBinding, moduleManager});
+                                 {module, resolvedBinding});
     return result;
 }
 
 GateRef StubBuilder::GetResolvedRecordBindingModule(GateRef glue, GateRef module, GateRef resolvedBinding)
 {
-    GateRef moduleManager = GetModuleManager(glue);
     GateRef result = CallRuntime(glue, RTSTUB_ID(GetResolvedRecordBindingModule),
-                                 {module, resolvedBinding, moduleManager});
+                                 {module, resolvedBinding});
     return result;
 }
 
