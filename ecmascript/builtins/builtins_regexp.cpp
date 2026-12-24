@@ -2673,7 +2673,7 @@ void RegExpExecResultCache::AddResultInCache(JSThread *thread, JSHandle<RegExpEx
     JSHandle<RegExpGlobalResult> globalTable(thread->GetGlobalEnv()->GetRegExpGlobalResult());
     JSHandle<TaggedArray> taggedArray = JSHandle<TaggedArray>::Cast(globalTable);
     auto factory = thread->GetEcmaVM()->GetFactory();
-    uint32_t arrayLength = globalTable->GetLength();
+    uint32_t arrayLength = globalTable->GetUsedLength();
     JSHandle<TaggedArray> resTableArray = factory->NewAndCopyTaggedArray(taggedArray, arrayLength, arrayLength);
     JSTaggedValue patternValue = pattern.GetTaggedValue();
     JSTaggedValue flagsValue = flags.GetTaggedValue();

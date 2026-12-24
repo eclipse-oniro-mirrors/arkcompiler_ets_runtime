@@ -372,6 +372,7 @@ group("ark_js_assert_moduletest") {
     "objectfreeze",
     "getvaluefrombuffer",
     "getregexpcachecount",
+    "regexpcacheondemand",
     "cppcallirbuiltins",
     "functionbind",
   ]
@@ -719,6 +720,7 @@ group("ark_asm_assert_test") {
     "getpropertybyic",
     "getvaluefrombuffer",
     "getregexpcachecount",
+    "regexpcacheondemand",
     "cppcallirbuiltins",
     "functionbind",
   ]
