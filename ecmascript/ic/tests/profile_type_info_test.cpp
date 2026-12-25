@@ -371,7 +371,6 @@ HWTEST_F_L0(ProfileTypeInfoTest, GetWeakRef)
     JSHandle<GlobalEnv> env = thread->GetEcmaVM()->GetGlobalEnv();
     JSHandle<JSTaggedValue> objFun = env->GetObjectFunction();
     JSHandle<JSObject> handleObj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFun), objFun);
-    JSTaggedValue weakRefValue(handleObj.GetTaggedValue());
 
     uint32_t arrayLength = 2;
     JSHandle<ProfileTypeInfo> handleProfileTypeInfo = factory->NewProfileTypeInfo(arrayLength);
@@ -379,7 +378,7 @@ HWTEST_F_L0(ProfileTypeInfoTest, GetWeakRef)
 
     uint32_t slotId = 0;
     ProfileTypeInfoNexus handleProfileTypeInfoNexus(thread, handleProfileTypeInfo, slotId, ICKind::StoreIC);
-    EXPECT_TRUE(handleProfileTypeInfoNexus.GetWeakRef(weakRefValue).IsWeak());
+    EXPECT_TRUE(handleProfileTypeInfoNexus.GetWeakRef(handleObj.GetTaggedValue()).IsWeak());
 }
 
 /**
@@ -398,14 +397,13 @@ HWTEST_F_L0(ProfileTypeInfoTest, GetRefFromWeak)
     JSHandle<JSTaggedValue> objFun = env->GetObjectFunction();
 
     JSHandle<JSObject> handleProfileTypeValue = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFun), objFun);
-    JSTaggedValue handleProfileType(handleProfileTypeValue.GetTaggedValue());
-    handleProfileType.CreateWeakRef();
 
     uint32_t arrayLength = 2;
     JSHandle<ProfileTypeInfo> handleProfileTypeInfo = factory->NewProfileTypeInfo(arrayLength);
     EXPECT_TRUE(*handleProfileTypeInfo != nullptr);
 
     uint32_t slotId = 0;
+    JSTaggedValue handleProfileType = handleProfileTypeValue.GetTaggedValue().CreateAndGetWeakRef();
     ProfileTypeInfoNexus handleProfileTypeInfoNexus(thread, handleProfileTypeInfo, slotId, ICKind::StoreIC);
     EXPECT_EQ(handleProfileTypeInfoNexus.GetRefFromWeak(handleProfileType).GetTaggedObject(),
                                                                            handleProfileType.GetTaggedWeakRef());
@@ -971,7 +969,6 @@ HWTEST_F_L0(ProfileTypeInfoTest, IcAccessorGetICStateBranches)
     JSHandle<JSTaggedValue> objFun = env->GetObjectFunction();
     JSHandle<JSObject> obj = factory->NewJSObjectByConstructor(JSHandle<JSFunction>(objFun), objFun);
     JSHandle<JSTaggedValue> hclassVal(thread, obj->GetJSHClass());
-    JSTaggedValue weakHClass(hclassVal.GetTaggedValue().CreateAndGetWeakRef());
     JSHandle<JSTaggedValue> key(factory->NewFromASCII("stateKey"));
     JSHandle<TaggedArray> arr2 = factory->NewTaggedArray(2);
     JSHandle<TaggedArray> arr4 = factory->NewTaggedArray(4);
@@ -982,7 +979,7 @@ HWTEST_F_L0(ProfileTypeInfoTest, IcAccessorGetICStateBranches)
     EXPECT_EQ(uninitAccessor.GetICState(), IcAccessor::ICState::UNINIT);
 
     JSHandle<ICInfo> namedLoadInfo = factory->NewICInfo(2);
-    namedLoadInfo->SetICSlot(thread, 0, weakHClass);
+    namedLoadInfo->SetICSlot(thread, 0, hclassVal.GetTaggedValue().CreateAndGetWeakRef());
     IcAccessor namedLoadAccessor(thread, namedLoadInfo, 0, ICKind::NamedLoadIC);
     EXPECT_EQ(namedLoadAccessor.GetICState(), IcAccessor::ICState::MONO);
     namedLoadInfo->SetICSlot(thread, 0, arr2.GetTaggedValue());
@@ -990,7 +987,7 @@ HWTEST_F_L0(ProfileTypeInfoTest, IcAccessorGetICStateBranches)
     EXPECT_EQ(namedStoreAccessor.GetICState(), IcAccessor::ICState::POLY);
 
     JSHandle<ICInfo> valueMonoInfo = factory->NewICInfo(2);
-    valueMonoInfo->SetICSlot(thread, 0, weakHClass);
+    valueMonoInfo->SetICSlot(thread, 0, hclassVal.GetTaggedValue().CreateAndGetWeakRef());
     IcAccessor valueMonoAccessor(thread, valueMonoInfo, 0, ICKind::LoadIC);
     EXPECT_EQ(valueMonoAccessor.GetICState(), IcAccessor::ICState::MONO);
     valueMonoInfo->SetICSlot(thread, 0, arr2.GetTaggedValue());
