@@ -211,7 +211,7 @@ void SlowPathLowering::LowerToJSCall(GateRef hirGate, const std::vector<GateRef>
     GateRef func = args[static_cast<size_t>(CommonArgIdx::FUNC)];
     GateRef argc = args[static_cast<size_t>(CommonArgIdx::ACTUAL_ARGC)];
     CallCoStubBuilder::LowerFastCall(hirGate, glue_, builder_, func, argc, args, argsFastCall, &res, &exit, false,
-                                     g_isEnableCMCGC);
+                                     false);
     builder_.Bind(&exit);
     GateRef stateInGate = builder_.GetState();
     GateRef depend = builder_.GetDepend();
@@ -1168,7 +1168,7 @@ void SlowPathLowering::LowerCallthisrangeImm8Imm8V8(GateRef gate)
 
     builder_.Bind(&funcIsCallable);
     CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, callTarget, actualArgc, vec, vec1, &result,
-                                     &jsCallExit, false, g_isEnableCMCGC);
+                                     &jsCallExit, false, false);
     builder_.Bind(&jsCallExit);
     builder_.Jump(&exit);
     builder_.Bind(&exit);
@@ -1229,7 +1229,7 @@ void SlowPathLowering::LowerWideCallthisrangePrefImm16V8(GateRef gate)
 
     builder_.Bind(&funcIsCallable);
     CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, callTarget, actualArgc, vec, vec1, &result,
-                                     &jsCallExit, false, g_isEnableCMCGC);
+                                     &jsCallExit, false, false);
     builder_.Bind(&jsCallExit);
     builder_.Jump(&exit);
     builder_.Bind(&exit);
@@ -2315,7 +2315,7 @@ void SlowPathLowering::GenerateSuperCallForwardAllArgsWithoutArgv(const std::vec
         SelectFastNew(selectCall, gate, super, callArgs, argsFastCall, &result, &afterCallSuper);
     } else {
         CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, super, actualArgc, callArgs, argsFastCall, &result,
-                                         &afterCallSuper, true, g_isEnableCMCGC);
+                                         &afterCallSuper, true, false);
     }
     builder_.Bind(&afterCallSuper);
     result = builder_.CallStub(glue_, gate, CommonStubCSigns::ConstructorCheck, { glue_, super, *result, thisObj });
@@ -2371,7 +2371,7 @@ void SlowPathLowering::LowerNewObjRange(GateRef gate)
             SelectFastNew(selectCall, gate, ctor, args, argsFastCall, &result, &exit);
         } else {
             CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, ctor, actualArgc, args, argsFastCall, &result,
-                                             &exit, true, g_isEnableCMCGC);
+                                             &exit, true, false);
         }
         builder_.Bind(&exit);
         result = builder_.CallStub(glue_, gate, CommonStubCSigns::ConstructorCheck, {glue_, ctor, *result, thisObj});
@@ -2418,20 +2418,6 @@ void SlowPathLowering::SelectFastNew(GateRef selectCall, GateRef gate, GateRef f
         static_cast<int64_t>(FastCallType::AOT_CALL),
         static_cast<int64_t>(FastCallType::AOT_CALL_BRIDGE),
     };
-    if (g_isEnableCMCGC) {
-        Label needReadBarrier(&builder_);
-        Label skipReadBarrier(&builder_);
-
-        BRANCH_CIR_LIKELY(builder_.NeedSkipReadBarrier(glue_), &skipReadBarrier, &needReadBarrier);
-
-        builder_.Bind(&needReadBarrier);
-        {
-            builder_.CallNGCRuntime(glue_, RTSTUB_ID(CopyCallTarget), Gate::InvalidGateRef, {glue_, func}, glue_);
-            builder_.Jump(&skipReadBarrier);
-        }
-
-        builder_.Bind(&skipReadBarrier);
-    }
     builder_.Switch(selectCall, &slowCall, valueBuffer, labelBuffer, lableCount);
     builder_.Bind(&fastAotCall);
     {
@@ -3829,7 +3815,7 @@ void SlowPathLowering::LowerConstruct(GateRef gate)
         SelectFastNew(selectCall, gate, ctor, args, argsFastCall, &res, &exit);
     } else {
         CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, ctor, argc, args, argsFastCall, &res, &exit, true,
-                                         g_isEnableCMCGC);
+                                         false);
     }
     builder_.Bind(&exit);
     GateRef thisObj = acc_.GetValueIn(gate, static_cast<size_t>(CommonArgIdx::THIS_OBJECT));
@@ -3860,7 +3846,7 @@ void SlowPathLowering::LowerCallInternal(GateRef gate)
     Label exit(&builder_);
     DEFVALUE(res, (&builder_), VariableType::JS_ANY(), builder_.Undefined());
     CallCoStubBuilder::LowerFastCall(gate, glue_, builder_, func, argc, args, argsFastCall, &res, &exit, false,
-                                     g_isEnableCMCGC);
+                                     false);
     builder_.Bind(&exit);
     acc_.ReplaceGate(gate, builder_.GetState(), builder_.GetDepend(), *res);
 }
@@ -3907,19 +3893,6 @@ void SlowPathLowering::LowerCallNewBuiltin(GateRef gate)
 
     GateRef ctor = acc_.GetValueIn(gate, static_cast<size_t>(CommonArgIdx::FUNC));
 
-    if (g_isEnableCMCGC) {
-        Label needReadBarrier(&builder_);
-        Label skipReadBarrier(&builder_);
-        BRANCH_CIR_LIKELY(builder_.NeedSkipReadBarrier(glue_), &skipReadBarrier, &needReadBarrier);
-
-        builder_.Bind(&needReadBarrier);
-        {
-            builder_.CallNGCRuntime(glue_, RTSTUB_ID(CopyCallTarget), Gate::InvalidGateRef, {glue_, ctor}, glue_);
-            builder_.Jump(&skipReadBarrier);
-        }
-
-        builder_.Bind(&skipReadBarrier);
-    }
     const CallSignature *cs = RuntimeStubCSigns::Get(RTSTUB_ID(JSCallNew));
     GateRef target = builder_.IntPtr(RTSTUB_ID(JSCallNew));
     auto depend = builder_.GetDepend();
@@ -3935,19 +3908,6 @@ void SlowPathLowering::LowerNewFastCall(GateRef gate, GateRef glue, GateRef func
 {
     Label compiled(&builder_);
     Label slowPath(&builder_);
-    if (g_isEnableCMCGC) {
-        Label needReadBarrier(&builder_);
-        Label skipReadBarrier(&builder_);
-        BRANCH_CIR_LIKELY(builder_.NeedSkipReadBarrier(glue), &skipReadBarrier, &needReadBarrier);
-
-        builder_.Bind(&needReadBarrier);
-        {
-            builder_.CallNGCRuntime(glue, RTSTUB_ID(CopyCallTarget), Gate::InvalidGateRef, {glue, func}, glue);
-            builder_.Jump(&skipReadBarrier);
-        }
-
-        builder_.Bind(&skipReadBarrier);
-    }
     BRANCH_CIR(IsAotOrFastCall(func, CircuitBuilder::JudgeMethodType::HAS_AOT), &compiled, &slowPath);
     builder_.Bind(&compiled);
     {
@@ -4003,19 +3963,6 @@ void SlowPathLowering::LowerTypedCall(GateRef gate)
 {
     Environment env(gate, circuit_, &builder_);
     GateRef func = acc_.GetValueIn(gate, static_cast<size_t>(CommonArgIdx::FUNC));
-    if (g_isEnableCMCGC) {
-        Label needReadBarrier(&builder_);
-        Label skipReadBarrier(&builder_);
-        BRANCH_CIR_LIKELY(builder_.NeedSkipReadBarrier(glue_), &skipReadBarrier, &needReadBarrier);
-
-        builder_.Bind(&needReadBarrier);
-        {
-            builder_.CallNGCRuntime(glue_, RTSTUB_ID(CopyCallTarget), Gate::InvalidGateRef, {glue_, func}, glue_);
-            builder_.Jump(&skipReadBarrier);
-        }
-
-        builder_.Bind(&skipReadBarrier);
-    }
     GateRef code = builder_.GetCodeAddr(func);
     size_t num = acc_.GetNumValueIn(gate);
     std::vector<GateRef> args(num);
@@ -4033,19 +3980,6 @@ void SlowPathLowering::LowerTypedFastCall(GateRef gate)
 {
     Environment env(gate, circuit_, &builder_);
     GateRef func = acc_.GetValueIn(gate, static_cast<size_t>(FastCallArgIdx::FUNC));
-    if (g_isEnableCMCGC) {
-        Label needReadBarrier(&builder_);
-        Label skipReadBarrier(&builder_);
-        BRANCH_CIR_LIKELY(builder_.NeedSkipReadBarrier(glue_), &skipReadBarrier, &needReadBarrier);
-
-        builder_.Bind(&needReadBarrier);
-        {
-            builder_.CallNGCRuntime(glue_, RTSTUB_ID(CopyCallTarget), Gate::InvalidGateRef, {glue_, func}, glue_);
-            builder_.Jump(&skipReadBarrier);
-        }
-
-        builder_.Bind(&skipReadBarrier);
-    }
     GateRef code = builder_.GetCodeAddr(func);
     size_t num = acc_.GetNumValueIn(gate);
     std::vector<GateRef> args(num);
@@ -4070,19 +4004,9 @@ void SlowPathLowering::LowerCheckSafePointAndStackOver(GateRef gate)
         builder_.IntPtr(JSThread::GlueData::GetStackLimitOffset(builder_.GetCompilationConfig()->Is32Bit())));
     GateRef spValue = builder_.ReadSp();
     GateRef checkSafePoint = Circuit::NullGate();
-    if (!g_isEnableCMCGC) {
-        GateRef interruptsFlag = builder_.LoadWithoutBarrier(VariableType::INT8(), glue_,
-            builder_.IntPtr(JSThread::GlueData::GetInterruptVectorOffset(builder_.GetCompilationConfig()->Is32Bit())));
+    GateRef interruptsFlag = builder_.LoadWithoutBarrier(VariableType::INT8(), glue_,
+        builder_.IntPtr(JSThread::GlueData::GetInterruptVectorOffset(builder_.GetCompilationConfig()->Is32Bit())));
         checkSafePoint = builder_.Int8Equal(interruptsFlag, builder_.Int8(VmThreadControl::VM_NEED_SUSPENSION));
-    } else {
-        GateRef threadHolderOffset = builder_.IntPtr(JSThread::GlueData::GetThreadHolderOffset(env.IsArch32Bit()));
-        GateRef threadHolder = builder_.LoadWithoutBarrier(VariableType::NATIVE_POINTER(), glue_, threadHolderOffset);
-        GateRef mutatorBase = builder_.LoadWithoutBarrier(VariableType::NATIVE_POINTER(), threadHolder,
-            builder_.IntPtr(ThreadHolder::GetMutatorBaseOffset()));
-        GateRef safepointActive = builder_.LoadWithoutBarrier(VariableType::INT32(), mutatorBase,
-            builder_.IntPtr(common::MutatorBase::GetSafepointActiveOffset()));
-        checkSafePoint = builder_.Int32Equal(builder_.Int32(ThreadFlag::SUSPEND_REQUEST), safepointActive);
-    }
     builder_.Branch(checkSafePoint,
                     &slowPath, &checkStackOver, BranchWeight::ONE_WEIGHT, BranchWeight::DEOPT_WEIGHT, "checkSafePoint");
     builder_.Bind(&slowPath);
@@ -4110,19 +4034,9 @@ void SlowPathLowering::LowerCheckSafePoint(GateRef gate)
     Label slowPath(&builder_);
     Label dispatch(&builder_);
     GateRef checkSafePoint = Circuit::NullGate();
-    if (!g_isEnableCMCGC) {
-        GateRef interruptsFlag = builder_.LoadWithoutBarrier(VariableType::INT8(), glue_,
-            builder_.IntPtr(JSThread::GlueData::GetInterruptVectorOffset(builder_.GetCompilationConfig()->Is32Bit())));
+    GateRef interruptsFlag = builder_.LoadWithoutBarrier(VariableType::INT8(), glue_,
+        builder_.IntPtr(JSThread::GlueData::GetInterruptVectorOffset(builder_.GetCompilationConfig()->Is32Bit())));
         checkSafePoint = builder_.Int8Equal(interruptsFlag, builder_.Int8(VmThreadControl::VM_NEED_SUSPENSION));
-    } else {
-        GateRef threadHolderOffset = builder_.IntPtr(JSThread::GlueData::GetThreadHolderOffset(env.IsArch32Bit()));
-        GateRef threadHolder = builder_.LoadWithoutBarrier(VariableType::NATIVE_POINTER(), glue_, threadHolderOffset);
-        GateRef mutatorBase = builder_.LoadWithoutBarrier(VariableType::NATIVE_POINTER(), threadHolder,
-            builder_.IntPtr(ThreadHolder::GetMutatorBaseOffset()));
-        GateRef safepointActive = builder_.LoadWithoutBarrier(VariableType::INT32(), mutatorBase,
-            builder_.IntPtr(common::MutatorBase::GetSafepointActiveOffset()));
-        checkSafePoint = builder_.Int32Equal(builder_.Int32(ThreadFlag::SUSPEND_REQUEST), safepointActive);
-    }
     builder_.Branch(checkSafePoint,
                     &slowPath, &dispatch, BranchWeight::ONE_WEIGHT, BranchWeight::DEOPT_WEIGHT, "checkSafePoint");
     builder_.Bind(&slowPath);

@@ -1491,7 +1491,6 @@ HWTEST_F_L0(JSNApiTests, WeakRefSecondPassCallback)
     delete ref2;
 }
 
-// CMC-GC support evacuate all region
 /**
  * @tc.number: ffi_interface_api_027
  * @tc.name: TriggerGC_OLD_GC
@@ -1501,9 +1500,6 @@ HWTEST_F_L0(JSNApiTests, WeakRefSecondPassCallback)
  */
 HWTEST_F_L0(JSNApiTests, TriggerGC_OLD_GC)
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     ecmascript::ThreadManagedScope managedScope(vm_->GetJSThread());
     vm_->SetEnableForceGC(false);
     auto globalEnv = vm_->GetGlobalEnv();
@@ -1550,17 +1546,15 @@ HWTEST_F_L0(JSNApiTests, Hint_GC)
 
 #ifdef NDEBUG
     size_t beforeSize = heap->GetHeapObjectSize();
-    if (!g_isEnableCMCGC) {
-        heap->CollectGarbage(TriggerGCType::OLD_GC);
-        {
-            [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread_);
-            for (int i = 0; i < 2049; i++) {
-                [[maybe_unused]] JSHandle<TaggedArray> array = thread_->GetEcmaVM()->GetFactory()->NewTaggedArray(
-                    1024, JSTaggedValue::Hole(), MemSpaceType::SEMI_SPACE);
-            }
+    heap->CollectGarbage(TriggerGCType::OLD_GC);
+    {
+        [[maybe_unused]] ecmascript::EcmaHandleScope baseScope(thread_);
+        for (int i = 0; i < 2049; i++) {
+            [[maybe_unused]] JSHandle<TaggedArray> array = thread_->GetEcmaVM()->GetFactory()->NewTaggedArray(
+                1024, JSTaggedValue::Hole(), MemSpaceType::SEMI_SPACE);
         }
-        beforeSize = heap->GetHeapObjectSize();
     }
+    beforeSize = heap->GetHeapObjectSize();
 #endif
 
     Local<StringRef> origin = StringRef::NewFromUtf8(vm_, "1");
@@ -1576,10 +1570,8 @@ HWTEST_F_L0(JSNApiTests, Hint_GC)
 
     ASSERT_EQ("1", origin->ToString(vm_));
 #ifdef NDEBUG
-    if (!g_isEnableCMCGC) {
-        size_t afterSize = heap->GetHeapObjectSize();
-        EXPECT_TRUE(afterSize < beforeSize);
-    }
+    size_t afterSize = heap->GetHeapObjectSize();
+    EXPECT_TRUE(afterSize < beforeSize);
 #endif
     vm_->SetEnableForceGC(true);
 }

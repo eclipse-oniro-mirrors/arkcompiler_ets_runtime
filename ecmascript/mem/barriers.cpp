@@ -18,8 +18,6 @@
 #include "ecmascript/mem/local_cmc/cc_evacuator-inl.h"
 #include "ecmascript/mem/shared_heap/shared_cc_evacuator.h"
 #include "ecmascript/mem/work_manager-inl.h"
-#include "common_components/heap/allocator/region_desc.h"
-#include "common_components/mutator/mutator.h"
 #include "ecmascript/runtime.h"
 
 namespace panda::ecmascript {
@@ -27,7 +25,6 @@ template <ReferenceType refType>
 void Barriers::Update(const JSThread *thread, uintptr_t slotAddr, Region *objectRegion, TaggedObject *value,
                       Region *valueRegion, WriteBarrierType writeType)
 {
-    ASSERT(!g_isEnableCMCGC);
     if (thread->IsGlobalConcurrentMarking()) {
         // RSet maintenance is already done by WriteBarrier before calling Update.
         // Deserialized objects stay unmarked until ReMark can traverse their initialized fields.
@@ -68,7 +65,6 @@ template <ReferenceType refType>
 void Barriers::UpdateShared(const JSThread *thread, uintptr_t slotAddr, Region *objectRegion, TaggedObject *value,
                             Region *valueRegion)
 {
-    ASSERT(!g_isEnableCMCGC);
     if (thread->IsGlobalConcurrentMarking()) {
         // Route to Global CC mark barrier (same as Update).
         TaggedObject *heapValue = JSTaggedValue(value).GetHeapObject();
@@ -142,111 +138,6 @@ ARK_NOINLINE bool BatchBitSet([[maybe_unused]] const JSThread* thread, Region* o
     return allValueNotHeap;
 }
 
-void Barriers::CMCWriteBarrier(const JSThread *thread, void *obj, size_t offset, JSTaggedType value)
-{
-    ASSERT(g_isEnableCMCGC);
-    common::BaseRuntime::WriteBarrier(obj, (void *)((uintptr_t)obj + offset), (void*)value);
-    return;
-}
-
-#ifdef ARK_USE_SATB_BARRIER
-void Barriers::CMCArrayCopyWriteBarrier(const JSThread *thread, const TaggedObject *dstObj, void* src, void* dst,
-                                        size_t count)
-{
-    // need opt
-    ASSERT(g_isEnableCMCGC);
-    JSTaggedType *dstPtr = reinterpret_cast<JSTaggedType *>(dst);
-    JSTaggedType *srcPtr = reinterpret_cast<JSTaggedType *>(src);
-    for (size_t i = 0; i < count; i++) {
-        JSTaggedType offset = i * sizeof(JSTaggedType);
-        JSTaggedType value = *reinterpret_cast<JSTaggedType *>(static_cast<JSTaggedType>(srcPtr) + offset);
-        void* obj = reinterpret_cast<void*>(const_cast<JSTaggedType *>(dstObj));
-        void* field = reinterpret_cast<void*>(static_cast<JSTaggedType>(dst) + offset);
-        common::BaseRuntime::WriteBarrier(obj, field, (void*)value);
-    }
-    return;
-}
-#else
-bool Barriers::ShouldProcessSATB(common::GCPhase gcPhase)
-{
-    switch (gcPhase) {
-        case common::GCPhase::GC_PHASE_ENUM:
-        case common::GCPhase::GC_PHASE_MARK:
-        case common::GCPhase::GC_PHASE_FINAL_MARK:
-        case common::GCPhase::GC_PHASE_REMARK_SATB:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool Barriers::ShouldGetGCReason(common::GCPhase gcPhase)
-{
-    switch (gcPhase) {
-        case common::GCPhase::GC_PHASE_ENUM:
-        case common::GCPhase::GC_PHASE_MARK:
-        case common::GCPhase::GC_PHASE_POST_MARK:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool Barriers::ShouldUpdateRememberSet(common::GCPhase gcPhase)
-{
-    if (common::Heap::GetHeap().GetGCReason() == common::GC_REASON_YOUNG || !ShouldGetGCReason(gcPhase)) {
-        return true;
-    }
-    return false;
-}
-
-void Barriers::CMCArrayCopyWriteBarrier(const JSThread *thread, const TaggedObject *dstObj, void* src, void* dst,
-                                        size_t count)
-{
-    ASSERT(g_isEnableCMCGC);
-    ASSERT(dstObj != nullptr);
-
-    common::BaseObject* object = reinterpret_cast<BaseObject*>(const_cast<TaggedObject*>(dstObj));
-    common::RegionDesc::InlinedRegionMetaData *objMetaRegion =
-        common::RegionDesc::InlinedRegionMetaData::GetInlinedRegionMetaData(reinterpret_cast<uintptr_t>(object));
-    JSTaggedType *srcPtr = reinterpret_cast<JSTaggedType *>(src);
-    common::GCPhase gcPhase = thread->GetCMCGCPhase();
-    // 1. update Rememberset
-    if (ShouldUpdateRememberSet(gcPhase) && !objMetaRegion->IsInYoungSpaceForWB()) {
-        auto checkReference = [&](BaseObject *ref) {
-            common::RegionDesc::InlinedRegionMetaData *refMetaRegion =
-                common::RegionDesc::InlinedRegionMetaData::GetInlinedRegionMetaData(reinterpret_cast<uintptr_t>(ref));
-            return refMetaRegion->IsInYoungSpaceForWB();
-        };
-
-        for (size_t i = 0; i < count; i++) {
-            JSTaggedType ref = *reinterpret_cast<JSTaggedType *>(ToUintPtr(srcPtr) + i * sizeof(JSTaggedType));
-            if (!common::Heap::IsTaggedObject(reinterpret_cast<common::HeapAddress>(ref))) {
-                continue;
-            }
-            ASSERT(common::Heap::IsHeapAddress(ref));
-            if (checkReference(reinterpret_cast<BaseObject *>(ref))) {
-                objMetaRegion->MarkRSetCardTable(object);
-                break;
-            }
-        }
-    }
-
-    // 2. SATB buffer proccess
-    if (ShouldProcessSATB(gcPhase)) {
-        common::Mutator* mutator = thread->GetMutator();
-        for (size_t i = 0; i < count; i++) {
-            JSTaggedType ref = *reinterpret_cast<JSTaggedType *>(ToUintPtr(srcPtr) + i * sizeof(JSTaggedType));
-            if (!common::Heap::IsTaggedObject(reinterpret_cast<common::HeapAddress>(ref))) {
-                continue;
-            }
-            ref = ref & ~(common::Barrier::TAG_WEAK);
-            mutator->RememberObjectInSatbBuffer(reinterpret_cast<BaseObject *>(ref));
-        }
-    }
-}
-#endif
-
 void Barriers::CMCArrayCopyReadBarrierForward(const JSThread *thread, JSTaggedValue* dst, const JSTaggedValue* src,
                                               size_t count)
 {
@@ -265,7 +156,6 @@ void Barriers::CMCArrayCopyReadBarrierBackward(const JSThread *thread, JSTaggedV
     }
 }
 
-#ifndef USE_CMC_GC
 JSTaggedType ReadBarrierImpl(const JSThread *thread, uintptr_t slotAddress, JSTaggedValue value)
 {
     ASSERT(!thread->IsJitThread());
@@ -365,7 +255,6 @@ JSTaggedType ReadBarrierForStringTableSlotImpl(JSTaggedType value, const JSThrea
     }
     return reinterpret_cast<JSTaggedType>(nullptr);
 }
-#endif
 template bool BatchBitSet<Region::InYoung>(const JSThread*, Region*, JSTaggedValue*, size_t);
 template bool BatchBitSet<Region::InGeneralOld>(const JSThread*, Region*, JSTaggedValue*, size_t);
 template bool BatchBitSet<Region::Other>(const JSThread*, Region*, JSTaggedValue*, size_t);

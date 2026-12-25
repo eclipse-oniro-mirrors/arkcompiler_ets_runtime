@@ -23,29 +23,14 @@
 namespace panda::ecmascript {
 
 /**
- * When CMCGC is enabled, this class ensures that root references can be safely
- * accessed during concurrent GC phases by:
- * - Adding write barriers on creation if needed
- * - Requiring read barriers when accessing values to handle object forwarding
+ * Wraps a tagged value stored in native data structures so that the GC can
+ * discover it as a root during root scanning phases.
  *
  */
 class GCRoot {
 public:
-    /**
-     * When CMCGC is enabled and needWriteBarrier is true, notifies the GC
-     * that a new root reference has been created.
-     * This is especially usefull when store GCRoot in a data structure
-     * and act as a write-barrier for the root container.
-     */
-    template <typename T, bool needWriteBarrier = true>
-    explicit GCRoot(T value) : objPtr_(value)
-    {
-        if constexpr (needWriteBarrier) {
-            if (g_isEnableCMCGC) {
-                common::BaseRuntime::WriteRoot(reinterpret_cast<void *>(objPtr_.GetRawData()));
-            }
-        }
-    }
+    template <typename T>
+    explicit GCRoot(T value) : objPtr_(value) {}
 
     /** Creates a GCRoot pointing to a hole value (empty/uninitialized) */
     explicit GCRoot() : objPtr_(JSTaggedValue::Hole()) {}
@@ -65,19 +50,11 @@ public:
     ~GCRoot() = default;
 
     /**
-     * Safely reads the wrapped value with GC synchronization.
-     *
-     * When CMCGC is enabled, applies a read barrier to handle
-     * object forwarding if the object was moved during GC
+     * Reads the wrapped value.
      */
     JSTaggedValue Read()
     {
-        if (g_isEnableCMCGC) {
-            return JSTaggedValue(
-                reinterpret_cast<JSTaggedType>(common::BaseRuntime::ReadBarrier(reinterpret_cast<void *>(&objPtr_))));
-        } else {
-            return objPtr_;
-        }
+        return objPtr_;
     }
 
     /**

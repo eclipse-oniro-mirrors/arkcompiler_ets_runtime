@@ -1017,11 +1017,6 @@ DEF_CALL_SIGNATURE(VerifyStoreJSValueForCompressedPointer)
     SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(VerifyStoreJSValueForCompressedPointer);
 }
 
-DEF_CALL_SIGNATURE(CMCSetValueWithBarrier)
-{
-    SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON(CMCSetValueWithBarrier);
-}
-
 #undef SETVALUEBARRIER_CALL_ARGS_SIGNATURE_COMMON
 
 DEF_CALL_SIGNATURE(NewThisObjectChecked)
@@ -2942,23 +2937,6 @@ DEF_CALL_SIGNATURE(TryFillSweptRegion)
     callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
 }
 
-DEF_CALL_SIGNATURE(CMCGCMarkingBarrier)
-{
-    // 4 : 4 input parameters
-    CallSignature index("CMCGCMarkingBarrier", 0, 4, ArgumentsOrder::DEFAULT_ORDER, VariableType::VOID());
-    *callSign = index;
-    // 4 : 4 input parameters
-    std::array<VariableType, 4> params = {
-        VariableType::NATIVE_POINTER(),
-        VariableType::JS_POINTER(),
-        VariableType::NATIVE_POINTER(),
-        VariableType::JS_POINTER(),
-    };
-    callSign->SetParameters(params.data());
-    callSign->SetGCLeafFunction(true);
-    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
-}
-
 DEF_CALL_SIGNATURE(GetValueWithBarrier)
 {
     // 2 : 2 input parameters
@@ -3825,52 +3803,6 @@ DEF_CALL_SIGNATURE(LoadNativeModuleFailed)
     *callSign = LoadNativeModuleFailed;
     std::array<VariableType, 1> params = { // 1 : 1 input parameters
         VariableType::JS_ANY(),
-    };
-    callSign->SetParameters(params.data());
-    callSign->SetGCLeafFunction(true);
-    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
-}
-
-DEF_CALL_SIGNATURE(MarkRSetCardTable)
-{
-    // 3 : 3 input parameters
-    CallSignature MarkRSetCardTable("MarkRSetCardTable", 0, 1, ArgumentsOrder::DEFAULT_ORDER,
-                                         VariableType::BOOL()); // 2 : 2 input parameters
-    *callSign = MarkRSetCardTable;
-    std::array<VariableType, 1> params = { // 2 : 2 input parameters
-        VariableType::JS_POINTER(),
-    };
-    callSign->SetParameters(params.data());
-    callSign->SetGCLeafFunction(true);
-    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
-}
-
-DEF_CALL_SIGNATURE(MarkInBuffer)
-{
-    // 2 : 2 input parameters
-    CallSignature MarkInBuffer("MarkInBuffer", 0, 2, ArgumentsOrder::DEFAULT_ORDER,
-                                         VariableType::BOOL());
-    *callSign = MarkInBuffer;
-    std::array<VariableType, 2> params = { // 2 : 2 input parameters
-        VariableType::NATIVE_POINTER(),
-        VariableType::JS_POINTER(),
-    };
-    callSign->SetParameters(params.data());
-    callSign->SetGCLeafFunction(true);
-    callSign->SetTargetKind(CallSignature::TargetKind::RUNTIME_STUB_NO_GC);
-    callSign->SetNoTailCall(true);
-}
-
-DEF_CALL_SIGNATURE(BatchMarkInBuffer)
-{
-    // 3 : 3 input parameters
-    CallSignature BatchMarkInBuffer("BatchMarkInBuffer", 0, 3, ArgumentsOrder::DEFAULT_ORDER,
-                                    VariableType::BOOL());
-    *callSign = BatchMarkInBuffer;
-    std::array<VariableType, 3> params = { // 3 : 3 input parameters
-        VariableType::NATIVE_POINTER(),
-        VariableType::NATIVE_POINTER(),
-        VariableType::INT32(),
     };
     callSign->SetParameters(params.data());
     callSign->SetGCLeafFunction(true);

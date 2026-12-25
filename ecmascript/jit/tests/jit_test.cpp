@@ -361,7 +361,7 @@ HWTEST_F_L0(ParallelJitTest, DefaultWorkersHaveDistinctVMsAndOverlap)
     auto *pool = JitTaskpool::GetCurrentTaskpool();
     uint32_t count = pool->GetWorkerCount();
 #if ECMASCRIPT_ENABLE_ARK_STEED
-    EXPECT_EQ(count, g_isEnableCMCGC ? 1U : 3U);
+    EXPECT_EQ(count, 3U);
 #else
     EXPECT_EQ(count, 1U);
 #endif
@@ -632,8 +632,8 @@ static void InstallHostFortCode(EcmaVM *vm, JSThread *host, JSHandle<JSFunction>
 
 HWTEST_F_L0(ParallelJitTest, HostInstallsPreparedAndUnpreparedFortCode)
 {
-    if (g_isEnableCMCGC || !Jit::GetInstance()->IsEnableJitFort()) {
-        GTEST_SKIP() << "Requires the supported non-CMC Fort path";
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires the supported Fort path";
     }
     struct RestoreAsyncCopyOptions {
         JSRuntimeOptions &options;
@@ -1126,8 +1126,8 @@ HWTEST_F_L0(ParallelJitTest, JitCodeAgeUsesElapsedSecondsAndSaturates)
 
 HWTEST_F_L0(ParallelJitTest, DiscardedFortCodeReleasesReservations)
 {
-    if (g_isEnableCMCGC || !Jit::GetInstance()->IsEnableJitFort()) {
-        GTEST_SKIP() << "Requires the supported non-CMC Fort path";
+    if (!Jit::GetInstance()->IsEnableJitFort()) {
+        GTEST_SKIP() << "Requires the supported Fort path";
     }
     auto *heap = vm_->GetHeap();
     auto *fort = heap->GetOrCreateJitFort();

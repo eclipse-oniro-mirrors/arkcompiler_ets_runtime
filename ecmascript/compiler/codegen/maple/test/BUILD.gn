@@ -70,9 +70,6 @@ host_unittest_action("mapleallUT") {
   deps += deps_libcg
   defines = []
   external_deps = [ "bounds_checking_function:libsec_shared" ]
-  if (ets_runtime_enable_cmc_gc) {
-    # defines += [ "ENABLE_CMC_IR_FIX_REGISTER" ]
-  }
   libs = [ "pthread" ]
   if (enable_jit_code_sign) {
     defines += [ "JIT_ENABLE_CODE_SIGN" ]

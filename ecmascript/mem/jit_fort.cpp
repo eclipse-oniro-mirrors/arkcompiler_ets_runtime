@@ -445,7 +445,6 @@ void JitFort::UpdateFreeSpace(bool inHuge)
 
 void JitFort::ClearMarkBits()
 {
-    ASSERT(g_isEnableCMCGC);
     LOG_JIT(INFO) << "JitFort::ClearMarkBits";
     JitFortRegion *region = regionList_.GetFirst();
     while (region) {

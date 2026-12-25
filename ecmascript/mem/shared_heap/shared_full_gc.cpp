@@ -30,7 +30,6 @@
 namespace panda::ecmascript {
 void SharedFullGC::RunPhases()
 {
-    ASSERT("SharedFullGC should be disabled" && !g_isEnableCMCGC);
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, ("SharedFullGC::RunPhases;GCReason"
         + std::to_string(static_cast<int>(sHeap_->GetEcmaGCStats()->GetGCReason()))
         + ";Sensitive" + std::to_string(static_cast<int>(sHeap_->GetSensitiveStatus()))

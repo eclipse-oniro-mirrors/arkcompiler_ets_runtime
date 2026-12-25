@@ -328,16 +328,8 @@ bool JSTaggedValue::IsInSharedHeap() const
 {
     if (IsHeapObject()) {
         // SharedHeap flags could move to high 32 bits in the object header.
-        if (LIKELY(!g_isEnableCMCGC)) {
-            Region *region = Region::ObjectAddressToRange(value_);
-            return region->InSharedHeap();
-        } else {
-            TaggedObject *obj = GetHeapObject();
-            if (IsJSHClass()) {
-                return JSHClass::Cast(obj)->IsJSShared();
-            }
-            return obj->IsInSharedHeap();
-        }
+        Region *region = Region::ObjectAddressToRange(value_);
+        return region->InSharedHeap();
     }
     return false;
 }

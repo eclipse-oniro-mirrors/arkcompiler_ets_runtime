@@ -720,9 +720,7 @@ HWTEST_F_L0(JSNApiTests, SendableGlobal002)
     // get new size
     sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread_);
     size_t newSize = sHeap->GetOldSpace()->GetHeapObjectSize();
-    if (!g_isEnableCMCGC) {
-        EXPECT_TRUE(newSize > oldSize);
-    }
+    EXPECT_TRUE(newSize > oldSize);
 
     {
         LocalScope scope(vm_);
@@ -734,10 +732,8 @@ HWTEST_F_L0(JSNApiTests, SendableGlobal002)
     // get new size after delete
     sHeap->CollectGarbage<TriggerGCType::SHARED_GC, GCReason::OTHER>(thread_);
     auto newSizeAfterDelete = sHeap->GetOldSpace()->GetHeapObjectSize();
-    if (!g_isEnableCMCGC) {
-        EXPECT_TRUE(newSizeAfterDelete < newSize);
-        EXPECT_EQ(newSizeAfterDelete, oldSize);
-    }
+    EXPECT_TRUE(newSizeAfterDelete < newSize);
+    EXPECT_EQ(newSizeAfterDelete, oldSize);
 }
 
 // IsSendable Tests - New Coverage

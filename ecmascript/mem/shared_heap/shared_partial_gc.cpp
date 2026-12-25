@@ -28,7 +28,6 @@
 namespace panda::ecmascript {
 void SharedPartialGC::RunPhases()
 {
-    ASSERT("SharedPartialGC should be disabled" && !g_isEnableCMCGC);
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, ("SharedPartialGC::RunPhases;GCReason"
         + std::to_string(static_cast<int>(sHeap_->GetEcmaGCStats()->GetGCReason()))
         + ";MarkReason" + std::to_string(static_cast<int>(sHeap_->GetEcmaGCStats()->GetMarkReason()))

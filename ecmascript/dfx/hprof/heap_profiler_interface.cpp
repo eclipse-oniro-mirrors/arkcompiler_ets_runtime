@@ -53,39 +53,4 @@ void HeapProfilerInterface::ResetOOMDump()
     oomDumpActive_.store(false);
 }
 
-void HeapProfilerInterface::DumpHeapSnapshotForCMCOOM(void *thread)
-{
-#if defined(ECMASCRIPT_SUPPORT_SNAPSHOT) && defined(ENABLE_DUMP_IN_FAULTLOG)
-    if (!TryStartOOMDump()) {
-        LOG_ECMA(INFO) << "DumpHeapSnapshotForCMCOOM, OOM dump already triggered.";
-        return;
-    }
-
-    EcmaVM *vm = Runtime::GetInstance()->GetMainThread()->GetEcmaVM();
-    if (thread != nullptr) {
-        vm = reinterpret_cast<JSThread *>(thread)->GetEcmaVM();
-    }
-
-    auto appfreezeCallback = Runtime::GetInstance()->GetAppFreezeFilterCallback();
-    std::string eventConfig;
-    bool shouldDump = appfreezeCallback == nullptr || appfreezeCallback(getprocpid(), true, eventConfig);
-    if (!vm->GetJSThread()->IsThrowingOOMError()) {
-        vm->GetEcmaGCKeyStats()->SendSysEventBeforeDump("OOMDump", 0, 0, eventConfig);
-    }
-    if (!shouldDump) {
-        LOG_ECMA(INFO) << "DumpHeapSnapshotForCMCOOM, no dump quota.";
-        return;
-    }
-
-    DumpSnapShotOption dumpOption;
-    dumpOption.dumpFormat = panda::ecmascript::DumpFormat::BINARY;
-    dumpOption.isFullGC = false;
-    dumpOption.isSync = false;
-    dumpOption.isBeforeFill = false;
-    dumpOption.isDumpOOM = true;
-
-    vm->GetOrNewHeapProfile()->DumpHeapSnapshotForOOM(dumpOption);
-#endif
-}
-
 }  // namespace panda::ecmascript

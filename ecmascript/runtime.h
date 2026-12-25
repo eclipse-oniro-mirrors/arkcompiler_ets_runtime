@@ -343,7 +343,6 @@ public:
         return nativeAreaAllocator_.get();
     }
 
-    void PreFork(JSThread *thread);
     void PostFork(bool enableWarmStartup);
 
     RawHeapDumpCropLevel GetRawHeapDumpCropLevel() const
@@ -615,7 +614,6 @@ private:
     static bool firstVmCreated_;
     static Mutex *vmCreationLock_;
     static Runtime *instance_;
-    static common::BaseRuntime *baseInstance_;
 #ifdef PANDA_JS_ETS_HYBRID_MODE
     arkplatform::STSVMInterface *stsVMInterface_ {nullptr};
 #endif

@@ -15,8 +15,6 @@
 
 #include "ecmascript/mem/space.h"
 
-#include "common_components/heap/heap.h"
-#include "heap/heap_allocator.h"
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
 #include "ecmascript/mem/heap.h"
 #include "ecmascript/mem/mem_controller.h"
@@ -122,7 +120,6 @@ HugeMachineCodeSpace::HugeMachineCodeSpace(Heap *heap, HeapRegionAllocator *heap
 
 uintptr_t HugeMachineCodeSpace::GetMachineCodeObject(uintptr_t pc) const
 {
-    ASSERT(!g_isEnableCMCGC);
     uintptr_t machineCode = 0;
     EnumerateRegions([&](Region *region) {
         if (machineCode != 0) {
@@ -141,35 +138,6 @@ uintptr_t HugeMachineCodeSpace::GetMachineCodeObject(uintptr_t pc) const
         }
     });
     return machineCode;
-}
-
-void* HugeMachineCodeSpace::AllocateFortForCMC(size_t objectSize, JSThread *thread, void *pDesc)
-{
-    ASSERT(thread != nullptr);
-    ASSERT(pDesc != nullptr);
-    MachineCodeDesc *desc = reinterpret_cast<MachineCodeDesc *>(pDesc);
-
-    constexpr size_t REGION_HEADER_SIZE = common::Heap::GetNormalRegionHeaderSize();
-    size_t mutableSize = AlignUp(objectSize + REGION_HEADER_SIZE - desc->instructionsSize, PageSize());
-    size_t fortSize = AlignUp(desc->instructionsSize, PageSize());
-    size_t allocSize = mutableSize + fortSize;
-    uintptr_t machineCodeObj = static_cast<uintptr_t>(
-        common::HeapAllocator::AllocateLargeJitFortRegion(allocSize, common::LanguageType::DYNAMIC));
-    ASSERT(machineCodeObj != 0);
-    if (heap_->OldSpaceExceedCapacity(fortSize)) {
-        LOG_ECMA_MEM(INFO) << "Committed size " << committedSize_ << " of huge object space is too big.";
-        return 0;
-    }
-
-    desc->instructionsAddr = machineCodeObj - REGION_HEADER_SIZE + mutableSize;
-
-    // Enable JitFort rights control
-    [[maybe_unused]] void *addr = PageMapExecFortSpace((void *)desc->instructionsAddr, fortSize,
-        PageProtectProt(reinterpret_cast<Heap *>(heap_)->GetEcmaVM()->GetJSOptions().GetDisableCodeSign() ||
-            !JitFort::IsResourceAvailable()));
-
-    ASSERT(addr == (void *)desc->instructionsAddr);
-    return (void*)machineCodeObj;
 }
 
 Region *HugeMachineCodeSpace::AllocateFort(size_t objectSize, JSThread *thread, void *pDesc)
@@ -221,9 +189,7 @@ uintptr_t HugeMachineCodeSpace::Allocate(size_t objectSize, JSThread *thread, vo
         UNREACHABLE();
     }
 #endif
-    if (!g_isEnableCMCGC && allocType == AllocateEventType::NORMAL) {
-        // CMCGC: huge machine code is allocated in async way and should not take much time,
-        // so we skip the safepoint check at this point.
+    if (allocType == AllocateEventType::NORMAL) {
         thread->CheckSafepointIfSuspended();
     }
     void *machineCodeObj;
@@ -231,33 +197,24 @@ uintptr_t HugeMachineCodeSpace::Allocate(size_t objectSize, JSThread *thread, vo
         reinterpret_cast<MachineCodeDesc*>(pDesc)->isAsyncCompileMode) {
         machineCodeObj = reinterpret_cast<void*>(reinterpret_cast<MachineCodeDesc*>(pDesc)->hugeObjRegion);
     } else {
-        if (g_isEnableCMCGC) {
-            machineCodeObj = AllocateFortForCMC(objectSize, thread, pDesc);
-        } else {
-            machineCodeObj = AllocateFort(objectSize, thread, pDesc);
-        }
+        machineCodeObj = AllocateFort(objectSize, thread, pDesc);
     }
     if (UNLIKELY(machineCodeObj == nullptr)) { // LCOV_EXCL_BR_LINE
         LOG_GC(ERROR) << "HugeMachineCodeSpace::Allocate: region is nullptr";
         return 0;
     }
-    if (!g_isEnableCMCGC) {
-        Region *region = reinterpret_cast<Region *>(machineCodeObj);
-        AddRegion(region);
-        // It need to mark unpoison when huge object being allocated.
-        ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<void *>(region->GetBegin()), objectSize);
+    Region *region = reinterpret_cast<Region *>(machineCodeObj);
+    AddRegion(region);
+    // It need to mark unpoison when huge object being allocated.
+    ASAN_UNPOISON_MEMORY_REGION(reinterpret_cast<void *>(region->GetBegin()), objectSize);
 #ifdef ECMASCRIPT_SUPPORT_HEAPSAMPLING
-        InvokeAllocationInspector(region->GetBegin(), objectSize);
+    InvokeAllocationInspector(region->GetBegin(), objectSize);
 #endif
-        return region->GetBegin();
-    } else {
-        return reinterpret_cast<uintptr_t>(machineCodeObj);
-    }
+    return region->GetBegin();
 }
 
 uintptr_t HugeMachineCodeSpace::Allocate(size_t objectSize, JSThread *thread)
 {
-    ASSERT(!g_isEnableCMCGC);
     // non JitFort path
     return HugeObjectSpace::Allocate(objectSize, thread);
 }
@@ -290,7 +247,6 @@ uintptr_t HugeObjectSpace::Allocate(size_t objectSize, JSThread *thread, Allocat
 
 void HugeMachineCodeSpace::Sweep()
 {
-    ASSERT(!g_isEnableCMCGC);
     HugeObjectSpace::Sweep();
     if (jitFort_) {
         jitFort_->Sweep(true);

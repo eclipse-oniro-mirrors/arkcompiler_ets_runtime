@@ -618,9 +618,6 @@ void LiteCGIRBuilder::Build()
     bbID2phiAssign.clear();
 
     lmirBuilder_->AppendBB(lmirBuilder_->GetLastPosBB());
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    RecordHLValueForBarrier();
-#endif
 }
 
 void LiteCGIRBuilder::RecordHLValueForBarrier()

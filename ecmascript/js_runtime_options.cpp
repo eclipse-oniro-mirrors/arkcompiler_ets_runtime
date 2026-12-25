@@ -539,18 +539,11 @@ bool JSRuntimeOptions::ParseCommand(const int argc, const char **argv)
                 }
                 break;
             case OPTION_ENABLE_CMC_GC:
-                ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableCMCGC(argBool);
-                } else {
-                    return false;
-                }
-                break;
             case OPTION_ENABLE_CMC_GC_CONCURRENT_ROOT_MARKING:
+                // CMC-GC was removed; kept as a validated no-op so existing
+                // configs/scripts passing these flags don't fail parsing.
                 ret = ParseBoolParam(&argBool);
-                if (ret) {
-                    SetEnableCMCGCConcurrentRootMarking(argBool);
-                } else {
+                if (!ret) {
                     return false;
                 }
                 break;
@@ -1839,28 +1832,6 @@ void JSRuntimeOptions::SetMemConfigProperty(const std::string &configProperty)
     ParseRuntimeParam(configProperty);
 }
 
-#ifdef ENABLE_CMC_GC
-#define PARAM_PAESER_DEFINE(key, subKey, type, minValue, maxValue, defaultValue) \
-bool Parse##_##key##_##subKey(const std::string &arg, type *result)              \
-{                                                                                \
-    if constexpr (std::is_floating_point<type>::value) {                         \
-        double floatVal = 0.0;                                                   \
-        bool ret = JSRuntimeOptions::ParseDouble(arg, &floatVal);                \
-        *result = static_cast<type>(floatVal);                                   \
-        return ret;                                                              \
-    }                                                                            \
-    if constexpr (std::is_integral<type>::value) {                               \
-        uint64_t uint64Val = 0;                                                  \
-        bool ret = JSRuntimeOptions::ParseUint64(arg, &uint64Val);               \
-        *result = static_cast<type>(uint64Val);                                  \
-        return ret;                                                              \
-    }                                                                            \
-    return false;                                                                \
-}
-
-RUNTIME_PARAM_LIST(PARAM_PAESER_DEFINE)
-#endif
-
 /*
  * key value;key value;...
  */
@@ -1894,32 +1865,6 @@ void JSRuntimeOptions::ParseRuntimeParam(const std::string &str)
             heapSize_ = input * 1_MB;
             return;
         }
-
-#ifdef ENABLE_CMC_GC
-#define PARSE_RUNTIME_PARAM(key, subKey, type, minValue, maxValue, defaultValue)                            \
-        if (keyStr == #subKey) {                                                                            \
-            type res = static_cast<type>(defaultValue);                                                     \
-            bool ret = Parse##_##key##_##subKey(valueStr, &res);                                            \
-            if (!ret) {                                                                                     \
-                LOG_ECMA(FATAL) << "Fail parse " << #key << "." << #subKey << " of value: " << valueStr;    \
-                UNREACHABLE();                                                                              \
-            }                                                                                               \
-            if (res < static_cast<type>(minValue) || res > static_cast<type>(maxValue)) {                   \
-                LOG_ECMA(FATAL) << "Set " << keyStr << " to " << res << " is out of range: [" <<            \
-                    (minValue) << ", " << (maxValue) << "]";                                                \
-                UNREACHABLE();                                                                              \
-            }                                                                                               \
-            param_.key.subKey = res;                                                                        \
-            continue;                                                                                       \
-        }
-        RUNTIME_PARAM_LIST(PARSE_RUNTIME_PARAM)
-#undef PARSE_RUNTIME_PARAM
-
-        LOG_ECMA(FATAL) << "Unknow key: " << keyStr << " of value: " << valueStr;
-        UNREACHABLE();
-#endif
     }
 }
-#undef PAESER_DEFINE
-#undef PARAM_MAP
 }

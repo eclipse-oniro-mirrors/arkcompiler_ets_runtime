@@ -46,7 +46,6 @@
 #if defined(ECMASCRIPT_SUPPORT_CPUPROFILER)
 #include "ecmascript/dfx/cpu_profiler/cpu_profiler.h"
 #endif
-#include "common_components/heap/allocator/region_desc.h"
 #include "ecmascript/dfx/vm_thread_control.h"
 #include "ecmascript/ecma_global_storage.h"
 #include "ecmascript/ic/properties_cache.h"
@@ -57,7 +56,6 @@
 #include "ecmascript/mem/shared_heap/shared_cc.h"
 #include "ecmascript/platform/file.h"
 #include "ecmascript/jit/jit.h"
-#include "common_interfaces/thread/thread_holder_manager.h"
 #include "ecmascript/checkpoint/thread_state_transition.h"
 #include "ecmascript/platform/asm_stack.h"
 
@@ -112,33 +110,19 @@ void JSThread::RegisterThread(JSThread *jsThread)
     // If it is not true, we created a new thread for future fork
     if (currentThread == nullptr) {
         currentThread = jsThread;
-        if (LIKELY(!g_isEnableCMCGC)) {
-            jsThread->UpdateState(ThreadState::NATIVE);
-        } else {
-            jsThread->GetThreadHolder()->TransferToNative();
-        }
+        jsThread->UpdateState(ThreadState::NATIVE);
     }
 }
 
 void JSThread::UnregisterThread(JSThread *jsThread)
 {
     if (currentThread == jsThread) {
-        if (LIKELY(!g_isEnableCMCGC)) {
-            jsThread->UpdateState(ThreadState::TERMINATED);
-        } else {
-            jsThread->GetThreadHolder()->TransferToNative();
-            jsThread->SetAllocBuffer(nullptr);
-        }
+        jsThread->UpdateState(ThreadState::TERMINATED);
         currentThread = nullptr;
     } else {
-        if (LIKELY(!g_isEnableCMCGC)) {
-            // We have created this JSThread instance but hadn't forked it.
-            ASSERT(jsThread->GetState() == ThreadState::CREATED);
-            jsThread->UpdateState(ThreadState::TERMINATED);
-        } else {
-            jsThread->GetThreadHolder()->TransferToNative();
-            jsThread->SetAllocBuffer(nullptr);
-        }
+        // We have created this JSThread instance but hadn't forked it.
+        ASSERT(jsThread->GetState() == ThreadState::CREATED);
+        jsThread->UpdateState(ThreadState::TERMINATED);
     }
     Runtime::GetInstance()->UnregisterThread(jsThread);
 }
@@ -166,14 +150,9 @@ JSThread *JSThread::Create(EcmaVM *vm)
     jsThread->glueData_.stackStart_ = GetCurrentStackPosition();
     jsThread->glueData_.isEnableMutantArray_ = vm->IsEnableMutantArray();
     jsThread->glueData_.IsEnableElementsKind_ = vm->IsEnableElementsKind();
-    jsThread->glueData_.barrierAndglue_ = jsThread->GetGlueAddr();
     SetCurrentThreadId();
     jsThread->SetThreadId();
     jsThread->CaptureThreadName();
-
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        jsThread->glueData_.threadHolder_ = ToUintPtr(ThreadHolder::CreateAndRegisterNewThreadHolder(vm));
-    }
 
     RegisterThread(jsThread);
     return jsThread;
@@ -242,7 +221,6 @@ JSThread::JSThread(EcmaVM *vm) : id_(os::thread::GetCurrentThreadId()), vm_(vm)
 
     glueData_.globalConst_ = new GlobalEnvConstants();
     glueData_.baseAddress_ = TaggedStateWord::BASE_ADDRESS;
-    glueData_.isEnableCMCGC_ = g_isEnableCMCGC;
 }
 
 JSThread::JSThread(EcmaVM *vm, ThreadType threadType) : id_(os::thread::GetCurrentThreadId()),
@@ -251,10 +229,6 @@ JSThread::JSThread(EcmaVM *vm, ThreadType threadType) : id_(os::thread::GetCurre
     ASSERT(threadType == ThreadType::JIT_THREAD);
     // jit thread no need GCIterating
     readyForGCIterating_ = false;
-    glueData_.isEnableCMCGC_ = g_isEnableCMCGC;
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        glueData_.threadHolder_ = ToUintPtr(ThreadHolder::CreateAndRegisterNewThreadHolder(nullptr));
-    }
     RegisterThread(this);
 };
 
@@ -263,7 +237,6 @@ JSThread::JSThread(ThreadType threadType) : threadType_(threadType)
     ASSERT(threadType == ThreadType::DAEMON_THREAD);
     // daemon thread no need GCIterating
     readyForGCIterating_ = false;
-    glueData_.isEnableCMCGC_ = g_isEnableCMCGC;
 }
 
 JSThread::~JSThread()
@@ -1230,7 +1203,6 @@ void JSThread::TerminateExecution()
 
 void JSThread::CheckAndPassActiveBarrier()
 {
-    ASSERT(!g_isEnableCMCGC);
     ThreadStateAndFlags oldStateAndFlags;
     oldStateAndFlags.asNonvolatileInt = glueData_.stateAndFlags_.asInt;
     if ((oldStateAndFlags.asNonvolatileStruct.flags & ThreadFlag::ACTIVE_BARRIER) != 0) {
@@ -1306,12 +1278,7 @@ bool JSThread::CheckSafepoint()
     bool gcMaybeTriggered = false;
 #ifndef NDEBUG
     if (vm_->GetJSOptions().EnableForceGC()) {
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::RequestGC(common::GC_REASON_USER, false,
-                                           common::GC_TYPE_FULL);  // Trigger Full CMC here
-        } else {
-            vm_->CollectGarbage(TriggerGCType::FULL_GC);
-        }
+        vm_->CollectGarbage(TriggerGCType::FULL_GC);
         gcMaybeTriggered = true;
     }
 #endif
@@ -1521,7 +1488,6 @@ bool JSThread::IsPropertyCacheCleared() const
 
 ThreadState JSThread::UpdateState(ThreadState newState)
 {
-    ASSERT(!IsEnableCMCGC());
     ThreadState oldState = GetState();
     if (LIKELY(oldState != newState)) {
         if (oldState == ThreadState::RUNNING) {
@@ -1538,7 +1504,6 @@ ThreadState JSThread::UpdateState(ThreadState newState)
 
 void JSThread::SuspendThread(bool internalSuspend, SuspendBarrier *barrier, bool jitLocalGC)
 {
-    ASSERT(!g_isEnableCMCGC);
     LockHolder lock(suspendLock_);
     if (!internalSuspend) {
         // do smth here if we want to combine internal and external suspension
@@ -1562,7 +1527,6 @@ void JSThread::SuspendThread(bool internalSuspend, SuspendBarrier *barrier, bool
 
 void JSThread::ResumeThread(bool internalSuspend)
 {
-    ASSERT(!g_isEnableCMCGC);
     LockHolder lock(suspendLock_);
     if (!internalSuspend) {
         // do smth here if we want to combine internal and external suspension
@@ -1581,35 +1545,27 @@ void JSThread::ResumeThread(bool internalSuspend)
 
 void JSThread::WaitSuspension()
 {
-    if (!g_isEnableCMCGC && IsJitThread()) {
+    if (IsJitThread()) {
         CHECK_NO_GC;
     }
-    if (UNLIKELY(g_isEnableCMCGC)) {
-        GetThreadHolder()->WaitSuspension();
-    } else {
-        constexpr int TIMEOUT = 100;
-        ThreadState oldState = GetState();
-        UpdateState(ThreadState::IS_SUSPENDED);
-        {
-            OHOS_HITRACE(HITRACE_LEVEL_COMMERCIAL, "SuspendTime::WaitSuspension", "");
-            LockHolder lock(suspendLock_);
-            while (suspendCount_ > 0) {
-                suspendCondVar_.TimedWait(&suspendLock_, TIMEOUT);
-                // we need to do smth if Runtime is terminating at this point
-            }
+    constexpr int TIMEOUT = 100;
+    ThreadState oldState = GetState();
+    UpdateState(ThreadState::IS_SUSPENDED);
+    {
+        OHOS_HITRACE(HITRACE_LEVEL_COMMERCIAL, "SuspendTime::WaitSuspension", "");
+        LockHolder lock(suspendLock_);
+        while (suspendCount_ > 0) {
+            suspendCondVar_.TimedWait(&suspendLock_, TIMEOUT);
+            // we need to do smth if Runtime is terminating at this point
         }
-        UpdateState(oldState);
     }
+    UpdateState(oldState);
 }
 
 void JSThread::ManagedCodeBegin()
 {
     ASSERT(!IsInManagedState());
-    if (LIKELY(!g_isEnableCMCGC)) {
-        UpdateState(ThreadState::RUNNING);
-    } else {
-        GetThreadHolder()->TransferToRunning();
-    }
+    UpdateState(ThreadState::RUNNING);
 }
 
 void JSThread::RegisterJitThread(JitThread *compiler)
@@ -1646,7 +1602,7 @@ void JSThread::LockJitMutex(JSThread *current)
 
 void JSThread::SuspendJitThreads()
 {
-    if (g_isEnableCMCGC || jitSuspendDepth_++ != 0) {
+    if (jitSuspendDepth_++ != 0) {
         return;
     }
     int32_t count = 0;
@@ -1666,9 +1622,6 @@ void JSThread::SuspendJitThreads()
 
 void JSThread::ResumeJitThreads()
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     ASSERT(jitSuspendDepth_ != 0);
     if (--jitSuspendDepth_ == 0) {
         for (auto *compiler = jitThreads_; compiler != nullptr; compiler = compiler->nextHostJitThread_) {
@@ -1680,16 +1633,11 @@ void JSThread::ResumeJitThreads()
 void JSThread::ManagedCodeEnd()
 {
     ASSERT(IsInManagedState());
-    if (LIKELY(!g_isEnableCMCGC)) {
-        UpdateState(ThreadState::NATIVE);
-    } else {
-        GetThreadHolder()->TransferToNative();
-    }
+    UpdateState(ThreadState::NATIVE);
 }
 
 void JSThread::TransferFromRunningToSuspended(ThreadState newState)
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(currentThread == this);
     if (IsJitThread()) {
         CHECK_NO_GC;
@@ -1741,7 +1689,6 @@ void JSThread::UpdateStackInfo(void *stackInfo, StackInfoOpKind opKind)
 
 void JSThread::TransferToRunning()
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(!IsDaemonThread());
     ASSERT(currentThread == this);
     if (IsJitThread()) {
@@ -1759,7 +1706,6 @@ void JSThread::TransferToRunning()
 
 void JSThread::TransferDaemonThreadToRunning()
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(IsDaemonThread());
     ASSERT(currentThread == this);
     StoreRunningState(ThreadState::RUNNING);
@@ -1767,7 +1713,6 @@ void JSThread::TransferDaemonThreadToRunning()
 
 void JSThread::StoreState(ThreadState newState)
 {
-    ASSERT(!g_isEnableCMCGC);
     while (true) {
 #ifndef ENABLE_LINXKIT
         ThreadStateAndFlags oldStateAndFlags;
@@ -1794,7 +1739,7 @@ void JSThread::StoreState(ThreadState newState)
 
 void JSThread::StoreRunningState([[maybe_unused]] ThreadState newState)
 {
-    ASSERT(!g_isEnableCMCGC && newState == ThreadState::RUNNING);
+    ASSERT(newState == ThreadState::RUNNING);
     while (true) {
         ThreadStateAndFlags oldStateAndFlags;
         oldStateAndFlags.asNonvolatileInt = glueData_.stateAndFlags_.asInt;
@@ -1898,7 +1843,6 @@ void JSThread::WaitFlipFunctionFinished()
 
 inline void JSThread::StoreSuspendedState(ThreadState newState)
 {
-    ASSERT(!g_isEnableCMCGC);
     ASSERT(newState != ThreadState::RUNNING);
     StoreState(newState);
 }
@@ -1910,20 +1854,12 @@ void JSThread::PostFork()
     CaptureThreadName();
     if (currentThread == nullptr) {
         currentThread = this;
-        if (LIKELY(!g_isEnableCMCGC)) {
-            ASSERT(GetState() == ThreadState::CREATED);
-            UpdateState(ThreadState::NATIVE);
-        } else {
-            GetThreadHolder()->TransferToNative();
-        }
+        ASSERT(GetState() == ThreadState::CREATED);
+        UpdateState(ThreadState::NATIVE);
     } else {
         // We tried to call fork in the same thread
         ASSERT(currentThread == this);
-        if (LIKELY(!g_isEnableCMCGC)) {
-            ASSERT(GetState() == ThreadState::NATIVE);
-        } else {
-            GetThreadHolder()->TransferToNative();
-        }
+        ASSERT(GetState() == ThreadState::NATIVE);
     }
 }
 

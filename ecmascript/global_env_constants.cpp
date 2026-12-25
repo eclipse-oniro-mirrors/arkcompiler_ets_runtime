@@ -209,9 +209,6 @@ void GlobalEnvConstants::InitSharedRootsClasses(ObjectFactory *factory)
 {
     // Global constants are readonly.
     JSHandle<JSHClass> hClass = factory->InitSClassClass();
-    if (g_isEnableCMCGC) {
-        InitCompositeBaseClasses(factory, hClass);
-    }
     SetConstant(ConstantIndex::HCLASS_CLASS_INDEX, hClass.GetTaggedValue());
     // To reverse the order, the hclass of string needs to load default supers
     SetConstant(ConstantIndex::TAGGED_ARRAY_CLASS_INDEX,
@@ -222,25 +219,14 @@ void GlobalEnvConstants::InitSharedRootsClasses(ObjectFactory *factory)
         factory->NewSEcmaReadOnlyHClass(hClass, FreeObject::SIZE_OFFSET, JSType::FREE_OBJECT_WITH_ONE_FIELD));
     SetConstant(ConstantIndex::FREE_OBJECT_WITH_TWO_FIELD_CLASS_INDEX,
         factory->NewSEcmaReadOnlyHClass(hClass, FreeObject::SIZE, JSType::FREE_OBJECT_WITH_TWO_FIELD));
-    if (g_isEnableCMCGC) {
-        SetConstant(ConstantIndex::LINE_STRING_CLASS_INDEX,
-                    factory->InitHClassInCompositeBaseClass(hClass, EcmaStringType::LINE_STRING));
-        SetConstant(ConstantIndex::SLICED_STRING_CLASS_INDEX,
-                    factory->InitHClassInCompositeBaseClass(hClass, EcmaStringType::SLICED_STRING));
-        SetConstant(ConstantIndex::TREE_STRING_CLASS_INDEX,
-                    factory->InitHClassInCompositeBaseClass(hClass, EcmaStringType::TREE_STRING));
-        SetConstant(ConstantIndex::CACHED_EXTERNAL_STRING_CLASS_INDEX,
-                    factory->InitHClassInCompositeBaseClass(hClass, EcmaStringType::CACHED_EXTERNAL_STRING));
-    } else {
-        SetConstant(ConstantIndex::LINE_STRING_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::LINE_STRING));
-        SetConstant(ConstantIndex::SLICED_STRING_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::SLICED_STRING));
-        SetConstant(ConstantIndex::TREE_STRING_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::TREE_STRING));
-        SetConstant(ConstantIndex::CACHED_EXTERNAL_STRING_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::CACHED_EXTERNAL_STRING));
-    }
+    SetConstant(ConstantIndex::LINE_STRING_CLASS_INDEX,
+        factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::LINE_STRING));
+    SetConstant(ConstantIndex::SLICED_STRING_CLASS_INDEX,
+        factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::SLICED_STRING));
+    SetConstant(ConstantIndex::TREE_STRING_CLASS_INDEX,
+        factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::TREE_STRING));
+    SetConstant(ConstantIndex::CACHED_EXTERNAL_STRING_CLASS_INDEX,
+        factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::CACHED_EXTERNAL_STRING));
     SetConstant(ConstantIndex::BYTE_ARRAY_CLASS_INDEX,
         factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::BYTE_ARRAY));
     SetConstant(ConstantIndex::CONSTANT_POOL_CLASS_INDEX,
@@ -273,17 +259,8 @@ void GlobalEnvConstants::InitSharedRootsClasses(ObjectFactory *factory)
         factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::COW_TAGGED_ARRAY));
     SetConstant(ConstantIndex::BIGINT_CLASS_INDEX,
         factory->NewSEcmaReadOnlyHClass(hClass, BigInt::SIZE, JSType::BIGINT));
-    if (g_isEnableCMCGC) {
-        SetConstant(ConstantIndex::SENDABLE_JS_NATIVE_POINTER_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
-        ASSERT(GetSJSNativePointerClass().IsInSharedHeap());
-        SetConstant(ConstantIndex::JS_NATIVE_POINTER_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
-        ASSERT(!GetJSNativePointerClass().IsInSharedHeap());
-    } else {
-        SetConstant(ConstantIndex::SENDABLE_JS_NATIVE_POINTER_CLASS_INDEX,
-            factory->NewSEcmaReadOnlyHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
-    }
+    SetConstant(ConstantIndex::SENDABLE_JS_NATIVE_POINTER_CLASS_INDEX,
+        factory->NewSEcmaReadOnlyHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
     SetConstant(ConstantIndex::LEXICAL_ENV_CLASS_INDEX,
         factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::LEXICAL_ENV));
     SetConstant(ConstantIndex::WEAK_LINKED_HASH_MAP_CLASS_INDEX,
@@ -383,37 +360,6 @@ void GlobalEnvConstants::InitSharedRootsClasses(ObjectFactory *factory)
         JSType::RESOLVEDNATIVERECORDBINDING_RECORD));
     SetConstant(ConstantIndex::SENDABLE_ENV_CLASS_INDEX,
         factory->NewSEcmaReadOnlyHClass(hClass, 0, JSType::SENDABLE_ENV));
-    if (g_isEnableCMCGC) {
-        SetConstant(ConstantIndex::SHARED_TAGGED_ARRAY_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::TAGGED_ARRAY));
-        ASSERT(GetSharedTaggedArrayClass().IsInSharedHeap());
-
-        SetConstant(ConstantIndex::SHARED_CONSTANT_POOL_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::CONSTANT_POOL));
-        ASSERT(GetSharedConstantPoolClass().IsInSharedHeap());
-
-        SetConstant(ConstantIndex::SHARED_AOT_LITERAL_INFO_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::AOT_LITERAL_INFO));
-        ASSERT(GetSharedAOTLiteralInfoClass().IsInSharedHeap());
-
-        // ProfileTypeInfo only in local now
-
-        // VTable only in local now
-
-        // COWMutantTaggedArray only in local now
-
-        SetConstant(ConstantIndex::SHARED_MUTANT_TAGGED_ARRAY_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::MUTANT_TAGGED_ARRAY));
-        ASSERT(GetSharedMutantTaggedArrayClass().IsInSharedHeap());
-
-        SetConstant(ConstantIndex::SHARED_DICTIONARY_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::TAGGED_DICTIONARY));
-        ASSERT(GetSharedDictionaryClass().IsInSharedHeap());
-
-        SetConstant(ConstantIndex::SHARED_COW_ARRAY_CLASS_INDEX,
-            factory->NewSEcmaReadOnlySharedHClass(hClass, 0, JSType::COW_TAGGED_ARRAY));
-        ASSERT(GetSharedCOWArrayClass().IsInSharedHeap());
-    }
 }
 
 void GlobalEnvConstants::InitSharedMiscellaneous(JSThread *thread, ObjectFactory *factory)
@@ -513,11 +459,9 @@ void GlobalEnvConstants::InitRootsClassesPartOne(JSHandle<JSHClass> hClass, Obje
                 factory->CreateDefaultClassConstructorHClass(hClass));
     SetConstant(ConstantIndex::JS_PROXY_ORDINARY_CLASS_INDEX,
                 factory->NewEcmaHClass(hClass, JSProxy::SIZE, JSType::JS_PROXY));
-    if (!g_isEnableCMCGC) {
-        // napi_wrap need set NativePointer to object, so only mark the shared bit in shared JSNativePointer hclass.
-        SetConstant(ConstantIndex::JS_NATIVE_POINTER_CLASS_INDEX,
-            factory->NewEcmaReadOnlyHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
-    }
+    // napi_wrap need set NativePointer to object, so only mark the shared bit in shared JSNativePointer hclass.
+    SetConstant(ConstantIndex::JS_NATIVE_POINTER_CLASS_INDEX,
+                factory->NewEcmaReadOnlyHClass(hClass, JSNativePointer::SIZE, JSType::JS_NATIVE_POINTER));
 }
 
 void GlobalEnvConstants::InitRootsClassesPartTwo(JSHandle<JSHClass> hClass, ObjectFactory *factory)

@@ -15,7 +15,6 @@
 #include <sys/wait.h>
 #include <sys/prctl.h>
 #include <unistd.h>
-#include "profiler/heap_profiler_listener.h"
 #include "ecmascript/dfx/hprof/heap_profiler.h"
 
 #include "ecmascript/dfx/hprof/shared_heap_profiler.h"
@@ -130,12 +129,6 @@ HeapProfiler::HeapProfiler(const EcmaVM *vm) : vm_(vm), stringTable_(vm), chunk_
 {
     isProfiling_ = false;
     entryIdMap_ = GetChunk()->New<EntryIdMap>();
-    if (g_isEnableCMCGC) {
-        moveEventCbId_ = common::HeapProfilerListener::GetInstance().RegisterMoveEventCb(
-            [this](uintptr_t fromObj, uintptr_t toObj, size_t size) {
-                this->MoveEvent(fromObj, reinterpret_cast<TaggedObject *>(toObj), size);
-            });
-    }
 }
 
 HeapProfiler::~HeapProfiler()
@@ -144,9 +137,6 @@ HeapProfiler::~HeapProfiler()
     JSPandaFileManager::GetInstance()->ClearNameMap();
     ClearSnapshot();
     GetChunk()->Delete(entryIdMap_);
-    if (g_isEnableCMCGC) {
-        common::HeapProfilerListener::GetInstance().UnRegisterMoveEventCb(moveEventCbId_);
-    }
 }
 
 void HeapProfiler::AllocationEvent(TaggedObject *address, size_t size)
@@ -319,13 +309,8 @@ bool HeapProfiler::DoDump(Stream *stream, Progress *progress, const DumpSnapShot
     HeapSnapshot *snapshot = nullptr;
     {
         if (dumpOption.isFullGC) {
-            if (g_isEnableCMCGC) {
-                heapSize = common::Heap::GetHeap().GetSurvivedSize();
-                heapCount = static_cast<int32_t>(common::Heap::GetHeap().GetAllocatedSize());
-            } else {
-                heapSize = vm_->GetHeap()->GetLiveObjectSize();
-                heapCount = static_cast<int32_t>(vm_->GetHeap()->GetHeapObjectCount());
-            }
+            heapSize = vm_->GetHeap()->GetLiveObjectSize();
+            heapCount = static_cast<int32_t>(vm_->GetHeap()->GetHeapObjectCount());
             LOG_ECMA(INFO) << "HeapProfiler DumpSnapshot heap size " << heapSize;
             LOG_ECMA(INFO) << "HeapProfiler DumpSnapshot heap count " << heapCount;
             if (progress != nullptr) {
@@ -597,27 +582,19 @@ bool HeapProfiler::DumpHeapSnapshot(Stream *stream, const DumpSnapShotOption &du
     pid_t pid = -1;
     {
         if (dumpOption.isFullGC) {
-            if (g_isEnableCMCGC) {
-                common::BaseRuntime::RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-            } else {
-                [[maybe_unused]] bool heapClean = ForceFullGC(vm_);
-                ForceSharedGC();
-                ASSERT(heapClean);
-            }
+            [[maybe_unused]] bool heapClean = ForceFullGC(vm_);
+            ForceSharedGC();
+            ASSERT(heapClean);
         }
         JSThread *thread = vm_->GetAssociatedJSThread();
         RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
         SuspendAllScope suspendScope(thread); // suspend All.
-        if (g_isEnableCMCGC) {
-            common::Heap::GetHeap().WaitForGCFinish();
-        } else {
-            const_cast<Heap*>(vm_->GetHeap())->Prepare();
-            SharedHeap::GetInstance()->PrepareByJSThread(thread, true);
-            Runtime::GetInstance()->GCIterateThreadList([&](JSThread *thread) {
-                ASSERT(thread->IsSuspended() || thread->HasLaunchedSuspendAll());
-                const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->FillBumpPointerForTlab();
-            });
-        }
+        const_cast<Heap*>(vm_->GetHeap())->Prepare();
+        SharedHeap::GetInstance()->PrepareByJSThread(thread, true);
+        Runtime::GetInstance()->GCIterateThreadList([&](JSThread *thread) {
+            ASSERT(thread->IsSuspended() || thread->HasLaunchedSuspendAll());
+            const_cast<Heap*>(thread->GetEcmaVM()->GetHeap())->FillBumpPointerForTlab();
+        });
         ASSERT(!vm_->GetAssociatedJSThread()->IsConcurrentCopying());
         // ide.
         if (dumpOption.isSync) {
@@ -726,12 +703,8 @@ pid_t HeapProfiler::ForkAndPerformDump(Stream *stream,
 bool HeapProfiler::StartHeapTracking(double timeInterval, bool isVmMode, Stream *stream,
                                      bool traceAllocation, bool newThread)
 {
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-    } else {
-        vm_->CollectGarbage(TriggerGCType::OLD_GC);
-        ForceSharedGC();
-    }
+    vm_->CollectGarbage(TriggerGCType::OLD_GC);
+    ForceSharedGC();
     JSThread *thread = vm_->GetAssociatedJSThread();
     RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
     SuspendAllScope suspendScope(thread);
@@ -800,18 +773,12 @@ bool HeapProfiler::StopHeapTracking(Stream *stream, Progress *progress, bool new
         progress->ReportProgress(0, heapCount);
     }
     {
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::RequestGC(common::GC_REASON_BACKUP, false, common::GC_TYPE_FULL);
-            SuspendAllScope suspendScope(vm_->GetAssociatedJSThread());
-            snapshot->FinishSnapshot();
-        } else {
-            ForceSharedGC();
-            JSThread *thread = vm_->GetAssociatedJSThread();
-            RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
-            SuspendAllScope suspendScope(thread);
-            SharedHeap::GetInstance()->GetSweeper()->WaitAllTaskFinished();
-            snapshot->FinishSnapshot();
-        }
+        ForceSharedGC();
+        JSThread *thread = vm_->GetAssociatedJSThread();
+        RuntimeLockHolder locker(thread, SharedHeap::GetInstance()->GetSuspensionRequestMutex());
+        SuspendAllScope suspendScope(thread);
+        SharedHeap::GetInstance()->GetSweeper()->WaitAllTaskFinished();
+        snapshot->FinishSnapshot();
     }
 
     DeactivateRecording();

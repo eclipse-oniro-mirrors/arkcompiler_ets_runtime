@@ -166,7 +166,7 @@ bool PassManager::Compile(JSPandaFile *jsPandaFile, const std::string &fileName,
         if (passOptions_->EnableVerifierPass()) {
             pipeline.RunPass<VerifierPass>();
         }
-        pipeline.RunPass<GraphLinearizerPass>(!g_isEnableCMCGC);
+        pipeline.RunPass<GraphLinearizerPass>(true);
         pipeline.RunPass<CGIRGenPass>();
     });
 

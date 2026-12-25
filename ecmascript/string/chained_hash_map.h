@@ -21,7 +21,6 @@
 #include <new>
 
 #include "base/common.h"
-#include "common_components/heap/heap.h"
 #include "common_components/log/log.h"
 #include "ecmascript/ecma_macros.h"
 #include "ecmascript/mem/visitor.h"
@@ -57,13 +56,13 @@ class ChainedHashMapEntry final {
 public:
     // Do not use 57-64bits, HWAsan uses 57-64 bits as pointer tag
     static constexpr uint64_t POINTER_LENGTH = 48;
-    // Used by CMC concurrent sweep to tag entries inserted during sweeping.
+    // Used by concurrent sweep to tag entries inserted during sweeping.
     // The tag is cleared during sweep finalization.
     static constexpr uint64_t TO_SPACE_TAG_MASK = 1ULL << POINTER_LENGTH;
 
 #if ENABLE_CHAIN_HASH_OPTIMIZATION
     // A slice of the entry's mix hashcode packed above the pointer bits of
-    // bitField_ (bit 48 is the CMC to-space tag). FindInChain compares it
+    // bitField_ (bit 48 is the concurrent-copy to-space tag). FindInChain compares it
     // against the lookup key to skip entries whose hash cannot match without
     // dereferencing the stored string. Under HWAsan, pointers carry a tag in
     // the top byte (bits 56-63), so the slice is limited to 7 bits; otherwise
@@ -86,21 +85,17 @@ public:
 #endif
 
     using Pointer = common::BitField<uint64_t, 0, POINTER_LENGTH>;
-    // BitField view of the CMC concurrent-sweep to-space tag.
+    // BitField view of the concurrent-sweep to-space tag.
     using ToSpaceBit = Pointer::NextFlag;
 
 #if ENABLE_CHAIN_HASH_OPTIMIZATION
     ChainedHashMapEntry(BaseString* v, uint32_t hash = 0): overflow_(nullptr)
     {
-        // CMC GC assumes strings are non-young objects and skips them during young GC.
-        ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
-                                                             : true,
-                    "Violate CMC-GC assumption: should not be young object");
         StoreWord(reinterpret_cast<uint64_t>(v) |
                     (static_cast<uint64_t>(hash >> PARTIAL_HASH_KEY_SHIFT) << PARTIAL_HASH_SHIFT));
     }
 
-    // Build an entry with an optional CMC concurrent-sweep to-space tag.
+    // Build an entry with an optional concurrent-sweep to-space tag.
     ChainedHashMapEntry(BaseString* v, bool toSpaceTag, uint32_t hash = 0): overflow_(nullptr)
     {
         if (toSpaceTag) {
@@ -114,14 +109,10 @@ public:
 #else
     ChainedHashMapEntry(BaseString* v): overflow_(nullptr)
     {
-        // CMC GC assumes strings are non-young objects and skips them during young GC.
-        ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
-                                                             : true,
-                    "Violate CMC-GC assumption: should not be young object");
         StoreWord(reinterpret_cast<uint64_t>(v));
     }
 
-    // Build an entry with an optional CMC concurrent-sweep to-space tag.
+    // Build an entry with an optional concurrent-sweep to-space tag.
     ChainedHashMapEntry(BaseString* v, bool toSpaceTag): overflow_(nullptr)
     {
         if (toSpaceTag) {
@@ -154,10 +145,6 @@ public:
 
     void SetValue(BaseString* v)
     {
-        // CMC GC assumes strings are non-young objects and skips them during young GC.
-        ASSERT_LOGF(common::Heap::GetHeap().IsHeapAddress(v) ? common::Heap::GetHeap().InRecentSpace(v) == false
-                                                             : true,
-                    "Violate CMC-GC assumption: should not be young object");
         // A bucket has a single weak-pass writer. Mutators only publish new entries.
         StoreWord(WithValue(LoadWord(), v));
     }
@@ -167,7 +154,7 @@ public:
         return (word & FORWARDING_EXTRA_MASK) | reinterpret_cast<uint64_t>(value);
     }
 
-    // Clear the CMC concurrent-sweep to-space tag during sweep finalization.
+    // Clear the concurrent-sweep to-space tag during sweep finalization.
     void ClearToSpaceTag()
     {
         bitField_.fetch_and(~TO_SPACE_TAG_MASK, std::memory_order_relaxed);
@@ -186,7 +173,7 @@ public:
     }
 #endif
 
-    // Query whether an entry was inserted during CMC concurrent sweeping.
+    // Query whether an entry was inserted during concurrent sweeping.
     bool IsToSpaceObject() const
     {
         return ToSpaceBit::Decode(bitField_.load(std::memory_order_relaxed));
@@ -428,7 +415,6 @@ public:
         waitClearToSpaceTagEntries_.push_back(entry);
     }
 
-    // CMC GC only: can be removed after CMC GC is adapted.
     void ClearToSpaceTagForFreshEntries()
     {
         std::lock_guard<std::mutex> lock(waitClearToSpaceTagEntriesLock_);

@@ -37,7 +37,7 @@ BaseHeap                       ← Local/Shared GC 协作（STW / 屏障 / RSet�
 
 GC 从轻到重逐级升级，`ALLOCATION_FAILED` 是 OOM 前最后一次尝试，**不要在此路径增加新的堆分配**。
 
-CMC GC（`g_isEnableCMCGC` 路径）计划废除中。
+CMC GC（Concurrent Mark-Compact，原 `g_isEnableCMCGC` 路径）已整体移除，其并发拷贝职责由 LOCAL_CC / GLOBAL_CC 承担。
 ## 线程模型与并发控制
 
 ### 线程状态与 STW 原理

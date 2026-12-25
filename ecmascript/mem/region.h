@@ -575,7 +575,6 @@ public:
 
     bool InSharedHeap() const
     {
-        ASSERT(!g_isEnableCMCGC);
         auto flag = packedData_.flags_.spaceFlag_;
         return flag >= RegionSpaceFlag::SHARED_SPACE_BEGIN && flag <= RegionSpaceFlag::SHARED_SPACE_END;
     }

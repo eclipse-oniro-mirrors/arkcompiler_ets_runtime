@@ -37,7 +37,7 @@ public:
                           ArkSteedRegister valueRegionScratch,
                           ArkSteedWriteBarrierValueKind valueKind = ArkSteedWriteBarrierValueKind::Unknown);
     // Installs a complete HClass header and emits the default post-write barrier.
-    // SATB and CMS/CMC header-state handling are intentionally not supported here.
+    // SATB and CMS header-state handling are intentionally not supported here.
     void InitializeHClass(ArkSteedRegister object, ArkSteedRegister hclass,
                           ArkSteedRegister objectRegionScratch, ArkSteedRegister hclassRegionScratch);
     void TransitionHClass(ArkSteedRegister object, ArkSteedRegister hclass,

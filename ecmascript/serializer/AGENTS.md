@@ -7,7 +7,6 @@
 - Native binding object serialization with detach/attach callbacks
 - Inter-Op serialization for cross-language scenarios
 - Module snapshot serialization for fast startup
-- CMC (Concurrent Mark-Compact) garbage collector compatibility
 - Memory space-aware object allocation during deserialization
 **Primary Language**: C++
 
@@ -35,7 +34,6 @@ serializer/
     ├── BUILD.gn                                               # Test build configuration
     ├── serializer_test.cpp                                    # General serialization tests
     ├── inter_op_serializer_test.cpp                           # Inter-Op serialization tests
-    └── cmc_serializer_test.cpp                                # CMC GC serialization tests
 ```
 
 ## Building
@@ -55,11 +53,10 @@ The serializer module is built as part of the ArkCompiler module in the GN build
 The serializer module has comprehensive unit tests in the tests/ directory:
 ```bash
 # Build and generate an executable file
-./build.sh --product-name rk3568 --build-target SerializerTest --build-target InterOpSerializerTest --build-target CMCSerializerTest
+./build.sh --product-name rk3568 --build-target SerializerTest --build-target InterOpSerializerTest
 # Send the executable file to the device using hdc
 hdc shell send ./out/rk3568/tests/unittest/ets_runtime/SerializerTest /data/local/tmp/
 hdc shell send ./out/rk3568/tests/unittest/ets_runtime/InterOpSerializerTest /data/local/tmp/
-hdc shell send ./out/rk3568/tests/unittest/ets_runtime/CMCSerializerTest /data/local/tmp/
 # Run specific serializer tests
 hdc shell
 cd /data/local/tmp/
@@ -67,14 +64,11 @@ chmod 777 ./SerializerTest
 ./SerializerTest
 chmod 777 ./InterOpSerializerTest
 ./InterOpSerializerTest
-chmod 777 ./CMCSerializerTest
-./CMCSerializerTest
 ```
 
 Test coverage includes:
 - **serializer_test.cpp**: Basic value serialization, special values, objects, arrays, typed arrays, ArrayBuffers, SharedArrayBuffers, native objects
 - **inter_op_serializer_test.cpp**: Cross-language serialization scenarios
-- **cmc_serializer_test.cpp**: CMC garbage collector compatibility tests
 
 ## Dependency
 ### Package Dependencies
@@ -89,8 +83,6 @@ Test coverage includes:
 | `ecmascript/snapshot/mem/snapshot_env` | Snapshot environment configuration |
 | `ecmascript/runtime` | Runtime lifecycle management |
 | `ecmascript/napi/include/jsnapi_expo.h` | N-API serialization interface |
-| `common_components/heap/heap` | Common heap utilities |
-| `common_components/serialize/serialize_utils` | Serialization utility functions |
 | `icu:shared_icui18n`, `icu:shared_icuuc` | ICU internationalization |
 | `zlib:libz` | Compression library |
 | `sec:libz` | Security shared library |
@@ -101,8 +93,6 @@ Test coverage includes:
 - `../napi/` - N-API layer for external serialization interface
 - `../module/` - Module serialization integration
 - `../snapshot/` - Snapshot format compatibility
-- `../../common_components/heap/` - Shared heap utilities
-- `../../common_components/serialize/` - Common serialization utilities
 
 ### N-API Interface Integration
 The serializer is exposed through N-API in [ecmascript/napi/include/jsnapi_expo.h](../napi/include/jsnapi_expo.h):

@@ -16,7 +16,6 @@
 #include "ecmascript/jit/jit_task.h"
 
 #include "ecmascript/base/config.h"
-#include "common_components/heap/heap_manager.h"
 #include "ecmascript/jspandafile/program_object.h"
 #include "ecmascript/mem/assert_scope.h"
 #include "ecmascript/ohos/jit_tools.h"
@@ -380,7 +379,6 @@ static void FillHeapConstantTable(JSThread *thread,
     if (codeDesc.heapConstantTableAddr == 0) {
         return;
     }
-    ASSERT(!g_isEnableCMCGC);
     void *machineCode = machineCodeObj.GetTaggedValue().GetRawHeapObject();
     void *heapConstantTable = machineCodeObj->GetHeapConstantTableAddress();
     size_t tableOffset = ToUintPtr(heapConstantTable) - ToUintPtr(machineCode);
@@ -471,17 +469,12 @@ void JitTask::InstallCode()
     }
 
     if (Jit::GetInstance()->IsEnableJitFort()) {
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::GetInstance()->GetHeapManager().MarkJitFortMemInstalled(
-                codeDesc_.isHugeObj ? nullptr : hostThread_, machineCodeObj.GetObject<MachineCode>());
-        } else {
-            auto machineCode = machineCodeObj.GetObject<MachineCode>();
-            Heap *heap = this->GetHostThread()->GetEcmaVM()->GetHeap();
-            auto *jitfort = heap->GetOrCreateJitFort();
-            ASSERT(jitfort != nullptr);
-            ASSERT(codeDesc_.isHugeObj == jitfort->InHugeRange(machineCode->GetText()));
-            jitfort->MarkJitFortMemInstalled(machineCode, codeDesc_.isHugeObj);
-        }
+        auto machineCode = machineCodeObj.GetObject<MachineCode>();
+        Heap *heap = this->GetHostThread()->GetEcmaVM()->GetHeap();
+        auto *jitfort = heap->GetOrCreateJitFort();
+        ASSERT(jitfort != nullptr);
+        ASSERT(codeDesc_.isHugeObj == jitfort->InHugeRange(machineCode->GetText()));
+        jitfort->MarkJitFortMemInstalled(machineCode, codeDesc_.isHugeObj);
     }
 }
 

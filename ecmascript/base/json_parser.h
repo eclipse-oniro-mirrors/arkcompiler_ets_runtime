@@ -137,7 +137,7 @@ protected:
     JSHandle<JSTaggedValue> Launch(Text begin, Text end);
     JSHandle<JSTaggedValue> LaunchSendable(Text begin, Text end);
 
-    template<bool isEnableCMCGC, bool isSendable>
+    template<bool isSendable>
     JSHandle<JSTaggedValue> LaunchImpl(Text begin, Text end);
 
     inline bool IsInObjOrArrayOrMap(ContType type)
@@ -172,10 +172,8 @@ protected:
         return proto;
     }
 
-    template<bool isEnableCMCGC>
     JSTaggedValue ParseJSONText();
 
-    template<bool isEnableCMCGC>
     JSTaggedValue ParseJSONTextSendable();
 
     JSHandle<JSTaggedValue> CreateJsonArray(JsonContinuation continuation,
@@ -184,26 +182,21 @@ protected:
     JSHandle<JSTaggedValue> CreateSJsonArray([[maybe_unused]] JsonContinuation continuation,
                                              [[maybe_unused]] std::vector<JSHandle<JSTaggedValue>> &elementsList);
 
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateJsonObject(JsonContinuation continuation,
                                              std::vector<JSHandle<JSTaggedValue>> &propertyList);
 
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateSJsonObject(JsonContinuation continuation,
                                               std::vector<JSHandle<JSTaggedValue>> &propertyList);
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateSendableJsonObject(
         JsonContinuation continuation,
         std::vector<JSHandle<JSTaggedValue>> &propertyList);
 
     JSHandle<JSTaggedValue> CreateEmptySJsonObject();
 
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateSendableJsonObjectInline(const JSHandle<JSTaggedValue> &jsonPrototype,
                                                            size_t start, size_t pairSlotCount,
                                                            std::vector<JSHandle<JSTaggedValue>> &propertyList);
 
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateSendableJsonObjectDict(const JSHandle<JSTaggedValue> &jsonPrototype,
                                                          size_t start, size_t pairSlotCount,
                                                          std::vector<JSHandle<JSTaggedValue>> &propertyList);
@@ -219,10 +212,8 @@ protected:
                             std::vector<JSHandle<JSTaggedValue>> &propertyList,
                             JSHandle<JSTaggedValue> &parseValue);
     JSHandle<JSTaggedValue> ParseSendableLeafValue(Tokens token, ContType contType);
-    template<bool isEnableCMCGC>
     JSHandle<TaggedArray> CreateSendableJsonPropertyArray(size_t start, size_t pairSlotCount,
                                                           std::vector<JSHandle<JSTaggedValue>> &propertyList);
-    template<bool isEnableCMCGC>
     bool DistributeSendableJsonInlineProperties(const JSHandle<JSHClass> &hclass,
                                                 const JSHandle<LayoutInfo> &layout,
                                                 const JSHandle<TaggedArray> &propertyArray, size_t start,
@@ -239,12 +230,10 @@ protected:
                                                              std::vector<JSHandle<JSTaggedValue>> &propertyList,
                                                              bool hasElement,
                                                              const JSHandle<NumberDictionary> &elementsDic);
-    template<bool isEnableCMCGC>
     void FillSendableJsonDictProperties(JSMutableHandle<NameDictionary> &dict,
                                         JSMutableHandle<NumberDictionary> &elements, bool &hasElement,
                                         size_t start, size_t pairSlotCount,
                                         std::vector<JSHandle<JSTaggedValue>> &propertyList);
-    template<bool isEnableCMCGC>
     bool ReduceSendableContinuation(JsonContinuation &continuation,
                                     std::vector<JsonContinuation> &continuationList,
                                     std::vector<JSHandle<JSTaggedValue>> &elementsList,
@@ -254,12 +243,10 @@ protected:
                                   std::vector<JsonContinuation> &continuationList,
                                   std::vector<JSHandle<JSTaggedValue>> &elementsList,
                                   JSHandle<JSTaggedValue> &parseValue);
-    template<bool isEnableCMCGC>
     bool ReduceSendableObjectFrame(JsonContinuation &continuation,
                                    std::vector<JsonContinuation> &continuationList,
                                    std::vector<JSHandle<JSTaggedValue>> &propertyList,
                                    JSHandle<JSTaggedValue> &parseValue);
-    template<bool isEnableCMCGC>
     bool ReduceSendableMapFrame(JsonContinuation &continuation,
                                 std::vector<JsonContinuation> &continuationList,
                                 std::vector<JSHandle<JSTaggedValue>> &propertyList,
@@ -274,7 +261,6 @@ protected:
 
     JSHandle<JSTaggedValue> CreateSJsonMap(JsonContinuation continuation,
                                            std::vector<JSHandle<JSTaggedValue>> &propertyList);
-    template<bool isEnableCMCGC>
     JSHandle<JSTaggedValue> CreateSendableJsonMap(JsonContinuation continuation,
                                                   std::vector<JSHandle<JSTaggedValue>> &propertyList);
     

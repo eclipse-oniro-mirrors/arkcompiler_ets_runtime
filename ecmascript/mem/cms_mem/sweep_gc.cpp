@@ -33,7 +33,6 @@ SweepGC::SweepGC(Heap *heap) : heap_(heap), workManager_(heap->GetWorkManager())
 
 void SweepGC::RunPhases()
 {
-    ASSERT("SweepGC should be disabled" && !g_isEnableCMCGC);
     ASSERT("SweepGC should be disabled" && G_USE_CMS_GC);
     GCStats *gcStats = heap_->GetEcmaVM()->GetEcmaGCStats();
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,

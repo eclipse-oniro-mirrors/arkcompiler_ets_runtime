@@ -57,6 +57,11 @@ FreeObject *FreeObject::FillFreeObject(BaseHeap *heap, uintptr_t address, size_t
     return object;
 }
 
+FreeObject *FreeObject::FillFreeObjectInSharedHeap(uintptr_t address, size_t size)
+{
+    return FillFreeObject(SharedHeap::GetInstance(), address, size);
+}
+
 uint32_t FreeObject::Available() const
 {
     auto hclass = GetClass();

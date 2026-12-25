@@ -4899,7 +4899,7 @@ struct GraphBuilder::BytecodeVisitor {
             builtinPlan.has_value()) {
             return BuildKnownBuiltinCall(inputs, builtinPlan.value(), toAcc);
         }
-        if (!g_isEnableCMCGC && !rawFeedback.isClassConstructor && !rawFeedback.IsInsufficient()) {
+        if (!rawFeedback.isClassConstructor && !rawFeedback.IsInsufficient()) {
             ValueVertex *result = BuildInlineOrReducedCall(rawFeedback, inputs, actualArgc, toAcc);
             if (result != nullptr && toAcc) {
                 frameState.SetAcc(result);
@@ -5710,7 +5710,7 @@ struct GraphBuilder::BytecodeVisitor {
             compileInfoFacts_, currentBlock, {}, static_cast<int32_t>(globalConstantsOffset));
         auto *freeObjectFill = self->NewVertex<LoadTaggedFieldVertex>(
             compileInfoFacts_, currentBlock, {globalConstants}, static_cast<int32_t>(freeObjectClassOffset));
-        // The counter protocol runs unconditionally here: CMC GC — the one
+        // The counter protocol runs unconditionally here: concurrent GC — the one
         // mode whose generated stubs skip it — is not enabled, and the
         // interpreter's runtime factory path steps the counter under every
         // collector anyway.
@@ -5817,7 +5817,7 @@ struct GraphBuilder::BytecodeVisitor {
         CreateObjectWithBufferInfo info;
         ArkSteedHeapBroker* broker = self->pgoContext_.GetBroker();
         // These GC modes require the complete creation stub, including its initialization barriers.
-        if (!g_isEnableCMCGC && !G_USE_CMS_GC && broker != nullptr) {
+        if (!G_USE_CMS_GC && broker != nullptr) {
             ArkSteedObjectRef literalRef;
             if (broker->TryGetObjectLiteralFromConstantPool(cpIdx, self->chunk_, &literalRef, &info)) {
                 literal = GetHeapConstant(literalRef);
@@ -5861,7 +5861,7 @@ struct GraphBuilder::BytecodeVisitor {
         ValueVertex* literal = nullptr;
         ArkSteedHeapBroker* broker = self->pgoContext_.GetBroker();
         // These GC modes require the complete creation stub, including its initialization barriers.
-        if (!g_isEnableCMCGC && !G_USE_CMS_GC && broker != nullptr) {
+        if (!G_USE_CMS_GC && broker != nullptr) {
             ArkSteedObjectRef literalRef;
             if (broker->TryGetArrayLiteralFromConstantPool(cpIdx, &literalRef, &objectSize)) {
                 literal = GetHeapConstant(literalRef);
@@ -11633,7 +11633,7 @@ struct GraphBuilder::BytecodeVisitor {
     {
         auto *broker = self->pgoContext_.GetBroker();
         uint32_t handleIndex = JitCompilationEnv::INVALID_HEAP_CONSTANT_INDEX;
-        if (g_isEnableCMCGC || broker == nullptr || !broker->TryGetHeapConstantIndex(ref, &handleIndex)) {
+        if (broker == nullptr || !broker->TryGetHeapConstantIndex(ref, &handleIndex)) {
             return std::nullopt;
         }
         return handleIndex;

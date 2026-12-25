@@ -68,13 +68,7 @@ public:
     {
         ASSERT(index < FINAL_INDEX);
         uintptr_t address = ComputeObjectAddress(index);
-        if (g_isEnableCMCGC) {
-            JSTaggedValue value(reinterpret_cast<JSTaggedType>(
-                common::BaseRuntime::ReadBarrier(reinterpret_cast<void*>(address))));
-            *reinterpret_cast<JSTaggedValue*>(address) = value;
-        } else {
-            Barriers::GetTaggedValue(GetJSThread(), address);
-        }
+        Barriers::GetTaggedValue(GetJSThread(), address);
 
         JSHandle<JSTaggedValue> result(address);
         return result;
@@ -228,13 +222,7 @@ public:
         /* every GLOBAL_ENV_FIELD is JSTaggedValue */                                                   \
         size_t offset = HEADER_SIZE + (index)*JSTaggedValue::TaggedTypeSize();                          \
         const uintptr_t address = reinterpret_cast<uintptr_t>(this) + offset;                           \
-        if (g_isEnableCMCGC) {                                                                          \
-            JSTaggedValue value(reinterpret_cast<JSTaggedType>(                                         \
-                common::BaseRuntime::ReadBarrier(reinterpret_cast<void*>(address))));                   \
-            *reinterpret_cast<JSTaggedValue*>(address) = value;                                         \
-        } else {                                                                                        \
-            Barriers::GetTaggedValue(GetJSThread(), address);                                           \
-        }                                                                                               \
+        Barriers::GetTaggedValue(GetJSThread(), address);                                                \
         JSHandle<type> result(address);                                                                 \
         if (result.GetTaggedValue().IsInternalAccessor()) {                                             \
             JSThread *thread = GetJSThread();                                                           \

@@ -701,12 +701,7 @@ HprofNode *HeapSnapshot::HandleObjectNode(JSTaggedValue &entry, size_t &size, bo
 HprofNode *HeapSnapshot::HandleBaseClassNode(size_t size, bool idExist, NodeId &sequenceId,
                                              TaggedObject* obj, JSTaggedType &addr, bool needProxySuffix)
 {
-    size_t selfSize;
-    if (g_isEnableCMCGC) {
-        selfSize = (size != 0) ? size : reinterpret_cast<BaseObject *>(obj)->GetSize();
-    } else {
-        selfSize = (size != 0) ? size : obj->GetSize();
-    }
+    size_t selfSize = (size != 0) ? size : obj->GetSize();
     size_t nativeSize = 0;
     if (obj->GetClass()->IsJSNativePointer()) {
         nativeSize = JSNativePointer::Cast(obj)->GetBindingSize();

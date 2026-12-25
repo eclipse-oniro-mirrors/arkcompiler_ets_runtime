@@ -191,7 +191,6 @@ namespace panda::ecmascript {
     V(SharedGCMarkingBarrier)                  \
     V(SharedGCMarkingBarrierForCompressed)     \
     V(TryFillSweptRegion)                      \
-    V(CMCGCMarkingBarrier)                     \
     V(DoubleToInt)                             \
     V(SaturateTruncDoubleToInt32)              \
     V(FloatMod)                                \
@@ -257,10 +256,7 @@ namespace panda::ecmascript {
     V(ReadBarrier)                             \
     V(ReadBarrierForCompressed)                \
     V(CopyCallTarget)                          \
-    V(CopyArgvArray)                           \
-    V(MarkRSetCardTable)                       \
-    V(MarkInBuffer)                            \
-    V(BatchMarkInBuffer)
+    V(CopyArgvArray)
 
 // When ASM enters C++ via CallNGCRuntime, if the C++ process requires GetGlobalEnv(),
 // the current globalenv in ASM must be set to glue before CallNGCRuntime!

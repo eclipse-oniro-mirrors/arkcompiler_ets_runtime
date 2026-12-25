@@ -66,7 +66,6 @@ uint32_t BaseString::ComputeHashForData(const T* data, size_t size,
                                         uint32_t hashSeed)
 {
 #ifndef ENABLE_LINXKIT
-#ifndef CMC_LCOV_EXCL
     if (size <= static_cast<size_t>(StringHash::MIN_SIZE_FOR_UNROLLING)) {
         uint32_t hash = hashSeed;
         for (uint32_t i = 0; i < size; i++) {
@@ -74,7 +73,6 @@ uint32_t BaseString::ComputeHashForData(const T* data, size_t size,
         }
         return hash;
     }
-#endif
     return StringHashHelper::ComputeHashForDataPlatform(data, size, hashSeed);
 #else
     return LinxkitComputeHashForData(data, size, hashSeed);
@@ -113,7 +111,6 @@ template <typename T1, typename T2>
 bool IsSubStringAtSpan([[maybe_unused]] common::Span<T1> &lhsSp, [[maybe_unused]] common::Span<T2> &rhsSp,
                        [[maybe_unused]] uint32_t offset)
 {
-#ifndef CMC_LCOV_EXCL
     size_t rhsSize = rhsSp.size();
     DCHECK_CC(rhsSize + offset <= lhsSp.size());
     for (size_t i = 0; i < rhsSize; ++i) {
@@ -123,7 +120,6 @@ bool IsSubStringAtSpan([[maybe_unused]] common::Span<T1> &lhsSp, [[maybe_unused]
             return false;
         }
     }
-#endif
     return true;
 }
 

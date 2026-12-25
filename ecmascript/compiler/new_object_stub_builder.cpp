@@ -15,7 +15,6 @@
 
 #include "ecmascript/compiler/new_object_stub_builder.h"
 
-#include "common_components/heap/allocator/alloc_buffer.h"
 #include "ecmascript/compiler/builtins/builtins_function_stub_builder.h"
 #include "ecmascript/compiler/builtins/builtins_proxy_stub_builder.h"
 #include "ecmascript/compiler/builtins/builtins_typedarray_stub_builder.h"
@@ -103,16 +102,6 @@ void NewObjectStubBuilder::NewSendableEnvStub(Variable *result, Label *callRunti
     BRANCH_UNLIKELY(TaggedIsTrue(isStartHeapSampling), callRuntime, &next);
     Bind(&next);
 #endif
-    Label isCMCGC(env);
-    Label notCMCGC(env);
-    BRANCH_UNLIKELY(
-        LoadPrimitive(VariableType::BOOL(), glue_, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &isCMCGC, &notCMCGC);
-    Bind(&isCMCGC);
-    {
-        Jump(callRuntime);
-    }
-    Bind(&notCMCGC);
     {
         // @ref panda::ecmascript::Heap::AllocateSharedOldSpaceFromTlab(thread, size);
         // (TLAB branch of SharedHeap::AllocateOldOrHugeObject).
@@ -587,11 +576,6 @@ void NewObjectStubBuilder::NewJSObject(Variable *result, Label *exit, GateRef hc
         Branch(isObjSizeTrackingInProgress, &objSizeTrackingStep, exit);
         Bind(&objSizeTrackingStep);
         {
-            Label checkNext(env);
-            BRANCH_UNLIKELY(LoadPrimitive(VariableType::BOOL(), glue_,
-                                          IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-                            exit, &checkNext);
-            Bind(&checkNext);
             Label calcuFinalCount(env);
             GateRef count = GetConstructionCounter(hclass);
             GateRef nextCount = Int32Sub(count, Int32(1));
@@ -1866,19 +1850,7 @@ void NewObjectStubBuilder::AllocateInSOldPrologue([[maybe_unused]] Variable *res
     BRANCH_UNLIKELY(TaggedIsTrue(isStartHeapSampling), callRuntime, &next);
     Bind(&next);
 #endif
-    Label isCMCGC(env);
-    Label notCMCGC(env);
-    BRANCH_UNLIKELY(
-        LoadPrimitive(VariableType::BOOL(), glue_, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &isCMCGC, &notCMCGC);
-    Bind(&isCMCGC);
-    {
-        AllocateInSOldPrologueImplForCMCGC(result, callRuntime, exit);
-    }
-    Bind(&notCMCGC);
-    {
-        AllocateInSOldPrologueImpl(result, callRuntime, exit);
-    }
+    AllocateInSOldPrologueImpl(result, callRuntime, exit);
 #endif
 }
 
@@ -1902,32 +1874,6 @@ void NewObjectStubBuilder::AllocateInSOldPrologueImpl([[maybe_unused]] Variable 
             top = ZExtInt32ToInt64(top);
         }
         result->WriteVariable(top);
-        Jump(exit);
-    }
-}
-
-void NewObjectStubBuilder::AllocateInSOldPrologueImplForCMCGC(Variable *result, Label *callRuntime, Label *exit)
-{
-    auto env = GetEnvironment();
-    Label success(env);
-
-    auto allocBufferOffset = JSThread::GlueData::GetAllocBufferOffset(env->Is32Bit());
-    auto allocBufferAddress = LoadPrimitive(VariableType::NATIVE_POINTER(), glue_, IntPtr(allocBufferOffset));
-    auto tlOldRegion = LoadPrimitive(VariableType::NATIVE_POINTER(), allocBufferAddress,
-                                     IntPtr(common::AllocationBuffer::GetTLOldRegionOffset()));
-    auto allocPtr =
-        LoadPrimitive(VariableType::JS_POINTER(), tlOldRegion, IntPtr(common::RegionDesc::GetAllocPtrOffset()));
-    auto regionEnd =
-        LoadPrimitive(VariableType::JS_POINTER(), tlOldRegion, IntPtr(common::RegionDesc::GetRegionEndOffset()));
-    auto newAllocPtr = PtrAdd(allocPtr, size_);
-    BRANCH(IntPtrGreaterThan(newAllocPtr, regionEnd), callRuntime, &success);
-    Bind(&success);
-    {
-        Store(VariableType::NATIVE_POINTER(), glue_, tlOldRegion, IntPtr(0), newAllocPtr, MemoryAttribute::NoBarrier());
-        if (env->Is32Bit()) {
-            allocPtr = ZExtInt32ToInt64(allocPtr);
-        }
-        result->WriteVariable(allocPtr);
         Jump(exit);
     }
 }
@@ -2011,7 +1957,6 @@ void NewObjectStubBuilder::AllocateInYoungPrologueImplForCMSGC(Variable *result,
                 Store(VariableType::NATIVE_POINTER(), glue_, allocator, IntPtr(topOffsetToAllocator), newTop);
                 Store(VariableType::NATIVE_POINTER(), glue_, allocator, IntPtr(endOffsetToAllocator), newEnd);
                 Store(VariableType::NATIVE_POINTER(), glue_, allocator, IntPtr(nextTopOffsetToAllocator), nextSegment);
-                
                 if (env->Is32Bit()) {
                     nextTop = ZExtInt32ToInt64(nextTop);
                 }
@@ -2019,32 +1964,6 @@ void NewObjectStubBuilder::AllocateInYoungPrologueImplForCMSGC(Variable *result,
                 Jump(exit);
             }
         }
-    }
-}
-
-void NewObjectStubBuilder::AllocateInYoungPrologueImplForCMCGC(Variable *result, Label *callRuntime, Label *exit)
-{
-    auto env = GetEnvironment();
-    Label success(env);
-
-    auto allocBufferOffset = JSThread::GlueData::GetAllocBufferOffset(env->Is32Bit());
-    auto allocBufferAddress = LoadPrimitive(VariableType::NATIVE_POINTER(), glue_, IntPtr(allocBufferOffset));
-    auto tlRegion = LoadPrimitive(VariableType::NATIVE_POINTER(), allocBufferAddress,
-                                  IntPtr(common::AllocationBuffer::GetTLRegionOffset()));
-    auto allocPtr =
-        LoadPrimitive(VariableType::JS_POINTER(), tlRegion, IntPtr(common::RegionDesc::GetAllocPtrOffset()));
-    auto regionEnd =
-        LoadPrimitive(VariableType::JS_POINTER(), tlRegion, IntPtr(common::RegionDesc::GetRegionEndOffset()));
-    auto newAllocPtr = PtrAdd(allocPtr, size_);
-    BRANCH(IntPtrGreaterThan(newAllocPtr, regionEnd), callRuntime, &success);
-    Bind(&success);
-    {
-        Store(VariableType::NATIVE_POINTER(), glue_, tlRegion, IntPtr(0), newAllocPtr, MemoryAttribute::NoBarrier());
-        if (env->Is32Bit()) {
-            allocPtr = ZExtInt32ToInt64(allocPtr);
-        }
-        result->WriteVariable(allocPtr);
-        Jump(exit);
     }
 }
 
@@ -2091,19 +2010,7 @@ void NewObjectStubBuilder::AllocateInYoungPrologue([[maybe_unused]] Variable *re
     BRANCH_UNLIKELY(TaggedIsTrue(isStartHeapSampling), callRuntime, &next);
     Bind(&next);
 #endif
-    Label isCMCGC(env);
-    Label notCMCGC(env);
-    BRANCH_UNLIKELY(
-        LoadPrimitive(VariableType::BOOL(), glue_, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &isCMCGC, &notCMCGC);
-    Bind(&isCMCGC);
-    {
-        AllocateInYoungPrologueImplForCMCGC(result, callRuntime, exit);
-    }
-    Bind(&notCMCGC);
-    {
-        AllocateInYoungPrologueImpl(result, callRuntime, exit);
-    }
+    AllocateInYoungPrologueImpl(result, callRuntime, exit);
 #endif
 }
 

@@ -124,9 +124,6 @@ void AsmInterpreterCall::AsmInterpEntryDispatch(ExtendedAssembler *assembler)
         // 3 : 3 means *8
         __ Add(trampoline, glueRegister, Operand(runtimeId, LSL, 3));
         __ Ldr(trampoline, MemoryOperand(trampoline, JSThread::GlueData::GetRTStubEntriesOffset(false)));
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        __ Mov(x28, glueRegister); // move glue to a callee-save register
-#endif
         __ Blr(trampoline);
         __ UpdateGlueAndReadBarrier();
         __ Ret();
@@ -600,10 +597,6 @@ void AsmInterpreterCall::CallNativeWithArgv(ExtendedAssembler *assembler, bool c
     __ Add(temp, argc, Immediate(NUM_MANDATORY_JSFUNC_ARGS));
     // 2: thread & argc
     __ Stp(glue, temp, MemoryOperand(currentSlotRegister, -2 * FRAME_SLOT_SIZE, AddrMode::PREINDEX));
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = x28;
-    __ Mov(calleeSaveGlue, glue); // move glue to a callee-save register
-#endif
     __ Add(x0, currentSlotRegister, Immediate(0));
 
     __ Align16(currentSlotRegister);
@@ -649,9 +642,6 @@ void AsmInterpreterCall::CallNativeWithArgv(ExtendedAssembler *assembler, bool c
         // 3 : 3 means *8
         __ Add(trampoline, glue, Operand(runtimeId, LSL, 3));
         __ Ldr(trampoline, MemoryOperand(trampoline, JSThread::GlueData::GetRTStubEntriesOffset(false)));
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-        __ Mov(x28, glue); // move glue to a callee-save register
-#endif
         __ Blr(trampoline);
         __ UpdateGlueAndReadBarrier();
 
@@ -710,10 +700,6 @@ void AsmInterpreterCall::PushCallArgsAndDispatchNative(ExtendedAssembler *assemb
     __ Add(x0, sp, Immediate(0));
     PushBuiltinFrame(assembler, glue, FrameType::BUILTIN_FRAME, temp, argv);
 
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = x28;
-    __ Mov(calleeSaveGlue, glue); // move glue to a callee-save register
-#endif
     CallNativeInternal(assembler, nativeCodeTemp);
     __ Ret();
 }
@@ -2013,10 +1999,6 @@ void AsmInterpreterCall::CallNativeEntry(ExtendedAssembler *assembler, bool isJS
     __ Sub(sp, sp, Immediate(2 * FRAME_SLOT_SIZE));
     PushBuiltinFrame(assembler, glue, FrameType::BUILTIN_ENTRY_FRAME, temp, argv);
     __ Mov(temp, argv);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = x28;
-    __ Mov(calleeSaveGlue, glue); // move glue to a callee-save register
-#endif
     __ Sub(x0, temp, Immediate(2 * FRAME_SLOT_SIZE));  // 2: skip argc & thread
     CallNativeInternal(assembler, nativeCode);
 

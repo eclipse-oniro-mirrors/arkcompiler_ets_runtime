@@ -72,10 +72,6 @@ group("unittest") {
     ":SnapshotTest",
   ]
 
-  # TODO: CMC-GC UT FIX LATER
-  if (ets_runtime_enable_cmc_gc) {
-    deps -= [ ":SnapshotTest" ]
-  }
 }
 
 group("host_unittest") {
@@ -86,9 +82,6 @@ group("host_unittest") {
   ]
 
   if (is_mac) {
-    deps -= [ ":SnapshotTestAction" ]
-  } else if (ets_runtime_enable_cmc_gc) {
-    # TODO: CMC-GC UT FIX LATER
     deps -= [ ":SnapshotTestAction" ]
   }
 }

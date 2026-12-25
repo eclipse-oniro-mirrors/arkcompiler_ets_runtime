@@ -161,11 +161,6 @@ group("unittest") {
     ":AnFileInfoTest",
     ":ElfReaderTest",
   ]
-
-  # CMC-GC UT FIX LATER
-  if (ets_runtime_enable_cmc_gc) {
-    deps -= [ ":AOTFileTest" ]
-  }
 }
 
 group("host_unittest") {
@@ -180,8 +175,5 @@ group("host_unittest") {
       ":AOTFileTestAction",
       ":ElfReaderTestAction",
     ]
-  } else if (ets_runtime_enable_cmc_gc) {
-    # CMC-GC UT FIX LATER
-    deps -= [ ":AOTFileTestAction" ]
   }
 }

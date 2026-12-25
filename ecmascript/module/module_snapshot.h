@@ -47,11 +47,6 @@ protected:
 // |           sharedOldSpaceSize         |
 // |       sharedNonMovableSpaceSize      |
 // |             incompleteData           |
-// +--------------------------------------+<-------- CMCGC
-// |     regularRemainSizeVector size     |
-// |       regularRemainSizeVector        |
-// |     regularRemainSizeVector size     |
-// |         pinRemainSizeVector          |
 // +--------------------------------------+<-------- GC
 // |     regionRemainSizeVectors size     |
 // |       regionRemainSizeVectors        |

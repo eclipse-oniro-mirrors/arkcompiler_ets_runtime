@@ -817,10 +817,6 @@ HWTEST_F_L0(HybridHeapSnapshotTest, DynamicDumpCreatesV1AndV2RawHeapDump)
 
 HWTEST_F_L0(HybridHeapSnapshotTest, HeapDumpSessionWaitDoesNotBlockSharedGC)
 {
-    if (g_isEnableCMCGC) {
-        GTEST_SKIP() << "JSThread state inspection is unavailable with CMC GC";
-    }
-
     auto owner = std::make_unique<HeapDumpSession>();
     std::atomic<JSThread *> contender {nullptr};
     std::atomic<bool> ready {false};

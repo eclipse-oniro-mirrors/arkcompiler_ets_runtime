@@ -18,7 +18,6 @@
 
 #include <atomic>
 
-#include "common_components/heap/heap.h"
 #include "ecmascript/ecma_macros.h"
 #include "ecmascript/dfx/hprof/file_stream.h"
 #include "ecmascript/dfx/hprof/heap_profiler_interface.h"
@@ -244,7 +243,6 @@ private:
     std::stack<std::shared_ptr<ScopeWrapper>> activeScopeStack_;
     std::map<uintptr_t, std::string> handleBackTrace_;
     int32_t leakStackTraceFd_ {-1};
-    uint32_t moveEventCbId_ {0};
     pid_t appPid_ {0};
     long appTid_ {0};
 

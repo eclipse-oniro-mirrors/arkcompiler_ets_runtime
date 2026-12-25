@@ -265,7 +265,6 @@ void SharedHeap::ProcessSendableModuleDelete(const WeakRootVisitor& visitor, Dea
 void SharedHeap::IteratorSendableModuleList(WeakVisitor &visitor, DeadObjectHandler onDead)
 {
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SharedHeap::IteratorSendableModuleList", "");
-    // CMC counterpart of ProcessSendableModuleDelete, using slot-based weak visiting.
     auto iter = sendableModuleList_.begin();
     while (iter != sendableModuleList_.end()) {
         ObjectSlot slot(reinterpret_cast<uintptr_t>(&(*iter)));
@@ -1479,9 +1478,7 @@ void Heap::InitializeSpaces()
         nonmovableSpaceCapacity = ecmaVm_->GetJSOptions().MaxNonmovableSpaceCapacity();
     }
     nonMovableSpace_ = new NonMovableSpace(this, nonmovableSpaceCapacity, nonmovableSpaceCapacity);
-    if (!g_isEnableCMCGC) {
-        nonMovableSpace_->Initialize();
-    }
+    nonMovableSpace_->Initialize();
     size_t snapshotSpaceCapacity = config_.GetDefaultSnapshotSpaceSize();
     snapshotSpace_ = new SnapshotSpace(this, snapshotSpaceCapacity, snapshotSpaceCapacity);
     moduleSpace_ = new ModuleSpace(this);
@@ -2080,7 +2077,6 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
             gcType = TriggerGCType::CMS_GC;
         }
     }
-    ASSERT("CollectGarbageImpl should not be called" && !g_isEnableCMCGC);
     ASSERT(!thread_->IsGlobalConcurrentMarking() && !thread_->IsGlobalConcurrentCopying());
     {
 #if ECMASCRIPT_ENABLE_THREAD_STATE_CHECK
@@ -2311,20 +2307,6 @@ void Heap::CollectGarbageImpl(TriggerGCType gcType, GCReason reason)
 
 void Heap::CollectGarbage(TriggerGCType gcType, GCReason reason)
 {
-    if (g_isEnableCMCGC) {
-        common::GCReason cmcReason = common::GC_REASON_USER;
-        bool async = true;
-        if (gcType == TriggerGCType::FULL_GC || gcType == TriggerGCType::SHARED_FULL_GC ||
-            gcType == TriggerGCType::APPSPAWN_FULL_GC || gcType == TriggerGCType::APPSPAWN_SHARED_FULL_GC ||
-            gcType == TriggerGCType::SHARED_CC ||
-            reason == GCReason::ALLOCATION_FAILED) {
-            cmcReason = common::GC_REASON_BACKUP;
-            async = false;
-        }
-        ThreadNativeScope scope(thread_);
-        common::BaseRuntime::RequestGC(cmcReason, async, common::GC_TYPE_FULL);
-        return;
-    }
     for (;;) {
         if (thread_->IsGlobalConcurrentMarking()) {
             // ReMark covers this request and publishes completion at the handoff to copy.
@@ -2404,9 +2386,6 @@ void Heap::ProcessGCCallback()
 {
     // Weak node nativeFinalizeCallback may execute JS and change the weakNodeList status,
     // even lead to another GC, so this have to invoke after this GC process.
-    if (g_isEnableCMCGC) {
-        thread_->InvokeWeakNodeFreeGlobalCallBack();
-    }
     thread_->InvokeWeakNodeNativeFinalizeCallback();
     // PostTask for ProcessNativeDelete
     CleanCallback();
@@ -2817,13 +2796,6 @@ bool Heap::CheckAndTriggerHintGC(MemoryReduceDegree degree, GCReason reason)
     if (InSensitiveStatus()) {
         return false;
     }
-    if (g_isEnableCMCGC) {
-        common::MemoryReduceDegree cmcDegree = common::MemoryReduceDegree::LOW;
-        if (degree == MemoryReduceDegree::HIGH) {
-            cmcDegree = common::MemoryReduceDegree::HIGH;
-        }
-        return common::BaseRuntime::CheckAndTriggerHintGC(cmcDegree);
-    }
     LOG_GC(INFO) << "HintGC degree:"<< static_cast<int>(degree) << " reason:" << GCStats::GCReasonToString(reason);
     switch (degree) {
         case MemoryReduceDegree::LOW: {
@@ -2943,9 +2915,6 @@ bool Heap::CheckCanTriggerConcurrentMarking()
 
 bool Heap::TryTriggerConcurrentMarking(MarkReason markReason)
 {
-    if (g_isEnableCMCGC) {
-        return false;
-    }
     // When concurrent marking is enabled, concurrent marking will be attempted to trigger.
     // When the size of old space or global space reaches the limit, isFullMarkNeeded will be set to true.
     // If the predicted duration of current full mark may not result in the new and old spaces reaching their limit,
@@ -3147,9 +3116,6 @@ bool Heap::TryTriggerFullMarkBySharedLimit()
 
 void Heap::CheckAndTriggerTaskFinishedGC()
 {
-    if (g_isEnableCMCGC) {
-        return;
-    }
     size_t objectSizeOfTaskBegin = GetRecordObjectSize();
     size_t objectSizeOfTaskFinished = GetHeapObjectSize();
     size_t nativeSizeOfTaskBegin = GetRecordNativeSize();
@@ -3334,10 +3300,6 @@ void Heap::ChangeGCParams(bool inBackground)
         MemMapAllocator::GetInstance()->NotifyApplicationForeground();
     }
 #endif
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::ChangeGCParams(inBackground);
-        return;
-    }
     if (inBackground) {
         LOG_GC(INFO) << "app is inBackground";
         if (GetHeapObjectSize() - heapAliveSizeAfterGC_ > BACKGROUND_GROW_LIMIT &&
@@ -3449,10 +3411,6 @@ void Heap::NotifyWarmStartup()
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK, "SmartGC: warm startup GC restrain start", "");
     // warm startup use the same GC restrain policy as cold startup
     LOG_GC(INFO) << "SmartGC: warm startup use the same GC restrain policy as cold startup";
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::NotifyWarmStart();
-        return;
-    }
     if (AllowWarmStartGcRestrain()) {
         NotifyPostFork();
         NotifyFinishColdStartSoon();
@@ -3482,10 +3440,6 @@ void Heap::NotifyHighSensitive(bool isStart)
     isStart ? SetSensitiveStatus(AppSensitiveStatus::ENTER_HIGH_SENSITIVE)
         : SetSensitiveStatus(AppSensitiveStatus::EXIT_HIGH_SENSITIVE);
     LOG_GC(DEBUG) << "SmartGC: set high sensitive status: " << isStart;
-
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::NotifyHighSensitive(isStart);
-    }
 }
 
 bool Heap::HandleExitHighSensitiveEvent()
@@ -3876,17 +3830,10 @@ void Heap::ProcessGCListeners()
 
 bool BaseHeap::IsAlive(TaggedObject *object) const
 {
-    if (g_isEnableCMCGC) {
-        if (!common::Heap::IsHeapAddress(object)) {
-            LOG_GC(ERROR) << "The region is already free";
-            return false;
+    if (!ContainObject(object)) {
+        LOG_GC(ERROR) << "The region is already free";
+        return false;
         }
-    } else {
-        if (!ContainObject(object)) {
-            LOG_GC(ERROR) << "The region is already free";
-            return false;
-        }
-    }
 
     bool isFree = object->GetClass() != nullptr && FreeObject::Cast(ToUintPtr(object))->IsFreeObject();
     if (isFree) {

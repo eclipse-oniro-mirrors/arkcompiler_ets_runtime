@@ -278,10 +278,6 @@ void OptimizedCall::CallBuiltinTrampoline(ExtendedAssembler *assembler, Register
     AsmInterpreterCall::PushBuiltinFrame(assembler, glueReg, FrameType::BUILTIN_CALL_LEAVE_FRAME);
     __ Leaq(Operand(rbp, DOUBLE_SLOT_SIZE), rdi); // 2: skip rbp & return Addr
     __ PushAlignBytes();
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    Register calleeSaveGlue = r15; // move glue to a callee-save register
-    __ Movq(glueReg, calleeSaveGlue);
-#endif
     AsmInterpreterCall::CallNativeInternal(assembler, nativeCode);
     __ Movq(Operand(rsp, DOUBLE_SLOT_SIZE), temp); // argc
     __ Movq(Immediate(0), Operand(rsp, DOUBLE_SLOT_SIZE)); // argv -> argc
@@ -1098,9 +1094,6 @@ void OptimizedCall::CallRuntime(ExtendedAssembler *assembler)
     __ Movq(Operand(rdx, FRAME_SLOT_SIZE), rsi);
     // 2: argv
     __ Addq(2 * FRAME_SLOT_SIZE, rdx);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Movq(rax, r15); // move glue to a callee-save register
-#endif
     __ Callq(r10);
     __ UpdateReadBarrier();
 
@@ -1164,9 +1157,6 @@ void OptimizedCall::CallRuntimeWithArgv(ExtendedAssembler *assembler)
     __ Movq(argcReg, rsi); // argc
     __ Movq(argvReg, rdx); // argv
     __ Pushq(r8);
-#ifdef ENABLE_CMC_IR_FIX_REGISTER
-    __ Movq(glueReg, r15); // move glue to a callee-save register
-#endif
     __ Callq(r9);
     __ UpdateReadBarrier();
     __ Popq(r8);

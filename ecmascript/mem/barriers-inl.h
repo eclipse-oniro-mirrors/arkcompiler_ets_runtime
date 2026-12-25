@@ -31,13 +31,6 @@ namespace panda::ecmascript {
 template<WriteBarrierType writeType = WriteBarrierType::NORMAL, ReferenceType refType = ReferenceType::NORMAL>
 static ARK_INLINE void WriteBarrier(const JSThread *thread, void *obj, size_t offset, JSTaggedType value)
 {
-    if (UNLIKELY(thread->IsEnableCMCGC())) {
-        common::BaseRuntime::WriteBarrier(obj, reinterpret_cast<void*>(ToUintPtr(obj) + offset),
-                                          reinterpret_cast<void*>(value), thread->GetMutator());
-        // Ignore barrier for cmc gc allocation
-        return;
-    }
-
     // NOTE: The logic in WriteBarrier should be synced with CopyObject.
     // if any new feature/bugfix be added in WriteBarrier, it should also be added to CopyObject.
     ASSERT(value != JSTaggedValue::VALUE_UNDEFINED);
@@ -100,7 +93,6 @@ static ARK_INLINE void WriteBarrier(const JSThread *thread, void *obj, size_t of
 template<bool needWriteBarrier>
 inline void Barriers::SetObject(const JSThread *thread, void *obj, size_t offset, JSTaggedType value)
 {
-#ifndef USE_CMC_GC
     // If WriteBarrier comes after setting object field, gc thread will access uninitialized
     // field value during concurrent mark when all the following conditions are satisfied.
     // 1. the target field of [obj] is set to [value] and visible to gc thread
@@ -116,20 +108,6 @@ inline void Barriers::SetObject(const JSThread *thread, void *obj, size_t offset
     }
     // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
     *reinterpret_cast<JSTaggedType *>(reinterpret_cast<uintptr_t>(obj) + offset) = value;
-#else
-#ifndef ARK_USE_SATB_BARRIER
-    // For CMC-GC, WriteBarrier is still after setting object field, because the current implementation of
-    // CMCWriteBarrier needs to load RefField. If the order is adjusted, CMCWriteBarrier will load an old value.
-    // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
-    *reinterpret_cast<JSTaggedType *>(reinterpret_cast<uintptr_t>(obj) + offset) = value;
-    if constexpr (needWriteBarrier) {
-        WriteBarrier(thread, obj, offset, value);
-    }
-#else
-    WriteBarrier(thread, obj, offset, value);
-    *reinterpret_cast<JSTaggedType *>(reinterpret_cast<uintptr_t>(obj) + offset) = value;
-#endif
-#endif
 }
 
 template<bool needWriteBarrier>
@@ -162,25 +140,11 @@ template void Barriers::SetCompressedObject<false>(const JSThread*, void*, size_
 inline void Barriers::SynchronizedSetObject(const JSThread *thread, void *obj, size_t offset, JSTaggedType value,
                                             bool isPrimitive)
 {
-#ifndef USE_CMC_GC
     if (!isPrimitive) {
         WriteBarrier(thread, obj, offset, value);
     }
     reinterpret_cast<volatile std::atomic<JSTaggedType> *>(ToUintPtr(obj) + offset)->store(value,
         std::memory_order_release);
-#else
-#ifndef ARK_USE_SATB_BARRIER
-    reinterpret_cast<volatile std::atomic<JSTaggedType> *>(ToUintPtr(obj) + offset)->store(value,
-        std::memory_order_release);
-    if (!isPrimitive) {
-        WriteBarrier(thread, obj, offset, value);
-    }
-#else
-    WriteBarrier(thread, obj, offset, value);
-    reinterpret_cast<volatile std::atomic<JSTaggedType> *>(ToUintPtr(obj) + offset)->store(value,
-        std::memory_order_release);
-#endif
-#endif
 }
 
 inline void Barriers::SynchronizedSetCompressedObject(const JSThread *thread, void *obj, size_t offset,
@@ -252,11 +216,6 @@ void Barriers::CopyObject(const JSThread *thread, const TaggedObject *dstObj, JS
     }
 
     if constexpr (!needWriteBarrier) {
-        return;
-    }
-
-    if (UNLIKELY(thread->IsEnableCMCGC())) {
-        Barriers::CMCArrayCopyWriteBarrier(thread, dstObj, (void*)srcAddr, (void*)dstAddr, count);
         return;
     }
 

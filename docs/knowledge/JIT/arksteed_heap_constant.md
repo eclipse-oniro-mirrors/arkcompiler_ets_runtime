@@ -125,5 +125,5 @@ Raw heap dump 和 heap tracking 扫到可达的 MachineCode 时，沿 owner 的�
 
 ### 4.5 不绕过 GC 门控，兼顾共享管线
 
-- **CMC GC 当前禁用这条链路**。启用前必须补齐常量表和嵌入引用的写屏障支持，不能只移除 `g_isEnableCMCGC` 检查。
+- 该链路需常量表和嵌入引用的写屏障支持才能启用（仅限引入新 GC 时）。
 - `JitCompilationEnv::RecordHeapConstant` 和句柄表由 ArkSteed 与 kungfu 优化 JIT 共用。修改去重、分配或索引语义时，必须核对并回归两条管线。

@@ -24,7 +24,7 @@
 namespace panda::ecmascript {
 /**
  * A hash map for use as a GC root container.
- * All stored values are wrapped in GCRoot with CMCGC.
+ * All stored values are wrapped in GCRoot.
  *
  * This container is not thread-safe. Callers must provide synchronization when
  * the same map can be accessed from multiple threads.

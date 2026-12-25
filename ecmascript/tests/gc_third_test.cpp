@@ -945,7 +945,6 @@ HWTEST_F_L0(GCTest, stringTableConcurrentSweepTest2)
     stringTable->GetCleaner()->SetEnableConcurrentSweep(concurrentSweepBefore);
 }
 
-#ifndef USE_CMC_GC
 HWTEST_F_L0(GCTest, stringTableReadBarrierTest)
 {
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
@@ -969,7 +968,6 @@ HWTEST_F_L0(GCTest, stringTableReadBarrierTest)
     result = Barriers::ReadBarrierForStringTableSlot(value, thread);
     ASSERT_TRUE(result == reinterpret_cast<JSTaggedType>(nullptr));
 }
-#endif
 
 HWTEST_F_L0(GCTest, MemMapAllocatorAllocateFromMemPoolTest)
 {

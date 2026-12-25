@@ -38,19 +38,6 @@ public:
         *addr = value;
     }
 
-#ifdef ARK_USE_SATB_BARRIER
-    template<>
-    inline void SetPrimitive(void *obj, size_t offset, JSTaggedType value)
-    {
-        // NOT USE IN Concrruent Enum Barrier
-        CMCWriteBarrier(nullptr, obj, offset, JSTaggedValue::Hole().GetRawData());
-        auto *addr = reinterpret_cast<JSTaggedType *>(ToUintPtr(obj) + offset);
-        // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
-        *addr = value;
-        // thread not be used, and satb barrier don't need newvalue.
-    }
-#endif
-
     template<class T>
     static inline T AtomicSetPrimitive(volatile void *obj, size_t offset, T oldValue, T value)
     {
@@ -147,13 +134,6 @@ public:
     template <ReferenceType refType>
     static void PUBLIC_API UpdateShared(const JSThread *thread, uintptr_t slotAddr, Region *objectRegion,
                                         TaggedObject *value, Region *valueRegion);
-    static void PUBLIC_API CMCWriteBarrier(const JSThread *thread, void *obj, size_t offset, JSTaggedType value);
-    static void PUBLIC_API CMCArrayCopyWriteBarrier(const JSThread *thread, const TaggedObject *dstObj,
-                                                        void* src, void* dst, size_t count);
-    static bool ShouldProcessSATB(common::GCPhase gcPhase);
-    static bool ShouldGetGCReason(common::GCPhase gcPhase);
-    static bool ShouldUpdateRememberSet(common::GCPhase gcPhase);
-
     static void CMCArrayCopyReadBarrierForward(const JSThread *thread, JSTaggedValue* dst, const JSTaggedValue* src,
                                                size_t count);
     static void CMCArrayCopyReadBarrierBackward(const JSThread *thread, JSTaggedValue* dst, const JSTaggedValue* src,

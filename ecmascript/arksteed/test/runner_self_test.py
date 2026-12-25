@@ -2561,11 +2561,9 @@ def check_corpus_class_defaults(module) -> List[str]:
             f"the class command tokens are "
             f"{module.corpus_class_command_options(loaded)!r}")
 
-    # The derivation follows the module: changing one of its constants changes
-    # the class command line.
-    changed = list(loaded.BASE_ARGS) + ["--enable-cmc-gc=false"]
+    changed = list(loaded.BASE_ARGS) + ["--enable-ic=false"]
     with _patched(loaded, BASE_ARGS=changed):
-        if "--enable-cmc-gc=false" not in module.corpus_class_command_options(loaded):
+        if "--enable-ic=false" not in module.corpus_class_command_options(loaded):
             failures.append(
                 "a changed module BASE_ARGS did not change the class command")
 

@@ -73,7 +73,6 @@ bool ConcurrentCopyGC::StartLocalCCCopy()
 
 void ConcurrentCopyGC::RunPhase()
 {
-    ASSERT("ConcurrentCopyGC should be disabled" && !g_isEnableCMCGC);
     GCStats *gcStats = heap_->GetEcmaVM()->GetEcmaGCStats();
     ECMA_BYTRACE_NAME(HITRACE_LEVEL_COMMERCIAL, HITRACE_TAG_ARK,
         ("ConcurrentCopyGC::RunPhase;GCReason " + std::to_string(static_cast<int>(gcStats->GetGCReason()))

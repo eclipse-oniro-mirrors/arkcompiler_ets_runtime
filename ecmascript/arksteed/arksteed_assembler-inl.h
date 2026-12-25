@@ -70,14 +70,6 @@ inline void ArkSteedAssembler::JumpIfCMSGCEnabled(Label* target)
     }
 }
 
-inline void ArkSteedAssembler::JumpIfCMCGCEnabled(ArkSteedRegister glue, ArkSteedRegister temp, Label* target)
-{
-    ASSERT(glue != temp);
-    LoadInt32Field(temp, glue, static_cast<int32_t>(JSThread::GlueData::GetIsEnableCMCGCOffset(false)));
-    Compare(temp, 0);
-    JumpIf(Condition::NOT_EQUAL, target);
-}
-
 inline void ArkSteedAssembler::JumpIfHeapSamplingActive(ArkSteedRegister glue, ArkSteedRegister temp, Label* target)
 {
     ASSERT(glue != temp);

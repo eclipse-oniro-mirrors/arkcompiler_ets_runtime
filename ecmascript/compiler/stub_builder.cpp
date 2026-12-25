@@ -33,7 +33,6 @@
 #include "ecmascript/require/js_cjs_module_cache.h"
 #include "ecmascript/shared_objects/js_shared_array.h"
 #include "ecmascript/transitions_dictionary.h"
-#include "common_components/heap/allocator/region_desc.h"
 #include "objects/base_state_word.h"
 
 #if ECMASCRIPT_ENABLE_NOT_FOUND_IC_CHECK
@@ -163,15 +162,6 @@ GateRef StubBuilder::CheckSuspend(GateRef glue)
     return Int32And(ZExtInt16ToInt32(stateAndFlags), Int32(ThreadFlag::SUSPEND_REQUEST));
 }
 
-GateRef StubBuilder::CheckSuspendForCMCGC(GateRef glue)
-{
-    GateRef threadHolderOffset = IntPtr(JSThread::GlueData::GetThreadHolderOffset(env_->IsArch32Bit()));
-    GateRef threadHolder = LoadPrimitive(VariableType::NATIVE_POINTER(), glue, threadHolderOffset);
-    GateRef mutatorBase = LoadPrimitive(VariableType::NATIVE_POINTER(), threadHolder, IntPtr(ThreadHolder::GetMutatorBaseOffset()));
-    GateRef safepointActive = LoadPrimitive(VariableType::INT32(), mutatorBase, IntPtr(common::MutatorBase::GetSafepointActiveOffset()));
-    return safepointActive;
-}
-
 void StubBuilder::LoopEndWithCheckSafePoint(Label *loopHead, Environment *env, GateRef glue)
 {
     CheckSafePointAtLoopEnd(env, glue);
@@ -188,15 +178,7 @@ void StubBuilder::CheckSafePointAtLoopEnd(Environment *env, GateRef glue)
 {
     Label loopEnd(env);
     Label needSuspend(env);
-    Label checkSuspendForCMCGC(env);
-    Label checkSuspend(env);
-    BRANCH_UNLIKELY(LoadPrimitive(
-        VariableType::BOOL(), glue, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &checkSuspendForCMCGC, &checkSuspend);
-    Bind(&checkSuspend);
     BRANCH_UNLIKELY(Int32Equal(Int32(ThreadFlag::SUSPEND_REQUEST), CheckSuspend(glue)), &needSuspend, &loopEnd);
-    Bind(&checkSuspendForCMCGC);
-    BRANCH_UNLIKELY(Int32Equal(Int32(ThreadFlag::SUSPEND_REQUEST), CheckSuspendForCMCGC(glue)), &needSuspend, &loopEnd);
     Bind(&needSuspend);
     {
         CallRuntime(glue, RTSTUB_ID(CheckSafePoint), {});
@@ -2122,11 +2104,6 @@ void StubBuilder::VerifyBarrier(GateRef glue, GateRef obj, [[maybe_unused]] Gate
     Label entry(env);
     env->SubCfgEntry(&entry);
     Label exit(env);
-    Label checkNext(env);
-    BRANCH_UNLIKELY(LoadPrimitive(
-        VariableType::BOOL(), glue, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &exit, &checkNext);
-    Bind(&checkNext);
     // ObjectAddressToRange function may cause obj is not an object. GC may not mark this obj.
     GateRef objectRegion = ObjectAddressToRange(obj);
     GateRef valueRegion = ObjectAddressToRange(value);
@@ -2166,271 +2143,6 @@ void StubBuilder::VerifyStoreJSValueForCompressedPointer(GateRef glue, GateRef o
     env->SubCfgExit();
 }
 
-GateRef StubBuilder::GetCMCRegionRSet(GateRef obj)
-{
-    GateRef metaDataAddr = IntPtrAnd(TaggedCastToIntPtr(obj),
-                                     IntPtr(~static_cast<uint64_t>(common::RegionDesc::DEFAULT_REGION_UNIT_MASK)));
-    GateRef regionRSet = LoadPrimitive(VariableType::NATIVE_POINTER(), metaDataAddr,
-                                       IntPtr(common::RegionDesc::REGION_RSET_IN_INLINED_METADATA_OFFSET));
-    return regionRSet;
-}
-
-GateRef StubBuilder::GetCMCRegionType(GateRef obj)
-{
-
-    GateRef metaDataAddr = IntPtrAnd(TaggedCastToIntPtr(obj), IntPtr(~common::RegionDesc::DEFAULT_REGION_UNIT_MASK));
-    GateRef regionDescAddr = LoadPrimitive(VariableType::INT8(), metaDataAddr,
-                                   IntPtr(common::RegionDesc::REGION_TYPE_IN_INLINED_METADATA_OFFSET));
-    return regionDescAddr;
-}
-
-GateRef StubBuilder::CMCIsInYoungSpace(GateRef regionType)
-{
-    auto env = GetEnvironment();
-    GateRef ret = LogicOrBuilder(env)
-        .Or(Int8Equal(regionType, Int8(static_cast<int8_t>(common::RegionDesc::RegionType::THREAD_LOCAL_REGION))))
-        .Or(Int8Equal(regionType, Int8(static_cast<int8_t>(common::RegionDesc::RegionType::RECENT_FULL_REGION))))
-        .Or(Int8Equal(regionType, Int8(static_cast<int8_t>(common::RegionDesc::RegionType::FROM_REGION))))
-        .Done();
-    return ret;
-}
-
-GateRef StubBuilder::IsOldToYoung(GateRef objRegionType, GateRef valueRegionType)
-{
-    auto env = GetEnvironment();
-    GateRef isOldToYoung = LogicAndBuilder(env)
-        .And(BoolNot(CMCIsInYoungSpace(objRegionType)))
-        .And(CMCIsInYoungSpace(valueRegionType)).Done();
-    return isOldToYoung;
-}
-
-GateRef StubBuilder::GetGCPhase(GateRef glue)
-{
-    GateRef gcPhase = LoadPrimitive(VariableType::INT8(), glue,
-        Int64(JSThread::GlueData::GetSharedGCStateBitFieldOffset(false) +
-        JSThread::CMCGCPhaseBits::START_BIT / BITS_PER_BYTE));
-    return gcPhase;
-}
-
-GateRef StubBuilder::GetGCReason(GateRef glue)
-{
-    GateRef gcReason = LoadPrimitive(VariableType::INT32(), glue,
-        Int64(JSThread::GlueData::GetSharedGCStateBitFieldOffset(false) +
-        JSThread::CMCGCReasonBits::START_BIT / BITS_PER_BYTE));
-    return gcReason;
-}
-
-void StubBuilder::MarkRSetCardTable(GateRef obj, Label *exit)
-{
-    auto env = GetEnvironment();
-    Label markBit(env);
-    GateRef regionBase = IntPtrAnd(TaggedCastToIntPtr(obj),
-        IntPtr(~static_cast<uint64_t>(common::RegionDesc::DEFAULT_REGION_UNIT_MASK)));
-    GateRef objOffset = PtrSub(TaggedCastToIntPtr(obj), regionBase);
-    GateRef rset = GetCMCRegionRSet(obj);
-    GateRef cardIdx = IntPtrDiv(IntPtrDiv(objOffset, IntPtr(common::kMarkedBytesPerBit)),
-                                IntPtr(common::kBitsPerWord));
-    GateRef headMaskBitStart = IntPtrMod(IntPtrDiv(objOffset, IntPtr(common::kMarkedBytesPerBit)),
-                                            IntPtr(common::kBitsPerWord));
-    GateRef headMaskBits = Int64LSL(Int64(1), headMaskBitStart);
-    GateRef cardOffset = PtrMul(cardIdx, IntPtr(common::kBytesPerWord));
-    GateRef cardTable = PtrAdd(rset, IntPtr(common::RegionRSet::CARD_TABLE_DATA_OFFSET));
-    GateRef card = LoadPrimitive(VariableType::INT64(), cardTable, cardOffset);
-    GateRef isMarked = Int64NotEqual(Int64And(card, headMaskBits), Int64(0));
-    BRANCH_NO_WEIGHT(isMarked, exit, &markBit);
-    Bind(&markBit);
-    {
-        Int64FetchOr(PtrAdd(cardTable, cardOffset), headMaskBits, MemoryAttribute::Default());
-        Jump(exit);
-    }
-}
-
-GateRef StubBuilder::ShouldGetGCReason(GateRef gcPhase)
-{
-    auto env = GetEnvironment();
-    GateRef shouldGetGCReason = LogicOrBuilder(env)
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_ENUM)))
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_MARK)))
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_POST_MARK)))
-        .Done();
-    return shouldGetGCReason;
-}
-
-GateRef StubBuilder::ShouldProcessSATB(GateRef gcPhase)
-{
-    auto env = GetEnvironment();
-    GateRef shouldProcessSATB = LogicOrBuilder(env)
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_ENUM)))
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_MARK)))
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_FINAL_MARK)))
-        .Or(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_REMARK_SATB)))
-        .Done();
-    return shouldProcessSATB;
-}
-
-GateRef StubBuilder::ShouldUpdateRememberSet(GateRef glue, GateRef gcPhase)
-{
-    auto env = GetEnvironment();
-    Label entry(env);
-    env->SubCfgEntry(&entry);
-    Label checkOldToYoung(env);
-    Label exit(env);
-    Label notMarkRSet(env);
-    Label notIdlePhase(env);
-    DEFVARIABLE(result, VariableType::BOOL(), True());
-    BRANCH(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_IDLE)), &exit, &notIdlePhase);
-    Bind(&notIdlePhase);
-    GateRef gcReason = GetGCReason(glue);
-    Label reasonNotYoung(env);
-    BRANCH(Int32Equal(gcReason, Int32(common::GCReason::GC_REASON_YOUNG)), &exit, &reasonNotYoung);
-    Bind(&reasonNotYoung);
-    GateRef shouldGetGCReason = ShouldGetGCReason(gcPhase);
-    BRANCH(BoolNot(shouldGetGCReason), &exit, &notMarkRSet);
-    Bind(&notMarkRSet);
-    result = False();
-    Jump(&exit);
-    Bind(&exit);
-    auto ret = *result;
-    env->SubCfgExit();
-    return ret;
-}
-
-void StubBuilder::CMCSetValueWithBarrier(GateRef glue, GateRef obj, [[maybe_unused]]GateRef offset, GateRef value)
-{
-    auto env = GetEnvironment();
-    Label entry(env);
-    env->SubCfgEntry(&entry);
-    Label exit(env);
-    Label checkOldToYoung(env);
-    Label markRSet(env);
-    Label notMarkRSet(env);
-    GateRef gcPhase = GetGCPhase(glue);
-    BRANCH(ShouldUpdateRememberSet(glue, gcPhase), &checkOldToYoung, &notMarkRSet);
-    Bind(&checkOldToYoung);
-    {
-        GateRef objRegionType = GetCMCRegionType(obj);
-        GateRef valueRegionType = GetCMCRegionType(value);
-        GateRef isOldToYoung = IsOldToYoung(objRegionType, valueRegionType);
-        BRANCH_UNLIKELY(isOldToYoung, &markRSet, &notMarkRSet);
-        Bind(&markRSet);
-        MarkRSetCardTable(obj, &notMarkRSet);
-    }
-    Bind(&notMarkRSet);
-    Label markInBuffer(env);
-    GateRef shouldProcessSATB = ShouldProcessSATB(gcPhase);
-    BRANCH_UNLIKELY(shouldProcessSATB, &markInBuffer, &exit);
-    Bind(&markInBuffer);
-    {
-        CallNGCRuntime(glue, RTSTUB_ID(MarkInBuffer), {glue, value});
-        Jump(&exit);
-    }
-    Bind(&exit);
-    env->SubCfgExit();
-}
-
-void StubBuilder::CMCArrayCopyWriteBarrier(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count)
-{
-    auto env = GetEnvironment();
-    Label entry(env);
-    env->SubCfgEntry(&entry);
-    Label exit(env);
-    Label iLessLength(env);
-    Label isTaggedObject(env);
-    Label loopHead(env);
-    Label loopEnd(env);
-    Label markRSet(env);
-    Label notMarkRSet(env);
-    GateRef objRegionType = GetCMCRegionType(dstObj);
-    DEFVARIABLE(i, VariableType::INT32(), Int32(0));
-    GateRef gcPhase = GetGCPhase(glue);
-    Label checkOldToYoung(env);
-    Label objInOld(env);
-    BRANCH(BoolNot(CMCIsInYoungSpace(objRegionType)), &objInOld, &notMarkRSet);
-    Bind(&objInOld);
-    BRANCH(ShouldUpdateRememberSet(glue, gcPhase), &checkOldToYoung, &notMarkRSet);
-    Bind(&checkOldToYoung);
-    Jump(&loopHead);
-    LoopBegin(&loopHead);
-    {
-        BRANCH(Int32UnsignedLessThan(*i, count), &iLessLength, &notMarkRSet);
-        Bind(&iLessLength);
-        GateRef offset = PtrMul(ZExtInt32ToPtr(*i), IntPtr(JSTaggedValue::TaggedTypeSize()));
-        GateRef ref = LoadPrimitive(VariableType::JS_ANY(), src, offset);
-        BRANCH(TaggedIsHeapObject(ref), &isTaggedObject, &loopEnd);
-        Bind(&isTaggedObject);
-        GateRef refRegionType = GetCMCRegionType(ref);
-        BRANCH(CMCIsInYoungSpace(refRegionType), &markRSet, &loopEnd);
-        Bind(&markRSet);
-        MarkRSetCardTable(dstObj, &notMarkRSet);
-        Bind(&loopEnd);
-        i = Int32Add(*i, Int32(1));
-        LoopEnd(&loopHead);
-    }
-    Bind(&notMarkRSet);
-    Label markInBuffer(env);
-    GateRef shouldProcessSATB = ShouldProcessSATB(gcPhase);
-    BRANCH_UNLIKELY(shouldProcessSATB, &markInBuffer, &exit);
-    Bind(&markInBuffer);
-    CallNGCRuntime(glue, RTSTUB_ID(BatchMarkInBuffer), {glue, TaggedCastToIntPtr(src), count});
-    Jump(&exit);
-    Bind(&exit);
-    env->SubCfgExit();
-}
-
-void StubBuilder::CMCArrayCopyWriteBarrierSameArray(GateRef glue, GateRef dstObj, GateRef src, GateRef dst, GateRef count)
-{
-    auto env = GetEnvironment();
-    Label entry(env);
-    env->SubCfgEntry(&entry);
-    Label exit(env);
-    Label iLessLength(env);
-    Label isTaggedObject(env);
-    Label loopHead(env);
-    Label loopEnd(env);
-    Label markRSet(env);
-    Label notMarkRSet(env);
-    Label notIdlePhase(env);
-    GateRef objRegionType = GetCMCRegionType(dstObj);
-    DEFVARIABLE(i, VariableType::INT32(), Int32(0));
-    GateRef gcPhase = GetGCPhase(glue);
-    BRANCH(Int8Equal(gcPhase, Int8(common::GCPhase::GC_PHASE_IDLE)), &exit, &notIdlePhase);
-    Bind(&notIdlePhase);
-    {
-        Label checkOldToYoung(env);
-        Label objInOld(env);
-        BRANCH(BoolNot(CMCIsInYoungSpace(objRegionType)), &objInOld, &notMarkRSet);
-        Bind(&objInOld);
-        BRANCH(ShouldUpdateRememberSet(glue, gcPhase), &checkOldToYoung, &notMarkRSet);
-        Bind(&checkOldToYoung);
-        Jump(&loopHead);
-        LoopBegin(&loopHead);
-        {
-            BRANCH(Int32UnsignedLessThan(*i, count), &iLessLength, &notMarkRSet);
-            Bind(&iLessLength);
-            GateRef offset = PtrMul(ZExtInt32ToPtr(*i), IntPtr(JSTaggedValue::TaggedTypeSize()));
-            GateRef ref = LoadPrimitive(VariableType::JS_ANY(), src, offset);
-            BRANCH(TaggedIsHeapObject(ref), &isTaggedObject, &loopEnd);
-            Bind(&isTaggedObject);
-            GateRef refRegionType = GetCMCRegionType(ref);
-            BRANCH(CMCIsInYoungSpace(refRegionType), &markRSet, &loopEnd);
-            Bind(&markRSet);
-            MarkRSetCardTable(dstObj, &notMarkRSet);
-            Bind(&loopEnd);
-            i = Int32Add(*i, Int32(1));
-            LoopEnd(&loopHead);
-        }
-        Bind(&notMarkRSet);
-        Label markInBuffer(env);
-        GateRef shouldProcessSATB = ShouldProcessSATB(gcPhase);
-        BRANCH_UNLIKELY(shouldProcessSATB, &markInBuffer, &exit);
-        Bind(&markInBuffer);
-        CallNGCRuntime(glue, RTSTUB_ID(BatchMarkInBuffer), {glue, TaggedCastToIntPtr(src), count});
-        Jump(&exit);
-    }
-    Bind(&exit);
-    env->SubCfgExit();
-}
-
 void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset, GateRef value,
                                       MemoryAttribute::ShareFlag share, bool isCompressed)
 {
@@ -2438,17 +2150,6 @@ void StubBuilder::SetValueWithBarrier(GateRef glue, GateRef obj, GateRef offset,
     Label entry(env);
     env->SubCfgEntry(&entry);
     Label exit(env);
-    Label callRuntime(env);
-    Label checkNext(env);
-    BRANCH_LIKELY(LoadPrimitive(
-        VariableType::BOOL(), glue, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &callRuntime, &checkNext);
-    Bind(&callRuntime);
-    {
-        CMCSetValueWithBarrier(glue, obj, offset, value);
-        Jump(&exit);
-    }
-    Bind(&checkNext);
     // ObjectAddressToRange function may cause obj is not an object. GC may not mark this obj.
     GateRef objectRegion = ObjectAddressToRange(obj);
     GateRef valueRegion = ObjectAddressToRange(value);
@@ -2685,17 +2386,6 @@ GateRef StubBuilder::GetValueWithBarrier(GateRef glue, GateRef addr)
     }
     Bind(&isHeapObject);
     {
-#ifdef USE_CMC_GC
-        Label isHeapAddress(env);
-        Label notHeapAddress(env);
-        BRANCH(IsHeapAddress(glue, value), &isHeapAddress, &notHeapAddress);
-        Bind(&notHeapAddress);
-        {
-            result = value;
-            Jump(&exit);
-        }
-        Bind(&isHeapAddress);
-#endif
         result = FastReadBarrier(glue, addr, value);
         Jump(&exit);
     }
@@ -2747,50 +2437,6 @@ GateRef StubBuilder::GetValueFromCompressedWithBarrier(GateRef glue, [[maybe_unu
 #endif
 }
 
-#ifdef USE_CMC_GC
-GateRef StubBuilder::FastReadBarrier(GateRef glue, GateRef addr, GateRef value)
-{
-    auto env = GetEnvironment();
-    Label entry(env);
-    env->SubCfgEntry(&entry);
-    Label exit(env);
-    DEFVARIABLE(result, VariableType::JS_ANY(), value);
-
-    GateRef intValue = ChangeTaggedPointerToInt64(value);
-    GateRef regionType = GetCMCRegionType(value);
-    Label isFromeSpace(env);
-    GateRef fromType = Int8(static_cast<int8_t>(common::RegionDesc::RegionType::FROM_REGION));
-    Branch(Int8Equal(regionType, fromType), &isFromeSpace, &exit);
-    Bind(&isFromeSpace);
-    {
-        GateRef weakMask = Int64And(intValue, Int64(JSTaggedValue::TAG_WEAK));
-        GateRef obj = Int64And(intValue, Int64(~JSTaggedValue::TAG_WEAK));
-
-        GateRef forwardedAddr = LoadPrimitive(VariableType::INT64(), obj, IntPtr(0));
-        GateRef forwardState =
-            Int64LSR(forwardedAddr, Int64(common::BaseStateWord::PADDING_WIDTH + common::BaseStateWord::FORWARD_WIDTH));
-        Label forwarded(env);
-        Label notForwarded(env);
-        Branch(Int64Equal(forwardState, Int64(static_cast<int64_t>(common::BaseStateWord::ForwardState::FORWARDED))),
-            &forwarded, &notForwarded);
-        Bind(&forwarded);
-        {
-            result = Int64ToTaggedPtr(Int64Or(Int64And(forwardedAddr, Int64(TaggedStateWord::ADDRESS_MASK)), weakMask));
-            Jump(&exit);
-        }
-        Bind(&notForwarded);
-        {
-            result = CallNGCRuntime(glue, RTSTUB_ID(ReadBarrier), { glue, addr });
-            Jump(&exit);
-        }
-    }
-
-    Bind(&exit);
-    auto ret = *result;
-    env->SubCfgExit();
-    return ret;
-}
-#else
 GateRef StubBuilder::FastReadBarrier(GateRef glue, GateRef addr, GateRef value)
 {
     auto env = GetEnvironment();
@@ -2873,18 +2519,6 @@ GateRef StubBuilder::FastReadBarrierForCompressed(GateRef glue, GateRef addr, Ga
     FatalPrint(glue, { Int32(GET_MESSAGE_STRING_ID(ThisBranchOnlySupportInCompressedPointer)) });
     return Hole();
 #endif
-}
-#endif
-
-GateRef StubBuilder::IsHeapAddress(GateRef glue, GateRef value)
-{
-    bool isArch32 = GetEnvironment()->Is32Bit();
-    GateRef heapStartAddr = LoadPrimitive(
-        VariableType::NATIVE_POINTER(), glue, IntPtr(JSThread::GlueData::GetHeapStartAddrOffset(isArch32)));
-    GateRef heapCurrentEnd = LoadPrimitive(
-        VariableType::NATIVE_POINTER(), glue, IntPtr(JSThread::GlueData::GetHeapCurrentEndOffset(isArch32)));
-    auto IntPtrValue =  ChangeTaggedPointerToInt64(value);
-    return BitAnd(IntPtrGreaterThanOrEqual(IntPtrValue, heapStartAddr), IntPtrLessThan(IntPtrValue, heapCurrentEnd));
 }
 
 GateRef StubBuilder::TaggedIsBigInt(GateRef glue, GateRef obj)
@@ -14691,31 +14325,8 @@ void StubBuilder::ArrayCopy(GateRef glue, GateRef srcObj, GateRef srcAddr, GateR
     Label entry(env);
     env->SubCfgEntry(&entry);
     Label exit(env);
-    Label isEnableCMCGC(env);
-    Label notCMCGC(env);
     ASM_ASSERT_WITH_GLUE(GET_MESSAGE_STRING_ID(ArrayCopyConstantPool),
                          BoolNot(env_->GetBuilder()->IsConstantPool(glue, srcObj)), glue);
-    BRANCH_UNLIKELY(LoadPrimitive(
-        VariableType::BOOL(), glue, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &isEnableCMCGC, &notCMCGC);
-
-    Bind(&isEnableCMCGC);
-    {
-        CallNGCRuntime(glue, RTSTUB_ID(CopyObjectPrimitive),
-            {glue, TaggedCastToIntPtr(dstObj), TaggedCastToIntPtr(dstAddr), TaggedCastToIntPtr(srcAddr), taggedValueCount});
-        Label handleBarrier(env);
-        BRANCH_NO_WEIGHT(needBarrier, &handleBarrier, &exit);
-        Bind(&handleBarrier);
-        {
-            if (copyKind == SameArray) {
-                CMCArrayCopyWriteBarrierSameArray(glue, dstObj, srcAddr, dstAddr, taggedValueCount);
-            } else {
-                CMCArrayCopyWriteBarrier(glue, dstObj, srcAddr, dstAddr, taggedValueCount);
-            }
-            Jump(&exit);
-        }
-    }
-    Bind(&notCMCGC);
     {
         CallNGCRuntime(glue, RTSTUB_ID(ObjectCopy),
             {glue, TaggedCastToIntPtr(dstObj), TaggedCastToIntPtr(dstAddr), TaggedCastToIntPtr(srcAddr), taggedValueCount});
@@ -14781,12 +14392,7 @@ void StubBuilder::ArrayCopyAndHoleToUndefined(GateRef glue, GateRef srcObj, Gate
     index = Int32Add(*index, Int32(1));
     LoopEnd(&begin);
     Bind(&loopExit);
-    Label checkNext(env);
-    BRANCH_NO_WEIGHT(needBarrier, &checkNext, &exit);
-    Bind(&checkNext);
-    BRANCH_UNLIKELY(LoadPrimitive(
-        VariableType::BOOL(), glue, IntPtr(JSThread::GlueData::GetIsEnableCMCGCOffset(env->Is32Bit()))),
-        &exit, &handleBarrier);
+    BRANCH_NO_WEIGHT(needBarrier, &handleBarrier, &exit);
     Bind(&handleBarrier);
     {
         CallCommonStub(glue, CommonStubCSigns::MoveBarrierCrossRegion,

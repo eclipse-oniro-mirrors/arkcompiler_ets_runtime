@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "ecmascript/snapshot/mem/constants.h"
 #include "ecmascript/serializer/base_deserializer.h"
 
 #include "heap/heap_allocator.h"
@@ -145,17 +146,10 @@ void BaseDeserializer::DeserializeNativeBindingObject(NativeBindingAttachInfo *i
     }
     JSTaggedType res = JSNApiHelper::ToJSHandle(attachVal).GetTaggedType();
     ObjectSlot slot = info->GetSlot();
-#ifdef USE_CMC_GC
-    slot.Update(res);
-    if (!JSTaggedValue(res).IsInvalidValue()) {
-        WriteBarrier(thread_, reinterpret_cast<void *>(info->GetObjAddr()), info->GetFieldOffset(), res);
-    }
-#else
     if (!JSTaggedValue(res).IsInvalidValue()) {
         WriteBarrier(thread_, reinterpret_cast<void *>(info->GetObjAddr()), info->GetFieldOffset(), res);
     }
     slot.Update(res);
-#endif
 }
 
 void BaseDeserializer::DeserializeJSError(JSErrorInfo *info)
@@ -174,19 +168,11 @@ void BaseDeserializer::DeserializeJSError(JSErrorInfo *info)
         errorTag = factory->NewJSError(errorType, JSHandle<EcmaString>(errorMsg), StackCheck::NO);
     }
     ObjectSlot slot = info->GetSlot();
-#ifdef USE_CMC_GC
-    slot.Update(errorTag.GetTaggedType());
-    if (!errorTag.GetTaggedValue().IsInvalidValue()) {
-        WriteBarrier(thread_, reinterpret_cast<void *>(info->GetObjAddr()), info->GetFieldOffset(),
-                     errorTag.GetTaggedType());
-    }
-#else
     if (!errorTag.GetTaggedValue().IsInvalidValue()) {
         WriteBarrier(thread_, reinterpret_cast<void *>(info->GetObjAddr()), info->GetFieldOffset(),
                      errorTag.GetTaggedType());
     }
     slot.Update(errorTag.GetTaggedType());
-#endif
 }
 
 void BaseDeserializer::HandleNewObjectEncodeFlag(SerializedObjectSpace space,  uintptr_t objAddr, size_t fieldOffset)
@@ -347,9 +333,6 @@ size_t BaseDeserializer::ReadSingleEncodeData(uint8_t encodeFlag, uintptr_t objA
     size_t handledFieldSize = isCompressed_ ? sizeof(CompressedJSTaggedType) : sizeof(JSTaggedType);
     ObjectSlot slot(objAddr + fieldOffset);
     switch (encodeFlag) {
-        case (uint8_t)SerializedObjectSpace::REGULAR_SPACE:
-        case (uint8_t)SerializedObjectSpace::PIN_SPACE:
-        case (uint8_t)SerializedObjectSpace::LARGE_SPACE:
         case (uint8_t)SerializedObjectSpace::OLD_SPACE:
         case (uint8_t)SerializedObjectSpace::NATIVE_POINTER_SPACE:
         case (uint8_t)SerializedObjectSpace::SLOT_SPACE:
@@ -559,36 +542,6 @@ uintptr_t BaseDeserializer::RelocateObjectAddr(SerializedObjectSpace space, size
 {
     uintptr_t res = 0U;
     switch (space) {
-        case SerializedObjectSpace::REGULAR_SPACE: {
-            if (currentRegularObjectAddr_ + objSize >
-                    currentRegularRegionBeginAddr_ + common::Heap::GetNormalRegionAvailableSize()) {
-                ASSERT(regularRegionIndex_ < regionVector_.size());
-                currentRegularObjectAddr_ = regionVector_[regularRegionIndex_++];
-                currentRegularRegionBeginAddr_ = currentRegularObjectAddr_;
-            }
-            res = currentRegularObjectAddr_;
-            currentRegularObjectAddr_ += objSize;
-            break;
-        }
-        case SerializedObjectSpace::PIN_SPACE: {
-            if (currentPinObjectAddr_ + objSize >
-                    currentPinRegionBeginAddr_ + common::Heap::GetNormalRegionAvailableSize()) {
-                ASSERT(pinRegionIndex_ < regionVector_.size());
-                currentPinObjectAddr_ = regionVector_[pinRegionIndex_++];
-                currentPinRegionBeginAddr_ = currentPinObjectAddr_;
-            }
-            res = currentPinObjectAddr_;
-            currentPinObjectAddr_ += objSize;
-            break;
-        }
-        case SerializedObjectSpace::LARGE_SPACE: {
-            // no gc for this allocate
-            res = common::HeapAllocator::AllocateLargeRegion(objSize);
-            if (res == 0) {
-                DeserializeFatalOutOfMemory("", objSize, false, false);
-            }
-            break;
-        }
         case SerializedObjectSpace::OLD_SPACE: {
             if (oldSpaceBeginAddr_ + objSize > AlignUp(oldSpaceBeginAddr_, DEFAULT_REGION_SIZE)) {
                 ASSERT(oldRegionIndex_ < regionVector_.size());
@@ -802,22 +755,18 @@ JSTaggedType BaseDeserializer::RelocateObjectProtoAddr(uint8_t objectType)
 
 void BaseDeserializer::AllocateToDifferentSpaces()
 {
-    if (g_isEnableCMCGC) {
-        AllocateToDifferentCMCSpaces();
-    } else {
-        // Check whether it's needed to trigger old gc
-        size_t oldOrHugeSize = data_->GetOldSpaceSize() + data_->GetHugeSpaceSize() +
-            data_->GetModuleSpaceSize() + data_->GetNativePointerSpaceSize();
-        if (heap_->OldSpaceExceedCapacity(oldOrHugeSize)) {
-            heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
-        }
-        if (!AllocateToDifferentLocalSpaces(true)) {
-            // If allocate local obj fail, trigger old gc and retry again
-            heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
-            AllocateToDifferentLocalSpaces(false);
-        }
-        AllocateToDifferentSharedSpaces();
+    // Check whether it's needed to trigger old gc
+    size_t oldOrHugeSize = data_->GetOldSpaceSize() + data_->GetHugeSpaceSize() +
+        data_->GetModuleSpaceSize() + data_->GetNativePointerSpaceSize();
+    if (heap_->OldSpaceExceedCapacity(oldOrHugeSize)) {
+        heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
     }
+    if (!AllocateToDifferentLocalSpaces(true)) {
+        // If allocate local obj fail, trigger old gc and retry again
+        heap_->CollectGarbage(TriggerGCType::OLD_GC, GCReason::ALLOCATION_FAILED);
+        AllocateToDifferentLocalSpaces(false);
+    }
+    AllocateToDifferentSharedSpaces();
 }
 
 bool BaseDeserializer::AllocateToDifferentLocalSpaces(bool isFirstAllocate)
@@ -858,92 +807,6 @@ void BaseDeserializer::AllocateToDifferentSharedSpaces()
         sheap_->GetNonMovableSpace()->IncreaseLiveObjectSize(sNonMovableSpaceSize);
         AllocateToSharedNonMovableSpace(sNonMovableSpaceSize);
     }
-}
-
-void BaseDeserializer::AllocateToDifferentCMCSpaces()
-{
-    size_t regularSpaceSize = data_->GetRegularSpaceSize();
-    if (regularSpaceSize > 0) {
-        // statistic object size
-        AllocateToRegularSpace(regularSpaceSize);
-    }
-    size_t pinSpaceSize = data_->GetPinSpaceSize();
-    if (pinSpaceSize > 0) {
-        // statistic object size
-        AllocateToPinSpace(pinSpaceSize);
-    }
-}
-
-void BaseDeserializer::AllocateToRegularSpace(size_t regularSpaceSize)
-{
-    if (regularSpaceSize <= common::Heap::GetNormalRegionAvailableSize()) {
-        currentRegularObjectAddr_ = common::HeapAllocator::AllocateNoGC(regularSpaceSize);
-    } else {
-        currentRegularObjectAddr_ = AllocateMultiCMCRegion(regularSpaceSize, regularRegionIndex_,
-                                                           RegionType::RegularRegion);
-    }
-    currentRegularRegionBeginAddr_ = currentRegularObjectAddr_;
-    if (currentRegularObjectAddr_ == 0U) {
-        LOG_ECMA(FATAL) << "Deserialize oom error";
-    }
-}
-void BaseDeserializer::AllocateToPinSpace(size_t pinSpaceSize)
-{
-    if (pinSpaceSize <= common::Heap::GetNormalRegionAvailableSize()) {
-        currentPinObjectAddr_ = common::HeapAllocator::AllocateNonmoveNoGC(pinSpaceSize);
-    } else {
-        currentPinObjectAddr_ = AllocateMultiCMCRegion(pinSpaceSize, pinRegionIndex_, RegionType::PinRegion);
-    }
-    currentPinRegionBeginAddr_ = currentPinObjectAddr_;
-    if (currentPinObjectAddr_ == 0U) {
-        LOG_ECMA(FATAL) << "Deserialize oom error";
-    }
-}
-
-uintptr_t BaseDeserializer::AllocateMultiCMCRegion(size_t spaceObjSize, size_t &regionIndex, RegionType regionType)
-{
-    constexpr size_t REGION_SIZE = common::Heap::GetNormalRegionAvailableSize();
-    ASSERT(REGION_SIZE != 0);
-    ASSERT(spaceObjSize > REGION_SIZE);
-    regionIndex = regionVector_.size();
-    size_t regionAlignedSize = SerializeData::AlignUpRegionAvailableSize(spaceObjSize);
-    ASSERT(regionAlignedSize % REGION_SIZE == 0);
-    size_t regionNum = regionAlignedSize / REGION_SIZE;
-    uintptr_t firstRegionAddr = 0U;
-    std::vector<size_t> regionRemainSizeVector;
-    size_t regionRemainSizeIndex = 0;
-    if (regionType == RegionType::RegularRegion) {
-        regionRemainSizeVector = data_->GetRegularRemainSizeVector();
-    } else {
-        regionRemainSizeVector = data_->GetPinRemainSizeVector();
-    }
-    while (regionNum > 0) {
-        uintptr_t regionAddr = 0U;
-        if (regionType == RegionType::RegularRegion) {
-            regionAddr = common::HeapAllocator::AllocateOldRegion();
-        } else {
-            regionAddr = common::HeapAllocator::AllocateNonMovableRegion();
-        }
-        if (regionAddr == 0U) {
-            LOG_ECMA(FATAL) << "Deserialize allocate multi cmc region fail";
-        }
-        if (firstRegionAddr == 0U) {
-            firstRegionAddr = regionAddr;
-        } else {
-            regionVector_.push_back(regionAddr);
-        }
-        // fill region not used size
-        if (regionNum == 1) {  // last region
-            size_t lastRegionRemainSize = regionAlignedSize - spaceObjSize;
-            FreeObject::FillFreeObject(heap_, regionAddr + REGION_SIZE - lastRegionRemainSize,
-                                       lastRegionRemainSize);
-        } else {
-            auto regionAliveObjSize = REGION_SIZE - regionRemainSizeVector[regionRemainSizeIndex++];
-            FreeObject::FillFreeObject(heap_, regionAddr + regionAliveObjSize, REGION_SIZE - regionAliveObjSize);
-        }
-        regionNum--;
-    }
-    return firstRegionAddr;
 }
 
 bool BaseDeserializer::AllocateMultiRegion(SparseSpace *space, size_t spaceObjSize, size_t &regionIndex,

@@ -296,13 +296,9 @@ void PatchLoader::UpdateJSFunction(JSThread *thread, PatchInfo &patchInfo)
             }
         }
     };
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::ForEachObj(heapVisitor, false);
-    } else {
-        const Heap *heap = thread->GetEcmaVM()->GetHeap();
-        heap->PrepareForIteration();
-        heap->IterateOverObjects(heapVisitor);
-    }
+    const Heap *heap = thread->GetEcmaVM()->GetHeap();
+    heap->PrepareForIteration();
+    heap->IterateOverObjects(heapVisitor);
 }
 
 void PatchLoader::UpdateModuleForColdPatch(JSThread *thread, EntityId methodId, CString &recordName, bool hasModule)
@@ -338,13 +334,9 @@ void PatchLoader::UpdateModuleForColdPatch(JSThread *thread, EntityId methodId, 
             }
         }
     };
-    if (g_isEnableCMCGC) {
-        common::BaseRuntime::ForEachObj(heapVisitor, false);
-    } else {
-        const Heap *heap = thread->GetEcmaVM()->GetHeap();
-        heap->PrepareForIteration();
-        heap->IterateOverObjects(heapVisitor);
-    }
+    const Heap *heap = thread->GetEcmaVM()->GetHeap();
+    heap->PrepareForIteration();
+    heap->IterateOverObjects(heapVisitor);
 }
 
 void PatchLoader::FindAndReplaceSameMethod(JSThread *thread, const JSPandaFile *baseFile,

@@ -524,14 +524,8 @@ void PGOProfiler::DumpBeforeDestroy(JSThread *thread)
     LOG_PGO(INFO) << "dump profiler before destroy: " << this;
     state_->StartDumpBeforeDestroy(thread);
     {
-        if (g_isEnableCMCGC) {
-            ThreadNativeScope scope(thread);
-            HandlePGODump();
-            HandlePGOPreDump();
-        } else {
-            HandlePGODump();
-            HandlePGOPreDump();
-        }
+        HandlePGODump();
+        HandlePGOPreDump();
     }
     state_->SetStopAndNotify();
 }
@@ -544,7 +538,6 @@ void PGOProfiler::HandlePGOPreDump()
         return;
     }
     LockHolder lock(PGOProfilerManager::GetPGOInfoMutex());
-    ToRunningScope scope(holder_, g_isEnableCMCGC);
     DISALLOW_GARBAGE_COLLECTION;
     preDumpWorkList_.Iterate([this, thread](WorkNode *current) {
         JSTaggedValue funcValue = JSTaggedValue(current->GetValue());
@@ -588,7 +581,6 @@ void PGOProfiler::HandlePGODump()
         return;
     }
     LockHolder lock(PGOProfilerManager::GetPGOInfoMutex());
-    ToRunningScope scope(holder_, g_isEnableCMCGC);
     DISALLOW_GARBAGE_COLLECTION;
     auto current = PopFromProfileQueue();
     while (current != nullptr) {
@@ -660,9 +652,6 @@ PGOProfiler::WorkNode* PGOProfiler::PopFromProfileQueue()
 {
     WorkNode* node = nullptr;
     while (node == nullptr) {
-        if (g_isEnableCMCGC) {
-            holder_->CheckSafepointIfSuspended();
-        }
         if (state_->GCIsWaiting()) {
             break;
         }
@@ -699,11 +688,6 @@ void PGOProfiler::ProfileBytecode(ApEntityId abcId, const CString& recordName, J
 
     while (bcIns.GetAddress() != bcInsLast.GetAddress()) {
         if (!isForceDump) {
-            if (g_isEnableCMCGC) {
-                if (holder_->CheckSafepointIfSuspended()) {
-                    break;
-                }
-            }
             if (state_->GCIsWaiting()) {
                 break;
             }
@@ -1978,9 +1962,6 @@ PGOProfiler::PGOProfiler(EcmaVM* vm, bool isEnable)
         state_ = std::make_unique<PGOState>();
         recordInfos_ = manager_->GetPGOInfo()->GetRecordDetailInfosPtr();
         SetSaveTimestamp(std::chrono::system_clock::now());
-        if (g_isEnableCMCGC) {
-            holder_ = ThreadHolder::CreateAndRegisterNewThreadHolder(nullptr);
-        }
         LOG_PGO(INFO) << "constructing pgo profiler, pgo is enabled";
     } else {
         LOG_PGO(DEBUG) << "skipping pgo profiler construction, pgo is disabled";
@@ -2002,21 +1983,10 @@ void PGOProfiler::Reset(bool isEnable)
         manager_ = PGOProfilerManager::GetInstance();
         recordInfos_ = manager_->GetPGOInfo()->GetRecordDetailInfosPtr();
         state_ = std::make_unique<PGOState>();
-        if (g_isEnableCMCGC) {
-            if (holder_ == nullptr) {
-                holder_ = ThreadHolder::CreateAndRegisterNewThreadHolder(nullptr);
-            }
-        }
     } else {
         state_.reset();
         recordInfos_.reset();
         manager_ = nullptr;
-        if (g_isEnableCMCGC) {
-            if (holder_ != nullptr) {
-                ThreadHolder::DestroyThreadHolder(holder_);
-                holder_ = nullptr;
-            }
-        }
     }
     LOG_PGO(INFO) << "reset pgo profiler, pgo profiler is " << (isEnable_ ? "enabled" : "disabled");
 }

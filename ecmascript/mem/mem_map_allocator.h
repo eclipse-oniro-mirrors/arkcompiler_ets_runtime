@@ -348,54 +348,52 @@ public:
     {
         AdapterSuitablePoolCapacity(isLargeHeap);
         memMapTotalSize_ = 0;
-        if (!g_isEnableCMCGC) {
 #ifdef USE_COMPRESSED_POINTER
-            MemMap memMap;
+        MemMap memMap;
 #if defined(PANDA_TARGET_64) && !WIN_OR_MAC_OR_IOS_PLATFORM && defined(NDEBUG)
-            for (size_t i = 0; i <= MEM_MAP_RETRY_NUM; ++i) {
-                void *addr = reinterpret_cast<void *>(
-                    ToUintPtr(RandomGenerateBigAddr(HUGE_OBJECT_MEM_MAP_BEGIN_ADDR)) + i * STEP_INCREASE_MEM_MAP_ADDR);
-                memMap = PageMap(INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER, PAGE_PROT_NONE,
-                                 INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER, addr);
-                if (ToUintPtr(memMap.GetMem()) >= ToUintPtr(addr) || i == MEM_MAP_RETRY_NUM) {
-                    break;
-                } else {
-                    PageUnmap(memMap);
-                    LOG_ECMA(ERROR) << "Huge object mem map big addr fail: " << errno;
-                }
-            }
-#else
+        for (size_t i = 0; i <= MEM_MAP_RETRY_NUM; ++i) {
+            void *addr = reinterpret_cast<void *>(
+                ToUintPtr(RandomGenerateBigAddr(HUGE_OBJECT_MEM_MAP_BEGIN_ADDR)) + i * STEP_INCREASE_MEM_MAP_ADDR);
             memMap = PageMap(INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER, PAGE_PROT_NONE,
-                             INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER);
-#endif
-            PageTag(memMap.GetMem(), memMap.GetSize(), PageTagType::HEAP);
-            PageRelease(memMap.GetMem(), memMap.GetSize());
-            uintptr_t addr = reinterpret_cast<uintptr_t>(memMap.GetMem());
-            static constexpr uint64_t mask = 0xFFFFFFFF00000000;
-            TaggedStateWord::BASE_ADDRESS = addr & mask;
-            InitializeHugeRegionMapForCompressedPointer(
-                INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER, ToVoidPtr(addr));
-#if USE_COMPRESSED_HUGE_PAGE_POOL
-            InitializeRegularRegionMapForCompressedPointer(
-                COMPRESSED_REGULAR_OBJECT_CORE_CAPACITY,
-                ToVoidPtr(addr + INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER));
-            uintptr_t hugePagePoolAddr = addr + INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER -
-                COMPRESSED_HUGE_PAGE_POOL_CAPACITY;
-            compressedHugePagePool_.Initialize(
-                MemMap(ToVoidPtr(hugePagePoolAddr), COMPRESSED_HUGE_PAGE_POOL_CAPACITY));
-            hugeMemMapPool_.SetCompressedBackingPool(&compressedHugePagePool_);
-#else
-            InitializeRegularRegionMapForCompressedPointer(
-                INITIAL_REGULAR_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER,
-                ToVoidPtr(addr + INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER));
-#endif
-#else
-            InitializeCompressRegionMap(alignment);
-            InitializeHugeRegionMap(alignment);
-            InitializeRegularRegionMap(alignment);
-#endif
-            InitializeGuard(alignment);
+                INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER, addr);
+            if (ToUintPtr(memMap.GetMem()) >= ToUintPtr(addr) || i == MEM_MAP_RETRY_NUM) {
+                break;
+            } else {
+                PageUnmap(memMap);
+                LOG_ECMA(ERROR) << "Huge object mem map big addr fail: " << errno;
+            }
         }
+#else
+        memMap = PageMap(INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER, PAGE_PROT_NONE,
+            INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER);
+#endif
+        PageTag(memMap.GetMem(), memMap.GetSize(), PageTagType::HEAP);
+        PageRelease(memMap.GetMem(), memMap.GetSize());
+        uintptr_t addr = reinterpret_cast<uintptr_t>(memMap.GetMem());
+        static constexpr uint64_t mask = 0xFFFFFFFF00000000;
+        TaggedStateWord::BASE_ADDRESS = addr & mask;
+        InitializeHugeRegionMapForCompressedPointer(
+            INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER, ToVoidPtr(addr));
+#if USE_COMPRESSED_HUGE_PAGE_POOL
+        InitializeRegularRegionMapForCompressedPointer(
+            COMPRESSED_REGULAR_OBJECT_CORE_CAPACITY,
+            ToVoidPtr(addr + INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER));
+        uintptr_t hugePagePoolAddr = addr + INITIAL_MEM_MAP_POOL_CAPACITY_FOR_COMPRESSED_POINTER -
+            COMPRESSED_HUGE_PAGE_POOL_CAPACITY;
+        compressedHugePagePool_.Initialize(
+            MemMap(ToVoidPtr(hugePagePoolAddr), COMPRESSED_HUGE_PAGE_POOL_CAPACITY));
+        hugeMemMapPool_.SetCompressedBackingPool(&compressedHugePagePool_);
+#else
+        InitializeRegularRegionMapForCompressedPointer(
+            INITIAL_REGULAR_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER,
+            ToVoidPtr(addr + INITIAL_HUGE_OBJECT_CAPACITY_FOR_COMPRESSED_POINTER));
+#endif
+#else
+        InitializeCompressRegionMap(alignment);
+        InitializeHugeRegionMap(alignment);
+        InitializeRegularRegionMap(alignment);
+#endif
+        InitializeGuard(alignment);
     }
 
     void Finalize()
@@ -540,7 +538,9 @@ private:
         std::uniform_int_distribution<uint64_t> distribution(0, RANDOM_NUM_MAX);
         uint64_t randomNum = distribution(generator);
 
-        // Big addr random change in 0x2000000000 ~ 0x2FF0000000
+        // Big addr random change in:
+        //   huge:    [0x100000000 (4G),  0x830000000 (32.75G)]
+        //   regular: [0x880000000 (34G), 0xFB0000000 (62.75G)]
         return reinterpret_cast<void *>(addr + (randomNum << RANDOM_SHIFT_BIT));
     }
 

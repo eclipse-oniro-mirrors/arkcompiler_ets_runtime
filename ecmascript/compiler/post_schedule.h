@@ -51,7 +51,6 @@ private:
     void GenerateExtraBB(ControlFlowGraph &cfg);
 
     bool VisitHeapAlloc(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
-    bool VisitHeapAllocForCMCGC(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx);
     bool VisitStore(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx, bool isCompressed);
     bool VisitLoad(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx, bool isLoadHClass = false);
     bool VisitLoadFromCompressed(GateRef gate, ControlFlowGraph &cfg, size_t bbIdx, size_t instIdx,
@@ -68,12 +67,6 @@ private:
                                                  std::vector<GateRef> &failBBGates,
                                                  std::vector<GateRef> &endBBGates,
                                                  int64_t flag);
-    void LoweringHeapAllocAndPrepareScheduleGateForCMCGC(GateRef gate,
-                                                           std::vector<GateRef> &currentBBGates,
-                                                           std::vector<GateRef> &successBBGates,
-                                                           std::vector<GateRef> &failBBGates,
-                                                           std::vector<GateRef> &endBBGates,
-                                                           [[maybe_unused]] int64_t flag);
     void LoweringHeapAllocate(GateRef gate,
                               std::vector<GateRef> &currentBBGates,
                               std::vector<GateRef> &successBBGates,

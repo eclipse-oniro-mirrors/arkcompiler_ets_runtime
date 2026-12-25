@@ -46,13 +46,6 @@ CrossVMOperator::CrossVMOperator(EcmaVM *vm) : vm_(vm)
 /*static*/
 void CrossVMOperator::DoHandshake(EcmaVM *vm, void *stsIface, void **ecmaIface)
 {
-    if (g_isEnableCMCGC) {
-        auto vmOperator = vm->GetCrossVMOperator();
-        *ecmaIface = vmOperator->ecmaVMInterface_.get();
-        vmOperator->stsVMInterface_ = static_cast<arkplatform::STSVMInterface *>(stsIface);
-        Runtime::GetInstance()->SetSTSVMInterface(vmOperator->stsVMInterface_);
-        return;
-    }
     auto vmOperator = vm->GetCrossVMOperator();
     *ecmaIface = vmOperator->ecmaVMInterface_.get();
     vmOperator->stsVMInterface_ = static_cast<arkplatform::STSVMInterface *>(stsIface);
@@ -101,9 +94,6 @@ bool CrossVMOperator::IsValidHeapObject(JSTaggedType value)
         return false;
     }
     TaggedObject *object = taggedValue.GetHeapObject();
-    if (g_isEnableCMCGC) {
-        return static_cast<BaseObject *>(object)->IsValidObject();
-    }
     return vm_->GetHeap()->ContainObject(object);
 }
 

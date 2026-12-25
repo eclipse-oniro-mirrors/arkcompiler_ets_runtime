@@ -174,7 +174,7 @@ bool TryReadPrototypeLoadHandler(const ArkSteedHeapBroker *broker, JSThread *com
 
 bool IsNonMovableHClass(JSHClass *hclass)
 {
-    if (g_isEnableCMCGC || hclass == nullptr) {
+    if (hclass == nullptr) {
         return false;
     }
     auto *region = Region::ObjectAddressToRange(hclass);
@@ -365,7 +365,7 @@ bool ArkSteedHeapBroker::TryGetKnownConstructInfo(const ArkSteedFunctionRef &ref
         info->initialHClass = MakeHClassRef(layout);
         bool hasDirectSize = info->objectSize >= JSObject::SIZE && info->objectSize <= MAX_REGULAR_HEAP_OBJECT_SIZE &&
                              info->objectSize % JSTaggedValue::TaggedTypeSize() == 0;
-        info->canAllocateDirectly = !G_USE_CMS_GC && !g_isEnableCMCGC && hasDirectSize && !hclass->IsAOT() &&
+        info->canAllocateDirectly = !G_USE_CMS_GC && hasDirectSize && !hclass->IsAOT() &&
                                     !hclass->IsDictionaryMode() && !hclass->IsDictionaryElement() &&
                                     hclass->GetPrototype(compilerThread_).IsECMAObject();
         return info->initialHClass.IsSafeForCompile();
@@ -570,7 +570,7 @@ bool ArkSteedHeapBroker::TryGetStringChar(const ArkSteedHeapRef &ref, uint32_t i
 
 JSHClass *ArkSteedHeapBroker::TryGetHClass(const ArkSteedHClassRef &ref) const
 {
-    if (!ref.IsJSHClass() || g_isEnableCMCGC) {
+    if (!ref.IsJSHClass()) {
         return nullptr;
     }
     NoGCScope scope(this);
@@ -584,7 +584,7 @@ JSHClass *ArkSteedHeapBroker::TryGetHClass(const ArkSteedHClassRef &ref) const
 
 JSHClass *ArkSteedHeapBroker::TryGetObjectHClass(const ArkSteedHeapRef &ref) const
 {
-    if (!ref.IsHeapObject() || g_isEnableCMCGC) {
+    if (!ref.IsHeapObject()) {
         return nullptr;
     }
     NoGCScope scope(this);

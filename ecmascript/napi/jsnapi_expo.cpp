@@ -4631,23 +4631,14 @@ JsiNativeScope::JsiNativeScope(const EcmaVM *vm)
         const_cast<EcmaVM*>(vm)->IncreaseUpdateThreadStateTransCount();
     }
 #endif
-    if (LIKELY(!vm->IsEnableCMCGC())) {
-        oldThreadState_ = static_cast<uint16_t>(thread_->TransferToNonRunning(ecmascript::ThreadState::NATIVE));
-        hasSwitchState_ = oldThreadState_ != static_cast<uint16_t>(ecmascript::ThreadState::NATIVE);
-    } else {
-        isEnableCMCGC_ = true;
-        hasSwitchState_ = thread_->GetThreadHolder()->TransferToNativeIfInRunning();
-    }
+    oldThreadState_ = static_cast<uint16_t>(thread_->TransferToNonRunning(ecmascript::ThreadState::NATIVE));
+    hasSwitchState_ = oldThreadState_ != static_cast<uint16_t>(ecmascript::ThreadState::NATIVE);
 }
 
 JsiNativeScope::~JsiNativeScope()
 {
     if (hasSwitchState_) {
-        if (LIKELY(!isEnableCMCGC_)) {
-            thread_->TransferInNonRunning(static_cast<ecmascript::ThreadState>(oldThreadState_));
-        } else {
-            thread_->GetThreadHolder()->TransferToRunning();
-        }
+        thread_->TransferInNonRunning(static_cast<ecmascript::ThreadState>(oldThreadState_));
     }
 }
 
@@ -4662,34 +4653,15 @@ JsiFastNativeScope::JsiFastNativeScope(const EcmaVM *vm)
         const_cast<EcmaVM*>(vm)->IncreaseUpdateThreadStateTransCount();
     }
 #endif
-    if (LIKELY(!vm->IsEnableCMCGC())) {
-        oldThreadState_ = static_cast<uint16_t>(thread_->TransferToRunningIfNonRunning());
-        hasSwitchState_ = oldThreadState_ != static_cast<uint16_t>(ecmascript::ThreadState::RUNNING);
-    } else {
-        isEnableCMCGC_ = true;
-#ifdef PANDA_JS_ETS_HYBRID_MODE
-        // This is a temporary impl to adapt interop to cmc, because some interop call napi
-        // without transfering to NATIVE
-        extraCoroutineSwitchedForInterop_ = InterOpCoroutineToNative(thread_->GetThreadHolder());
-#endif
-        hasSwitchState_ = thread_->GetThreadHolder()->TransferToRunningIfInNative();
-    }
+    oldThreadState_ = static_cast<uint16_t>(thread_->TransferToRunningIfNonRunning());
+    hasSwitchState_ = oldThreadState_ != static_cast<uint16_t>(ecmascript::ThreadState::RUNNING);
 }
 
 JsiFastNativeScope::~JsiFastNativeScope()
 {
     if (hasSwitchState_) {
-        if (LIKELY(!isEnableCMCGC_)) {
-            thread_->TransferToNonRunningInRunning(static_cast<ecmascript::ThreadState>(oldThreadState_));
-        } else {
-            thread_->GetThreadHolder()->TransferToNative();
-        }
+        thread_->TransferToNonRunningInRunning(static_cast<ecmascript::ThreadState>(oldThreadState_));
     }
-#if defined(PANDA_JS_ETS_HYBRID_MODE)
-    if (isEnableCMCGC_ && extraCoroutineSwitchedForInterop_) {
-        InterOpCoroutineToRunning(thread_->GetThreadHolder());
-    }
-#endif
 }
 
 bool JsiMicrotaskScope::IsOpened(const EcmaVM *vm)
@@ -5218,19 +5190,15 @@ void JSNApi::AllowCrossThreadExecution(EcmaVM *vm)
 // Enable cross thread execution except during GC or thread suspension.
 bool JSNApi::CheckAndSetAllowCrossThreadExecution(EcmaVM *vm)
 {
-    if (ecmascript::g_isEnableCMCGC) {
+    if (vm->GetHeap()->InGC() || SharedHeap::GetInstance()->InGC()) {
         return false;
-    } else {
-        if (vm->GetHeap()->InGC() || SharedHeap::GetInstance()->InGC()) {
-            return false;
-        }
-        if (!ecmascript::Runtime::GetInstance()->TryEnableCrossThreadExecution(vm->GetAssociatedJSThread())) {
-            LOG_ECMA(ERROR) << "cross thread execution rejected: suspension active or thread list busy";
-            return false;
-        }
-        LOG_ECMA(WARN) << "enable cross thread execution when not in gc process";
-        return true;
     }
+    if (!ecmascript::Runtime::GetInstance()->TryEnableCrossThreadExecution(vm->GetAssociatedJSThread())) {
+        LOG_ECMA(ERROR) << "cross thread execution rejected: suspension active or thread list busy";
+        return false;
+    }
+    LOG_ECMA(WARN) << "enable cross thread execution when not in gc process";
+    return true;
 }
 
 void JSNApi::DisallowCrossThreadExecution(EcmaVM *vm)
@@ -5420,46 +5388,35 @@ void JSNApi::TriggerGC(const EcmaVM *vm, ecmascript::GCReason reason, TRIGGER_GC
             LOG_ECMA(INFO) << stack.str();
         }
 #endif
-        if (ecmascript::g_isEnableCMCGC) {
-            common::GCReason cmcReason = common::GC_REASON_USER;
-            bool async = true;
-            if (gcType == TRIGGER_GC_TYPE::FULL_GC || gcType == TRIGGER_GC_TYPE::SHARED_FULL_GC ||
-                reason == ecmascript::GCReason::ALLOCATION_FAILED) {
-                cmcReason = common::GC_REASON_BACKUP;
-                async = false;
-            }
-            common::BaseRuntime::RequestGC(cmcReason, async, common::GC_TYPE_FULL);
-        } else {
-            auto sHeap = ecmascript::SharedHeap::GetInstance();
-            switch (gcType) {
-                case TRIGGER_GC_TYPE::SEMI_GC:
-                    vm->CollectGarbage(vm->GetHeap()->SelectGCType(), reason);
-                    break;
-                case TRIGGER_GC_TYPE::OLD_GC:
-                    vm->CollectGarbage(ecmascript::TriggerGCType::OLD_GC, reason);
-                    break;
-                case TRIGGER_GC_TYPE::FULL_GC:
-                    vm->CollectGarbage(ecmascript::TriggerGCType::FULL_GC, reason);
-                    break;
-                case TRIGGER_GC_TYPE::SHARED_GC:
-                    sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_GC,
-                        ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
-                    break;
-                case TRIGGER_GC_TYPE::SHARED_FULL_GC:
-                    sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_FULL_GC,
-                        ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
-                    break;
-                case TRIGGER_GC_TYPE::SHARED_CC:
-                    sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_CC,
-                        ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
-                    break;
-                case TRIGGER_GC_TYPE::GLOBAL_CC:
-                    sHeap->CollectGarbage<ecmascript::TriggerGCType::GLOBAL_CC,
-                        ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
-                    break;
-                default:
-                    break;
-            }
+        auto sHeap = ecmascript::SharedHeap::GetInstance();
+        switch (gcType) {
+            case TRIGGER_GC_TYPE::SEMI_GC:
+                vm->CollectGarbage(vm->GetHeap()->SelectGCType(), reason);
+                break;
+            case TRIGGER_GC_TYPE::OLD_GC:
+                vm->CollectGarbage(ecmascript::TriggerGCType::OLD_GC, reason);
+                break;
+            case TRIGGER_GC_TYPE::FULL_GC:
+                vm->CollectGarbage(ecmascript::TriggerGCType::FULL_GC, reason);
+                break;
+            case TRIGGER_GC_TYPE::SHARED_GC:
+                sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_GC,
+                    ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
+                break;
+            case TRIGGER_GC_TYPE::SHARED_FULL_GC:
+                sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_FULL_GC,
+                    ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
+                break;
+            case TRIGGER_GC_TYPE::SHARED_CC:
+                sHeap->CollectGarbage<ecmascript::TriggerGCType::SHARED_CC,
+                    ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
+                break;
+            case TRIGGER_GC_TYPE::GLOBAL_CC:
+                sHeap->CollectGarbage<ecmascript::TriggerGCType::GLOBAL_CC,
+                    ecmascript::GCReason::EXTERNAL_TRIGGER>(thread);
+                break;
+            default:
+                break;
         }
     }
 }

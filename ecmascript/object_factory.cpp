@@ -220,9 +220,6 @@ void ObjectFactory::NewJSArrayBufferData(const JSHandle<JSArrayBuffer> &array, i
         auto newData = vm_->GetNativeAreaAllocator()->AllocateZeroBuffer(size);
         heap_->IncNativeSizeAfterLastGC(size);
         pointer->ResetExternalPointer(thread_, newData);
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::NotifyNativeReset(oldBindingSize, size);
-        }
         vm_->GetNativeAreaAllocator()->ModifyNativeSizeStats(oldBindingSize, size,
                                                              NativeFlag::ARRAY_BUFFER);
         pointer->SetBindingSize(size);
@@ -260,9 +257,6 @@ void ObjectFactory::NewJSSendableArrayBufferData(const JSHandle<JSSendableArrayB
             LOG_ECMA(FATAL) << "ObjectFactory::NewJSSendableArrayBufferData:newData is nullptr";
         }
         pointer->ResetExternalPointer(thread_, newData);
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::NotifyNativeReset(pointer->GetBindingSize(), size);
-        }
         nativeAreaAllocator->ModifyNativeSizeStats(pointer->GetBindingSize(), size,
                                                    NativeFlag::ARRAY_BUFFER);
         return;
@@ -438,9 +432,6 @@ void ObjectFactory::NewJSRegExpByteCodeData(const JSHandle<JSRegExp> &regexp, vo
         JSNativePointer *native = JSNativePointer::Cast(data.GetTaggedObject());
         size_t oldBindingSize = native->GetBindingSize();
         native->ResetExternalPointer(thread_, newBuffer);
-        if (g_isEnableCMCGC) {
-            common::BaseRuntime::NotifyNativeReset(oldBindingSize, size);
-        }
         vm_->GetNativeAreaAllocator()->ModifyNativeSizeStats(oldBindingSize, size,
                                                              NativeFlag::REGEXP_BTYECODE);
         native->SetBindingSize(size);
@@ -563,8 +554,7 @@ JSHandle<JSArray> ObjectFactory::CloneArrayLiteral(JSHandle<JSArray> object)
     }
 
     if (type == MemSpaceType::NON_MOVABLE && !object->GetElements(thread_).IsCOWArray()) {
-        ASSERT(g_isEnableCMCGC ||
-            !Region::ObjectAddressToRange(object->GetElements(thread_).GetTaggedObject())->InNonMovableSpace() ||
+        ASSERT(!Region::ObjectAddressToRange(object->GetElements(thread_).GetTaggedObject())->InNonMovableSpace() ||
             Region::ObjectAddressToRange(object->GetElements(thread_).GetTaggedObject())->IsPinned());
         // Set the first shared elements into the old object.
         object->SetElements(thread_, cloneObject->GetElements(thread_));
@@ -588,8 +578,7 @@ JSHandle<JSArray> ObjectFactory::CloneArrayLiteral(JSHandle<JSArray> object)
     }
 
     if (type == MemSpaceType::NON_MOVABLE && !object->GetProperties(thread_).IsCOWArray()) {
-        ASSERT(g_isEnableCMCGC ||
-            !Region::ObjectAddressToRange(object->GetProperties(thread_).GetTaggedObject())->InNonMovableSpace() ||
+        ASSERT(!Region::ObjectAddressToRange(object->GetProperties(thread_).GetTaggedObject())->InNonMovableSpace() ||
             Region::ObjectAddressToRange(object->GetProperties(thread_).GetTaggedObject())->IsPinned());
         // Set the first shared properties into the old object.
         object->SetProperties(thread_, cloneObject->GetProperties(thread_));
@@ -1852,17 +1841,6 @@ FreeObject *ObjectFactory::FillFreeObject(uintptr_t address, size_t size, Remove
         LOG_ECMA(DEBUG) << "Fill free object size is smaller";
     }
 
-#ifdef ARK_USE_SATB_BARRIER
-    // SATB relies on the overwriting of old values to ensure the accuracy of marking
-    if constexpr (needBarrier) {
-        // SATB must rely on WriteBarrier to record the old value.
-        int step = 8;
-        ASSERT(size % step == 0);
-        for (uintptr_t i = 0; i < size; i += step) {
-            Barriers::CMCWriteBarrier(thread_, reinterpret_cast<void*>(address), i, JSTaggedValue::Hole().GetRawData());
-        }
-    }
-#endif
     if (removeSlots == RemoveSlots::YES) {
         // For huge object, the region of `object` might not be its 1st region. Use `hugeObjectHead` instead.
         Region *region = Region::ObjectAddressToRange(hugeObjectHead == 0 ? object :
@@ -3808,13 +3786,9 @@ void ObjectFactory::NewObjectHook() const
         !thread_->InGlobalEnvInitialize() && Runtime::GetInstance()->SharedConstInited() &&
         !heap_->InSensitiveStatus() && heap_->TriggerCollectionOnNewObjectEnabled()) {
         if (vm_->GetJSOptions().ForceFullGC()) {
-            if (g_isEnableCMCGC) {
-                common::BaseRuntime::RequestGC(common::GC_REASON_USER, true, common::GC_TYPE_FULL);
-            } else {
-                vm_->CollectGarbage(TriggerGCType::YOUNG_GC);
-                vm_->CollectGarbage(TriggerGCType::OLD_GC);
-                vm_->CollectGarbage(TriggerGCType::FULL_GC);
-            }
+            vm_->CollectGarbage(TriggerGCType::YOUNG_GC);
+            vm_->CollectGarbage(TriggerGCType::OLD_GC);
+            vm_->CollectGarbage(TriggerGCType::FULL_GC);
         } else {
             vm_->CollectGarbage(TriggerGCType::YOUNG_GC);
             vm_->CollectGarbage(TriggerGCType::OLD_GC);
@@ -4506,11 +4480,6 @@ JSHandle<MachineCode> ObjectFactory::SetMachineCodeObjectData(TaggedObject *obj,
     MachineCode *code = MachineCode::Cast(obj);
     if (code->SetData(thread_, desc, method, length)) {
         JSHandle<MachineCode> codeObj(thread_, code);
-        if (g_isEnableCMCGC) {
-            uintptr_t start = code->GetText();
-            uintptr_t end = start + code->GetTextSize();
-            heap_->SetMachineCodeObject(start, end, reinterpret_cast<uintptr_t>(code));
-        }
         return codeObj;
     } else {
         code->SetInstructionsSize(0);
@@ -5329,7 +5298,7 @@ JSHandle<SourceTextModule> ObjectFactory::NewSourceTextModule()
     NewObjectHook();
     TaggedObject *header = nullptr;
 #if ENABLE_MODULE_SPACE
-    if (G_USE_CMS_GC || UNLIKELY(g_isEnableCMCGC)) {
+    if (G_USE_CMS_GC) {
         header = heap_->AllocateYoungOrHugeObject(
             JSHandle<JSHClass>(thread_->GlobalConstants()->GetHandledSourceTextModuleClass()));
     } else {

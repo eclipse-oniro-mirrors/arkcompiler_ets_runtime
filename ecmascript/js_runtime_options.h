@@ -2562,26 +2562,6 @@ public:
         return enableLdObjValueOpt_;
     }
 
-    void SetEnableCMCGC(bool value)
-    {
-        enableCMCGC_ = value;
-    }
-
-    bool IsEnableCMCGC() const
-    {
-        return enableCMCGC_;
-    }
-
-    void SetEnableCMCGCConcurrentRootMarking(bool value)
-    {
-        enableCMCGCConcurrentRootMarking_ = value;
-    }
-
-    bool IsEnableCMCGCConcurrentRootMarking() const
-    {
-        return enableCMCGCConcurrentRootMarking_;
-    }
-
     void SetAOTHasException(bool value)
     {
         aotHasException_ = value;
@@ -3124,12 +3104,6 @@ private:
     bool aotHasException_ {false};
     bool enableInlinePropertyOptimization_ {true};
     bool enableLdObjValueOpt_ {true};
-#ifdef USE_CMC_GC
-    bool enableCMCGC_ {true};
-#else
-    bool enableCMCGC_ {false};
-#endif
-    bool enableCMCGCConcurrentRootMarking_ {true};
     bool storeBarrierOpt_ {true};
     uint64_t CompilerAnFileMaxByteSize_ {0_MB};
     bool enableBreProfiling_ {false};

@@ -55,11 +55,7 @@ class RefFieldObjectVisitor final : public BaseObjectVisitor<RefFieldObjectVisit
         LayoutInfo *layout;
         if (thread == nullptr) {
             // gc thread
-            if (g_isEnableCMCGC) {
-                layout = LayoutInfo::UncheckCast(hclass->GetLayout<RBMode::FAST_CMC_RB>(thread).GetTaggedObject());
-            } else {
-                layout = LayoutInfo::UncheckCast(hclass->GetLayout<RBMode::FAST_NO_RB>(thread).GetTaggedObject());
-            }
+            layout = LayoutInfo::UncheckCast(hclass->GetLayout<RBMode::FAST_NO_RB>(thread).GetTaggedObject());
         } else {
             // serialization
             layout = LayoutInfo::UncheckCast(hclass->GetLayout(thread).GetTaggedObject());
@@ -72,11 +68,7 @@ class RefFieldObjectVisitor final : public BaseObjectVisitor<RefFieldObjectVisit
         for (ObjectSlot slot = start; slot < end; slot++) {
             PropertyAttributes attr;
             if (thread == nullptr) {
-                if (g_isEnableCMCGC) {
-                    attr = layout->GetAttr<RBMode::FAST_CMC_RB>(thread, index++);
-                } else {
-                    attr = layout->GetAttr<RBMode::FAST_NO_RB>(thread, index++);
-                }
+                attr = layout->GetAttr<RBMode::FAST_NO_RB>(thread, index++);
             } else {
                 attr = layout->GetAttr(thread, index++);
             }
@@ -126,7 +118,6 @@ public:
 
     size_t GetSize(const BaseObject *object) const override
     {
-        ASSERT(!g_isEnableCMCGC || !object->IsForwarded());
         auto freeObject = FreeObject::Cast(reinterpret_cast<uintptr_t>(object));
         if (freeObject->IsFreeObject()) {
             return freeObject->Available();

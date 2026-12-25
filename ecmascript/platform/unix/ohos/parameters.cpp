@@ -39,15 +39,6 @@ namespace panda::ecmascript {
 #endif
     }
 
-    bool IsEnableCMCGC(bool defaultValue)
-    {
-#if !defined(STANDALONE_MODE)
-        return OHOS::system::GetBoolParameter("persist.ark.enable.cmc.gc", defaultValue);
-#else
-        return defaultValue;
-#endif
-    }
-
     bool IsDisableHoleMemory(bool defaultValue)
     {
 #if !defined(STANDALONE_MODE)

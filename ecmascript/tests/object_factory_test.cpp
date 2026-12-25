@@ -71,12 +71,10 @@ HWTEST_F_L0(ObjectFactoryTest, NewJSObjectByConstructor)
     thread->GetEcmaVM()->CollectGarbage(TriggerGCType::FULL_GC);
     // After FullGC
     // Test condition reply on gc.It is not suitable.
-    if (!g_isEnableCMCGC) {
-        if (thread->GetEcmaVM()->GetJSOptions().EnableSnapshotDeserialize()) {
-            EXPECT_TRUE(prototype == newObjCls->GetPrototype(thread).GetTaggedObject());
-        } else {
-            EXPECT_TRUE(prototype != newObjCls->GetPrototype(thread).GetTaggedObject());
-        }
+    if (thread->GetEcmaVM()->GetJSOptions().EnableSnapshotDeserialize()) {
+        EXPECT_TRUE(prototype == newObjCls->GetPrototype(thread).GetTaggedObject());
+    } else {
+        EXPECT_TRUE(prototype != newObjCls->GetPrototype(thread).GetTaggedObject());
     }
     thread->GetEcmaVM()->SetEnableForceGC(true);
 }

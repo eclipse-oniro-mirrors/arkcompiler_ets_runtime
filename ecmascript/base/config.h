@@ -21,12 +21,6 @@
 #include <cstdint>
 
 namespace panda::ecmascript {
-#ifdef USE_CMC_GC
-extern uint32_t g_isEnableCMCGC;
-#else
-constexpr uint32_t g_isEnableCMCGC = 0;
-#endif
-extern uint32_t g_isEnableCMCGCConcurrentRootMarking;
 #if USE_CMS_GC
 constexpr bool G_USE_CMS_GC = true;
 #else
@@ -36,7 +30,7 @@ constexpr bool G_USE_CMS_GC = false;
 enum class PUBLIC_API RBMode : uint8_t {
     DEFAULT_RB = 0,  // Default read barrier mode to support both gc.
     FAST_NO_RB,   // Use to old gc read barrier mode.
-    FAST_CMC_RB,  // Use to cmc gc read barrier mode.
+    FAST_CMC_RB,  // Local concurrent-copy read barrier mode.
 };
 
 #define ARK_INLINE __attribute__((always_inline))

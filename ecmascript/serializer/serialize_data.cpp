@@ -37,7 +37,6 @@ static constexpr int MODULE_SPACE_SIZE_INDEX = 10;
 static constexpr int NATIVE_POINTER_SPACE_SIZE_INDEX = 11;
 static constexpr int INCOMPLETE_DATA_INDEX = 12;
 static constexpr int GROUP_SIZE = 13;
-static constexpr int CMC_GC_REGION_SIZE = 2;
 
 static size_t GetAlignUpPadding(const uint8_t *curPtr, void *originAddr, const size_t alignment)
 {
@@ -126,15 +125,9 @@ size_t SerializeData::CalculateFlatBufferSize(const SerializeData *data)
     totalSize = AlignUp(totalSize, sizeof(size_t));
     totalSize += GROUP_SIZE * sizeof(size_t);
 
-    if (g_isEnableCMCGC) {
-        totalSize += CMC_GC_REGION_SIZE * sizeof(size_t);
-        totalSize += data->regularRemainSizeVector_.size() * sizeof(size_t);
-        totalSize += data->pinRemainSizeVector_.size() * sizeof(size_t);
-    } else {
-        totalSize += SERIALIZE_SPACE_NUM * sizeof(size_t);
-        for (const auto& vec : data->regionRemainSizeVectors_) {
-            totalSize += vec.size() * sizeof(size_t);
-        }
+    totalSize += SERIALIZE_SPACE_NUM * sizeof(size_t);
+    for (const auto& vec : data->regionRemainSizeVectors_) {
+        totalSize += vec.size() * sizeof(size_t);
     }
     totalSize += data->bufferSize_;
     return totalSize;
@@ -177,20 +170,6 @@ bool SerializeData::WriteFlatSizeGroup(uint8_t *&ptr, uint8_t *buffer, size_t to
 
 bool SerializeData::WriteFlatRegionSizes(uint8_t *&ptr, uint8_t *buffer, size_t totalSize, const SerializeData *data)
 {
-    if (g_isEnableCMCGC) {
-        auto writeSizeVec = [&](const std::vector<size_t> &vec) -> bool {
-            size_t vecSize = vec.size();
-            if (!WriteAndAdvance(ptr, buffer, totalSize, &vecSize, sizeof(vecSize))) {
-                return false;
-            }
-            if (vecSize == 0) {
-                return true;
-            }
-            return WriteAndAdvance(ptr, buffer, totalSize, vec.data(), vecSize * sizeof(size_t));
-        };
-        return writeSizeVec(data->regularRemainSizeVector_) && writeSizeVec(data->pinRemainSizeVector_);
-    }
-
     std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes;
     for (int i = 0; i < SERIALIZE_SPACE_NUM; ++i) {
         vecSizes[i] = data->regionRemainSizeVectors_[i].size();
@@ -286,22 +265,6 @@ bool SerializeData::ReadFlatSizeGroup(const uint8_t *&ptr)
 
 bool SerializeData::ReadFlatRegionSizes(const uint8_t *&ptr)
 {
-    if (g_isEnableCMCGC) {
-        auto readOneVec = [&](std::vector<size_t> &vec) -> bool {
-            size_t vecSize = 0;
-            if (!ReadAndAdvance(ptr, &vecSize, sizeof(vecSize))) {
-                return false;
-            }
-            if (vecSize == 0) {
-                vec.clear();
-                return true;
-            }
-            vec.resize(vecSize);
-            return ReadAndAdvance(ptr, vec.data(), vecSize * sizeof(size_t));
-        };
-        return readOneVec(regularRemainSizeVector_) && readOneVec(pinRemainSizeVector_);
-    }
-
     std::array<size_t, SERIALIZE_SPACE_NUM> vecSizes {};
     uint32_t vecBytes = SERIALIZE_SPACE_NUM * sizeof(size_t);
     if (!ReadAndAdvance(ptr, vecSizes.data(), vecBytes)) {
