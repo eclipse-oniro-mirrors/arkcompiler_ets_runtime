@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -14,9 +14,12 @@
  */
 #include "ecmascript/patch/quick_fix_manager.h"
 
+#include "ecmascript/debugger/hot_reload_manager.h"
+#include "ecmascript/debugger/js_debugger_manager.h"
 #include "ecmascript/global_env_constants-inl.h"
 #include "ecmascript/jspandafile/js_pandafile_manager.h"
 #include "ecmascript/js_tagged_value_wrapper-inl.h"
+#include "ecmascript/module/js_module_manager.h"
 #include "ecmascript/module/module_path_helper.h"
 
 namespace panda::ecmascript {
@@ -122,7 +125,7 @@ PatchErrorCode QuickFixManager::LoadPatch(JSThread *thread, const std::string &p
         return ret;
     }
 
-    methodInfos_.emplace(baseFileName.c_str(), patchInfo);
+    methodInfos_.emplace(baseFileName.c_str(), std::move(patchInfo));
     LOG_ECMA(INFO) << "Load patch success!";
     return PatchErrorCode::SUCCESS;
 #endif
@@ -167,7 +170,7 @@ PatchErrorCode QuickFixManager::LoadPatch(JSThread *thread,
         return ret;
     }
 
-    methodInfos_.emplace(baseFileName.c_str(), patchInfo);
+    methodInfos_.emplace(baseFileName.c_str(), std::move(patchInfo));
     LOG_ECMA(INFO) << "Load patch success!";
     return PatchErrorCode::SUCCESS;
 #endif
@@ -192,17 +195,59 @@ PatchErrorCode QuickFixManager::UnloadPatch(JSThread *thread, const std::string 
     }
 
     PatchInfo &patchInfo = methodInfos_.find(baseFileName)->second;
-    patchAndBaseFileNameMap_.erase(patchFileName.c_str());
     auto ret = PatchLoader::UnloadPatchInternal(thread, patchFileName.c_str(), baseFileName.c_str(), patchInfo);
     if (ret != PatchErrorCode::SUCCESS) {
         LOG_ECMA(ERROR) << "Unload patch fail!";
         return ret;
     }
 
+    patchAndBaseFileNameMap_.erase(patchFileName.c_str());
     methodInfos_.erase(baseFileName.c_str());
     LOG_ECMA(INFO) << "Unload patch success!";
     return PatchErrorCode::SUCCESS;
 #endif
+}
+
+bool QuickFixManager::ExecuteColdPatch(JSThread *thread, const JSPandaFile *patchFile, const PatchInfo &patchInfo,
+                                       const CString &recordName)
+{
+    EcmaVM *vm = thread->GetEcmaVM();
+    auto *modules = thread->GetModuleManager();
+    const auto previousStage = thread->GetStageOfHotReload();
+
+    // Resolution replaces all affected records before any patch entry point runs.
+    struct ModuleState {
+        CString name;
+        JSHandle<JSTaggedValue> original;
+        bool hadPatch;
+    };
+    CVector<ModuleState> originalModules;
+    originalModules.reserve(patchInfo.replacedRecordNames.size());
+    for (const auto &name : patchInfo.replacedRecordNames) {
+        originalModules.push_back({name, modules->TryGetImportedModule(name), !vm->FindPatchModule(name)->IsHole()});
+    }
+
+    PatchLoader::ExecuteFuncOrPatchMain(thread, patchFile, patchInfo);
+    if (!thread->HasPendingException() && !vm->FindPatchModule(recordName)->IsHole()) {
+        return true;
+    }
+
+    LOG_ECMA(ERROR) << "Cold patch initialization failed, using base code: " << patchInfo.patchFileName;
+    if (thread->HasPendingException() && !thread->HasTerminated()) {
+        thread->ClearExceptionAndExtraErrorMessage();
+    }
+    thread->SetStageOfHotReload(previousStage);
+    for (const auto &[name, original, hadPatch] : originalModules) {
+        if (!hadPatch) {
+            vm->RemovePatchModule(name);
+        }
+        if (original->IsUndefined()) {
+            modules->RemoveModuleNameFromList(name);
+        } else {
+            modules->UpdateResolveImportedModule(name, original.GetTaggedValue());
+        }
+    }
+    return false;
 }
 
 JSTaggedValue QuickFixManager::CheckAndGetPatch(JSThread *thread, const JSPandaFile *baseFile, EntityId baseMethodId)
@@ -210,7 +255,7 @@ JSTaggedValue QuickFixManager::CheckAndGetPatch(JSThread *thread, const JSPandaF
 #if defined(CROSS_PLATFORM) && !defined(ECMASCRIPT_SUPPORT_DEBUGGER)
     return JSTaggedValue::Hole();
 #else
-    if (methodInfos_.empty()) {
+    if (methodInfos_.empty() || thread->HasPendingException()) {
         return JSTaggedValue::Hole();
     }
 
@@ -242,14 +287,16 @@ JSTaggedValue QuickFixManager::CheckAndGetPatch(JSThread *thread, const JSPandaF
     method->SetConstantPool(thread, newConstpool);
 
     CString recordName = MethodLiteral::GetRecordName(baseFile, baseMethodId);
-    JSHandle<JSTaggedValue> moduleRecord = vm->FindPatchModule(recordName);
-    if (moduleRecord->IsHole()) {
-        PatchLoader::ExecuteFuncOrPatchMain(thread, patchFile.get(), patchInfo);
-        moduleRecord = vm->FindPatchModule(recordName);
-        if (moduleRecord->IsHole()) {
-            LOG_ECMA(FATAL) << "cold patch: moduleRecord is still hole after regeneration";
-            UNREACHABLE();
+    if (vm->FindPatchModule(recordName)->IsHole() &&
+        !ExecuteColdPatch(thread, patchFile.get(), patchInfo, recordName)) {
+        vm->GetJsDebuggerManager()->GetHotReloadManager()->NotifyPatchUnloaded(patchFile.get());
+        patchAndBaseFileNameMap_.erase(patchFileName);
+        // Keep checkedFiles_ so subsequent lookups do not retry the failing patch.
+        methodInfos_.erase(iter);
+        if (methodInfos_.empty()) {
+            vm->SetStageOfColdReload(StageOfColdReload::NOT_COLD_RELOAD);
         }
+        return JSTaggedValue::Hole();
     }
     return method.GetTaggedValue();
 #endif

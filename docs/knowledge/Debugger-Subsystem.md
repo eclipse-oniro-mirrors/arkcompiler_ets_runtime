@@ -27,7 +27,7 @@ Debugger 子系统在解释器执行路径上插入**断点检查、单步控制
 | 触发词或任务 | 主链路/运行时模型 | 优先入口 | 不变式/维护点 |
 |---|---|---|---|
 | dropframe / 丢帧 / DropframeManager | 在每次 `MethodEntry`/`MethodExit` 记录词法变量修改和 Promise 队列大小，支持 "Drop Last Frame" 操作 | `ecmascript/debugger/dropframe_manager.h` | `MethodEntry`/`MethodExit` 必须配对——漏掉清理会导致词法变量记录泄漏；Promise 状态恢复正确性 |
-| hot reload / 热重载 / HotReloadManager | 维护 base↔patch JSPandaFile 映射，管理 patch 文件的 DebugInfo 提取器 | `ecmascript/debugger/hot_reload_manager.h` | patch 加载/卸载与 GC/代码执行的时序；不要持有 JSPandaFile 裸指针跨越 GC |
+| hot reload / 热重载 / HotReloadManager | 维护 base↔patch JSPandaFile 映射。卸载时仅移除目标补丁的 DebugInfo 提取器，同一源码 URL 下其余补丁的提取器仍可用 | `ecmascript/debugger/hot_reload_manager.h` | patch 加载/卸载与 GC/代码执行的时序；不要持有 JSPandaFile 裸指针跨越 GC |
 | PauseReason / 暂停原因 | 枚举定义暂停原因（16 个值），由 `PtHooks` 回调传递给外部协议层 | `ecmascript/debugger/js_debugger_interface.h` | **只能末尾追加，不能删除/重排**——原因：外部调试协议依赖枚举序数 |
 | PtHooks / 调试协议回调 | 运行时调试事件回调，声明以 `PtHooks` 为准 | [js_debugger_interface.h](../../ecmascript/debugger/js_debugger_interface.h) | 新增纯虚方法需同步更新实现者。带默认实现的虚方法可减少重编译时所需的源码改动，仍需单独核对既有下游二进制的 vtable ABI |
 | NotificationManager / RuntimeListener | listener 模式分发 VM 事件。`JSDebugger` 和 `Tracing` 都注册为 listener | `ecmascript/debugger/notification_manager.h` | listener 生命周期管理（AddListener/RemoveListener 野指针）；不要假设 debugger 是唯一 listener |

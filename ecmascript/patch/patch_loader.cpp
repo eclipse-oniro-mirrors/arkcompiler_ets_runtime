@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -18,6 +18,8 @@
 #include "ecmascript/jit/tiering_manager.h"
 #include "ecmascript/method.h"
 #include "ecmascript/module/module_resolver.h"
+#include "ecmascript/runtime.h"
+#include "ecmascript/sustaining_js_handle.h"
 
 #include "base_runtime.h"
 
@@ -36,28 +38,34 @@ PatchErrorCode PatchLoader::LoadPatchInternal(JSThread *thread, const JSPandaFil
         }
         // Generate patchInfo for hot reload, hot patch and cold patch.
         patchInfo = PatchLoader::GeneratePatchInfo(patchFile);
-        if (!vm->HasCachedConstpool(baseFile)) {
-            LOG_ECMA(INFO) << "cold patch!";
-            vm->GetJsDebuggerManager()->GetHotReloadManager()->NotifyPatchLoaded(baseFile, patchFile);
-            return PatchErrorCode::SUCCESS;
-        }
     }
 
     [[maybe_unused]] EcmaHandleScope handleScope(thread);
+    patchInfo.constpoolRoots = std::make_shared<SustainingJSHandle>(vm);
+    auto &roots = *patchInfo.constpoolRoots;
+    if (!vm->HasCachedConstpool(baseFile)) {
+        // One live pool keeps the cold patch registered without materializing every pool.
+        const auto &methods = patchFile->GetMethodLiteralMap();
+        const auto first = methods.begin();
+        if (first != methods.end()) {
+            roots.NewHandle(vm->FindOrCreateConstPool(patchFile, EntityId((*first).first)));
+        }
+        vm->GetJsDebuggerManager()->GetHotReloadManager()->NotifyPatchLoaded(baseFile, patchFile);
+        return PatchErrorCode::SUCCESS;
+    }
 
-    // store base constpool in global object for avoid gc.
-    GlobalHandleCollection gloalHandleCollection(thread);
+    // Snapshot by index through the synchronized lookup. Never retain a runtime map iterator across GC.
     for (uint32_t idx = 0; idx < baseFile->GetConstpoolNum(); idx++) {
         JSTaggedValue constpool = vm->FindConstpool(baseFile, idx);
         if (!constpool.IsHole()) {
-            JSHandle<JSTaggedValue> constpoolHandle =
-                gloalHandleCollection.NewHandle<JSTaggedValue>(constpool.GetRawData());
-            patchInfo.baseConstpools.emplace_back(constpoolHandle);
+            patchInfo.baseConstpools.emplace(idx, roots.NewHandle<JSTaggedValue>(constpool.GetRawData()));
         }
     }
 
-    // create empty patch constpool for replace method constpool.
     vm->CreateAllConstpool(patchFile);
+    for (uint32_t idx = 0; idx < patchFile->GetConstpoolNum(); idx++) {
+        roots.NewHandle<JSTaggedValue>(vm->FindConstpool(patchFile, idx).GetRawData());
+    }
     FindAndReplaceSameMethod(thread, baseFile, patchFile, patchInfo, baseClassInfo);
 
     // cached patch modules can only be clear before load patch.
@@ -116,6 +124,22 @@ void PatchLoader::ExecuteFuncOrPatchMain(
     LOG_ECMA(DEBUG) << "execute main end";
 }
 
+bool PatchLoader::ValidateBaseConstpools(const JSPandaFile *baseFile, const PatchInfo &patchInfo)
+{
+    if (!Runtime::GetInstance()->HasCachedConstpool(baseFile)) {
+        LOG_ECMA(ERROR) << "base constpool is empty";
+        return false;
+    }
+    for (const auto &item : patchInfo.baseMethodInfo) {
+        const auto pool = patchInfo.baseConstpools.find(item.first.constpoolNum);
+        if (pool == patchInfo.baseConstpools.end() || !pool->second.GetTaggedValue().IsConstantPool()) {
+            LOG_ECMA(ERROR) << "invalid base constpool at index " << item.first.constpoolNum;
+            return false;
+        }
+    }
+    return true;
+}
+
 PatchErrorCode PatchLoader::UnloadPatchInternal(JSThread *thread, const CString &patchFileName,
                                                 const CString &baseFileName, PatchInfo &patchInfo)
 {
@@ -133,21 +157,21 @@ PatchErrorCode PatchLoader::UnloadPatchInternal(JSThread *thread, const CString 
 
     const auto &baseMethodInfo = patchInfo.baseMethodInfo;
     if (baseMethodInfo.empty()) {
+        thread->GetEcmaVM()->GetJsDebuggerManager()->GetHotReloadManager()->NotifyPatchUnloaded(patchFile.get());
         LOG_ECMA(INFO) << "no method need to unload";
         return PatchErrorCode::SUCCESS;
     }
 
-    EcmaVM *vm = thread->GetEcmaVM();
-    auto baseConstpoolValues = vm->FindConstpools(baseFile.get());
-    if (!baseConstpoolValues.has_value()) {
-        LOG_ECMA(ERROR) << "base constpool is empty";
+    // Validate all saved pools before restoring any method.
+    if (!ValidateBaseConstpools(baseFile.get(), patchInfo)) {
         return PatchErrorCode::INTERNAL_ERROR;
     }
 
+    EcmaVM *vm = thread->GetEcmaVM();
     patchInfo.replacedPatchMethods.clear();
     for (const auto &item : baseMethodInfo) {
         const auto &methodIndex = item.first;
-        JSTaggedValue baseConstpool = baseConstpoolValues.value().get()[methodIndex.constpoolNum];
+        JSTaggedValue baseConstpool = patchInfo.baseConstpools.at(methodIndex.constpoolNum).GetTaggedValue();
 
         Method *patchMethod = GetPatchMethod(thread, methodIndex, baseConstpool);
 
@@ -171,13 +195,8 @@ PatchErrorCode PatchLoader::UnloadPatchInternal(JSThread *thread, const CString 
 
     vm->GetJsDebuggerManager()->GetHotReloadManager()->NotifyPatchUnloaded(patchFile.get());
 
-    // release base constpool.
-    CVector<JSHandle<JSTaggedValue>> &baseConstpools = patchInfo.baseConstpools;
-    GlobalHandleCollection gloalHandleCollection(thread);
-    for (auto &item : baseConstpools) {
-        gloalHandleCollection.Dispose(item);
-    }
-
+    patchInfo.baseConstpools.clear();
+    patchInfo.constpoolRoots.reset();
     ClearPatchInfo(thread, patchFileName);
     return PatchErrorCode::SUCCESS;
 }
@@ -344,14 +363,8 @@ void PatchLoader::FindAndReplaceSameMethod(JSThread *thread, const JSPandaFile *
                                            const CMap<uint32_t, CString> &baseClassInfo)
 {
     auto vm = thread->GetEcmaVM();
-    const CMap<int32_t, JSTaggedValue> &baseConstpoolValues = vm->FindConstpools(baseFile).value();
-    for (const auto &item : baseConstpoolValues) {
-        if (item.second.IsHole()) {
-            continue;
-        }
-
-        ConstantPool *baseConstpool = ConstantPool::Cast(item.second.GetTaggedObject());
-        uint32_t constpoolNum = item.first;
+    for (const auto &[constpoolNum, pool] : patchInfo.baseConstpools) {
+        ConstantPool *baseConstpool = ConstantPool::Cast(pool.GetTaggedValue().GetTaggedObject());
         uint32_t baseConstpoolSize = baseConstpool->GetNumOfCacheElement();
         for (uint32_t constpoolIndex = 0; constpoolIndex < baseConstpoolSize; constpoolIndex++) {
             JSTaggedValue constpoolValue = baseConstpool->GetObjectFromCache(thread, constpoolIndex);
@@ -390,7 +403,7 @@ void PatchLoader::FindAndReplaceSameMethod(JSThread *thread, const JSPandaFile *
             }
         }
 
-        JSTaggedValue unsharedConstpool = vm->FindOrCreateUnsharedConstpool(item.second);
+        JSTaggedValue unsharedConstpool = vm->FindOrCreateUnsharedConstpool(pool.GetTaggedValue());
         ConstantPool *baseUnsharedConstpool = ConstantPool::Cast(unsharedConstpool.GetTaggedObject());
         const uint32_t len = baseUnsharedConstpool->GetNumOfCacheElement();
         for (uint32_t constpoolIndex = 0; constpoolIndex < len; constpoolIndex++) {

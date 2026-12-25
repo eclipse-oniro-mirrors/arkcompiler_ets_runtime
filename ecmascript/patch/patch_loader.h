@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2022-2024 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -29,6 +29,7 @@ using LiteralTag = panda_file::LiteralTag;
 class ConstantPool;
 class JSThread;
 class Method;
+class SustainingJSHandle;
 
 struct BaseMethodIndex {
     uint32_t constpoolNum {UINT32_MAX};
@@ -92,8 +93,9 @@ struct PatchInfo {
     CUnorderedMap<PatchMethodIndex, MethodLiteral*, PatchMethodIndex::Hash> patchMethodLiterals;
     // base method info for unload patch, <BaseMethodIndex, base MethodLiteral>
     CUnorderedMap<BaseMethodIndex, MethodLiteral *, BaseMethodIndex::Hash> baseMethodInfo;
-    // save base constpool in global for avoid gc.
-    CVector<JSHandle<JSTaggedValue>> baseConstpools;
+    // Keep base and patch pools alive until this patch is unloaded or discarded.
+    std::shared_ptr<SustainingJSHandle> constpoolRoots;
+    CMap<uint32_t, JSHandle<JSTaggedValue>> baseConstpools;
     // patch replaced recordNames.
     CUnorderedSet<CString> replacedRecordNames;
     // patch replaced methods.
@@ -144,6 +146,7 @@ private:
                                          const CMap<uint32_t, CString> &baseClassInfo);
     static void SaveBaseMethodInfo(PatchInfo &patchInfo, const JSPandaFile *baseFile,
                                    EntityId baseMethodId, const BaseMethodIndex &indexs);
+    static bool ValidateBaseConstpools(const JSPandaFile *baseFile, const PatchInfo &patchInfo);
     static void ReplaceMethod(JSThread *thread,
                               Method *destMethod,
                               MethodLiteral *srcMethodLiteral,

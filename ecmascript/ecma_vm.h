@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2021-2024 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -1621,6 +1621,16 @@ public:
             return iter->second;
         }
         return JSHandle<JSTaggedValue>(thread_, JSTaggedValue::Hole());
+    }
+
+    void RemovePatchModule(const CString &recordName)
+    {
+        auto iter = cachedPatchModules_.find(recordName);
+        if (iter != cachedPatchModules_.end()) {
+            GlobalHandleCollection globalHandleCollection(thread_);
+            globalHandleCollection.Dispose(iter->second);
+            cachedPatchModules_.erase(iter);
+        }
     }
 
     void ClearPatchModules()

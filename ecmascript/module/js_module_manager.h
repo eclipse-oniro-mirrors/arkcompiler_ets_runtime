@@ -1,5 +1,5 @@
-/*
- * Copyright (c) 2021 Huawei Device Co., Ltd.
+/**
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -107,6 +107,8 @@ public:
     {
         resolvedModules_.Insert(recordName, module);
     }
+
+    void RemoveModuleNameFromList(const CString &recordName);
 
     inline void AddSendableModuleToCache(const CString &recordName, JSTaggedValue module)
     {
@@ -284,8 +286,6 @@ private:
     {
         return pendingRemovalModules_.Find(recordName).has_value();
     }
-
-    void RemoveModuleNameFromList(const CString &recordName);
 
     static constexpr uint32_t DEFAULT_DICTIONARY_CAPACITY = 4;
 
