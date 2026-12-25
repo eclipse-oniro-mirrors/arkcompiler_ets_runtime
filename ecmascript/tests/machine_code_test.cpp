@@ -91,7 +91,6 @@ public:
  */
 HWTEST_F_L0(MachineCodeTest, AllocateRejectsInvalidPayloadSize)
 {
-    JitFortStateGuard jitFort(false);
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     MachineCodeDesc desc;
     desc.codeType = MachineCodeType::ARKSTEED_CODE;
@@ -147,7 +146,6 @@ HWTEST_F_L0(MachineCodeTest, AllocateHugePayload)
  */
 HWTEST_F_L0(MachineCodeTest, DumpMachineCodeDiagnostics)
 {
-    JitFortStateGuard jitFort(false);
     ObjectFactory *factory = thread->GetEcmaVM()->GetFactory();
     JSHandle<JSFunction> func(thread->GetEcmaVM()->GetGlobalEnv()->GetArrayFunction());
     Deoptimizier deoptimizer(thread, 0, kungfu::DeoptType::NONE);
