@@ -1683,23 +1683,41 @@ HWTEST_F_L0(RawHeapTranslateTest, ParseRawheapWithoutGlobalHandleObjectData)
 // merge path or the single-file path through these entry functions.
 // ============================================================================
 
-// Check exit codes for missing input, help/version combinations, unknown options, and invalid extensions.
-// Reject --prune=true as an unknown option while preserving existing help and input-error exit codes.
 HWTEST_F_L0(RawHeapTranslateTest, CLI_Main_ArgumentValidation)
 {
     constexpr int unknownOptionExitCode = 2;
     // A missing argv must be handled before accessing the program name.
     EXPECT_EQ(rawheap_translate::Main(0, nullptr), 0);
+
     std::vector<std::pair<std::vector<const char *>, int>> cases {
-        {{"rawheap_translator", "--prune"}, 0},
+        // Help and version requests succeed without input files.
         {{"rawheap_translator", "--prune", "--help"}, 0},
         {{"rawheap_translator", "--prune", "-h"}, 0},
         {{"rawheap_translator", "--prune", "--version"}, 0},
         {{"rawheap_translator", "--prune", "-v"}, 0},
+
+        // Missing or invalid input prints an error but retains the legacy exit code of 0.
+        {{"rawheap_translator", "--prune"}, 0},
+        {{"rawheap_translator", "--prune", "input.txt"}, 0},
+
+        // Extra paths or a third rawheap are invalid in both translation modes.
+        {{"rawheap_translator", "a.rawheap", "out.heapsnapshot", "extra"}, 0},
+        {{"rawheap_translator", "a.rawheap", "b.rawheap", "c.rawheap"}, 0},
+        {{"rawheap_translator", "a.rawheap", "b.rawheap", "out.heapsnapshot", "extra"}, 0},
+
+        // Single-dash paths reach translation even with help or version flags. The input files are missing.
+        {{"rawheap_translator", "-missing.rawheap", "-out.heapsnapshot"}, EXIT_FAILURE},
+        {{"rawheap_translator", "-v", "-missing.rawheap", "--help", "-static.rawheap"}, EXIT_FAILURE},
+
+        // Double-dash paths are rejected as unknown options.
+        {{"rawheap_translator", "--input.rawheap"}, unknownOptionExitCode},
+        {{"rawheap_translator", "input.rawheap", "--out.heapsnapshot"}, unknownOptionExitCode},
+
+        // Unknown or malformed options are rejected regardless of position.
         {{"rawheap_translator", "--unknown"}, unknownOptionExitCode},
+        {{"rawheap_translator", "-h", "--unknown"}, unknownOptionExitCode},
         {{"rawheap_translator", "--prune=true", "input.rawheap"}, unknownOptionExitCode},
-        {{"rawheap_translator", "input.rawheap", "--unknown", "out.heapsnapshot"}, unknownOptionExitCode},
-        {{"rawheap_translator", "--prune", "input.txt"}, 0}
+        {{"rawheap_translator", "input.rawheap", "--unknown", "out.heapsnapshot"}, unknownOptionExitCode}
     };
     for (auto &[argv, expected] : cases) {
         SCOPED_TRACE(testing::PrintToString(argv));
@@ -1859,8 +1877,8 @@ HWTEST_F_L0(RawHeapTranslateTest, CLI_Main_TwoFileTranslationFailure)
 
 HWTEST_F_L0(RawHeapTranslateTest, CLI_Main_ResetsPruneModeBetweenInvocations)
 {
-    const char *enabled[] = {"rawheap_translator", "--prune"};
-    EXPECT_EQ(rawheap_translate::Main(std::size(enabled), enabled), EXIT_SUCCESS);
+    const char *enabled[] = {"rawheap_translator", "--prune", "-missing.rawheap"};
+    EXPECT_EQ(rawheap_translate::Main(std::size(enabled), enabled), EXIT_FAILURE);
     rawheap_translate::RawHeapTranslateV1 heap(nullptr);
     EXPECT_EQ(heap.CreateNode(rawheap_translate::HEAP_NUMBER, rawheap_translate::NodeRole::PRIMITIVE_VALUE), nullptr);
     const char *disabled[] = {"rawheap_translator", "--help"};
