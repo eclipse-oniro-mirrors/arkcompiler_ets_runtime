@@ -262,7 +262,7 @@ void ParallelEvacuator::UpdateNonMovableObjectSlot(Region *objectRegion, ObjectS
     if (valueRegion->InYoungSpace()) {
         objectRegion->InsertOldToNewRSet<refType>(slot.SlotAddress());
         if (valueRegion->InNewToNewSet()) {
-            if (value.IsWeakForHeapObject() && !objectRegion->Test(value.GetTaggedWeakRef())) {
+            if (value.IsWeakForHeapObject() && !valueRegion->Test(value.GetTaggedWeakRef())) {
                 slot.Clear();
             }
             return;
