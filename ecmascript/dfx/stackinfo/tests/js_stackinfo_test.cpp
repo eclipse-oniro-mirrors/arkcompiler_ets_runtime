@@ -3134,7 +3134,8 @@ HWTEST_F_L0(JsStackInfoTest, TestArkWriteJitCode)
 }
 #endif
 
-#ifndef EXCLUDE_JIT
+// These tests use the ArkSteed frame helpers above and the JIT code writer.
+#if ECMASCRIPT_ENABLE_ARK_STEED && !defined(EXCLUDE_JIT)
 // Drive one STEED frame whose machine code declares `instructionsSize` bytes of which only the
 // first `readableBytes` are readable for the word-strict reader. Returns the code recorded for
 // the world's method (nothing if none was recorded).
@@ -3306,6 +3307,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedJitRecordConcurrentWithWrite)
 }
 #endif
 
+#if ECMASCRIPT_ENABLE_ARK_STEED
 // A frame of a type both walkers skip (neither reported nor a boundary) whose caller pointer
 // leads back to itself: the walk never reaches a reported frame.
 struct SkippingFrameCycle {
@@ -3364,6 +3366,7 @@ HWTEST_F_L0(JsStackInfoTest, SteedSkippedFrameCycleTerminates)
     ArkStepParam param{&fp, &sp, &pc, &isJsFrame, &frameType, 0};
     EXPECT_EQ(step_ark(&ctx, SafeReadMemFuncForJit, &param), -1);  // -1: no frame to report
 }
+#endif
 
 /**
  * @tc.name: JitDumpElfStopsWhenSeekFails
