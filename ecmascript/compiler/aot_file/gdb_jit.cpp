@@ -107,7 +107,8 @@ void UnregisterStubAnFromDebugger(const char *fileAddr)
     __jit_debug_descriptor.relevant_entry = entry;
     __jit_debug_register_code();
     __jit_debug_descriptor.relevant_entry = nullptr;
-    delete entry->symfile_addr;
+    // symfile_addr is allocated with new char[] in CreateDebuggerElf
+    delete[] entry->symfile_addr;
     delete entry;
 }
 

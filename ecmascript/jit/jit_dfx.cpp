@@ -85,6 +85,7 @@ std::ostream &JitDfx::GetLogFileStream()
         return nullStream_;
     }
     uint32_t threadId = os::thread::GetCurrentThreadId();
+    std::lock_guard<std::mutex> lock(logFilesMutex_);
     auto it = logFiles_.find(threadId);
     if (it == logFiles_.end()) {
         OpenLogFile(threadId);

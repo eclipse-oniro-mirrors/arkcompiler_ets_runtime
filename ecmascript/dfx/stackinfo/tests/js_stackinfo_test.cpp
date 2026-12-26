@@ -20,6 +20,9 @@
 #include <atomic>
 #include <thread>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "securec.h"
 #include "ecmascript/dfx/stackinfo/tests/js_stackinfo_test.h"
 // defines ECMASCRIPT_ENABLE_ARK_STEED; must be visible before the #if below
@@ -3256,7 +3259,10 @@ HWTEST_F_L0(JsStackInfoTest, SteedJitRecordConcurrentWithWrite)
 
     char tempFile[] = "/tmp/test_ark_write_jit_code_race_XXXXXX";
     int fd = mkstemp(tempFile);
-    ASSERT_GE(fd, 0);
+    if (fd < 0) {
+        GTEST_SKIP() << "Cannot create temp file, skip this test";
+        return;
+    }
     auto write = [fd, &failed]() {
         uintptr_t jitCodeArray[1] = {0x1234};  // 0x1234: the world's method id
         for (int i = 0; i < iterations; i++) {
@@ -3357,6 +3363,52 @@ HWTEST_F_L0(JsStackInfoTest, SteedSkippedFrameCycleTerminates)
     StepFrameType frameType = StepFrameType::JS_FRAME;
     ArkStepParam param{&fp, &sp, &pc, &isJsFrame, &frameType, 0};
     EXPECT_EQ(step_ark(&ctx, SafeReadMemFuncForJit, &param), -1);  // -1: no frame to report
+}
+
+/**
+ * @tc.name: JitDumpElfStopsWhenSeekFails
+ * @tc.desc: The JIT dump is written section by section at chosen file positions. When a position
+ *   cannot be set, e.g. on a pipe, the dump stops instead of writing the rest at a wrong place.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F_L0(JsStackInfoTest, JitDumpElfStopsWhenSeekFails)
+{
+    const std::vector<uint8_t> code = {0x01, 0x02, 0x03, 0x04};
+    EntityId id(100);
+    uintptr_t jitCodeArray[1] = {100};
+
+    // A regular file takes the complete dump.
+    char tempFile[] = "/tmp/test_jit_dump_elf_XXXXXX";
+    int fd = mkstemp(tempFile);
+    ASSERT_GE(fd, 0);
+    off_t completeSize = 0;
+    {
+        JsStackInfo::machineCodeMap[id] = code;
+        JsStackInfo::nameMap[id] = "jitFunction";
+        ASSERT_EQ(ark_write_jit_code(nullptr, ReadMemFunc, fd, jitCodeArray, 1), 1);
+        struct stat st = {};
+        ASSERT_EQ(fstat(fd, &st), 0);
+        completeSize = st.st_size;
+    }
+    close(fd);
+    unlink(tempFile);
+    ASSERT_GT(completeSize, static_cast<off_t>(0));
+
+    // The position cannot be set on a pipe: only the header written first arrives.
+    int fds[2] = {-1, -1};
+    ASSERT_EQ(pipe(fds), 0);
+    {
+        JsStackInfo::machineCodeMap[id] = code;
+        JsStackInfo::nameMap[id] = "jitFunction";
+        ASSERT_EQ(ark_write_jit_code(nullptr, ReadMemFunc, fds[1], jitCodeArray, 1), 1);
+    }
+    close(fds[1]);
+    std::vector<uint8_t> buffer(static_cast<size_t>(completeSize));
+    ssize_t written = read(fds[0], buffer.data(), buffer.size());
+    close(fds[0]);
+    EXPECT_GT(written, static_cast<ssize_t>(0));
+    EXPECT_LT(written, static_cast<ssize_t>(completeSize));
 }
 
 // Helper: build a pandasm source with a function whose name has the given length.

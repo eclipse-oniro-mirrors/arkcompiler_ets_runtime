@@ -565,6 +565,9 @@ const uint8_t *GetArkSteedInlineSiteTable(const uint8_t *container, size_t conta
 uint32_t FindBcOffsetByPCOffset(MachineCode *machineCode, uint32_t pcOffset)
 {
     // Priority chain: position table → safepoint table → 0
+    if (UNLIKELY(pcOffset == 0)) {
+        return 0;
+    }
     size_t containerSize = machineCode->GetStackMapOrOffsetTableSize();
     const uint8_t *containerData = machineCode->GetStackMapOrOffsetTableAddress();
     if (containerData == nullptr || containerSize <= 0) {

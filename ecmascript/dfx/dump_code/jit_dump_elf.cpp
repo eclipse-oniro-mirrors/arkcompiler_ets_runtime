@@ -15,6 +15,8 @@
 
 #include "ecmascript/dfx/dump_code/jit_dump_elf.h"
 
+#include <cerrno>
+
 namespace panda::ecmascript {
 
 void JsJitDumpElf::Initx86ElfHeader()
@@ -159,9 +161,13 @@ void JsJitDumpElf::AppendSymbolToSymTab(int64 symIdx, uint64 funcSymValue, uint6
         funcSymValue, funcSymSize}, symIdx);
 }
 
-void JsJitDumpElf::SetFileOffset(int fd, uint64 offset)
+bool JsJitDumpElf::SetFileOffset(int fd, uint64 offset)
 {
-    lseek(fd, offset, SEEK_SET);
+    if (lseek(fd, static_cast<off_t>(offset), SEEK_SET) == -1) {
+        LOG_ECMA(ERROR) << "Failed to seek the jit dump file to offset " << offset << ", errno: " << errno;
+        return false;
+    }
+    return true;
 }
 
 void JsJitDumpElf::WriteJitElfFile(int fd)
@@ -177,10 +183,14 @@ void JsJitDumpElf::WriteJitElfFile(int fd)
         if (section->GetType() == SHT_NOBITS) {
             continue;
         }
-        SetFileOffset(fd, section->GetOffset());
+        if (!SetFileOffset(fd, section->GetOffset())) {
+            return;
+        }
         section->WriteSection(fd);
     }
-    SetFileOffset(fd, header.e_shoff);
+    if (!SetFileOffset(fd, header.e_shoff)) {
+        return;
+    }
     /* write section table */
     for (auto *section : sections) {
         (void)write(fd, &section->GetSectionHeader(), sizeof(section->GetSectionHeader()));
